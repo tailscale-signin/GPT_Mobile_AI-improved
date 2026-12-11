@@ -370,18 +370,34 @@ def repeated_case_timing(members, case, field):
             "p95Ms": known[(95 * len(known) + 99) // 100 - 1] if complete and len(known) >= 3 else None}
 
 
-def matched_reliability(rows):
-    cohorts = {}
+def matched_reliability(rows, exclusions=None):
+    """Do not silently shrink a repeated cohort when an included run loses evidence."""
+    cohorts, unbound = {}, {}
     for run_id, row in rows.items():
-        key, observed = matched_standard_key(row), row["repeatObservation"]
-        if (key is None or row["observedSubject"] is None or observed is None
-                or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence"))):
+        key = matched_standard_key(row)
+        if key is None:
             continue
-        cohorts.setdefault((key, row["policy"], row["observedSubject"]), {})[run_id] = observed
+        base = (key, row["policy"])
+        if row["observedSubject"] is None:
+            unbound.setdefault(base, set()).add(run_id)
+        else:
+            cohorts.setdefault((*base, row["observedSubject"]), {})[run_id] = row
     result = []
-    for (_, policy, _), members in sorted(cohorts.items()):
-        if len(members) < 2:
+    for (key, policy, _), candidates in sorted(cohorts.items()):
+        unknown = unbound.get((key, policy), set())
+        run_ids = sorted(set(candidates) | unknown)
+        if len(run_ids) < 2:
             continue
+        invalid = sorted(run_id for run_id, row in candidates.items()
+                         if row["repeatObservation"] is None
+                         or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence")))
+        if unknown or invalid:
+            if exclusions is not None:
+                exclusions.append({"runIds": run_ids, "policy": policy,
+                                   "unboundSubjectRunIds": sorted(unknown),
+                                   "incompleteEvidenceRunIds": invalid})
+            continue
+        members = {run_id: row["repeatObservation"] for run_id, row in candidates.items()}
         first = next(iter(members.values()))["outcomes"]
         stable_pass = sorted(case for case in first if all(m["outcomes"][case] == "PASSED" for m in members.values()))
         unstable = sorted(case for case in first if len({m["outcomes"][case] for m in members.values()}) > 1)
@@ -465,9 +481,12 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     status = ("MISSED" if False in dispositions else
               "INCOMPLETE" if not (matched and all_standard_matched and diagnostic and consistent_subject and dispositions)
               or None in dispositions else "MET")
+    repeat_exclusions = []
+    reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
-            "hasDiagnostic": diagnostic, "matchedRepeatReliability": matched_reliability(rows),
+            "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
+            "incompleteRepeatCohorts": repeat_exclusions,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
 

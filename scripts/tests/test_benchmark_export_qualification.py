@@ -126,6 +126,49 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
                              incomplete["caseRepeatTimings"][case]["endToEndDurationMs"])
 
+    def test_invalid_repeat_cannot_disappear_from_its_cohort(self):
+        for defect in ("summary", "terminal", "replayed", "missing-subject"):
+            with self.subTest(defect=defect):
+                reports = copy.deepcopy(self.three) + [
+                    self.report("STANDARD", qualification.NATIVE, "r2"),
+                    self.report("STANDARD", qualification.NATIVE, "r3"),
+                    self.report("STANDARD", qualification.ASSISTED, "assisted-repeat"),
+                ]
+                for report in reports:
+                    report["runs"][0]["samples"][0]["endToEndDurationMs"] = 100
+                candidate = reports[4]["runs"][0]
+                sample = candidate["samples"][0]
+                if defect == "summary":
+                    reports[4]["perRunMetrics"][0]["acceptanceTargets"]["evidenceBound"] = False
+                elif defect == "terminal":
+                    sample["terminalReceived"] = False
+                elif defect == "replayed":
+                    sample["physicalRequestIds"] = reports[3]["runs"][0]["samples"][0]["physicalRequestIds"]
+                else:
+                    sample["settingsReceipt"]["observed"]["fields"] = {}
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                cohort, = result["matchedRepeatReliability"]
+                self.assertEqual(qualification.ASSISTED, cohort["policy"])
+                self.assertEqual(["assisted-repeat", "i"], cohort["runIds"])
+                blocked, = result["incompleteRepeatCohorts"]
+                self.assertEqual(["n", "r2", "r3"], blocked["runIds"])
+                self.assertEqual(qualification.NATIVE, blocked["policy"])
+                self.assertIn("r3", blocked["unboundSubjectRunIds"] + blocked["incompleteEvidenceRunIds"])
+
+    def test_unbound_repeat_does_not_poison_different_fixture_rotation(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.NATIVE, "other"),
+        ]
+        other = reports[-1]["runs"][0]
+        other["fixtureRotationSeed"] += 1
+        other["samples"][0]["settingsReceipt"]["observed"]["fields"] = {}
+        result = self.qualify(reports)
+        cohort, = result["matchedRepeatReliability"]
+        self.assertEqual(["n", "r2"], cohort["runIds"])
+        self.assertEqual([], result["incompleteRepeatCohorts"])
+
     def test_one_matched_pair_cannot_qualify_an_unpaired_standard_cohort(self):
         for field, value in (("fixtureRotationSeed", 97), ("fixtureRotationSeed", None),
                              ("matchedProfileKey", "e" * 64), ("matchedProfileKey", None),

@@ -717,11 +717,16 @@
         59,
         60
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim."
     },
     {
       "id": 52,
@@ -737,10 +742,12 @@
         "scripts/qualify_benchmark_exports.py"
       ],
       "regressionTests": [
-        "scripts/tests/test_benchmark_export_qualification.py::test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence"
+        "scripts/tests/test_benchmark_export_qualification.py::test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence",
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Integrated host and physical-device matched repetitions; separately qualify cache/cold-warm conditions and complete cross-profile coverage."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Integrated and physical-device matched repetitions, cache/cold-warm qualification still required."
     },
     {
       "id": 53,
@@ -834,11 +841,16 @@
         60,
         77
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim."
     },
     {
       "id": 60,
@@ -848,11 +860,16 @@
         78,
         80
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim."
     }
   ],
   "release": {

@@ -1161,8 +1161,10 @@
           "depends_on": [
             "F01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-delta-page-compression"
+          ]
         },
         {
           "id": "G08",
@@ -1421,8 +1423,10 @@
           "depends_on": [
             "H01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-authorized-lease-horizon"
+          ]
         },
         {
           "id": "I09",
@@ -6831,6 +6835,26 @@
         "gateway/v14/catalog.py": "77a4b90826367c84ccb6f5c7307b512ce1d7403f710a960a805c6c0650ff6c16",
         "gateway/v14/contracts.py": "58746b489c51a1bb705284c3806fd095ced97ec7a1f4ae39178bf5e8b305e11f",
         "gateway/v14/tools.py": "9bb8a6a1cc9493cf5420f7515f3572f96bbdea509d9632ea93a97aead326ebed"
+      }
+    },
+    "index-delta-page-compression": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_index_sync.py",
+      "case": "test_compresses_only_selected_page_and_skips_unchanged_delta",
+      "scope": "The production sync path compresses returned page records using the Android mirror wire format, verifies decompressed hashes, and skips compression on an unchanged delta.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_index_sync.py": "24a7b0c77dc20a0874dfffec65f8458c218495c9766a9827ca0da3af996bcab6",
+        "gateway/v14/code_graph/sync.py": "466f2af71aaa5e3a19b1591b89cedce4b33eba755503f1455a80b5c82a2f7d39"
+      }
+    },
+    "index-authorized-lease-horizon": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_lease_renewal_stops_at_authorized_horizon_and_fences_late_completion",
+      "scope": "An index worker renews only to its authorized horizon, cannot publish a late completion and can resume under an explicitly renewed generation.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
       }
     }
   },

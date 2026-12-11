@@ -22,31 +22,39 @@ def digest(value):
     return hashlib.sha256(value.encode('utf-8')).hexdigest()
 
 
-def records(snapshot):
+def projected_payload(snapshot, path):
+    entry = snapshot['manifest'][path]
+    fragment = snapshot['fragments'].get(path)
+    record = {'path': path, 'blob_sha': entry['sha'], 'size': entry.get('size', 0),
+              'parser_version': EXTRACTOR_VERSION, 'status': (fragment or {}).get('status', 'pending'),
+              'source_level_only': True, 'runtime_verified': False}
+    if fragment:
+        record.update({name: fragment[name] for name in ('language', 'parser', 'source_bytes') if name in fragment})
+        record['nodes'] = [{key: node[key] for key in ('id', 'name', 'kind', 'qualified', 'line', 'end_line') if key in node}
+                           for node in fragment.get('nodes', [])[:64]]
+        record['references'] = fragment.get('references', [])[:64]
+        record['imports'] = fragment.get('imports', [])[:32]
+        record['projection_truncated'] = any(len(fragment.get(key, [])) > limit
+                                              for key, limit in (('nodes', 64), ('references', 64), ('imports', 32)))
+        while len(encoded(record).encode()) > MAX_PAYLOAD_BYTES:
+            longest = max(('nodes', 'references', 'imports'), key=lambda key: len(record[key]))
+            if not record[longest]:
+                raise ValueError('Repository synchronization record exceeds its bound')
+            record[longest] = record[longest][:len(record[longest]) // 2]
+            record['projection_truncated'] = True
+    return encoded(record).encode('utf-8')
+
+
+def packed_record(row, payload):
+    return dict(row, payload=base64.b64encode(zlib.compress(payload)).decode(), encoding='zlib-base64')
+
+
+def records(snapshot, *, pack=True):
     result = {}
     for path, entry in snapshot['manifest'].items():
-        fragment = snapshot['fragments'].get(path)
-        record = {'path': path, 'blob_sha': entry['sha'], 'size': entry.get('size', 0),
-                  'parser_version': EXTRACTOR_VERSION, 'status': (fragment or {}).get('status', 'pending'),
-                  'source_level_only': True, 'runtime_verified': False}
-        if fragment:
-            record.update({name: fragment[name] for name in ('language', 'parser', 'source_bytes') if name in fragment})
-            record['nodes'] = [{key: node[key] for key in ('id', 'name', 'kind', 'qualified', 'line', 'end_line') if key in node}
-                               for node in fragment.get('nodes', [])[:64]]
-            record['references'] = fragment.get('references', [])[:64]
-            record['imports'] = fragment.get('imports', [])[:32]
-            record['projection_truncated'] = any(len(fragment.get(key, [])) > limit
-                                                  for key, limit in (('nodes', 64), ('references', 64), ('imports', 32)))
-            while len(encoded(record).encode()) > MAX_PAYLOAD_BYTES:
-                longest = max(('nodes', 'references', 'imports'), key=lambda key: len(record[key]))
-                if not record[longest]:
-                    raise ValueError('Repository synchronization record exceeds its bound')
-                record[longest] = record[longest][:len(record[longest]) // 2]
-                record['projection_truncated'] = True
-        payload = encoded(record)
-        result[path] = {'path': path, 'blob_sha': entry['sha'], 'digest': digest(payload),
-                        'payload': base64.b64encode(zlib.compress(payload.encode())).decode(),
-                        'encoding': 'zlib-base64'}
+        payload = projected_payload(snapshot, path)
+        row = {'path': path, 'blob_sha': entry['sha'], 'digest': hashlib.sha256(payload).hexdigest()}
+        result[path] = packed_record(row, payload) if pack else row
     return result
 
 
@@ -73,13 +81,18 @@ def synchronize(store, namespace, request, observed_head):
     if snapshot is None:
         return {'status': 'NOT_INDEXED', 'graph': {'repository': request['repository'], 'branch': request['branch'],
                 'commit_sha': request['commit_sha'], 'coverage_complete': False}, 'observed_branch_head': observed_head}
-    current = records(snapshot)
+    current = records(snapshot, pack=False)
     target = generation(current)
     if request.get('sync_generation', target) != target:
         raise ValueError('Repository synchronization generation changed; restart from the last verified snapshot')
-    previous = store.load(namespace, request['base_sha']) if request.get('base_sha') else None
-    previous_rows = records(previous) if previous else {}
-    delta = bool(previous and request.get('base_generation') == generation(previous_rows))
+    base_sha = request.get('base_sha')
+    if base_sha == request['commit_sha']:
+        previous_rows = current
+        delta = request.get('base_generation') == target
+    else:
+        previous = store.load(namespace, base_sha) if base_sha else None
+        previous_rows = records(previous, pack=False) if previous else {}
+        delta = bool(previous and request.get('base_generation') == generation(previous_rows))
     rows = [current[path] for path in sorted(current) if not delta or current[path]['digest'] != previous_rows.get(path, {}).get('digest')]
     if delta:
         rows += [{'path': path, 'deleted': True} for path in sorted(previous_rows.keys() - current.keys())]
@@ -91,6 +104,8 @@ def synchronize(store, namespace, request, observed_head):
     page = []
     charged = 4000
     for row in rows[offset:offset + page_size]:
+        if not row.get('deleted'):
+            row = packed_record(row, projected_payload(snapshot, row['path']))
         size = len(encoded(row).encode())
         if charged + size > MAX_PAGE_BYTES:
             break

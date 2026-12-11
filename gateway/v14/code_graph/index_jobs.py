@@ -263,7 +263,7 @@ class GraphIndexJobs:
                 if job.get('error_code') in {'INDEX_CAPACITY_RESERVED', 'INDEX_RATE_LIMIT_WAIT'}:
                     job.update(error_code=None, failure=None)
                 job.update(retry_at=None, rate_wait_code=None)
-            job.update(state='RUNNING', owner=self.owner, lease=uuid.uuid4().hex, lease_until=now + LEASE_SECONDS,
+            job.update(state='RUNNING', owner=self.owner, lease=uuid.uuid4().hex, lease_until=min(now + LEASE_SECONDS, job['deadline']),
                        updated_at=now)
             self._write(db, job)
             return job
@@ -279,6 +279,14 @@ class GraphIndexJobs:
                 return
             updates = dict(changes)
             now = self.now()
+            if now >= job['deadline']:
+                job.update(state='PAUSED', error_code='INDEX_BUDGET_REACHED', updated_at=now, lease=None, lease_until=0)
+                self._write(db, job)
+                return
+            if now >= job['lease_until']:
+                return  # An expired physical worker cannot renew or publish its result.
+            if 'lease_until' in updates:
+                updates['lease_until'] = min(updates['lease_until'], job['deadline'])
             retained_wait = job.get('retry_at') or 0
             if retained_wait > now and (updates.get('retry_at', retained_wait) or 0) < retained_wait:
                 # A late response from another lease can arrive after this
@@ -297,7 +305,8 @@ class GraphIndexJobs:
     def _owned(self, claimed):
         def owned(db):
             job = self._read(db, claimed['id'])
-            return bool(job and job.get('lease') == claimed['lease'] and job['state'] == 'RUNNING')
+            return bool(job and job.get('lease') == claimed['lease'] and job['state'] == 'RUNNING'
+                        and self.now() < min(job['deadline'], job['lease_until']))
         return not self.stop.is_set() and self._transaction(owned)
 
     def _heartbeat(self, claimed, finished):

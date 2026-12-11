@@ -220,6 +220,31 @@ class IndexJobTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'observed index job generation'):
             self.enqueue(job_action='cancel', job_id=new['id'], request_id='missing-generation')
 
+    def test_lease_renewal_stops_at_authorized_horizon_and_fences_late_completion(self):
+        from v14.code_graph.index_jobs import LEASE_SECONDS
+        self.enqueue()
+        self.clock += 24 * 3600 - 60
+        job = self.jobs._take()
+        deadline = job['deadline']
+        self.assertEqual(deadline, job['lease_until'])
+        self.clock += 30
+        self.jobs._finish(job, state='RUNNING', lease_until=self.clock + LEASE_SECONDS)
+        current = self.jobs._transaction(lambda db: self.jobs._read(db, job['id']))
+        self.assertEqual(deadline, current['lease_until'])
+        self.assertTrue(self.jobs._owned(job))
+        self.clock = deadline
+        self.assertFalse(self.jobs._owned(job))
+        self.jobs._finish(job, state='COMPLETED', processing_complete=True)
+        paused = self.jobs.status('principal', self.request)
+        self.assertEqual(('PAUSED', 'INDEX_BUDGET_REACHED'), (paused['state'], paused['error_code']))
+        self.assertFalse(paused['processing_complete'])
+        resumed = self.enqueue(job_action='resume', job_id=paused['id'], job_generation=paused['generation'],
+                              request_id='renew-at-horizon')['index_job']
+        replacement = self.jobs._take()
+        self.assertEqual(resumed['generation'], replacement['generation'])
+        self.assertTrue(self.jobs._owned(replacement))
+        self.assertFalse(self.jobs._owned(job))
+
     def test_resume_refreshes_exhausted_batch_budget_and_reconciles_repeated_request(self):
         from v14.code_graph.index_jobs import MAX_BATCHES
         self.enqueue()

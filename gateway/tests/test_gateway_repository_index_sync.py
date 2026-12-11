@@ -199,6 +199,23 @@ class RepositoryIndexSyncTests(unittest.TestCase):
         self.assertTrue(result['delta'])
         self.assertEqual(first['generation'], result['generation'])
 
+    def test_compresses_only_selected_page_and_skips_unchanged_delta(self):
+        from v14.code_graph.sync import packed_record
+        self.prepare()
+        with patch('v14.code_graph.sync.packed_record', wraps=packed_record) as pack:
+            first = self.call('sync', sync_page_size=1)
+            self.assertEqual(1, pack.call_count)
+            second = self.call('sync', sync_generation=first['generation'], transfer_id=first['transfer_id'],
+                               sync_offset=first['next_offset'], sync_page_size=1)
+            self.assertIsNone(second['next_offset'])
+            self.assertEqual(2, pack.call_count)
+            unchanged = self.call('sync', base_sha=self.head, base_generation=first['generation'])
+            self.assertTrue(unchanged['delta'])
+            self.assertEqual([], unchanged['records'])
+            self.assertEqual(2, pack.call_count)
+            for row in first['records'] + second['records']:
+                self.assertEqual(row['digest'], hashlib.sha256(zlib.decompress(base64.b64decode(row['payload']))).hexdigest())
+
     def test_incremental_delta_contains_only_changed_added_and_removed_paths(self):
         self.prepare()
         first = self.call('sync')

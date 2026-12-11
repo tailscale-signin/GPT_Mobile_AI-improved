@@ -403,7 +403,7 @@ jobs:
         run: |
           set -euo pipefail
           # Retry transient package downloads within the existing probe deadline.
-          sudo timeout --kill-after=10s 150s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install --no-install-recommends -y libegl-mesa0 libgl1-mesa-dri ocl-icd-libopencl1 pocl-opencl-icd clinfo
+          timeout --kill-after=10s 150s bash scripts/ci/install_ubuntu_audio_packages.sh libegl-mesa0 libgl1-mesa-dri ocl-icd-libopencl1 pocl-opencl-icd clinfo
           clinfo -l | tee artifacts/opencl-devices.txt
           status=0
           python scripts/smoke_mediapipe_speech.py --engine kokoro-gpu \

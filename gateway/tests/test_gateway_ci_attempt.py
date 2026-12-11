@@ -13,6 +13,15 @@ class CiAttemptTests(unittest.TestCase):
 
     selection = dict(repository='owner/repo', head_sha='a' * 40, run_id=17, attempt=2)
 
+    def test_locked_audit_advisory_is_bounded_to_the_observed_package_and_version(self):
+        finding = 'npm cross-spawn 6.0.6 — GHSA-ghv9-86vm-4v8m'
+        signal = diagnostic_signal({'excerpt': '2026-12-07T21:58:10.0953472Z ' + finding})
+        self.assertEqual(('dependency', finding), (signal['category'], signal['evidence_line']))
+        other = diagnostic_signal({'excerpt': finding.replace('6.0.6', '7.0.6')})
+        self.assertNotEqual(signal['fingerprint'], other['fingerprint'])
+        for line in ('echo ' + finding, finding + ' extra data', '766 package versions checked, 6 package/advisory matches.'):
+            self.assertEqual({'category': 'unclassified'}, diagnostic_signal({'excerpt': line}))
+
     def post(self, **changes):
         return self.client.post('/v1/gateway/engineering/ci/diagnosis', json=dict(self.selection, **changes), headers=self.headers)
 

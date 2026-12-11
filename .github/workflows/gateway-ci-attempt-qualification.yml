@@ -22,6 +22,8 @@ jobs:
         include:
           - fixture: failed-ci-attempt
             qualifier: qualify_gateway_ci_attempt
+          - fixture: december-11-ci-attempt
+            qualifier: qualify_gateway_ci_attempt
           - fixture: source-ci-attempt
             qualifier: qualify_gateway_ci_source
           - fixture: unittest-ci-attempt

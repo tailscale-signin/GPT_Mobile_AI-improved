@@ -30,6 +30,14 @@ PACKAGE_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])
                            r'(?P<signal>E: Unable to locate package [a-z0-9][a-z0-9.+-]*(?::[a-z0-9-]+)?)\s*$', re.I)
 
 
+# The lockfile audit emits one package/version/advisory tuple per finding.
+# Limit evidence to a complete public identifier line, never shell commands or surrounding data.
+LOCK_AUDIT_ADVISORY = re.compile(
+    r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?'
+    r'(?P<signal>(?:npm|PyPI|Maven) (?:@[A-Za-z0-9_.-]{1,60}/)?[A-Za-z0-9][A-Za-z0-9_.:+-]{0,127} '
+    r'[0-9][A-Za-z0-9_.+-]{0,62} — (?:GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|CVE-[0-9]{4}-[0-9]{4,12}|PYSEC-[0-9]{4}-[0-9]{1,12}))\s*$')
+
+
 # unittest includes the complete case identity before optional subtest values.
 # Keep the identity as an observation and omit the values and traceback.
 UNITTEST_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])?'
@@ -53,7 +61,7 @@ def diagnostic_signal(item):
             if len(evidence) <= 400:
                 return {'category': 'test', 'evidence_line': evidence}
             continue
-        for category, pattern in (('source', SOURCE_ERROR), ('infrastructure', RUNNER_ERROR), ('dependency', PACKAGE_ERROR)):
+        for category, pattern in (('source', SOURCE_ERROR), ('infrastructure', RUNNER_ERROR), ('dependency', PACKAGE_ERROR), ('dependency', LOCK_AUDIT_ADVISORY)):
             match = pattern.search(line)
             if match:
                 start = match.start('signal') if category == 'dependency' else match.start()

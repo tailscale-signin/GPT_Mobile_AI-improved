@@ -223,6 +223,30 @@ class GraphServiceTests(unittest.TestCase):
         self.service = GraphService(self.storage, self.backend)
         self.request = {'action': 'index', 'repository': 'owner/repo', 'branch': 'feature', 'commit_sha': self.head}
 
+    def test_old_python_syntax_failure_reindexes_verified_prefix_and_reuses_healthy_sibling(self):
+        self.files['a.py'] = 'class BeforeError:\n    pass\n\n1syntax_error\nclass AfterError: pass\n'
+        result = self.call('index')
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        previous = self.service.store.load(namespace, self.head)
+        self.assertEqual({'partial': 1, 'indexed': 1}, result['graph']['file_statuses'])
+        self.assertEqual('python.ast.prefix', previous['fragments']['a.py']['parser'])
+        self.assertEqual(3, previous['fragments']['a.py']['parsed_through_line'])
+        names = {row['name'] for row in previous['fragments']['a.py']['nodes']}
+        self.assertIn('BeforeError', names)
+        self.assertNotIn('AfterError', names)
+
+        previous['manifest_extractor'] = 5
+        for fragment in previous['fragments'].values():
+            fragment['version'] = 5
+        previous['fragments']['a.py'].update(status='failed', warnings=['SyntaxError: source could not be fully parsed'])
+        self.service.store.save(namespace, previous)
+        reads = self.blob_reads
+        resumed = self.call('index')
+        self.assertEqual(reads + 1, self.blob_reads)
+        self.assertEqual({'partial': 1, 'indexed': 1}, resumed['graph']['file_statuses'])
+        self.assertTrue(resumed['graph']['processing_complete'])
+        self.assertFalse(resumed['graph']['coverage_complete'])
+
     def test_manifest_upgrade_retains_compatible_fragments_and_indexes_new_build_files(self):
         self.call('index')
         namespace = scope('principal', self.actor, 'owner/repo', 'feature')

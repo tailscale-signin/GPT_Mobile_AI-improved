@@ -1205,7 +1205,7 @@
 "gateway/tests/test_gateway_streaming_history.py":"c4ce84dd2b5ea70c5292af8d05b996636c4f2276",
 "gateway/tests/test_gateway_task_context.py":"46bdb9b000608f1d045461c3b9087002a1cb08e6",
 "gateway/tests/test_gateway_typed_acceptance.py":"7cf8cec6f162ea2edaf0751e0c4c704039bc6ce7",
-"gateway/tests/test_gateway_v14_code_graph.py":"e02349584693407db1a239d3c32ef2c724a0e64c",
+"gateway/tests/test_gateway_v14_code_graph.py":"ab5c09266261950ce41b104ae669fa4d0213d0d6",
 "gateway/tests/test_gateway_v14_engineering.py":"33b8773ce0e18fd4f46d3b03214a5ad4e6adc753",
 "gateway/tests/test_gateway_worker_contracts.py":"4625a9c1788c5f1bbc0be9c7b48e3d612d7de806",
 "gateway/tests/test_gateway_workspace_evidence.py":"225ad6d6eb1abd48cb8019fe12192f1e0c98898f",

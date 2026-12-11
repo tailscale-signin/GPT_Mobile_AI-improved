@@ -18,6 +18,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAPH = '/v1/gateway/engineering/graph'
+QUALIFIER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def require(condition, message):
@@ -139,7 +140,7 @@ def qualify(args, work):
                     job = current.get('index_job') or {}
                     require(job.get('id') == accepted['id'] and request_id in (job.get('accepted_request_ids') or []),
                             'Reconnect did not recover the accepted job and request identity')
-                    sample = {key: job.get(key) for key in ('state', 'completed_files', 'total_files', 'batches', 'error_code')}
+                    sample = {key: job.get(key) for key in ('state', 'completed_files', 'total_files', 'batches', 'failed_files', 'unsupported_files', 'partial_files', 'processing_complete', 'error_code')}
                     if not samples or samples[-1] != sample:
                         samples.append(sample)
                         print(sample, flush=True)
@@ -148,15 +149,42 @@ def qualify(args, work):
                     require(job['state'] not in {'FAILED', 'CANCELLED', 'PAUSED'}, 'Index job stopped: ' + str(sample))
                 else:
                     raise TimeoutError('Repository indexing exceeded the qualification deadline')
-                require(job['processing_complete'] is True and job['completed_files'] == job['total_files']
-                        and job['completed_files'] >= 2000 and job['failed_files'] == 0,
-                        'Expected at least 2,000 processed files and no failed reads')
-                require(current['graph']['commit_sha'] == args.commit and job['batches'] >= 2, 'Index revision or batch count mismatch')
-            return {'scenario': 'Restart Windows Gateway' if restart else 'Index thousands of source files', 'end_to_end_status': 'PASSED',
+                print('Final graph file states', current['graph'].get('file_statuses'), flush=True)
+                counts = current['graph'].get('file_statuses') or {}
+                checks = {
+                    'complete_job': job['processing_complete'] is True and job['completed_files'] == job['total_files'],
+                    'scale': isinstance(job['completed_files'], int) and job['completed_files'] >= 2000,
+                    'no_failed_files': job['failed_files'] == 0 and counts.get('failed', 0) == 0,
+                    'pinned_revision': current['graph']['commit_sha'] == args.commit,
+                    'multiple_batches': job['batches'] >= 2,
+                }
+                if args.expected_files is not None:
+                    checks['pinned_tree_file_count'] = job['total_files'] == args.expected_files
+                warm_metrics = None
+                if not restart and all(checks.values()):
+                    # The completed job already belongs to the reconnected client.
+                    # A synchronous index read now checks reuse of its exact tree.
+                    while True:
+                        try:
+                            warm = post(reconnected, base, headers, target, action='index', budget_bytes=64000)
+                            break
+                        except requests.HTTPError as error:
+                            wait_for_provider(error)
+                    previous_metrics = current['graph'].get('index_metrics') or {}
+                    warm_graph = warm.get('graph') or {}
+                    warm_metrics = warm_graph.get('index_metrics') or {}
+                    checks['warm_reuse'] = (
+                        warm.get('has_more') is False and warm_graph.get('commit_sha') == args.commit and
+                        warm_graph.get('processed_files') == job['total_files'] and
+                        all(type(previous_metrics.get(key)) is int and previous_metrics[key] > 0 and
+                            warm_metrics.get(key) == previous_metrics[key] for key in ('parsed_files', 'read_bytes')))
+            return {'scenario': 'Restart Windows Gateway' if restart else 'Index thousands of source files',
+                    'end_to_end_status': 'PASSED' if all(checks.values()) else 'FAILED',
+                    'checks': checks, 'file_statuses': counts, 'warm_index_metrics': warm_metrics,
                     'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP and live anonymous GitHub',
                     'scope': 'Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.',
                     'gateway_manifest_sha256': hashlib.sha256((work/'gateway/manifest-v14.json').read_bytes()).hexdigest(),
-                    'qualifier_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                    'qualifier_sha256': QUALIFIER_SHA256,
                     'process_restart': restart, 'target': target, 'job_id': accepted['id'], 'start_attempts': starts, 'distinct_start_request_ids': 1, 'provider_waits': waits, 'elapsed_seconds': round(time.monotonic()-start, 3),
                     'job': {k: job.get(k) for k in ('state', 'completed_files', 'total_files', 'partial_files', 'failed_files', 'unsupported_files',
                                                     'coverage_complete', 'processing_complete', 'batches')}, 'observations': samples}
@@ -176,6 +204,7 @@ if __name__ == '__main__':
     parser.add_argument('--repository', required=True)
     parser.add_argument('--branch', required=True)
     parser.add_argument('--commit', required=True)
+    parser.add_argument('--expected-files', type=int, help='Independently counted admitted files in the pinned Git tree')
     parser.add_argument('--timeout', type=int, default=1800)
     parser.add_argument('--poll', type=int, default=15)
     parser.add_argument('--output', type=Path, required=True)
@@ -183,3 +212,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temporary:
         result = qualify(args, Path(temporary))
     args.output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+    if result['end_to_end_status'] != 'PASSED':
+        sys.exit('Qualification failed: ' + ', '.join(key for key, passed in result['checks'].items() if not passed))

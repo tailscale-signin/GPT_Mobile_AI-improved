@@ -1908,7 +1908,8 @@
             "graph-read",
             "graph-2048",
             "index-memory",
-            "graph-warm"
+            "graph-warm",
+            "python-prefix-recovery"
           ]
         },
         {
@@ -5049,9 +5050,9 @@
       "case": "test_network_outage_keeps_partial_index_and_resumes_without_reset",
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
+        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
       }
     },
     "index-window": {
@@ -5060,7 +5061,7 @@
       "case": "test_index_outage_dispatches_at_most_one_worker_window",
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
@@ -5102,8 +5103,8 @@
       "case": "test_expired_worker_lease_reconciles_saved_progress_after_restart",
       "scope": "Expired index worker lease reconciles saved work across restart.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
+        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
       }
     },
     "rate-resume": {
@@ -5112,8 +5113,8 @@
       "case": "test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset",
       "scope": "Rate deadline survives service restart; indexing resumes from saved progress.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
+        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
       }
     },
     "git-files": {
@@ -5228,7 +5229,7 @@
         "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e"
       }
     },
@@ -5240,7 +5241,7 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
       }
@@ -5262,8 +5263,8 @@
       "case": "test_memory_pressure_parks_and_rechecks_headroom_before_another_source_batch",
       "scope": "An index job resumes after restart and defers a new source batch until measured host capacity returns.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
+        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3",
         "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
       }
@@ -5274,10 +5275,10 @@
       "case": "test_unreachable_finds_only_same_suite_exits_with_pinned_paginated_evidence",
       "scope": "Gateway indexes a fixture and returns only unreachable Python suite ranges, bound to path, commit and blob across pages. Checks revocation and cross-path cursor rejection.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
+        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
         "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f"
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c"
       }
     },
     "public-file-provider": {
@@ -5340,7 +5341,7 @@
       "scope": "A restarted graph service reuses its completed summary. Missing fragments, new sync requests, retry requests, and changed checkpoint generations cannot reuse that result.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
@@ -5350,9 +5351,9 @@
       "case": "test_unreachable_reports_constant_branches_and_exhaustive_exits",
       "scope": "An actual graph request resolves the exact revision and blob before identifying both a constant false branch and a statement after two terminating branches. It preserves a reachable statement in a sibling function.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
+        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
         "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
@@ -5487,9 +5488,9 @@
       "case": "test_anonymous_quota_preserves_the_accepted_index_across_restart",
       "scope": "An observed anonymous 403 with quota reset parks an accepted index. A new worker resumes at that reset with the identical ID and checkpoint.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
         "gateway/v14/code_graph/public_github.py": "c421869949cc993abc5633974b127a07be82413423f54163c45a84dfe820138b",
-        "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
+        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
       }
     },
     "public-quota-http": {
@@ -5588,7 +5589,7 @@
       "scope": "The normal graph index resumes a 24-file checkpoint with six remaining files. Only the six new fragments are serialized. Ciphertext for retained rows stays identical and an explicit edit through the general store still survives reload.",
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
-        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
@@ -5770,6 +5771,18 @@
         "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3"
       }
+    },
+    "python-prefix-recovery": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_code_graph.py",
+      "case": "test_old_python_syntax_failure_reindexes_verified_prefix_and_reuses_healthy_sibling",
+      "scope": "On a normal index request, a pinned Python file containing a syntax error retains declarations fully parsed before the erroneous line. A v5 failed fragment is reindexed, its healthy sibling is reused, and the result remains partial.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
+        "gateway/v14/code_graph/extract.py": "b69aa723995f0cb27f7fbd91e07a570c698a9b8bff64e66629b63874706b187b",
+        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
+        "gateway/v14/code_graph/__init__.py": "d58338abb667ad173086000b99b7921711279ddc2a36e6dd7e28a60da2a3595c"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -5810,7 +5823,13 @@
       "related_host_evidence": [
         "resume-lease"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "FAILED",
+      "end_to_end_receipt": {
+        "revision": "89a2cd8778696c7d703a1356056d6a1a34727b44",
+        "environment": "Windows packaged Gateway, loopback HTTP and live anonymous GitHub",
+        "path": "docs/architecture/qualification/gateway-20-windows-restart-initial.json",
+        "sha256": "1ae618f69a545ba0334ac726042d906262c3f3d70521050317b8936ad2b69b54"
+      }
     },
     {
       "scenario": "Interrupt local inference",
@@ -5836,11 +5855,17 @@
         "graph-warm",
         "graph-incremental-serialization"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "FAILED",
       "host_benchmark_receipt": {
         "path": "docs/architecture/qualification/gateway-20-repository-index.json",
         "sha256": "5707a01149399eb321d855377badb9d47bcd2d67d59a7ccbb9a8d16898b4638c",
         "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e"
+      },
+      "end_to_end_receipt": {
+        "revision": "1e27c2f437133c8b431ae5b105ef66e6ee8ef2ef",
+        "environment": "Linux packaged Gateway, loopback HTTP and live anonymous GitHub",
+        "path": "docs/architecture/qualification/gateway-20-live-index-initial.json",
+        "sha256": "848eebfa503deb3f7814ff53fd1ad11b124e33d74dd1873a073dd001294f2c34"
       }
     },
     {

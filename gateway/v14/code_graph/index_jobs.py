@@ -257,6 +257,12 @@ class GraphIndexJobs:
                 job.update(next_at=min(job['retry_at'], job['deadline']))
                 self._write(db, job)
                 return None
+            if job.get('retry_at') is not None:
+                # This claim passed the durable deadline above. Remove only
+                # the expired quota observation before publishing RUNNING.
+                if job.get('error_code') in {'INDEX_CAPACITY_RESERVED', 'INDEX_RATE_LIMIT_WAIT'}:
+                    job.update(error_code=None, failure=None)
+                job.update(retry_at=None, rate_wait_code=None)
             job.update(state='RUNNING', owner=self.owner, lease=uuid.uuid4().hex, lease_until=now + LEASE_SECONDS,
                        updated_at=now)
             self._write(db, job)

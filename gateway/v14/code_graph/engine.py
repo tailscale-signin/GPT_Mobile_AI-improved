@@ -88,15 +88,23 @@ class GraphStore:
                 value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES, retained)
             if value.get('schema_version') != SCHEMA_VERSION:
                 raise ValueError('Unsupported graph schema; rebuild required')
-            # A parser change invalidates old fragments even at the same commit.
-            # Version 5 adds a previously excluded file family. Existing v4
-            # source parsers are unchanged, so preserve those exact fragments.
-            value['fragments'] = {
-                path: fragment if fragment.get('version') == EXTRACTOR_VERSION else dict(fragment, version=EXTRACTOR_VERSION)
-                for path, fragment in value['fragments'].items()
-                if fragment.get('version') == EXTRACTOR_VERSION or
-                EXTRACTOR_VERSION == 5 and fragment.get('version') == 4
-            }
+            # v5 expanded the manifest. v6 changes only Python syntax-error
+            # handling, so keep validated blobs for all unaffected languages.
+            compatible = {}
+            for path, fragment in value['fragments'].items():
+                version = fragment.get('version')
+                if version == EXTRACTOR_VERSION:
+                    compatible[path] = fragment
+                elif EXTRACTOR_VERSION == 6 and version in (4, 5):
+                    if (path.lower().endswith('.py') and fragment.get('status') == 'failed' and
+                            any(warning in {'SyntaxError: source could not be fully parsed',
+                                            'IndentationError: source could not be fully parsed',
+                                            'TabError: source could not be fully parsed'} for warning in fragment.get('warnings', []))):
+                        continue
+                    compatible[path] = dict(fragment, version=EXTRACTOR_VERSION)
+            value['fragments'] = compatible
+            if EXTRACTOR_VERSION == 6 and value.get('manifest_extractor') == 5:
+                value['manifest_extractor'] = EXTRACTOR_VERSION
             if refresh_summary:
                 self._save_summary(db, namespace, value, row[2])
             return value

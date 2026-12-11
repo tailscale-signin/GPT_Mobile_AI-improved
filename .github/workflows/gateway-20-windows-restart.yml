@@ -1,4 +1,4 @@
-name: Gateway 20 Windows restart qualification
+name: Gateway 20 live index and Windows restart
 on:
   workflow_dispatch:
   push:
@@ -13,8 +13,21 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  recover-index:
-    runs-on: windows-latest
+  qualify-index:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            scenario: Restart Windows Gateway
+            args: --restart-after-admission
+            artifact: gateway-20-windows-restart
+          - os: ubuntu-latest
+            scenario: Index thousands of source files
+            args: ''
+            artifact: gateway-20-live-index
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -25,16 +38,17 @@ jobs:
           python-version: '3.12'
       - name: Install the packaged Gateway dependencies
         run: python -m pip install --require-hashes -r gateway/requirements.txt
-      - name: Kill the Gateway after admission and recover the same index
+      - name: Execute the pinned live index scenario
         run: >-
           python scripts/validation/qualify_gateway_graph_http.py
-          --restart-after-admission --runtime-ref HEAD
+          ${{ matrix.args }} --runtime-ref HEAD
           --repository django/django --branch main --commit 27c5302811c4141416842c28ab675a35681187b4
-          --timeout 4300 --poll 15 --output gateway-20-windows-restart.json
+          --expected-files 3165 --timeout 4300 --poll 15 --output qualification.json
       - name: Save the revision-bound execution receipt
+        if: ${{ !cancelled() && hashFiles('qualification.json') != '' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: gateway-20-windows-restart-${{ github.sha }}
-          path: gateway-20-windows-restart.json
+          name: ${{ matrix.artifact }}-${{ github.sha }}
+          path: qualification.json
           if-no-files-found: error
           retention-days: 30

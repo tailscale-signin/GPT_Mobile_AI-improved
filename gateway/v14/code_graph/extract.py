@@ -156,8 +156,26 @@ def extract(path, text):
     extension = PurePosixPath(path).suffix.lower()
     try:
         if extension == '.py':
-            tree = ast.parse(text)
             result['parser'] = 'python.ast'
+            try:
+                tree = ast.parse(text)
+            except SyntaxError as error:
+                # Keep only a prefix that the Python parser independently accepts.
+                # Never manufacture a closing delimiter or infer later statements.
+                end = (error.lineno or 1) - 1
+                if end <= 0:
+                    raise
+                try:
+                    tree = ast.parse('\n'.join(lines[:end]) + '\n')
+                except SyntaxError:
+                    raise error
+                if not tree.body:
+                    raise error
+                result['parser'] = 'python.ast.prefix'
+                result['status'] = 'partial'
+                result['parsed_through_line'] = end
+                result['warnings'].append(f'Syntax error on line {end + 1}; only lines 1–{end} parsed')
+
 
             def walk(current, owner):
                 if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):

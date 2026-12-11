@@ -281,6 +281,9 @@ class IndexJobTests(unittest.TestCase):
             self.clock += 1
             resumed = replacement._take()
             self.assertEqual(0, resumed['attempts'])
+            active = replacement.status('principal', self.request)
+            self.assertEqual(('RUNNING', None, None, None),
+                             (active['state'], active['error_code'], active['retry_at'], active['failure']))
             replacement._step(resumed)
             complete = replacement.status('principal', self.request)
             self.assertEqual((waiting['id'], 'COMPLETED', ['request-1']), (complete['id'], complete['state'], complete['accepted_request_ids']))

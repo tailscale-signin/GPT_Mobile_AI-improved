@@ -3125,15 +3125,17 @@
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-signal",
             "ci-run-groups",
             "ci-historical-step",
             "ci-first-observed",
             "ci-package-signal",
-            "ci-oversized-evidence"
-          ]
+            "ci-oversized-evidence",
+            "ci-source-location"
+          ],
+          "implementation_scope": "Exact-attempt diagnosis distinguishes explicit runner infrastructure signals, compiler or lint diagnostics, and dependency failures. Generic exits stay unclassified. Host cases exercise runner grouping and hosted Actions cases cover source and dependency failures."
         },
         {
           "id": "X09",
@@ -6234,15 +6236,28 @@
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
         "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
-        "revision": "14e43a1873cf6ec44e76f1e61c448e47f2d44c8a",
-        "path": "docs/architecture/qualification/gateway-20-ci-attempt.json",
-        "sha256": "3cfb6cdc1c0d3cce4f66d63b4747f83e5b82c2f1025aa2a9c5137045bce71ae7",
-        "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
-        "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
-        "workflow_run_id": 48707613267,
-        "artifact_id": 16483204236,
-        "artifact_archive_sha256": "365106671c29dd89d6c1b27c25b3f4c3a58c001474894a2021de3526133e7df2"
-      }
+        "revision": "306918b10d469103b3c5275a19e0bf97607d4aee",
+        "path": "docs/architecture/qualification/gateway-20-ci-source.json",
+        "sha256": "1df6b9102a1c722087d87dec8e80c18b6038fac72e2fe59bb3f0d576f672a001",
+        "qualifier": "scripts/validation/qualify_gateway_ci_source.py",
+        "qualifier_sha256": "9cea92c7015b9bca9f7dad662479622f9b17605bf992a42376f6337de4764d4c",
+        "workflow_run_id": 48708849578,
+        "artifact_id": 16485495152,
+        "artifact_archive_sha256": "38760246fe774bcaf1d61666f3ccc64d23231336ffb59405ed070e36668e6ba4"
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+          "revision": "14e43a1873cf6ec44e76f1e61c448e47f2d44c8a",
+          "path": "docs/architecture/qualification/gateway-20-ci-attempt.json",
+          "sha256": "3cfb6cdc1c0d3cce4f66d63b4747f83e5b82c2f1025aa2a9c5137045bce71ae7",
+          "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
+          "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
+          "workflow_run_id": 48707613267,
+          "artifact_id": 16483204236,
+          "artifact_archive_sha256": "365106671c29dd89d6c1b27c25b3f4c3a58c001474894a2021de3526133e7df2"
+        }
+      ]
     },
     {
       "scenario": "Reject outdated green CI",

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c80b2c299bac1da0a3196f7ba4cab56834df4843b57fd43243ddcba22f9df9e7",
+  "source_digest": "dbb42ade814aaef40c349a2d61535f82989c04c3d589fe63754f94672a6a53af",
   "file_count": 3718,
-  "indexed_line_count": 651213,
+  "indexed_line_count": 651241,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 437,
-      "indexed_line_count": 84920
+      "indexed_line_count": 84922
     },
     {
       "id": "research",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117269
+      "indexed_line_count": 117276
     },
     {
       "id": "authentication_service",
@@ -179,7 +179,7 @@
       "id": "external_integrations",
       "label": "External integration servers",
       "file_count": 63,
-      "indexed_line_count": 6671
+      "indexed_line_count": 6690
     },
     {
       "id": "other_production",
@@ -4162,8 +4162,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "f6f89633302fbc8d7b806480c3241561f377d3f7d6f0d28cfe550f2a2df87af2",
-      "indexed_lines": 398
+      "sha256": "22d2bea715640aaee988dae1516cdc8bfa32531c306f1c9d2fbc04f67ca538fd",
+      "indexed_lines": 417
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistEngineAdmission.kt",
@@ -9860,8 +9860,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "48d12d1b6404f89889b5819433166ef42a3611bf0126d893ba052bcd58305788",
-      "indexed_lines": 1332
+      "sha256": "03c92621dc35c100e1a4be47da0e8123b62fe29c64df4a95e68d2635ff8e918e",
+      "indexed_lines": 1334
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
@@ -24882,8 +24882,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cbe74bba1bac3c7410db4e8c2ef91628de890e911b0a377b6056670af452952e",
-      "indexed_lines": 1715
+      "sha256": "5c1b2329b3068f9b9e8417c5573769f6db14b8d901a1eb024b39b806df6f8c54",
+      "indexed_lines": 1722
     },
     {
       "path": "gateway/v14/engineering_backup.py",

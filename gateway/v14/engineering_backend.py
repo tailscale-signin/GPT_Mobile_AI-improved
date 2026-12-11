@@ -1371,13 +1371,16 @@ class GitHubEngineeringBackend:
                 job.get('continuation_branch') != job['request']['branch'] or
                 job.get('continuation_actor_id') != job['data'].get('actor_id')):
             raise ValueError('Continuation PR ownership could not be verified')
-        matching = [pr for pr in prs if ('`' + owner_job + '`') in (pr.get('body') or '')
-                    and pr['head']['sha'] == job['data']['head_sha']
-                    and pr.get('state', 'open') == 'open'
-                    and (job.get('continuation_pr') is None or pr['number'] == job['continuation_pr'])
-                    and pr['head'].get('ref', job['request']['branch']) == job['request']['branch']
-                    and pr.get('base', {}).get('ref', job['request']['base']) == job['request']['base']
-                    and pr['head'].get('repo', {}).get('full_name', job['request']['repository']).lower() == job['request']['repository'].lower()]
+        actor = job['data'].get('actor_id')
+        marker = 'Autonomous engineering job `' + owner_job + '`.'
+        matching = [pr for pr in prs if self.pull_source_matches(job, pr)
+                    and pr.get('state') == 'open'
+                    and isinstance(pr.get('body'), str) and pr['body'].splitlines()[:1] == [marker]
+                    and type(actor) is int and actor > 0
+                    and isinstance(pr.get('user'), dict) and type(pr['user'].get('id')) is int
+                    and pr['user']['id'] == actor
+                    and isinstance(pr.get('html_url'), str) and bool(pr['html_url'])
+                    and (job.get('continuation_pr') is None or pr['number'] == job['continuation_pr'])]
         if len(matching) > 1:
             raise ValueError('Ambiguous PR recovery')
         if matching:
@@ -1506,9 +1509,9 @@ class GitHubEngineeringBackend:
         return engineering_ci_failure.collect(self, job, checks)
 
     @staticmethod
-    def merge_pr_identity(job, pr):
+    def pull_source_matches(job, pr):
         """Exact same-repository PR identity, not a branch-name-only match."""
-        if not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] != job['data'].get('pr'):
+        if not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] <= 0:
             return False
         request = job['request']
         for side, branch in (('head', request['branch']), ('base', request['base'])):
@@ -1519,6 +1522,10 @@ class GitHubEngineeringBackend:
                     or repository['full_name'].lower() != request['repository'].lower()):
                 return False
         return pr['head'].get('sha') == job['data'].get('head_sha')
+
+    @staticmethod
+    def merge_pr_identity(job, pr):
+        return GitHubEngineeringBackend.pull_source_matches(job, pr) and pr['number'] == job['data'].get('pr')
 
     def merge(self, job, evidence):
         queue = (evidence.get('check_inventory') or {}).get('merge_queue')

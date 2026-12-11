@@ -193,7 +193,8 @@ class CompletionTests(unittest.TestCase):
         self.job.update(continuation_of='eng_first', pr_owner_job_id='eng_first', continuation_actor_id=1,
                         continuation_branch='feature', continuation_pr=7)
         pr = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7', 'body': 'Autonomous engineering job `eng_first`.',
-              'state': 'open', 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}}, 'base': {'ref': 'main'}}
+              'state': 'open', 'user': {'id': 1}, 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
         self.backend.paged = Mock(return_value=[pr])
         self.assertEqual(7, self.backend.find_pr(self.job)['pr'])
         for field, value in [('continuation_actor_id', 2), ('continuation_branch', 'other'), ('continuation_pr', 8)]:
@@ -218,9 +219,35 @@ class CompletionTests(unittest.TestCase):
         self.backend.step(self.job, 'OPEN_PR')
         self.assertIn('`eng_first`', captured['body'])
         pr = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7', 'body': captured['body'],
-              'state': 'open', 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}}, 'base': {'ref': 'main'}}
+              'state': 'open', 'user': {'id': 1}, 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
         self.backend.paged.return_value = [pr]
         self.assertEqual(7, self.backend.find_pr(self.job)['pr'])
+
+    def test_lost_pull_creation_response_requires_exact_source_and_actor_before_recovery(self):
+        repository = {'full_name': 'owner/repo'}
+        pull = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7',
+                'body': 'Autonomous engineering job `eng_second`.\n\nPublished paths:',
+                'state': 'open', 'user': {'id': 1},
+                'head': {'sha': self.job['data']['head_sha'], 'ref': 'feature', 'repo': repository},
+                'base': {'ref': 'main', 'repo': repository}}
+        self.backend.identity = Mock()
+        self.backend.paged = Mock(return_value=[pull])
+        self.backend.api = Mock(side_effect=AssertionError('Recovery must not write'))
+        self.assertEqual({'pr': 7, 'pr_url': pull['html_url']}, self.backend.reconcile(self.job, 'OPEN_PR'))
+        for replacement in (
+                {'user': {'id': 2}}, {'user': None}, {'user': {'id': True}},
+                {'body': 'Unrelated work\n\n' + pull['body']}, {'state': None},
+                {'head': dict(pull['head'], repo=None)}, {'head': dict(pull['head'], ref=None)},
+                {'base': {'ref': 'main'}}, {'base': dict(pull['base'], repo={'full_name': 'other/repo'})},
+                {'number': 0}):
+            with self.subTest(replacement=replacement):
+                self.backend.paged.return_value = [dict(pull, **replacement)]
+                with self.assertRaisesRegex(ValueError, 'unrelated PR'):
+                    self.backend.reconcile(self.job, 'OPEN_PR')
+                with self.assertRaisesRegex(ValueError, 'unrelated PR'):
+                    self.backend.step(self.job, 'OPEN_PR')
+        self.backend.api.assert_not_called()
 
     def test_missing_workflow_and_other_branch_dispatch_cannot_qualify_merge(self):
         self.backend.ref = Mock(return_value='c' * 40)

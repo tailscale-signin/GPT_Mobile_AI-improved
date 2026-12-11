@@ -925,8 +925,10 @@ internal object GitHubReviewComparison {
                     args(it)["review_inventory"] != JsonPrimitive(true) &&
                     // A pinned file page is comparison evidence, not a new PR identity.
                     // Its failure or foreign binding must not supersede metadata.
-                    !(args(it)["include_files"] != JsonPrimitive(false) &&
-                        (args(it)["expected_head_sha"] != null || args(it)["expected_base_sha"] != null)) &&
+                    !(
+                        args(it)["include_files"] != JsonPrimitive(false) &&
+                            (args(it)["expected_head_sha"] != null || args(it)["expected_base_sha"] != null)
+                        ) &&
                     (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == requestedPull.number &&
                     (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
             }

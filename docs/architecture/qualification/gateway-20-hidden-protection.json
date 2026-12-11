@@ -1,0 +1,18 @@
+{
+  "scenario": "Withhold publication when protection is unavailable",
+  "source_revision": "e9df0da8ccc230edd5d2e023814feb4401e12b40",
+  "environment": "Linux production draft promotion with anonymous GitHub REST and fixture GraphQL and account identity",
+  "scope": "The production draft promotion method blocked a write when the live selected base protection could not be read. Authenticated end-to-end publication and active rules visibility were outside the run.",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "head": "92c982a53e04cf233adaa33e739a04bf17b509c1",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "classic_protection_http_status": 401,
+  "promotion_dispatched": false,
+  "writes": 0,
+  "implementation_sha256": {
+    "gateway/v14/engineering_backend.py": "ec9ba81cb146b6221da521ded92a21b0bef9074ec4ae85e5214ee1f9c6885acf",
+    "gateway/v14/engineering_check_inventory.py": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5"
+  }
+}

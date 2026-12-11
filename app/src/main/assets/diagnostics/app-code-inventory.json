@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2484c255f5a8c0d2d8152c75a721fc24e2f0148f57ecd993ee0757c21bcf15c8",
+  "source_digest": "7f6d72d2b5693e156b0819932d5af50d23a7c54d15280f2b4576898d5df2126b",
   "file_count": 3719,
-  "indexed_line_count": 651906,
+  "indexed_line_count": 651923,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 78,
-      "indexed_line_count": 11104
+      "indexed_line_count": 11106
     },
     {
       "id": "models_and_profiles",
@@ -101,7 +101,7 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 122,
-      "indexed_line_count": 12784
+      "indexed_line_count": 12792
     },
     {
       "id": "github",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117323
+      "indexed_line_count": 117330
     },
     {
       "id": "authentication_service",
@@ -2930,8 +2930,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderEventAssemblers.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "9136857a625b3765427c7201eff52058ac7a6bd193a722616231f68b950e20d5",
-      "indexed_lines": 348
+      "sha256": "ba52cb99bd44584802fbeae449d506e07cde9559f5d7239d8e3fa2abbdcd8e72",
+      "indexed_lines": 350
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSession.kt",
@@ -12555,8 +12555,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "c80066b44e9dd64d40d8a2575a27d962ed55163a1dbe70135fe6368dc494f48f",
-      "indexed_lines": 1610
+      "sha256": "e80a10ef3c003c693846f4a22443325bacbd36b8aed4608baf63e1ccc940d64a",
+      "indexed_lines": 1618
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAICompletionDecoder.kt",
@@ -24889,8 +24889,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba",
-      "indexed_lines": 1728
+      "sha256": "ec9ba81cb146b6221da521ded92a21b0bef9074ec4ae85e5214ee1f9c6885acf",
+      "indexed_lines": 1733
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -24917,8 +24917,8 @@
       "path": "gateway/v14/engineering_check_inventory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "61dd5e1de217f889c9d0386a7f7104da7b49b02d2557225921da196b16458122",
-      "indexed_lines": 339
+      "sha256": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5",
+      "indexed_lines": 341
     },
     {
       "path": "gateway/v14/engineering_checkpoints.py",

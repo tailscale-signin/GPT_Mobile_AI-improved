@@ -124,7 +124,9 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
             if (usage != null || event.response.reasoningControlReceipt != null) {
                 add(
                     ProviderEvent.Usage(
-                        usage?.inputTokens, usage?.outputTokens, usage?.totalTokens,
+                        usage?.inputTokens,
+                        usage?.outputTokens,
+                        usage?.totalTokens,
                         reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 },
                         reasoningControlReceipt = event.response.reasoningControlReceipt,
                         providerResponseTiming = event.response.providerResponseTiming

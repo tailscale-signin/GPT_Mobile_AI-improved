@@ -685,6 +685,51 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', result['recovery_action'])
         self.assertFalse(any('/files?' in path for path, _, _ in self.requests))
 
+    def test_successful_required_check_with_an_unidentified_producer_blocks_promotion(self):
+        name = self.check['name']
+        self.rules = [{'type': 'required_status_checks', 'parameters': {
+            'required_status_checks': [{'context': name, 'integration_id': 17}]}}]
+        self.pages = [[dict(self.check, checkSuite={'app': {'databaseId': 17}}), self.check]]
+        self.pr['isDraft'] = True
+        result = self.backend.inspect(self.job)
+        self.assertEqual('UNOBSERVED', result['check_inventory']['required_check_policy']['state'])
+        self.assertEqual('BLOCKED', result['ci_verdict'])
+        self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', result['recovery_action'])
+        self.assertFalse(result['checks_passed'])
+        self.assertFalse(any('/files?' in path for path, _, _ in self.requests))
+
+    def test_draft_promotion_rereads_exact_revisions_and_policy_before_dispatch(self):
+        self.pr['isDraft'] = True
+        self.job['data']['readiness'] = self.backend.inspect(self.job)
+        writes = []
+        denied = False
+        baseline = dict(self.pr)
+
+        def observe_or_promote(path, method='GET', body=None, job=None, **kwargs):
+            if denied and '/rules/branches/' in path:
+                response = requests.Response()
+                response.status_code = 403
+                raise requests.HTTPError(response=response)
+            if path == '/graphql' and body['query'].startswith('mutation'):
+                writes.append(body['variables'])
+                return {'data': {'markPullRequestReadyForReview': {'pullRequest': {'isDraft': False}}}}
+            return self.api(path, method, body, job, **kwargs)
+
+        self.backend.api = observe_or_promote
+        denied = True
+        with self.assertRaisesRegex(ValueError, 'verified branch policy'):
+            self.backend.step(self.job, 'PROMOTE')
+        denied = False
+        for changed in ({'headRefOid': 'c' * 40}, {'baseRefOid': 'd' * 40}, {'id': 'other'},
+                        {'state': 'CLOSED'}, {'isDraft': False}):
+            self.pr = dict(baseline, **changed)
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, 'same open draft'):
+                self.backend.step(self.job, 'PROMOTE')
+        self.assertEqual([], writes)
+        self.pr = baseline
+        self.assertEqual({'promoted': True}, self.backend.step(self.job, 'PROMOTE'))
+        self.assertEqual([{'id': 'PR_7'}], writes)
+
     def test_duplicate_check_identity_and_disappearing_rollup_fail_closed(self):
         self.pages = [[dict(self.check, id='same')], [dict(self.check, id='same')]]
         with self.assertRaisesRegex(ValueError, 'duplicate'):

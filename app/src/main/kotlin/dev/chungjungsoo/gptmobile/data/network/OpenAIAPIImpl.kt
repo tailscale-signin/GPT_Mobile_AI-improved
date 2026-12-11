@@ -1332,12 +1332,20 @@ class OpenAIAPIImpl @Inject constructor(
                     null
                 }
                 val classifiedEvent = when (decoded) {
-                    is ResponseCompletedEvent -> if (responseIdentityConflict) decoded else decoded.copy(
-                        response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
-                    )
-                    is ResponseIncompleteEvent -> if (responseIdentityConflict) decoded else decoded.copy(
-                        response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
-                    )
+                    is ResponseCompletedEvent -> if (responseIdentityConflict) {
+                        decoded
+                    } else {
+                        decoded.copy(
+                            response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
+                        )
+                    }
+                    is ResponseIncompleteEvent -> if (responseIdentityConflict) {
+                        decoded
+                    } else {
+                        decoded.copy(
+                            response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
+                        )
+                    }
                     is ResponseErrorEvent -> {
                         val reportedMessage = effectiveConfig.readableProviderError(providerErrorDetails(data, decoded.message, effectiveConfig.token), decoded.code)
                         val classified = dev.chungjungsoo.gptmobile.data.network.error.ProviderStreamFailure.event(

@@ -104,6 +104,47 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["physicalRequestIds"] *= 2
         self.assertEqual("MET", self.qualify(changed)["benchmarkTargetStatus"])
 
+    def test_single_profile_rejects_nested_execution_aliases(self):
+        for kind in ("logical", "physical-hash", "invocation-hash", "provider-request", "generation", "readiness"):
+            with self.subTest(kind=kind):
+                changed = copy.deepcopy(self.three)
+                first = changed[1]["runs"][0]["samples"][0]
+                second = changed[2]["runs"][0]["samples"][0]
+                if kind == "logical":
+                    first["logicalRequestId"] = second["logicalRequestId"] = "shared-logical"
+                elif kind == "physical-hash":
+                    hashed = hashlib.sha256(first["physicalRequestIds"][0].encode()).hexdigest()
+                    second["rounds"] = [{"reasoningControls": [{"physicalAttemptIdHash": hashed}]}]
+                elif kind == "invocation-hash":
+                    first["invocationIds"] = ["shared-invocation"]
+                    hashed = hashlib.sha256(b"shared-invocation").hexdigest()
+                    second["rounds"] = [{"providerTimingObservations": [{"invocationIdHash": hashed}]}]
+                elif kind == "provider-request":
+                    first["providerRequestIdHash"] = "e" * 64
+                    second["rounds"] = [{"providerTimingObservations": [{"requestIdHash": "e" * 64}]}]
+                elif kind == "generation":
+                    receipt = {"generationIdHash": "f" * 64}
+                    first["rounds"] = [{"providerTimingObservations": [receipt]}]
+                    second["rounds"] = [{"reasoningControls": [receipt]}]
+                else:
+                    changed[1]["runs"][0]["readiness"] = {"probes": [{"sample": copy.deepcopy(second)}]}
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
+
+    def test_single_profile_accepts_same_sample_projections_but_not_changed_export(self):
+        changed = copy.deepcopy(self.three)
+        sample = changed[1]["runs"][0]["samples"][0]
+        hashed = hashlib.sha256(sample["physicalRequestIds"][0].encode()).hexdigest()
+        sample["rounds"] = [{"reasoningControls": [{"physicalAttemptIdHash": hashed}],
+                             "providerTimingObservations": [{"physicalAttemptIdHash": hashed}]}]
+        self.assertEqual("MET", self.qualify(changed + changed)["benchmarkTargetStatus"])
+        conflicting = copy.deepcopy(changed[1])
+        conflicting["runs"][0]["samples"][0]["logicalRequestId"] = "changed-logical"
+        with self.assertRaises(ValueError):
+            self.qualify(changed + [conflicting])
+
     def matrix_exports(self):
         matrix = []
         for uid in ["remote","local"]:

@@ -112,6 +112,42 @@ def inspect_run(run, targets):
     return checks
 
 
+def sample_execution_identities(sample):
+    """Join raw execution IDs and their hash projections without assuming a serving route."""
+    named = set()
+
+    def add(kind, value):
+        if isinstance(value, str) and value.strip():
+            named.add((kind, value))
+
+    physical = sample.get("physicalRequestIds")
+    physical = list(physical) if isinstance(physical, list) else []
+    physical.extend(r.get("physicalAttemptId") for r in sample.get("runtimeExecutions") or []
+                    if r.get("nativeEntered") is True)
+    for raw_kind, hash_kind, values in (
+            ("physical", "physicalAttemptIdHash", physical),
+            ("invocation", "invocationIdHash", sample.get("invocationIds") or [])):
+        if not isinstance(values, list):
+            continue
+        for value in values:
+            add(raw_kind, value)
+            if isinstance(value, str) and value.strip() and len(value) <= 256:
+                add(hash_kind, hashlib.sha256(value.encode()).hexdigest())
+    for key in ("attemptId", "logicalRequestId"):
+        add(key, sample.get(key))
+    for row in sample.get("rounds") or []:
+        for receipt in (row.get("providerTimingObservations") or []) + (row.get("reasoningControls") or []):
+            for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"):
+                add(key, receipt.get(key))
+    add("requestIdHash", sample.get("providerRequestIdHash"))
+    return frozenset(named)
+
+
+def run_execution_identities(run):
+    probes = [p["sample"] for p in (run.get("readiness") or {}).get("probes", []) if p.get("sample")]
+    return tuple(sample_execution_identities(sample) for sample in [*run.get("samples", []), *probes])
+
+
 def qualify(exports, revision, apk, profile):
     immutable_sha(revision)
     if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
@@ -144,21 +180,20 @@ def qualify(exports, revision, apk, profile):
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
                          for s in run.get("samples", [])]
-            signature = (signature, metrics.get(key, {}))
+            signature = (signature, metrics.get(key, {}), run_execution_identities(run))
             if key in rows and (rows[key] != row or immutable[key] != signature):
                 raise ValueError(f"Conflicting completed observations for {key}")
             rows[key], immutable[key] = row, signature
     owners = {}
-    for key, (samples, _) in immutable.items():
-        for index, (_, attempt, outcome, _, physical) in enumerate(samples):
-            owner = (key, index)
+    for key, (samples, _, identities) in immutable.items():
+        for _, attempt, outcome, _, physical in samples:
             if outcome == "PASSED" and (not isinstance(attempt, str) or not attempt.strip() or not physical
                                         or any(not isinstance(value, str) or not value.strip() for value in physical)):
                 rows[key]["checks"]["independentExecution"] = None
-            for kind, value in [("attempt", attempt), *(("request", value) for value in physical)]:
-                if not isinstance(value, str) or not value.strip():
-                    continue
-                previous = owners.setdefault((kind, value), owner)
+        for index, named in enumerate(identities):
+            owner = (key, index)
+            for identity in named:
+                previous = owners.setdefault(identity, owner)
                 if previous != owner:
                     rows[previous[0]]["checks"]["independentExecution"] = None
                     rows[key]["checks"]["independentExecution"] = None
@@ -190,16 +225,7 @@ def matrix_sample_evidence(run):
         rounds = sample.get("rounds") or []
         receipts = [r for r in sample.get("runtimeExecutions", []) if r.get("nativeEntered") is True]
         physical.update(r.get("physicalAttemptId") for r in receipts)
-        named = {("physical", value) for value in physical}
-        for field, values in (("physicalAttemptIdHash", physical), ("invocationIdHash", sample.get("invocationIds", []))):
-            named.update((field, hashlib.sha256(value.encode()).hexdigest()) for value in values
-                         if isinstance(value, str) and value.strip() and len(value) <= 256)
-        named.update((key, sample.get(key)) for key in ("attemptId", "logicalRequestId"))
-        for row in rounds:
-            for receipt in row.get("providerTimingObservations", []) + row.get("reasoningControls", []):
-                named.update((key, receipt.get(key)) for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"))
-        if sample.get("providerRequestIdHash"):
-            named.add(("requestIdHash", sample["providerRequestIdHash"]))
+        named = sample_execution_identities(sample)
         for key in named:
             if key[1] and owners.setdefault(key, identity) != identity:
                 complete = False

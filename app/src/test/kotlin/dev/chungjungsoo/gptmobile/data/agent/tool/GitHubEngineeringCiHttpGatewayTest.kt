@@ -63,14 +63,17 @@ class GitHubEngineeringCiHttpGatewayTest {
 
     @Test fun requiredChecksObserveTheSecondRulePageAndPreserveMaskedProtectionFailure() = runBlocking {
         val visits = mutableListOf<String>()
-        val gateway = GitHubEngineeringCiHttpGateway({ null }, api { path ->
-            visits += path
-            when {
-                path.endsWith("/protection") -> throw EngineeringApiException(404, null, "EXPLICIT_BRANCH_NOT_PROTECTED")
-                path.endsWith("page=1") -> JSONArray().apply { repeat(100) { put(JSONObject().put("type", "deletion")) } }.toString()
-                else -> """[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"late","integration_id":42}]}}]"""
+        val gateway = GitHubEngineeringCiHttpGateway(
+            { null },
+            api { path ->
+                visits += path
+                when {
+                    path.endsWith("/protection") -> throw EngineeringApiException(404, null, "EXPLICIT_BRANCH_NOT_PROTECTED")
+                    path.endsWith("page=1") -> JSONArray().apply { repeat(100) { put(JSONObject().put("type", "deletion")) } }.toString()
+                    else -> """[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"late","integration_id":42}]}}]"""
+                }
             }
-        })
+        )
         assertEquals(setOf(EngineeringRequiredCheck("late", 42)), gateway.requiredChecks("owner", "repo", "main"))
         assertTrue(visits.last().endsWith("page=2"))
         val denied = GitHubEngineeringCiHttpGateway({ null }, api { throw EngineeringApiException(404, null) })

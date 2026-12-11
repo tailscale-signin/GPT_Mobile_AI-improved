@@ -145,8 +145,7 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
         /** Exact wire bytes are the key; a projection or description edit invalidates its estimate. */
         internal fun schemaTokens(definition: AgentToolDefinition): Int = schemaTokens(definition, wireIdentity(definition))
 
-        @Synchronized private fun schemaTokens(definition: AgentToolDefinition, key: String): Int {
-            return costs[key] ?: ContextBudgetService.toolSchemaTokens(definition).also { rememberCost(key, it) }
-        }
+        @Synchronized private fun schemaTokens(definition: AgentToolDefinition, key: String): Int =
+            costs[key] ?: ContextBudgetService.toolSchemaTokens(definition).also { rememberCost(key, it) }
     }
 }

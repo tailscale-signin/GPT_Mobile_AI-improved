@@ -104,10 +104,12 @@ class GitHubGraphReadProgressTest {
         fun observe(position: Int, processed: Int, expected: Int, omitPosition: Boolean = false): Boolean? {
             val (call, result) = page(position)
             val body = (result.content as ToolResultContent.Json).value.jsonObject
-            val graph = JsonObject(body.getValue("graph").jsonObject + mapOf(
-                "processed_files" to JsonPrimitive(processed),
-                "expected_files" to JsonPrimitive(expected)
-            ))
+            val graph = JsonObject(
+                body.getValue("graph").jsonObject + mapOf(
+                    "processed_files" to JsonPrimitive(processed),
+                    "expected_files" to JsonPrimitive(expected)
+                )
+            )
             val fields = if (omitPosition) body - "prepared_through" - "index_cursor" else body
             return tracker.observe(call, result.copy(content = ToolResultContent.Json(JsonObject(fields + ("graph" to graph)))))
         }

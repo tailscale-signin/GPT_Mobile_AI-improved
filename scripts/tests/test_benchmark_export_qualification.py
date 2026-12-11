@@ -34,7 +34,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
                     "workload": f["workload"], "validatorVersion": f["validatorVersion"],
                     "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
-                    "terminalReceived": True, "dispositionOnly": False} for f in fixtures]
+                    "requestDispatched": True, "terminalReceived": True, "dispositionOnly": False} for f in fixtures]
         for sample, fixture in zip(samples, fixtures):
             if "intelligenceQuestions" in fixture:
                 sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
@@ -113,6 +113,35 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 result = self.qualify(changed)
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_terminal_flag_and_allocated_identity_cannot_replace_dispatch(self):
+        for field, value in (("requestDispatched", False), ("requestDispatched", None),
+                             ("requestAdmitted", False)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                sample = next(s for s in changed[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                checks = result["runs"]["n"]["checks"]
+                self.assertIsNone(checks["terminalEvidence"])
+                self.assertIsNone(checks["engineeringDelivered"])
+                self.assertIsNone(checks["visibleBudgetFailures"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_zero_budget_failures_requires_terminal_dispatch_for_entire_population(self):
+        for field, value in (("requestDispatched", False), ("terminalReceived", False),
+                             ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                sample = next(s for s in changed[1]["runs"][0]["samples"] if s["warmup"])
+                sample.update(outcome="FAILED")
+                sample[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
     def test_summary_cannot_replace_workload_or_validator_binding(self):

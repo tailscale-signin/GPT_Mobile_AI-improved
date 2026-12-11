@@ -39,9 +39,17 @@ def ratio_met(row, minimum):
 
 
 
+def terminal_dispatch_evidence(sample):
+    """An allocated request identity or terminal flag alone is not execution evidence."""
+    return (sample.get("requestDispatched") is True
+            and sample.get("requestAdmitted") is not False
+            and sample.get("terminalReceived") is True
+            and sample.get("dispositionOnly") is not True)
+
+
 def terminal_workflow_delivery(sample):
     if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
-            or sample.get("terminalReceived") is not True or sample.get("dispositionOnly") is True
+            or not terminal_dispatch_evidence(sample)
             or sample.get("outcome") not in {"PASSED", "FAILED"}):
         return None
     completed = (sample.get("toolAssessment") or {}).get("workflowCompleted")
@@ -165,7 +173,8 @@ def inspect_run(run, targets):
         count = targets.get(field)
         checks[field] = count == 0 if type(count) is int and count >= 0 else None
     observed = sum((s.get("failure") or {}).get("code", s.get("failureCategory")) == "OUTPUT_BUDGET_EXHAUSTED" for s in samples)
-    if targets.get("visibleBudgetFailures") != observed:
+    if (targets.get("visibleBudgetFailures") != observed
+            or observed == 0 and not all(terminal_dispatch_evidence(s) for s in samples)):
         checks["visibleBudgetFailures"] = None
     observations = []
     complete_questions = False
@@ -252,7 +261,7 @@ def qualify(exports, revision, apk, profile):
             # facts here instead of accepting a stale summary as qualification.
             if ((run.get("readiness") or {}).get("ready") is not True
                     or any(sample.get("outcome") == "PASSED" and
-                           (sample.get("terminalReceived") is not True or sample.get("dispositionOnly"))
+                           not terminal_dispatch_evidence(sample)
                            for sample in run.get("samples", []))):
                 checks["terminalEvidence"] = None
             settings = run.get("matchedProfileKey")
@@ -314,7 +323,7 @@ def matrix_sample_evidence(run):
                 complete = False
         if index >= len(run.get("samples", [])) or sample.get("warmup"):
             continue
-        if not any(physical) or sample.get("dispositionOnly") or sample.get("terminalReceived") is not True:
+        if not any(physical) or not terminal_dispatch_evidence(sample):
             complete = False
         if local is True:
             if not receipts:

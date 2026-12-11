@@ -272,17 +272,21 @@ class CompletionTests(unittest.TestCase):
         source = 'name: Test\non:\n  push:\n    branches: [main]\n    paths: ["gateway/**"]\n  workflow_dispatch:\njobs: {}\n'
         blob = blob_sha(source)
         self.job['data']['merge_method_receipt'] = {'method': 'squash', 'merge_sha': 'b' * 40, 'confirmed': True}
-        self.backend.tree = Mock(return_value={'.github/workflows/test.yml': {'sha': blob}})
+        workflow = '.github/workflows/test.yml'
+        tree = {workflow: ('blob', '100644', blob)}
+        self.backend.reconciliation_tree = Mock(side_effect=lambda job, tree_sha:
+            tree if tree_sha == 'c' * 40 else dict(tree, **{'gateway/file.py': ('blob', '100644', 'e' * 40)}))
         def api(url, **kwargs):
-            if '/commits/' in url:
-                return {'sha': 'b' * 40, 'parents': [{'sha': 'a' * 40}]}
-            if '/compare/' in url:
-                return {'status': 'ahead', 'merge_base_commit': {'sha': 'a' * 40}, 'files': [{'filename': 'gateway/file.py'}]}
+            if url.endswith('/git/commits/' + 'b' * 40):
+                return {'sha': 'b' * 40, 'tree': {'sha': 'd' * 40}, 'parents': [{'sha': 'a' * 40}]}
+            if url.endswith('/git/commits/' + 'a' * 40):
+                return {'sha': 'a' * 40, 'tree': {'sha': 'c' * 40}}
+            self.assertTrue(url.endswith('/git/blobs/' + blob))
             return {'encoding': 'base64', 'size': len(source), 'content': base64.b64encode(source.encode()).decode()}
         self.backend.api = api
         contract = expected(self.backend, self.job)
-        self.assertEqual('.github/workflows/test.yml', contract['workflows'][0]['path'])
-        self.backend.tree.assert_called_once_with(self.job, 'b' * 40)
+        self.assertEqual([workflow], [row['path'] for row in contract['workflows']])
+        self.assertEqual(1, contract['changed_path_count'])
         filters = push_filters(source)
         self.assertFalse(applies(filters, 'other', ['gateway/file.py']))
         self.assertFalse(applies(filters, 'main', ['docs/file.md']))
@@ -298,6 +302,47 @@ class CompletionTests(unittest.TestCase):
         for receipt in (None, {'method': 'rebase', 'merge_sha': 'b' * 40, 'confirmed': True}):
             self.job['data']['merge_method_receipt'] = receipt
             with self.assertRaisesRegex(WorkflowContractError, 'push-before'):
+                expected(self.backend, self.job)
+
+    def test_reconciled_squash_discovers_workflows_across_large_merge(self):
+        from v14.engineering_workflows import expected, WorkflowContractError
+        pull, merge = self.squash_reconciliation_fixture()
+        self.backend.api = Mock(side_effect=[deepcopy(merge), deepcopy(pull)])
+        self.job['data'].update(self.backend.reconcile_merge(self.job, pull))
+        parent = merge['parents'][0]['sha']
+        old_tree = '1' * 40
+        triggers = ['old/name.txt', 'new/name.txt', 'bin/tool', 'vendor/submodule', 'never.txt']
+        contents = {f'.github/workflows/test-{i}.yml': f'on:\n  push:\n    paths: ["{path}"]\n'
+                    for i, path in enumerate(triggers)}
+        blobs = {blob_sha(value): value.encode() for value in contents.values()}
+        previous = {path: ('blob', '100644', blob_sha(value)) for path, value in contents.items()}
+        file_entry = ('blob', '100644', '2' * 40)
+        previous.update({'old/name.txt': file_entry, 'bin/tool': file_entry,
+                         'vendor/submodule': ('commit', '160000', '3' * 40)})
+        current = dict(previous)
+        current['new/name.txt'] = current.pop('old/name.txt')
+        current['bin/tool'] = ('blob', '100755', file_entry[2])
+        current['vendor/submodule'] = ('commit', '160000', '4' * 40)
+        current.update({f'src/file-{i}': file_entry for i in range(4000)})
+
+        def api(path, **kwargs):
+            if path.endswith('/git/commits/' + merge['sha']):
+                return merge
+            if path.endswith('/git/commits/' + parent):
+                return {'sha': parent, 'tree': {'sha': old_tree}}
+            raw = blobs[path.rsplit('/', 1)[1]]
+            return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+
+        self.backend.api = api
+        self.backend.reconciliation_tree = Mock(side_effect=[previous, current])
+        contract = expected(self.backend, self.job)
+        self.assertEqual(4004, contract['changed_path_count'])
+        self.assertEqual((parent, old_tree, merge['tree']['sha']), tuple(
+            contract[key] for key in ('parent_sha', 'before_tree', 'after_tree')))
+        self.assertEqual(list(contents)[:-1], [item['path'] for item in contract['workflows']])
+        for inventories in ((None, current), (previous, None)):
+            self.backend.reconciliation_tree.side_effect = inventories
+            with self.assertRaisesRegex(WorkflowContractError, 'path coverage'):
                 expected(self.backend, self.job)
 
     def test_cancelled_or_expired_command_is_never_launched(self):
@@ -343,9 +388,17 @@ class CompletionTests(unittest.TestCase):
         self.backend.paged = Mock(return_value=[run])
         first = inspect(self.backend, self.job)
         self.assertEqual('PENDING', first['status'])
-        first['observed_at'] -= 30
         self.job['data']['post_merge'] = first
-        self.assertEqual('PASSED', inspect(self.backend, self.job)['status'])
+        for elapsed in (5, 12, 19, 20):
+            with patch('v14.engineering_post_merge.time.time', return_value=first['observed_at'] + elapsed):
+                result = inspect(self.backend, self.job)
+            self.assertEqual('PASSED' if elapsed == 20 else 'PENDING', result['status'])
+            self.job['data']['post_merge'] = result
+        run['run_attempt'] = 2
+        with patch('v14.engineering_post_merge.time.time', return_value=first['observed_at'] + 40):
+            retry = inspect(self.backend, self.job)
+        self.assertEqual(('PENDING', retry['observed_at']), (retry['status'], retry['green_since']))
+        self.job['data']['post_merge'] = retry
         run['conclusion'] = 'failure'
         failed = inspect(self.backend, self.job)
         self.assertTrue(failed['merged'])

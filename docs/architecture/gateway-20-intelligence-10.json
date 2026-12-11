@@ -1331,7 +1331,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "original-mutation",
-            "lost-pull-creation"
+            "lost-pull-creation",
+            "post-merge-large-squash"
           ]
         },
         {
@@ -3324,7 +3325,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "post-merge-revision"
+            "post-merge-revision",
+            "post-merge-large-squash"
           ]
         }
       ]
@@ -5831,10 +5833,10 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_engineering_completion.py",
       "case": "test_post_merge_needs_exact_revision_stable_inventory_and_green_runs",
-      "scope": "Post-merge verification requires a stable run inventory and the exact merged revision. A failed or unrelated run cannot certify completion.",
+      "scope": "Repeated observations qualify the same successful main push run after twenty seconds. A replacement attempt restarts the interval. A failed, unrelated or unreachable revision cannot certify completion.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_completion.py": "5c0057e685ae34e255b248c4950db63d3dc4a94c5333b2c07387653ce3b52010",
-        "gateway/v14/engineering_post_merge.py": "2749532cfc469e30ce1e6550cccf79d0f3dc23e1fddcca92bf07500decac7612"
+        "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
+        "gateway/v14/engineering_post_merge.py": "0480c7807f0284e421a8c1c2facc4224e9cd55a538634b2f10de5c41d8cf0b59"
       }
     },
     "restart-read": {
@@ -6114,7 +6116,7 @@
       "case": "test_changed_head_base_draft_or_identity_stops_merge_with_or_without_journal",
       "scope": "At the last dispatch boundary, a changed head or base, a closed or draft PR, and a different PR number are rejected with only a GET, whether an operation journal is installed or absent.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_completion.py": "5c0057e685ae34e255b248c4950db63d3dc4a94c5333b2c07387653ce3b52010",
+        "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
         "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
       }
     },
@@ -6124,7 +6126,7 @@
       "case": "test_current_selection_dispatches_with_approved_head_in_both_modes",
       "scope": "A matching live open PR dispatches with the approved SHA in both modes. Only the journaling mode attaches recovery context.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_completion.py": "5c0057e685ae34e255b248c4950db63d3dc4a94c5333b2c07387653ce3b52010",
+        "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
         "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
       }
     },
@@ -6135,7 +6137,7 @@
       "scope": "Gateway reconciles a matching REST pull observation without a second write and rejects missing or foreign author, marker, branch, or repository identity.",
       "sha256": {
         "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba",
-        "gateway/tests/test_gateway_engineering_completion.py": "5c0057e685ae34e255b248c4950db63d3dc4a94c5333b2c07387653ce3b52010"
+        "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b"
       }
     },
     "public-file-transport-resume": {
@@ -6171,6 +6173,17 @@
       "scope": "Gateway rejects concurrent edits that overlap accepted review paths, including renamed paths or a directory replaced by a file. A disjoint descendant remains eligible without a write.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "b6baa7d8fda42bf7731f8104036f40e78a82dd290a6d5fc37bb9281818293697",
+        "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
+      }
+    },
+    "post-merge-large-squash": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_completion.py",
+      "case": "test_reconciled_squash_discovers_workflows_across_large_merge",
+      "scope": "The production merge reconciliation and workflow selector resolve a lost squash response and compare two complete tree inventories with 4,004 changed paths. Rename endpoints, mode and submodule changes select their workflows. An incomplete tree blocks qualification. GitHub responses are fixtures.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
+        "gateway/v14/engineering_workflows.py": "f268502e86f6fc6aa699f76f302a67320647a6080f978d894530849ff1f98a9a",
         "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
       }
     }
@@ -6381,7 +6394,8 @@
       ],
       "related_host_evidence": [
         "original-mutation",
-        "lost-pull-creation"
+        "lost-pull-creation",
+        "post-merge-large-squash"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },

@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "a771ce454db18da1177ecc1dbaeb2473e81ed5820790b6a07aeed548ac501ad9"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "45ac33176e4f66e83f39c9740c302376fe06c8f22ee7b9e2a7b2d5f3d532996d"
-    val fileCount: Int = 3708
-    val lineCount: Int = 649052
+    val sourceDigest: String = "4365f33a0eade142b53c1c109a5bd70e7baf60c037d74b765030c4be2962d684"
+    val fileCount: Int = 3709
+    val lineCount: Int = 649151
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -42,12 +42,12 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5291),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 112, 15586),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 126, 20132),
-        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 179, 31697),
+        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 179, 31698),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 58, 8428),
         AppAuditSourceArea("voice_and_media", "Voice and media", 278, 48124),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 322, 116414),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 323, 116512),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3120),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6627),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2895)

@@ -90,10 +90,6 @@ def install_engineering_routes(app, service):
             return JSONResponse({'error': {'code': 'conversation_conflict', 'command_outcome_unknown': True, 'retryable': False}}, status_code=409)
         except ConversationConflict as error:
             return JSONResponse({'error': error.error_payload()}, status_code=409)
-        except PublicGitHubRateLimited:
-            return JSONResponse({'error': {'code': 'public_github_rate_limited',
-                                           'message': 'GitHub limited public repository requests. Retry later or connect GitHub in Gateway Settings.',
-                                           'retryable': True}}, status_code=429)
         except PermissionError:
             return JSONResponse({'error': {'code': 'engineering_scope_required'}}, status_code=403)
         except (ValueError, KeyError, TypeError) as error:
@@ -115,6 +111,8 @@ def install_engineering_routes(app, service):
             else:
                 headers = GitHubApiGovernor._headers(response.headers)
                 code = 'GITHUB_PRIMARY_RATE_LIMITED' if str(headers.get('x-ratelimit-remaining')) == '0' else 'GITHUB_SECONDARY_RATE_LIMITED'
+            if isinstance(error, PublicGitHubRateLimited):
+                code = 'public_github_rate_limited'
             # Convert before multiplying: a finite server wait can overflow a
             # floating-point millisecond value. Integer arithmetic preserves the
             # full wait (bounded by the accepted finite float), never an early retry.

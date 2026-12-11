@@ -82,7 +82,11 @@ class GraphIndexJobs:
         if not getattr(self.service, 'authorized', lambda value: True)(principal):
             raise PermissionError('Repository map access was revoked')
         namespace, _, _, _ = self.service.authorize(principal, request)
-        return namespace, 'graph_index_' + identity('durable-index-v1', namespace, request['commit_sha'])
+        return namespace, self._key(namespace, request['commit_sha'])
+
+    @staticmethod
+    def _key(namespace, commit_sha):
+        return 'graph_index_' + identity('durable-index-v1', namespace, commit_sha)
 
     @staticmethod
     def _request(request):
@@ -107,7 +111,12 @@ class GraphIndexJobs:
         return {name: job.get(name) for name in fields}
 
     def status(self, principal, request):
-        _, key = self._scope(principal, request)
+        namespace, _ = self._scope(principal, request)
+        return self.status_in_scope(namespace, request['commit_sha'])
+
+    def status_in_scope(self, namespace, commit_sha):
+        # The caller has already authorized this namespace and revision during this request.
+        key = self._key(namespace, commit_sha)
         return self.view(self._transaction(lambda db: self._read(db, key)))
 
     def handle(self, principal, request):

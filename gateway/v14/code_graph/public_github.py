@@ -20,7 +20,7 @@ class PublicRepositoryUnavailable(Exception):
     """The selected repository could not be verified as public."""
 
 
-class PublicGitHubRateLimited(Exception):
+class PublicGitHubRateLimited(requests.HTTPError):
     """GitHub throttled an anonymous request."""
 
 
@@ -36,7 +36,7 @@ def anonymous_get(url, *, headers=None):
 def require_ok(response):
     if response.status_code == 429 or (response.status_code == 403 and (
             response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
-        raise PublicGitHubRateLimited()
+        raise PublicGitHubRateLimited(response=response)
     response.raise_for_status()
     if response.status_code != 200:
         raise ValueError('Unexpected public GitHub response')
@@ -114,6 +114,8 @@ class PublicGitHubReader:
                 root = archive.infolist()[0].filename.split('/', 1)[0]
                 self._source = (archive, root)
                 self._archive = stack.pop_all()
+            except PublicGitHubRateLimited:
+                raise
             except (IndexError, OSError, requests.RequestException, ValueError, zipfile.BadZipFile):
                 # Oversize or unavailable archives can still use pinned raw files.
                 pass

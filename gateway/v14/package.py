@@ -97,6 +97,7 @@ REQUIRED.update({
     'v14/job_catalog.py',
     'v14/mcp_protocol.py',
     'v14/signed_mcp_manifest.py',
+    'v14/pull_change_review.py',
     'v14/operator_schedule.py',
     'v14/prefix_cache.py',
     'v14/private_inference.py',

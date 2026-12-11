@@ -1,4 +1,5 @@
 """Durable engineering state machine and supervisor. No model can grant approval."""
+from v14.pull_change_review import current_review
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import validate_policy
 import json
@@ -94,10 +95,19 @@ def principal_authorized(config, principal, devices):
 
 
 def validate_request(request):
-    allowed = {'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles'}
+    allowed = {'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'review_scope_paths'}
     if not isinstance(request, dict) or set(request) - allowed:
         raise ValueError('Unsupported engineering request fields')
     result = dict(request)
+    if 'review_scope_paths' in result:
+        from v14.engineering_backend import safe_path
+        paths = result['review_scope_paths']
+        if not isinstance(paths, list) or not 1 <= len(paths) <= 256:
+            raise ValueError('Review scope requires 1 to 256 literal paths or directory prefixes')
+        for path in paths:
+            safe_path(path.removesuffix('/') if isinstance(path, str) else path)
+        if len(set(paths)) != len(paths):
+            raise ValueError('Duplicate review scope path')
     if 'specialist_roles' in result:
         from v14.engineering_specialists import ROLES
         roles = result['specialist_roles']
@@ -2147,6 +2157,7 @@ def public_job(job):
             'milestones_completed': completed, 'milestones_total': 2 if accepted_scope(job['request']) != 'implement' else len(PHASES) - 2,
             'repair_attempts': sum(job['repairs'].values()), 'pr': data.get('pr'), 'pr_url': data.get('pr_url'),
             'head_sha': data.get('head_sha'), 'changed_files': readiness.get('changed_files', data.get('changed_paths', [change['path'] for change in data.get('changes', [])])),
+            'change_review': current_review(data),
             **({'changed_file_coverage': readiness['changed_file_coverage']} if 'changed_file_coverage' in readiness else {}),
             'tests': readiness.get('checks', []), 'checks_passed': readiness.get('checks_passed', False),
             'ci_observation': {'revision': readiness.get('head_sha'), 'verdict': readiness.get('ci_verdict'),

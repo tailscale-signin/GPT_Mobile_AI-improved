@@ -260,6 +260,33 @@ class IndexJobTests(unittest.TestCase):
         self.assertNotIn('private source', json.dumps(result))
         self.assertIsNone(self.jobs._take())
 
+    def test_anonymous_quota_preserves_the_accepted_index_across_restart(self):
+        from v14.code_graph.public_github import PublicGitHubRateLimited, require_ok
+
+        self.clock = 1_800_000_000
+        self.enqueue()
+        self.step()
+        upstream = requests.Response()
+        upstream.status_code = 403
+        upstream.headers.update({'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': str(self.clock + 300)})
+        with self.assertRaises(PublicGitHubRateLimited) as raised:
+            require_ok(upstream)
+        self.jobs._failure(self.jobs._take(), raised.exception)
+        replacement = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            waiting = replacement.status('principal', self.request)
+            self.assertEqual(('QUEUED', self.clock + 300, 1), (waiting['state'], waiting['retry_at'], waiting['completed_files']))
+            self.clock += 299
+            self.assertIsNone(replacement._take())
+            self.clock += 1
+            resumed = replacement._take()
+            self.assertEqual(0, resumed['attempts'])
+            replacement._step(resumed)
+            complete = replacement.status('principal', self.request)
+            self.assertEqual((waiting['id'], 'COMPLETED', ['request-1']), (complete['id'], complete['state'], complete['accepted_request_ids']))
+        finally:
+            replacement.close()
+
     def test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset(self):
         self.enqueue()
         self.step()

@@ -534,6 +534,15 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(['earlier_fix.kt', 'current_fix.kt'], result['changed_files'])
         self.assertEqual(3, sum(path == '/graphql' for path, _, _ in self.requests))
 
+    def test_inspection_returns_revision_bound_change_review(self):
+        self.job['request']['review_scope_paths'] = ['current_fix.kt']
+        observed = self.backend.inspect(self.job)
+        review = observed['change_review']
+        self.assertEqual(observed['head_sha'], review['head_sha'])
+        self.assertEqual(2, review['observed_files'])
+        self.assertEqual(2, review['subsystems'][0]['files'])
+        self.assertEqual([{'path': 'earlier_fix.kt'}], review['scope_review']['examples'])
+
     def test_1001_checks_preserve_last_page_acceptance_with_bounded_preview(self):
         self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
                        for i in range(100)] for page in range(10)] + [[self.check]]
@@ -589,7 +598,7 @@ class EngineeringBackendTests(unittest.TestCase):
 
     def test_offline_changed_files_do_not_grant_merge_readiness(self):
         with patch('v14.pull_file_inventory.collect', return_value=(['one', 'two'], {
-                'observed_unique': 2, 'expected': 2, 'complete': False,
+                'observed_unique': 2, 'expected': 2, 'complete': False, 'base_sha': self.pr['baseRefOid'], 'head_sha': self.pr['headRefOid'],
                 'remote_revision_revalidated': False, 'local_inventory_complete': True,
                 'source': 'APPROVED_GIT_MIRROR_OFFLINE'})):
             result = self.backend.inspect(self.job)

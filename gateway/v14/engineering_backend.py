@@ -4,6 +4,7 @@ Credentials are resolved on the host for every request. The model can return
 bounded file edits and review findings; it cannot issue arbitrary HTTP or shell
 commands, approve a merge, modify repository policy, or choose a destination.
 """
+from v14.pull_change_review import summarize as summarize_pull_changes
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import resolve_policy, exploration_role, validate_options, validate_selection, OPTIONS_INSTRUCTION, SELECTION_INSTRUCTION
 import base64
@@ -1451,6 +1452,7 @@ class GitHubEngineeringBackend:
             from v14.pull_file_inventory import collect
             result['changed_files'], coverage = collect(self, job, result['pr'], result['base_sha'], result['head_sha'], artifacts=self.private_artifacts)
             result['changed_file_coverage'] = coverage
+            result['change_review'] = summarize_pull_changes(result['changed_files'], coverage, result['pr'], job['request'].get('review_scope_paths'))
             if not coverage['complete']:
                 if coverage.get('remote_revision_revalidated') is False:
                     message = (f"Retained {coverage['observed_unique']} of {coverage['expected']} distinct files at the pinned revision. "

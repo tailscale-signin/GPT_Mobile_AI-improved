@@ -425,11 +425,11 @@ class GraphService:
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}
             elif self._index_jobs is not None:
-                result['index_job'] = self.index_jobs.status(principal, request)
+                result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
             result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head, access_scope=namespace,
                                   maintenance=self.maintenance.status(namespace)), request.get('budget_bytes', 16000))
-            if not self.public and self.backend.api('/user')['id'] != actor:
-                raise PermissionError('GitHub account changed during graph retrieval')
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository graph authorization changed during retrieval')
             self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
             return result
         if action == 'unreachable':
@@ -468,7 +468,7 @@ class GraphService:
                         'graph': {'repository': request['repository'], 'branch': request['branch'], 'commit_sha': request['commit_sha'],
                                   'processing_complete': False, 'coverage_complete': False, 'complete': False}}
                 if action == 'status' and self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status(principal, request)
+                    result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
                 return result
             graph = None if action in {'status', 'metrics'} else self.resolved(namespace, snapshot)[0]
             notes = lambda: self.store.notes(namespace, snapshot, request.get('query', ''))
@@ -478,7 +478,7 @@ class GraphService:
                 result = {'has_more': bool(cursor), 'index_cursor': cursor,
                           'issues': [{'path': p, 'status': f['status'], 'warnings': f['warnings']} for p, f in snapshot['fragments'].items() if f['status'] != 'indexed'][:50]}
                 if self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status(principal, request)
+                    result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
             elif action == 'query':
                 related = [{**{key: note[key] for key in ('id', 'kind', 'sha', 'review_required', 'historical', 'same_commit') if key in note},
                             'content_preview': note.get('content', '')[:200], 'full_content_action': 'notes'} for note in self.store.notes(namespace, snapshot, request.get('query', ''), relevant_only=True)[:4]]

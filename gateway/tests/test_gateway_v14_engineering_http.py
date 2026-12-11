@@ -179,6 +179,19 @@ class EngineeringHTTPTests(unittest.TestCase):
                 self.assertEqual(upstream, error['upstream_http_status'])
             self.assertNotIn('private', response.text)
 
+    def test_public_graph_returns_anonymous_provider_reset_and_origin(self):
+        from v14.code_graph.public_github import PublicGitHubRateLimited
+        upstream = Response()
+        upstream.status_code = 403
+        upstream.headers.update({'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1800000900'})
+        with patch.object(self.service.graph, 'execute', side_effect=PublicGitHubRateLimited(response=upstream)), \
+                patch('v14.engineering_routes.time.time', return_value=1_800_000_000):
+            response = self.client.post('/gateway/engineering/graph', json={'action': 'status'}, headers=self.headers)
+        self.assertEqual(429, response.status_code)
+        self.assertEqual('900', response.headers['Retry-After'])
+        self.assertEqual(1_800_000_900, response.json()['error']['retry_at_epoch_seconds'])
+        self.assertEqual('public_github_rate_limited', response.json()['error']['code'])
+
     def test_extreme_finite_rate_wait_preserves_full_deadline_without_overflow(self):
         for wait in (1e308, sys.float_info.max):
             failure = HTTPError('private upstream detail')

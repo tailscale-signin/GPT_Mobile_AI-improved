@@ -5860,7 +5860,9 @@
         "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
         "qualifier_sha256": "9c1ab48f4e23a9170ecf39b6ef0e36b2215372c79e2e38501d931413a59982dd",
         "qualifier_line_endings": "CRLF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015698"
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015698",
+        "artifact_id": 16483061697,
+        "artifact_archive_sha256": "07f9161d4a94dd33a42e2df597420fe43baeb082ba105c5100774dc38daec1bd"
       },
       "previous_end_to_end_attempts": [
         {
@@ -5910,7 +5912,9 @@
         "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
         "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab",
         "qualifier_line_endings": "LF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015505"
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015505",
+        "artifact_id": 16482982990,
+        "artifact_archive_sha256": "13187098d7750cf02053c054185b1d4cb5b4196109848d0f12399c2a5265a39a"
       },
       "previous_end_to_end_attempts": [
         {
@@ -5919,7 +5923,14 @@
           "path": "docs/architecture/qualification/gateway-20-live-index-initial.json",
           "sha256": "848eebfa503deb3f7814ff53fd1ad11b124e33d74dd1873a073dd001294f2c34"
         }
-      ]
+      ],
+      "cross_revision_benchmark_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-incremental-index.json",
+        "sha256": "b4bc0525eb30c8590fe76ff18377a37d6ee007905ad98a5e2493a688a12c8c3b",
+        "source_revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
+        "qualifier": "scripts/validation/benchmark_gateway_incremental_index.py",
+        "qualifier_sha256": "73aa9adf759d935de56642ebc2f00c10367d3ff3f08f96531ca92d7557b5849e"
+      }
     },
     {
       "scenario": "Inspect thousands of changed files",

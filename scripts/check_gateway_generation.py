@@ -74,6 +74,19 @@ def validate(document, root):
                     or recorded['cumulative_files_per_batch'][-1] != recorded['processed']
                     or recorded['processing_complete'] != (recorded['processed'] == recorded['expected'])):
                 raise ValueError('Invalid repository index benchmark receipt')
+        if benchmark := row.get('cross_revision_benchmark_receipt'):
+            raw = source(benchmark['path']).read_bytes()
+            measured = json.loads(raw)
+            incremental = measured['incremental']
+            changed, shared = measured['changed_or_added'], measured['shared_path_and_blob_pairs']
+            if (hashlib.sha256(raw).hexdigest() != benchmark['sha256']
+                    or benchmark['source_revision'] != measured['source_revision']
+                    or hashlib.sha256(source(benchmark['qualifier']).read_bytes()).hexdigest()
+                    != benchmark['qualifier_sha256'] or measured['qualifier_sha256'] != benchmark['qualifier_sha256']
+                    or len(set(measured['input_revisions'])) != 2 or shared < 2000 or changed < 1
+                    or incremental['files'] != shared + changed or incremental['metrics']['cache_hits'] != shared
+                    or incremental['metrics']['parsed_files'] != changed or incremental['source_reads'] > changed):
+                raise ValueError('Invalid cross-revision index benchmark receipt')
         if row['end_to_end_status'] != 'NOT_QUALIFIED':
             receipt = row.get('end_to_end_receipt') or {}
             if (not receipt.get('environment') or not receipt.get('revision')

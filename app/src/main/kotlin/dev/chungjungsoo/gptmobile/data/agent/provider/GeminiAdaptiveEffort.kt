@@ -74,7 +74,7 @@ internal object GeminiAdaptiveEffort {
             constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
             !constraints.allowReasoning ||
             constraints.sourceTranslation ||
-            constraints.requestRole !in setOf(null, "primary", "synthesis")
+            constraints.requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness")
         ) {
             return null
         }

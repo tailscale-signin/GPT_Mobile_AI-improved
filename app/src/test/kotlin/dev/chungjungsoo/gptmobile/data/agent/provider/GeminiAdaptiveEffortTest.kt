@@ -74,6 +74,29 @@ class GeminiAdaptiveEffortTest {
         assertFalse(GeminiAdaptiveEffort.explicitOff(endpoint, id, pro.copy(allowReasoning = false)))
     }
 
+    @Test fun benchmarkRolesUseTheSameNativeLevelsAsChatWithoutOverridingRestrictions() {
+        val id = "gemini-3-flash-preview"
+        val expected = listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH")
+        for (role in listOf("primary", "synthesis", "benchmark", "benchmark-readiness")) {
+            assertEquals(
+                expected,
+                IntelligenceEffort.entries.map {
+                    GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it, requestRole = role))
+                }
+            )
+            val scoped = pro.copy(requestRole = role)
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, false, scoped))
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(allowReasoning = false)))
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(reasoningModeOverride = ReasoningMode.OFF)))
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(reasoningModeOverride = ReasoningMode.ON)))
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(maximizeReasoning = true)))
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(intelligenceEffort = null)))
+        }
+        for (role in listOf("title", "assist", "reviewer", "unknown")) {
+            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(requestRole = role)))
+        }
+    }
+
     @Test fun levelDtoOmitsBudgetAndPreservesExistingOutputCapAndSchema() {
         val config = dev.chungjungsoo.gptmobile.data.dto.google.request.GenerationConfig(
             maxOutputTokens = 4096,

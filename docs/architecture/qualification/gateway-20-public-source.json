@@ -1,9 +1,9 @@
 {
   "scope": "Gateway HTTP route exercised in-process on Linux with disposable local test state and real anonymous provider requests. All response pages were reassembled and checked against the pinned blob.",
   "source_sha256": {
-    "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+    "gateway/v14/code_graph/service.py": "c98e81f7a6494fef284fd36bae4aa76f0eb87e87847da9cb00bfd51badb1c905",
     "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50",
-    "gateway/v14/engineering_routes.py": "d4388cceb55ddf3b8164afb8a7cda71241b36c6b4d0183d53c24144b6c749b6f"
+    "gateway/v14/engineering_routes.py": "a82b48078b8e88deb1df819d558eae4bccd03b828b244c9f51c8513de0b6527e"
   },
   "observations": [
     {

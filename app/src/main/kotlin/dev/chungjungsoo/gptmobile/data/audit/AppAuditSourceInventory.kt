@@ -10,7 +10,7 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "a771ce454db18da1177ecc1dbaeb2473e81ed5820790b6a07aeed548ac501ad9"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "3e6b21eed87f4e1c74ea546dfc76836a0fe2a9b9bd70a70feb0b716f05b9855e"
+    val sourceDigest: String = "0985a03248e1d50823cc3da3e0d610e8d949e7939cf6c64a7fd3f1ab950d4cc9"
     val fileCount: Int = 3707
     val lineCount: Int = 648733
     val lineCoverageAvailable: Boolean = false

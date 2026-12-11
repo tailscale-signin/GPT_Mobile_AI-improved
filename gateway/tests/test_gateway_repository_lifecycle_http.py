@@ -49,6 +49,7 @@ class RepositoryLifecycleHTTPTests(unittest.TestCase):
         self.assertEqual(200, response.status_code, response.text)
         value = response.json()
         self.assertTrue(value['features']['repository_lifecycle_v1'])
+        self.assertEqual([], value['code_graph']['public_file_providers'])
         self.assertFalse(value['copilot_tasks']['enabled'])
         self.assertEqual(['clone_repository', 'import_repository'], value['repository_operations']['operations'])
         self.assertEqual(['history'], value['repository_operations']['copy_modes'])

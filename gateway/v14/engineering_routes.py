@@ -51,7 +51,7 @@ def install_engineering_routes(app, service):
         user = request.state.principal
         if user.engineering_allowed:
             return principal(request), False
-        if service.public_graph is None or 'tools' not in user.scopes:
+        if getattr(service, 'public_graph', None) is None or 'tools' not in user.scopes:
             raise PermissionError('Repository map access is required')
         if request.method == 'POST':
             verify_mutation_identity(request.headers, user.id, service.store.conversations.gateway_id)
@@ -212,7 +212,7 @@ def install_engineering_routes(app, service):
                                            'enabled': readiness['graph_ready'], 'incremental': True, 'source_level_only': True,
                                            'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True,
                                            'repository_sync': 1, 'automatic_branch_maintenance': True,
-                                           'public_file_providers': sorted(repository_providers.PROVIDERS) if service.public_graph is not None else [],
+                                           'public_file_providers': sorted(repository_providers.PROVIDERS) if getattr(service, 'public_graph', None) is not None else [],
                                            'access': connection}}
             if public_only:
                 # These callers have access to public maps, with no visibility into
@@ -370,7 +370,7 @@ def install_engineering_routes(app, service):
             owner, public_only = graph_principal(request)
             payload = await body(request)
             public_file = payload.get('action') == 'public_source'
-            public_reader = service.public_graph
+            public_reader = getattr(service, 'public_graph', None)
             if public_file and public_reader is None:
                 return JSONResponse({'error': {'code': 'public_repository_maps_disabled'}}, status_code=412)
             readiness = await thread_call(service.readiness, public_only=True) if public_only or public_file else await thread_call(service.readiness)
@@ -389,7 +389,7 @@ def install_engineering_routes(app, service):
                     if status == 429:
                         return JSONResponse({'error': {'code': 'public_provider_rate_limited', 'retryable': True}}, status_code=429)
                     return JSONResponse({'error': {'code': 'public_provider_unavailable', 'retryable': True}}, status_code=503)
-            reader = service.public_graph if connection == 'public_only' else service.graph
+            reader = public_reader if connection == 'public_only' else service.graph
             try:
                 return await thread_call(reader.execute, owner, payload)
             except PublicRepositoryUnavailable:

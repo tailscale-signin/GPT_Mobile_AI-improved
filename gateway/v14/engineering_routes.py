@@ -426,6 +426,8 @@ def install_engineering_routes(app, service):
                 return JSONResponse({'error': {'code': 'engineering_connection_required'}}, status_code=412)
             try:
                 return await thread_call(engineering_ci_failure.diagnose_attempt, reader, selection)
+            except engineering_ci_failure.InvalidAttemptSelection:
+                return JSONResponse({'error': {'code': 'ci_attempt_selection_invalid'}}, status_code=422)
             except engineering_ci_failure.AttemptMismatch:
                 return JSONResponse({'error': {'code': 'ci_attempt_identity_changed'}}, status_code=409)
             except requests.HTTPError as error:

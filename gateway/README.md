@@ -148,3 +148,5 @@ Engineering PR inspections expose a `change_review` for the reviewed base and he
 ### Inspecting a historical Actions failure
 
 An engineering-authorized client can POST `repository`, `head_sha`, `run_id`, and `attempt` to `/v1/gateway/engineering/ci/diagnosis`. The Gateway uses its configured GitHub connection with read-only access. It reports the observed run conclusion, the first failed step in each selected job, and a bounded diagnostic from that job’s log. The response includes up to five failures and the count omitted. A missing or expired log preserves the failed step and its availability status. A different repository, revision, run, or attempt is rejected. These historical observations do not authorize reruns or merges.
+
+Set `verify_source` to `true` to verify a repository-relative compiler location against the GitHub file content at the selected commit. A verified location includes the blob SHA and a line that exists in that blob. The column comes from the compiler. Unavailable, unsupported, and mismatched source data leave the job diagnosis available.

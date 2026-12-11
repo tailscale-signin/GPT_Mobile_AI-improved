@@ -4,7 +4,7 @@ on:
   push:
     branches: [feature/windows-native-benchmark-kit, main]
     paths:
-      - 'docs/architecture/qualification/fixtures/failed-ci-attempt.json'
+      - 'docs/architecture/qualification/fixtures/*ci-attempt.json'
       - '.github/workflows/gateway-ci-attempt-qualification.yml'
 concurrency:
   group: gateway-ci-diagnosis-${{ github.sha }}
@@ -16,6 +16,14 @@ jobs:
   qualify:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: failed-ci-attempt
+            qualifier: qualify_gateway_ci_attempt
+          - fixture: source-ci-attempt
+            qualifier: qualify_gateway_ci_source
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,12 +36,12 @@ jobs:
         env:
           GATEWAY_ENGINEERING_GITHUB_TOKEN: ${{ github.token }}
         run: >-
-          python scripts/validation/qualify_gateway_ci_attempt.py
-          --case docs/architecture/qualification/fixtures/failed-ci-attempt.json
+          python scripts/validation/${{ matrix.qualifier }}.py
+          --case docs/architecture/qualification/fixtures/${{ matrix.fixture }}.json
           --output qualification.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: gateway-ci-attempt-${{ github.sha }}
+          name: gateway-${{ matrix.fixture }}-${{ github.sha }}
           path: qualification.json
           if-no-files-found: error
           retention-days: 30

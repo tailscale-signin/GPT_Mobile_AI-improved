@@ -1,10 +1,13 @@
 """Revision- and attempt-scoped evidence for failed GitHub Actions checks."""
 import hashlib
+import math
 import re
-from urllib.parse import urlsplit
+import time
+from urllib.parse import quote, urlsplit
 
 import requests
 from v14.batch import is_rate_limit_response
+from v14.github_api_governor import GitHubApiGovernor
 
 
 FAILED = {'failure', 'timed_out', 'action_required', 'startup_failure', 'cancelled'}
@@ -179,18 +182,83 @@ def diagnose_jobs(candidates, read_log_for_job):
     return selected
 
 
+# The log's filename and column are observations. Only a matching GitHub blob
+# and a line that exists in its bytes qualify the location as verified.
+RELATIVE_LOCATION = re.compile(r'^(?P<path>[A-Za-z0-9_.+@/-]{1,512}):(?P<line>[1-9][0-9]{0,8})(?::(?P<column>[1-9][0-9]{0,8}))?:')
+
+
+def source_file_facts(reader, root, head, path):
+    from v14.repository_providers import decoded_file, MAX_BYTES
+    try:
+        item = reader.api(f'{root}/contents/{quote(path)}?ref={head}')
+    except requests.HTTPError as error:
+        response = error.response
+        if response is not None:
+            delay = GitHubApiGovernor.retry_delay(response.status_code, response.headers, time.time())
+            if delay is not None:
+                return {'reason': 'SOURCE_RATE_LIMITED', 'retry_after_seconds': math.ceil(delay)}
+            if evidence_unavailable(error) or response.status_code == 401:
+                return {'reason': 'SOURCE_UNAVAILABLE'}
+            if 500 <= response.status_code < 600:
+                return {'reason': 'SOURCE_SERVICE_UNAVAILABLE'}
+        raise
+    except (requests.ConnectionError, requests.Timeout, TimeoutError):
+        return {'reason': 'SOURCE_SERVICE_UNAVAILABLE'}
+    if (not isinstance(item, dict) or item.get('type') != 'file' or item.get('target') or item.get('submodule_git_url')
+            or type(item.get('size')) is not int or item['size'] > MAX_BYTES):
+        return {'reason': 'SOURCE_UNAVAILABLE'}
+    try:
+        raw = decoded_file(item, path, 'path', 'sha')
+        raw.decode('utf-8')
+    except ValueError:
+        return {'reason': 'SOURCE_CONTENT_UNVERIFIED'}
+    if b'\x00' in raw:
+        return {'reason': 'SOURCE_CONTENT_UNVERIFIED'}
+    return {'blob_sha': item['sha'], 'line_count': raw.count(b'\n') + int(bool(raw) and not raw.endswith(b'\n'))}
+
+
+def source_location(reader, root, head, diagnosis, files):
+    from v14.code_graph.extract import permitted
+    if diagnosis.get('category') != 'source':
+        return None
+    match = RELATIVE_LOCATION.match(diagnosis.get('evidence_line', ''))
+    if not match:
+        return None
+    path = match['path']
+    if not permitted(path) or any(part in {'', '.', '..'} or part.casefold() == '.git' for part in path.split('/')):
+        return None
+    line = int(match['line'])
+    result = {'path': path, 'line': line, 'commit_sha': head, 'status': 'UNVERIFIED'}
+    if match['column']:
+        result['reported_column'] = int(match['column'])
+    if path not in files:
+        prior_wait = next((facts for facts in files.values() if facts.get('reason') == 'SOURCE_RATE_LIMITED'), None)
+        files[path] = prior_wait or source_file_facts(reader, root, head, path)
+    facts = files[path]
+    if 'reason' in facts:
+        return dict(result, **facts)
+    if line > facts['line_count']:
+        return dict(result, reason='SOURCE_LINE_UNVERIFIED')
+    return dict(result, status='VERIFIED', blob_sha=facts['blob_sha'])
+
+
+class InvalidAttemptSelection(ValueError):
+    pass
+
+
 class AttemptMismatch(ValueError):
     pass
 
 
 def diagnose_attempt(reader, selection):
-    if set(selection) != {'repository', 'head_sha', 'run_id', 'attempt'}:
-        raise ValueError('Select an exact repository, revision, run and attempt')
+    if (set(selection) - {'verify_source'} != {'repository', 'head_sha', 'run_id', 'attempt'}
+            or type(selection.get('verify_source', False)) is not bool):
+        raise InvalidAttemptSelection('Select an exact repository, revision, run and attempt')
     repo, head, run_id, attempt = (selection[k] for k in ('repository', 'head_sha', 'run_id', 'attempt'))
     if (not isinstance(repo, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}', repo)
             or repo.split('/')[1] in {'.', '..'} or not isinstance(head, str) or not re.fullmatch(r'[a-f0-9]{40}', head)
             or any(type(n) is not int or not 1 <= n < 2**63 for n in (run_id, attempt))):
-        raise ValueError('Invalid CI attempt selection')
+        raise InvalidAttemptSelection('Invalid CI attempt selection')
     root = '/repos/' + repo
     path = f'{root}/actions/runs/{run_id}/attempts/{attempt}'
     run = reader.api(path)
@@ -198,20 +266,23 @@ def diagnose_attempt(reader, selection):
             or str((run.get('repository') or {}).get('full_name', '')).lower() != repo.lower()):
         raise AttemptMismatch('Run identity or revision differs from the request')
     report = dict(selection, schema_version=1, status=run.get('status'), conclusion=run.get('conclusion'),
-                  failure_jobs=[], failed_job_count=None)
+                  failure_jobs=[], failed_job_count=None, job_inventory_observed=False)
     if run.get('status') != 'completed':
         return report
-    if run.get('conclusion') not in FAILED:
-        if run.get('conclusion') in {'success', 'neutral', 'skipped'}:
-            report['failed_job_count'] = 0
-        return report
+    # A successful workflow can contain tolerated failed jobs. Only the exact
+    # attempt's job inventory establishes how many jobs actually failed.
     candidates = attempt_failures(reader.paged(path + '/jobs', 'jobs'), run, head, require_identity=True)
     selected = diagnose_jobs(candidates, lambda job_id: reader.api(f'{root}/actions/jobs/{job_id}/logs', text=True))
+    files = {}  # One revision per request; keep only file identities, line counts and failures.
     for row in selected:
         # Expose the bounded diagnostic and step identity, never a raw log tail.
         row.pop('excerpt', None)
+        if selection.get('verify_source'):
+            location = source_location(reader, root, head, row['diagnosis'], files)
+            if location is not None:
+                row['source_location'] = location
         for field in ('name', 'step_name'):
             if isinstance(row[field], str):
                 row[field] = log_excerpt(row[field])[:256]
-    report.update(failure_jobs=selected, failed_job_count=len(candidates), omitted_failed_jobs=len(candidates) - len(selected))
+    report.update(job_inventory_observed=True, failure_jobs=selected, failed_job_count=len(candidates), omitted_failed_jobs=len(candidates) - len(selected))
     return report

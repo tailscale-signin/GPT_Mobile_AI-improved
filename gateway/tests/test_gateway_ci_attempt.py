@@ -105,3 +105,83 @@ class CiAttemptTests(unittest.TestCase):
                          (missing['job_id'], missing['step_number'], missing['log_available'], missing['log_status']))
         self.assertEqual('source', verified['diagnosis']['category'])
         self.assertNotIn('codec', missing['diagnosis'].values())
+
+    def test_opt_in_source_location_requires_the_exact_path_digest_and_an_existing_line(self):
+        import base64
+        from v14.engineering_backend import blob_sha
+        content = b'one\ntwo\n'
+        metadata = dict(path='src/Example.kt', type='file', sha=blob_sha(content), encoding='base64',
+                        size=len(content), content=base64.b64encode(content).decode())
+        for overrides, line, expected in [({}, 2, 'VERIFIED'), ({'sha': 'c' * 40}, 2, 'UNVERIFIED'),
+                                          ({'path': 'other.kt'}, 2, 'UNVERIFIED'), ({'type': 'symlink'}, 2, 'UNVERIFIED'),
+                                          ({}, 3, 'UNVERIFIED')]:
+            reader = self.reader()
+            def read(path, text=False):
+                if path.endswith('/attempts/2'):
+                    return self.run_record
+                if text:
+                    return f'src/Example.kt:{line}:7: error: Compiler rejected expression'
+                self.assertEqual('/repos/owner/repo/contents/src/Example.kt?ref=' + 'a' * 40, path)
+                return dict(metadata, **overrides)
+            reader.api.side_effect = read
+            with self.subTest(line=line, overrides=overrides), patch.object(self.service.graph, 'backend', reader):
+                row = self.post(verify_source=True).json()['failure_jobs'][0]
+                location = row['source_location']
+                self.assertEqual((expected, line, 7), (location['status'], location['line'], location['reported_column']))
+                self.assertEqual(metadata['sha'] if expected == 'VERIFIED' else None, location.get('blob_sha'))
+                self.assertNotIn('content', location)
+
+    def test_default_diagnosis_and_untrusted_paths_cannot_trigger_source_reads(self):
+        for source, opted_in in [('src/Foo.kt', False), ('../secrets/Foo.kt', True), ('/home/Foo.kt', True),
+                                  ('src/.Git/Foo.kt', True), ('build/generated/Foo.kt', True)]:
+            reader = self.reader()
+            reader.api.side_effect = [self.run_record, f'{source}:1: error: Compiler rejected expression']
+            with self.subTest(source=source, opted_in=opted_in), patch.object(self.service.graph, 'backend', reader):
+                row = self.post(verify_source=opted_in).json()['failure_jobs'][0]
+                self.assertNotIn('source_location', row)
+                self.assertEqual(2, reader.api.call_count)
+
+    def test_optional_source_quota_keeps_verified_jobs_and_stops_secondary_reads(self):
+        reader = self.reader()
+        reader.paged.return_value = [self.entry, dict(self.entry, id=43)]
+        upstream = requests.Response()
+        upstream.status_code = 429
+        upstream.headers['Retry-After'] = '90'
+        reader.api.side_effect = [self.run_record, 'src/One.kt:2: error: Missing value',
+                                  'src/Two.kt:6: error: Missing value', requests.HTTPError(response=upstream)]
+        with patch.object(self.service.graph, 'backend', reader):
+            response = self.post(verify_source=True)
+        self.assertEqual(200, response.status_code, response.text)
+        for row in response.json()['failure_jobs']:
+            self.assertEqual('source', row['diagnosis']['category'])
+            self.assertEqual('SOURCE_RATE_LIMITED', row['source_location']['reason'])
+            self.assertEqual(90, row['source_location']['retry_after_seconds'])
+        self.assertEqual(4, reader.api.call_count)
+
+    def test_run_conclusion_cannot_substitute_for_observed_failed_job_count(self):
+        reader = self.reader()
+        self.run_record.update(conclusion='success')
+        with patch.object(self.service.graph, 'backend', reader):
+            report = self.post().json()
+            self.assertEqual('success', report['conclusion'])
+            self.assertTrue(report['job_inventory_observed'])
+            self.assertEqual(1, report['failed_job_count'])
+            self.assertEqual(42, report['failure_jobs'][0]['job_id'])
+            reader.paged.return_value = []
+            self.assertEqual(0, self.post().json()['failed_job_count'])
+            self.run_record.update(status='in_progress', conclusion=None)
+            report = self.post().json()
+            self.assertFalse(report['job_inventory_observed'])
+            self.assertIsNone(report['failed_job_count'])
+
+    def test_invalid_attempt_selections_are_rejected_before_provider_access(self):
+        reader = self.reader()
+        with patch.object(self.service.graph, 'backend', reader):
+            for fields in ({'repository':'owner/..'}, {'run_id':True}, {'head_sha':'main'},
+                           {'verify_source':'yes'}, {'unknown':True}):
+                with self.subTest(fields=fields):
+                    response = self.post(**fields)
+                    self.assertEqual(422, response.status_code, response.text)
+                    self.assertEqual('ci_attempt_selection_invalid', response.json()['error']['code'])
+        reader.api.assert_not_called()
+        reader.paged.assert_not_called()

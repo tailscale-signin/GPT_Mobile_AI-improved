@@ -4,9 +4,13 @@ from dataclasses import dataclass
 import hashlib
 import json
 import re
+import time
 from typing import Callable
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+import requests
+
+from v14.batch import retry_delay
 from v14.code_graph.extract import identity, permitted
 from v14.code_graph.public_github import anonymous_get, bounded_chunks
 from v14.engineering_backend import blob_sha, safe_path
@@ -16,13 +20,28 @@ MAX_PREVIEW = 8192
 
 
 def fetch(url, maximum, *, page_info=None):
-    with anonymous_get(url) as response:
-        response.raise_for_status()
-        if response.status_code != 200:
-            raise ValueError('Public file requires a direct successful response')
-        if page_info is not None:
-            page_info['next'] = response.headers.get('X-Next-Page')
-        return b''.join(bounded_chunks(response, maximum, 15))
+    def read():
+        with anonymous_get(url, retry=False) as response:
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise ValueError('Public file requires a direct successful response')
+            content = b''.join(bounded_chunks(response, maximum, 15))
+            if page_info is not None:
+                page_info['next'] = response.headers.get('X-Next-Page')
+            return content
+
+    try:
+        return read()
+    except requests.RequestException as error:
+        # Restart the same bounded GET, discarding any bytes from the failed
+        # transfer. Quota responses belong to the caller's cooldown handler.
+        if error.response is not None and error.response.status_code == 429:
+            raise
+        delay = retry_delay(error, 0, max_retry_after=1)
+        if delay is None:
+            raise
+        time.sleep(delay)
+    return read()
 
 
 def decoded_file(item, path, path_field, blob_field):

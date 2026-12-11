@@ -24,12 +24,14 @@ class PublicGitHubRateLimited(requests.HTTPError):
     """GitHub throttled an anonymous request."""
 
 
-def anonymous_get(url, *, headers=None):
+def anonymous_get(url, *, headers=None, retry=True):
     # An explicit no-op auth prevents requests from loading ~/.netrc.
     options = dict(auth=lambda request: request, headers=headers, allow_redirects=False, stream=True, timeout=(5, 12))
     try:
         return requests.get(url, **options)
     except (requests.ConnectionError, requests.Timeout):
+        if not retry:
+            raise
         return requests.get(url, **options)
 
 

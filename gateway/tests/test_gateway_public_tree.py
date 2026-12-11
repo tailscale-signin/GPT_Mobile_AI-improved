@@ -1,13 +1,16 @@
-"""Public tree pagination and quota behavior through the engineering HTTP endpoint."""
+"""Public source pagination, transport and quota through the engineering HTTP endpoint."""
+import base64
 import json
 import unittest
 from unittest.mock import patch
 
 from requests import Response
+from requests.exceptions import ChunkedEncodingError
 
 import test_gateway_v14_engineering_http as http_fixture
 from v14.code_graph.public_github import PublicGitHubReader
 from v14.code_graph.service import GraphService
+from v14.engineering_backend import blob_sha
 from v14.repository_providers import TREE_PAGE_SIZE
 
 
@@ -95,6 +98,52 @@ class PublicTreeTests(unittest.TestCase):
                     self.assertEqual('GITHUB_PRIMARY_RATE_LIMITED', response.json()['error']['code'])
                 else:
                     self.assertNotIn('Retry-After', response.headers)
+            self.assertEqual(2, get.call_count)
+
+    def test_public_file_retries_interrupted_body_at_the_same_revision_and_offset(self):
+        self.enable_public()
+        source = b'# trusted source\n' * 600
+        blob = blob_sha(source)
+        wire = json.dumps({'type': 'file', 'path': 'code.py', 'encoding': 'base64', 'size': len(source),
+                           'sha': blob, 'content': base64.b64encode(source).decode()}).encode()
+        interrupted = Response()
+        interrupted.status_code = 200
+        interrupted._content_consumed = True
+
+        def interrupted_chunks(_size):
+            yield wire[:100]
+            raise ChunkedEncodingError('Interrupted test response')
+
+        interrupted.iter_content = interrupted_chunks
+        complete = Response()
+        complete.status_code = 200
+        complete._content = wire
+        complete._content_consumed = True
+        with patch('v14.repository_providers.anonymous_get', side_effect=[interrupted, complete]) as get, \
+                patch('v14.repository_providers.time.sleep') as sleep:
+            result = self.post(provider='github', action='public_source', path='code.py', blob_sha=blob, offset=8192)
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual(8192, result.json()['offset'])
+        self.assertEqual(blob, result.json()['blob_sha'])
+        self.assertEqual(source[8192:], base64.b64decode(result.json()['content']))
+        self.assertEqual(2, get.call_count)
+        self.assertEqual(get.call_args_list[0], get.call_args_list[1])
+        self.assertIn('ref=' + 'c' * 40, get.call_args.args[0])
+        self.assertIs(get.call_args.kwargs['retry'], False)
+        sleep.assert_called_once()
+
+    def test_public_file_keeps_long_upstream_cooldown_out_of_the_immediate_retry(self):
+        self.enable_public()
+        unavailable = Response()
+        unavailable.status_code = 503
+        unavailable.headers['Retry-After'] = '30'
+        unavailable._content_consumed = True
+        with patch('v14.repository_providers.anonymous_get', return_value=unavailable) as get, \
+                patch('v14.repository_providers.time.sleep') as sleep:
+            result = self.post(provider='github', action='public_source', path='code.py')
+        self.assertEqual(503, result.status_code, result.text)
+        get.assert_called_once()
+        sleep.assert_not_called()
 
     def test_directory_rate_waits_retain_provider_deadlines(self):
         self.enable_public()

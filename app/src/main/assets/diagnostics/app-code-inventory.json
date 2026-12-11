@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "11b7e279559f694e1d8b9c88929c5114656935b51f426b23a661d812e0ac8317",
+  "source_digest": "74b9cedba5b5b6b08875e90967bf1d912e6de35d2c66c79f7c602cb9dd26946b",
   "file_count": 3718,
-  "indexed_line_count": 651249,
+  "indexed_line_count": 651272,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 695,
-      "indexed_line_count": 120157
+      "indexed_line_count": 120159
     },
     {
       "id": "accessibility_and_localization",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117276
+      "indexed_line_count": 117297
     },
     {
       "id": "authentication_service",
@@ -18974,8 +18974,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6977b3cce0b8f90cd06fe93bfc944eb75feae97ae325ebc5989023dc85b51c11",
-      "indexed_lines": 34
+      "sha256": "258378f27dcbe764dd3ff145ebdade3c4b329922204850b8137d1b07d203c13a",
+      "indexed_lines": 36
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ThinkingBlock.kt",
@@ -24721,8 +24721,8 @@
       "path": "gateway/v14/code_graph/public_github.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c421869949cc993abc5633974b127a07be82413423f54163c45a84dfe820138b",
-      "indexed_lines": 140
+      "sha256": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
+      "indexed_lines": 142
     },
     {
       "path": "gateway/v14/code_graph/service.py",
@@ -25358,8 +25358,8 @@
       "path": "gateway/v14/repository_providers.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
-      "indexed_lines": 213
+      "sha256": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
+      "indexed_lines": 232
     },
     {
       "path": "gateway/v14/research.py",

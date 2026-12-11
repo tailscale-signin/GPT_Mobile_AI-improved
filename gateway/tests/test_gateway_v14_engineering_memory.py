@@ -55,6 +55,48 @@ class EngineeringMemoryTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_incident_recall_precedes_unrelated_recent_history_after_restart(self):
+        fingerprint = 'd' * 64
+        self.memory.capture(self.job, 'CI', dict(checks_failed=True, head_sha='a' * 40,
+                            failure_fingerprint=fingerprint, failure_logs=['original repair']))
+        for i in range(30):
+            self.memory.capture(self.job, 'CI', dict(checks_failed=True, head_sha='a' * 40,
+                                failure_fingerprint='e' * 64, failure_logs=[f'noise {i}']))
+        self.job['data'].update(head_sha='b' * 40, ci=dict(checks_failed=True, head_sha='b' * 40,
+                                failure_fingerprint=fingerprint))
+        self.job['id'] = 'next-job'
+        restored = EngineeringMemory(self.store, self.runtime)
+        with patch.object(restored, 'semantic_scores', side_effect=AssertionError):
+            result = restored.recall(self.job, 'noise')
+        self.assertEqual('incident_fingerprint', result['retrieval'])
+        self.assertEqual([['original repair']], [r['record']['failure_logs'] for r in result['records']])
+        self.assertTrue(result['records'][0]['refresh_required'])
+        self.assertFalse(result['current_evidence'])
+        self.assertNotIn(fingerprint.encode(), self.database.read_bytes())
+        self.job['data']['permission_scope'] = 'changed'
+        self.assertFalse(restored.recall(self.job, 'noise')['recurring_failed_checks'])
+        self.job['request']['memory_mode'] = 'SESSION_ONLY'
+        self.assertEqual('SESSION_ONLY', restored.recall(self.job, 'noise')['status'])
+
+    def test_recurring_checks_count_distinct_prior_heads_only(self):
+        ci = dict(checks_failed=True, head_sha='a' * 40, failure_fingerprint='f' * 64)
+        self.job['data']['ci'] = ci
+        for revision in range(3):
+            self.job['revision'] = revision
+            self.memory.capture(self.job, 'CI', dict(ci, failure_logs=['x' * 17000]))
+        self.assertFalse(self.memory.recall(self.job, '')['recurring_failed_checks'])
+        for head in ('b' * 40, 'c' * 40):
+            self.job['data']['head_sha'] = ci['head_sha'] = head
+            self.memory.capture(self.job, 'CI', ci)
+        result = self.memory.recall(self.job, '')
+        self.assertTrue(result['recurring_failed_checks'])
+        self.assertFalse(result['common_root_cause_verified'])
+        self.assertEqual(2, result['prior_heads_sampled'])
+        self.assertEqual(['b' * 40], [r['record']['head_sha'] for r in result['records']])
+        self.assertLessEqual(result['records_byte_length'], 12000)
+        ci['head_sha'] = 'd' * 40
+        self.assertNotIn('recurring_failed_checks', self.memory.recall(self.job, ''))
+
     def test_encrypted_restart_retrieval_and_every_permission_scope(self):
         self.memory.remember(self.job, 'decision', {'content': 'private repository architecture secret sample'})
         self.assertNotIn(b'private repository architecture', self.database.read_bytes())

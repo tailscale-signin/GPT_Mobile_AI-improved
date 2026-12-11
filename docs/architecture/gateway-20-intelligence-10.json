@@ -1597,8 +1597,10 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "scoped-incident-recall"
+          ]
         },
         {
           "id": "J10",
@@ -4710,8 +4712,10 @@
           "depends_on": [
             "D01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "recurring-checks"
+          ]
         },
         {
           "id": "AJ05",
@@ -7396,6 +7400,26 @@
         "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
         "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+      }
+    },
+    "scoped-incident-recall": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_incident_recall_precedes_unrelated_recent_history_after_restart",
+      "scope": "Encrypted exact failure-set lookup across jobs after restart excludes unrelated recent activity, changed permissions and session-only history.",
+      "sha256": {
+        "gateway/v14/engineering_memory.py": "249f3ed9da8f94f0be81a680e8271e67dccb99abfc95bbefa15d07c3bab13c4c",
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "8ad3f1261f34edbb80bb6111639c4df7d7ae1fe32e7a0121699ee549af574e9e"
+      }
+    },
+    "recurring-checks": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_recurring_checks_count_distinct_prior_heads_only",
+      "scope": "Same-scope failed check sets recur on distinct revisions only. Polling, stale CI and oversized logs cannot manufacture additional prior heads or establish root cause.",
+      "sha256": {
+        "gateway/v14/engineering_memory.py": "249f3ed9da8f94f0be81a680e8271e67dccb99abfc95bbefa15d07c3bab13c4c",
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "8ad3f1261f34edbb80bb6111639c4df7d7ae1fe32e7a0121699ee549af574e9e"
       }
     }
   },

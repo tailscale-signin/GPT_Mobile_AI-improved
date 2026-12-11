@@ -2,6 +2,7 @@
 import base64
 import concurrent.futures
 import collections
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
                      'diff', 'diagnose', 'contracts', 'prs', 'note', 'notes', 'requirements', 'wiki', 'metrics',
-                     'federated', 'provider', 'sync', 'unreachable'})
+                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory'})
 PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider'}
 
 
@@ -41,7 +42,8 @@ def validate(request):
         raise ValueError('Select an explicit branch')
     if not re.fullmatch('[a-f0-9]{40}', request.get('commit_sha', '')):
         raise ValueError('An observed full commit SHA is required')
-    for name, default, low, high in [('limit', 30, 1, 100), ('depth', 2, 0, 6), ('budget_bytes', 16000, 2048, 64000)]:
+    for name, default, low, high in [('limit', 30, 1, 500 if request.get('action') == 'pull_inventory' else 100),
+                                     ('depth', 2, 0, 6), ('budget_bytes', 16000, 2048, 64000)]:
         value = request.get(name, default)
         if type(value) is not int or not low <= value <= high:
             raise ValueError('Invalid graph result bound')
@@ -51,6 +53,15 @@ def validate(request):
     for name in ('index_cursor', 'result_cursor'):
         if name in request and (not isinstance(request[name], str) or len(request[name]) > 512):
             raise ValueError('Invalid graph cursor')
+    if request['action'] == 'pull_inventory':
+        if (type(request.get('pull_number')) is not int or not 1 <= request['pull_number'] <= 2 ** 31 - 1 or
+                not re.fullmatch('[a-f0-9]{40}', request.get('base_sha', '')) or
+                not isinstance(request.get('base_branch'), str) or not 1 <= len(request['base_branch']) <= 200 or
+                any(ord(c) < 32 for c in request['base_branch'])):
+            raise ValueError('Select an exact pull request base and head')
+        offset = request.get('result_offset', 0)
+        if type(offset) is not int or not 0 <= offset <= 100000:
+            raise ValueError('Invalid pull inventory offset')
     for key, action in [('sync_index_request_id', 'index'), ('confirm_sync_index_request_id', 'status')]:
         if key in request and (request['action'] != action or not isinstance(request[key], str)
                                or not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', request[key])):
@@ -396,10 +407,31 @@ class GraphService:
 
     def _execute(self, principal, request, *, expected_scope=None):
         started = time.perf_counter()
+        action = request['action']
+        if self.public and action == 'pull_inventory' and request.get('result_cursor'):
+            namespace = 'public:' + scope(principal, 'anonymous-public', request['repository'], request['branch'])
+            if expected_scope is not None and namespace != expected_scope:
+                raise PermissionError('Repository graph scope changed during the operation')
+            root = '/repos/' + request['repository']
+            result = self.pull_inventory(namespace, request, root, None)
+            if not result['has_more']:
+                from v14.pull_file_inventory import public_inventory_revision
+                _, _, head, _ = self.authorize(principal, request)
+                public_inventory_revision(self.backend, request, root, result['coverage']['expected'])
+                result.update(observed_branch_head=head, stale=head != request['commit_sha'], terminal_revalidated=True)
+            if not self.authorized(principal):
+                raise PermissionError('Public repository inventory access was revoked')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
         namespace, root, head, actor = self.authorize(principal, request)
         if expected_scope is not None and namespace != expected_scope:
             raise PermissionError('Repository graph scope changed during the operation')
-        action = request['action']
+        if action == 'pull_inventory':
+            result = self.pull_inventory(namespace, request, root, head)
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository access changed during pull inventory retrieval')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
         if expected_scope is None and action in {'index', 'status', 'sync'}:
             self.maintenance.observe(principal, namespace, request, head)
         if action == 'sync':
@@ -567,6 +599,37 @@ class GraphService:
             raise PermissionError('GitHub account changed during graph retrieval')
         self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
         return result
+
+    def pull_inventory(self, namespace, request, root, observed_head):
+        from v14.pull_file_inventory import collect_public_inventory
+        inventory_id = identity(namespace, request['repository'].lower(), request['pull_number'],
+                                request['base_sha'], request['commit_sha'])
+        offset = request.get('result_offset', 0)
+        cursor = request.get('result_cursor')
+        if (offset == 0 and cursor is not None) or (offset and cursor != identity(inventory_id, offset)):
+            raise ValueError('Pull inventory cursor does not match its revision and offset')
+        inventory = self.store.pull_inventory(namespace, inventory_id) if cursor else None
+        if inventory is None:
+            if cursor:
+                raise ValueError('Pull inventory cursor expired')
+            files, coverage = collect_public_inventory(self.backend, request, root)
+            raw = encoded(files).encode()
+            inventory = {'inventory_id': inventory_id, 'repository': request['repository'],
+                         'pull_number': request['pull_number'], 'branch': request['branch'],
+                         'base_branch': request['base_branch'], 'base_sha': request['base_sha'],
+                         'head_sha': request['commit_sha'], 'observed_branch_head': observed_head,
+                         'inventory_sha256': hashlib.sha256(raw).hexdigest(), 'coverage': coverage,
+                         'files': files}
+            self.store.save_pull_inventory(namespace, inventory_id, inventory)
+        limit = request.get('limit', 30)
+        page = inventory['files'][offset:offset + limit]
+        next_offset = offset + len(page)
+        has_more = next_offset < len(inventory['files'])
+        return {key: value for key, value in inventory.items() if key != 'files'} | {
+            'files': page, 'result_offset': offset, 'next_offset': next_offset if has_more else None,
+            'next_cursor': identity(inventory_id, next_offset) if has_more else None,
+            'has_more': has_more,
+            'stale': inventory['observed_branch_head'] != request['commit_sha'] if observed_head is None else observed_head != request['commit_sha']}
 
     def remember(self, principal, namespace, snapshot, request):
         kind, content = request.get('kind'), request.get('content')

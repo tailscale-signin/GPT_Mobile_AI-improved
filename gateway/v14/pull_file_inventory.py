@@ -3,6 +3,8 @@ import hashlib
 import io
 import json
 import re
+import threading
+import time
 
 import requests
 
@@ -31,13 +33,18 @@ def mirror_inventory(backend, job, base, head):
 
 def pinned_mirror_diff(backend, job, base, head, mirror):
     """Read only existing exact objects, with no network or mutable-ref fallback."""
+    return pinned_mirror_diff_with_cancel(
+        job['request']['repository'], base, head, mirror, backend.cancellation(job), job['deadline'])
+
+
+def pinned_mirror_diff_with_cancel(repository, base, head, mirror, cancel, deadline):
+    """Compare exact approved objects without requiring an engineering-job adapter."""
     if not all(isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{40}', sha) for sha in (base, head)):
         raise ValueError('Cannot compare unpinned revisions')
     git = executable('git')
-    cancel = backend.cancellation(job)
     output = io.BytesIO()
-    with preparation_lock(mirror, cancel), cancellation_scope(cancel, job['deadline']):
-        check_mirror(git, repository_name(job['request']['repository']), mirror, cancel=cancel)
+    with preparation_lock(mirror, cancel), cancellation_scope(cancel, deadline):
+        check_mirror(git, repository_name(repository), mirror, cancel=cancel)
         prefix = git_prefix(git) + ['-c', 'protocol.https.allow=never', '--no-replace-objects',
                                    '--git-dir=' + str(mirror)]
         shallow = run_bounded(prefix + ['rev-parse', '--is-shallow-repository'], mirror.parent, 10, maximum=4096)
@@ -68,6 +75,76 @@ def pinned_mirror_diff(backend, job, base, head, mirror):
             raise ValueError('Incomplete or duplicate local filename')
         paths[path] = first if code.startswith(b'R') else None
     return paths
+
+
+def public_inventory_revision(backend, request, root, expected=None):
+    """Observe the exact public PR identity and optionally its retained file count."""
+    pull = request['pull_number']
+    endpoint = root + '/pulls/' + str(pull)
+    base, head = request['base_sha'], request['commit_sha']
+    pr = backend.api(endpoint)
+    if (pr.get('head', {}).get('sha') != head or pr.get('base', {}).get('sha') != base or
+            pr.get('head', {}).get('ref') != request['branch'] or
+            pr.get('base', {}).get('ref') != request['base_branch'] or pr.get('state') != 'open'):
+        raise ValueError('PR changed while collecting its changed files')
+    count = pr.get('changed_files')
+    if type(count) is not int or not 0 <= count <= 100000 or expected is not None and count != expected:
+        raise ValueError('GitHub did not report the retained PR changed-file count')
+    return count
+
+
+def collect_public_inventory(backend, request, root):
+    """Collect one public PR at exact base/head and cross GitHub's REST file ceiling."""
+    pull = request['pull_number']
+    endpoint = root + '/pulls/' + str(pull)
+    base, head = request['base_sha'], request['commit_sha']
+    expected = public_inventory_revision(backend, request, root)
+    # Once metadata proves the REST ceiling is exceeded, one live page is
+    # sufficient to bind a sample before the approved exact-object comparison.
+    # Reading all 30 capped pages adds latency without making the capped REST
+    # response complete.
+    limit = min(expected, 100 if expected > REST_FILE_LIMIT else REST_FILE_LIMIT)
+    paths = {}
+    remote_pages = 0
+    reason = None
+    for start in range(0, max(1, limit), 100):
+        rows = backend.api(endpoint + '/files?per_page=100&page=' + str(1 + start // 100))
+        remote_pages += 1
+        if not isinstance(rows, list) or len(rows) != min(100, limit - start):
+            reason = 'INCOMPLETE_REMOTE_PAGE'
+            break
+        for row in rows:
+            path = row.get('filename') if isinstance(row, dict) else None
+            previous = row.get('previous_filename') if path and row.get('status') == 'renamed' else None
+            if (not isinstance(path, str) or not path or path in paths or
+                    row.get('status') == 'renamed' and (not isinstance(previous, str) or not previous)):
+                reason = 'DUPLICATE_OR_INVALID_FILENAME'
+                continue
+            paths[path] = previous
+    if expected > REST_FILE_LIMIT and reason is None:
+        reason = 'GITHUB_PR_FILE_LIMIT'
+    source = 'GITHUB_PR_FILES'
+    if reason:
+        try:
+            _, mirror, _, _, _ = load_policy(request['repository'])
+            exact = pinned_mirror_diff_with_cancel(
+                request['repository'], base, head, mirror, threading.Event(), time.time() + 180)
+        except (ValueError, FileNotFoundError, TimeoutError):
+            exact = None
+        if exact is not None and len(exact) == expected and all(
+                path in exact and exact[path] == previous for path, previous in paths.items()):
+            paths, source, reason = exact, 'APPROVED_GIT_MIRROR', None
+        elif exact is not None:
+            reason = 'LOCAL_DIFF_DISAGREES_WITH_GITHUB'
+    public_inventory_revision(backend, request, root, expected)
+    coverage = {'source': source, 'base_sha': base, 'head_sha': head, 'expected': expected,
+                'observed_unique': len(paths), 'missing': max(0, expected - len(paths)),
+                'complete': reason is None, 'remote_pages_read': remote_pages,
+                'remote_revision_revalidated': True}
+    if reason:
+        coverage['reason'] = reason
+    return [{'path': path, **({'previous_path': previous} if previous is not None else {})}
+            for path, previous in paths.items()], coverage
 
 
 def temporary_api_failure(error):

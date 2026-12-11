@@ -8,7 +8,7 @@ import requests
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from v14.pull_file_inventory import collect, mirror_inventory, offline_inventory
+from v14.pull_file_inventory import collect, collect_public_inventory, mirror_inventory, offline_inventory
 
 
 class PullFilesTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class PullFilesTests(unittest.TestCase):
                 start = (int(path.split('page=')[-1]) - 1) * 100
                 return self.rows[start:start + 100]
             self.metadata_reads += 1
-            return {'head': {'sha': self.head if not self.move or self.metadata_reads == 1 else 'e' * 40},
+            return {'head': {'sha': self.head if not self.move or self.metadata_reads == 1 else 'e' * 40, 'ref': 'feature'},
                     'base': {'sha': self.base, 'ref': 'main'}, 'state': 'open', 'changed_files': self.total}
 
         self.backend.api.side_effect = response
@@ -162,6 +162,22 @@ class PullFilesTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'exact pinned commit'):
                     offline_inventory(self.backend, self.job, 'c' * 40, head)
             self.assertEqual({'new name': 'old name'}, actual)
+
+    def test_public_graph_inventory_crosses_rest_ceiling_with_exact_approved_objects(self):
+        self.inventory(3001)
+        request = {'repository': 'owner/repo', 'branch': 'feature', 'base_branch': 'main',
+                   'commit_sha': self.head, 'base_sha': self.base, 'pull_number': 7}
+        exact = {row['filename']: row.get('previous_filename') for row in self.rows}
+        exact['file/3000'] = None
+        with patch('v14.pull_file_inventory.load_policy', return_value=({}, Path('/approved/repo.git'), '', [], [])), \
+                patch('v14.pull_file_inventory.pinned_mirror_diff_with_cancel', return_value=exact) as mirror:
+            files, report = collect_public_inventory(self.backend, request, '/repos/owner/repo')
+        self.assertEqual(3001, len(files))
+        self.assertEqual('APPROVED_GIT_MIRROR', report['source'])
+        self.assertTrue(report['complete'])
+        self.assertTrue(report['remote_revision_revalidated'])
+        self.assertEqual(1, report['remote_pages_read'])
+        mirror.assert_called_once()
 
 
 if __name__ == '__main__':

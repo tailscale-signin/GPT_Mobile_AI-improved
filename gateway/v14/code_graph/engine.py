@@ -17,6 +17,7 @@ from .extract import identity
 from . import fragments as fragment_storage
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
+MAX_PULL_INVENTORY_BYTES = 16 * 1024 * 1024
 MAX_IMPACT_NODES = 10000
 
 
@@ -45,7 +46,36 @@ class GraphStore:
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_terms (scope TEXT NOT NULL, id TEXT NOT NULL, term TEXT NOT NULL, weight INTEGER NOT NULL, PRIMARY KEY(scope,id,term))')
         db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_term_lookup ON code_graph_note_terms(scope,term)')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_metrics (scope TEXT NOT NULL, operation TEXT NOT NULL, count INTEGER NOT NULL, total_ms REAL NOT NULL, output_bytes INTEGER NOT NULL, PRIMARY KEY(scope,operation))')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_pull_inventories (scope TEXT NOT NULL, id TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,id))')
         fragment_storage.schema(db)
+
+    def save_pull_inventory(self, namespace, inventory_id, value):
+        raw = encoded(value)
+        if len(raw.encode()) > MAX_PULL_INVENTORY_BYTES or value.get('inventory_id') != inventory_id:
+            raise ValueError('Pull request inventory exceeds its storage boundary')
+        def write(db):
+            self.schema(db)
+            payload = EngineeringCipher.encrypt(db, 'graph-pull-inventory:' + namespace + ':' + inventory_id, raw)
+            db.execute('INSERT OR REPLACE INTO code_graph_pull_inventories VALUES(?,?,?,?)',
+                       (namespace, inventory_id, time.time(), payload))
+            db.execute('DELETE FROM code_graph_pull_inventories WHERE scope=? AND id NOT IN '
+                       '(SELECT id FROM code_graph_pull_inventories WHERE scope=? ORDER BY updated DESC LIMIT 8)',
+                       (namespace, namespace))
+        self.store.tx(write)
+
+    def pull_inventory(self, namespace, inventory_id):
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_pull_inventories WHERE scope=? AND id=?',
+                             (namespace, inventory_id)).fetchone()
+            if row is None:
+                return None
+            value = json.loads(EngineeringCipher.decrypt(
+                db, 'graph-pull-inventory:' + namespace + ':' + inventory_id, row[0]))
+            if value.get('inventory_id') != inventory_id:
+                raise ValueError('Pull request inventory identity changed')
+            return value
+        return self.store.tx(read)
 
     @staticmethod
     def _decode_root(db, namespace, revision, payload):

@@ -333,6 +333,53 @@ class GraphServiceTests(unittest.TestCase):
         self.assertNotIn('sync_index_receipts', restored.execute('client', dict(self.request, action='status')))
         self.assertEqual(self.blob_reads, reads)
 
+    def test_large_pull_inventory_pages_from_durable_exact_revision_after_restart(self):
+        files = [{'path': f'changed/file-{index}.kt'} for index in range(3001)]
+        coverage = {'source': 'APPROVED_GIT_MIRROR', 'base_sha': 'b' * 40, 'head_sha': self.head,
+                    'expected': len(files), 'observed_unique': len(files), 'missing': 0,
+                    'complete': True, 'remote_pages_read': 30, 'remote_revision_revalidated': True}
+        request = dict(self.request, action='pull_inventory', pull_number=7, base_branch='main',
+                       base_sha='b' * 40, limit=100, budget_bytes=64000)
+        with patch('v14.pull_file_inventory.collect_public_inventory', return_value=(files, coverage)) as collect:
+            first = self.service.execute('principal', request)
+        self.assertEqual(100, len(first['files']))
+        self.assertTrue(first['has_more'])
+        self.assertEqual((3001, 3001, 0), tuple(first['coverage'][key] for key in ('expected', 'observed_unique', 'missing')))
+        collect.assert_called_once()
+
+        restored = GraphService(self.storage, self.backend)
+        second_request = dict(request, result_offset=first['next_offset'], result_cursor=first['next_cursor'])
+        with patch('v14.pull_file_inventory.collect_public_inventory', side_effect=AssertionError('durable page recollected')):
+            second = restored.execute('principal', second_request)
+        self.assertEqual('changed/file-100.kt', second['files'][0]['path'])
+        self.assertEqual(first['inventory_sha256'], second['inventory_sha256'])
+        with self.assertRaises(ValueError):
+            restored.execute('principal', dict(second_request, result_offset=201))
+
+    def test_public_pull_continuations_revalidate_only_the_terminal_page(self):
+        backend = SimpleNamespace(authorize=MagicMock(return_value=self.head))
+        service = GraphService(self.storage, backend, public=True)
+        files = [{'path': f'changed/{index}.kt'} for index in range(201)]
+        coverage = {'source': 'APPROVED_GIT_MIRROR', 'base_sha': 'b' * 40, 'head_sha': self.head,
+                    'expected': len(files), 'observed_unique': len(files), 'missing': 0,
+                    'complete': True, 'remote_pages_read': 1, 'remote_revision_revalidated': True}
+        request = dict(self.request, action='pull_inventory', pull_number=7, base_branch='main',
+                       base_sha='b' * 40, limit=100, budget_bytes=64000)
+        with patch('v14.pull_file_inventory.collect_public_inventory', return_value=(files, coverage)):
+            first = service.execute('principal', request)
+        backend.authorize.reset_mock()
+        second_request = dict(request, result_offset=first['next_offset'], result_cursor=first['next_cursor'])
+        second = service.execute('principal', second_request)
+        backend.authorize.assert_not_called()
+        self.assertNotIn('terminal_revalidated', second)
+        final_request = dict(request, result_offset=second['next_offset'], result_cursor=second['next_cursor'])
+        with patch('v14.pull_file_inventory.public_inventory_revision') as revision:
+            final = service.execute('principal', final_request)
+        backend.authorize.assert_called_once()
+        revision.assert_called_once_with(backend, final_request, '/repos/owner/repo', len(files))
+        self.assertTrue(final['terminal_revalidated'])
+        self.assertFalse(final['has_more'])
+
     def tearDown(self):
         self.temp.cleanup()
 

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.network.REASONING_WIRE_EFFORTS
 import dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -26,7 +27,8 @@ data class BenchmarkReasoningControlEvidence(
     val policy: String = "benchmark-reasoning-controls-v1",
     val effectiveReasoning: String = "UNVERIFIED",
     val requestedIntelligenceEffort: String? = null,
-    val declaredDisableSupport: Boolean? = null
+    val declaredDisableSupport: Boolean? = null,
+    val acknowledgedEffort: String? = null
 )
 
 /** Explicit owner of a positive provider observation, distinct from serialized settings. */
@@ -66,14 +68,13 @@ internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.RequestConfi
 
 private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, invocationId: String?, requestId: String?, generationId: String?): BenchmarkReasoningControlEvidence {
     val booleans = setOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking", "generationConfig.thinkingConfig.includeThoughts")
-    val efforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
     val controls = JsonObject(
         receipt.serializedControls.orEmpty().filter { (key, value) ->
             val setting = value as? JsonPrimitive
             when {
                 setting == null -> false
                 key in booleans -> !setting.isString && setting.booleanOrNull != null
-                key in setOf("reasoning.effort", "reasoning_effort") -> setting.isString && setting.content in efforts
+                key in setOf("reasoning.effort", "reasoning_effort") -> setting.isString && setting.content in REASONING_WIRE_EFFORTS
                 key == "output_config.effort" -> setting.isString && setting.content in setOf("low", "medium", "high", "xhigh", "max")
                 key == "generationConfig.thinkingConfig.thinkingLevel" -> setting.isString && setting.content in setOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "minimal", "low", "medium", "high")
                 key == "thinking.type" -> setting.isString && setting.content in setOf("enabled", "adaptive", "disabled")
@@ -93,7 +94,8 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
         receipt.requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }, receipt.configuredProfileReasoning, controls,
         receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) },
         requestedIntelligenceEffort = receipt.requestedIntelligenceEffort?.name,
-        declaredDisableSupport = receipt.declaredDisableSupport
+        declaredDisableSupport = receipt.declaredDisableSupport,
+        acknowledgedEffort = receipt.acknowledgedEffort?.takeIf { it in REASONING_WIRE_EFFORTS }
     )
 }
 
@@ -105,6 +107,7 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
 internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
     if (terminalReceived != true ||
         reasoningControlsTruncated ||
+        providerTimingTruncated ||
         reasoningTokenSource != "provider_reported" ||
         reasoningTokenConfidence != "final_reported"
     ) {
@@ -120,6 +123,12 @@ internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
     ) {
         return null
     }
+    val conflictingTransport = providerTimingObservations.any { timing ->
+        timing.invocationIdHash?.let { it != control.invocationIdHash } == true ||
+            timing.requestIdHash?.let { it != control.requestIdHash } == true ||
+            timing.generationIdHash?.let { it != control.generationIdHash } == true
+    }
+    if (conflictingTransport) return null
     val count = reasoningTokens?.takeIf { it >= 0 } ?: return null
     return count > 0
 }

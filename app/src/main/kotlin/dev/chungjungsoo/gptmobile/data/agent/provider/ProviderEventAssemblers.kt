@@ -53,7 +53,10 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent ->
             listOfNotNull(
                 event.metadata?.let { ProviderEvent.GatewayMetadataCaptured(it) },
-                event.providerResponseTiming?.let { ProviderEvent.Usage(providerResponseTiming = it, phase = dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL) }
+                event.serializedOutputTokens?.let { ProviderEvent.RequestConfigured(effectiveOutputTokens = it) },
+                event.providerResponseTiming?.let {
+                    ProviderEvent.Usage(providerResponseTiming = it, reasoningControlReceipt = event.reasoningControlReceipt, phase = ProviderUsagePhase.INITIAL)
+                }
             )
 
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCreatedEvent -> {
@@ -117,7 +120,17 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
         }
 
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseIncompleteEvent -> buildList {
-            event.response.usage?.let { add(ProviderEvent.Usage(it.inputTokens, it.outputTokens, it.totalTokens, reasoningTokens = (it.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 })) }
+            val usage = event.response.usage
+            if (usage != null || event.response.reasoningControlReceipt != null) {
+                add(
+                    ProviderEvent.Usage(
+                        usage?.inputTokens, usage?.outputTokens, usage?.totalTokens,
+                        reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 },
+                        reasoningControlReceipt = event.response.reasoningControlReceipt,
+                        providerResponseTiming = event.response.providerResponseTiming
+                    )
+                )
+            }
             val reason = (event.response.incompleteDetails?.get("reason") as? JsonPrimitive)?.content
             val details = buildJsonObject {
                 put("failed_stage", "response_stream")
@@ -159,7 +172,9 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
                     usage?.outputTokens,
                     usage?.totalTokens,
                     finishReason = "response.completed",
-                    reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 }
+                    reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 },
+                    reasoningControlReceipt = event.response.reasoningControlReceipt,
+                    providerResponseTiming = event.response.providerResponseTiming
                 )
             )
             add(ProviderEvent.Completed)

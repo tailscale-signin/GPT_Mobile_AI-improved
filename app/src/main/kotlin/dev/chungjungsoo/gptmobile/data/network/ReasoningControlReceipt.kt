@@ -11,6 +11,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
+internal val REASONING_WIRE_EFFORTS = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
 /** Request intent and the actual admitted wire control are independent of observed behavior. */
 data class ReasoningControlReceipt(
     val disableRequested: Boolean,
@@ -27,7 +29,8 @@ data class ReasoningControlReceipt(
     /** Admission identity for this exact serialized body, distinct from provider acceptance. */
     val physicalAttemptId: String? = null,
     val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
-    val declaredDisableSupport: Boolean? = null
+    val declaredDisableSupport: Boolean? = null,
+    val acknowledgedEffort: String? = null
 ) {
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
@@ -44,6 +47,7 @@ data class ReasoningControlReceipt(
         put("serialized_disable", transmitsDisable)
         put("control_support", providerSupport)
         declaredDisableSupport?.let { put("route_declares_disable_support", it) }
+        acknowledgedEffort?.takeIf { it in REASONING_WIRE_EFFORTS }?.let { put("acknowledged_effort", it) }
         serializedSourceRanges?.let { put("serialized_source_ranges", it) }
         put("effective_reasoning", JsonNull)
         put("effective_settings_source", "NOT_MEASURED")
@@ -70,9 +74,8 @@ data class ReasoningControlReceipt(
             val enabled = reasoning.booleanSetting("enabled")
             val template = root?.get("chat_template_kwargs") as? JsonObject
             val templateControls = listOf("enable_thinking", "thinking").mapNotNull { key -> template.booleanSetting(key)?.let { key to it } }
-            val efforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
-            val effort = root.enumSetting("reasoning_effort", efforts)
-            val responseEffort = reasoning.enumSetting("effort", efforts)
+            val effort = root.enumSetting("reasoning_effort", REASONING_WIRE_EFFORTS)
+            val responseEffort = reasoning.enumSetting("effort", REASONING_WIRE_EFFORTS)
             val anthropic = root?.get("thinking") as? JsonObject
             val anthropicType = anthropic.enumSetting("type", setOf("enabled", "adaptive", "disabled"))
             val anthropicBudget = anthropic.integerSetting("budget_tokens")?.takeIf { it >= 0 }

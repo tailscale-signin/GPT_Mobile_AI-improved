@@ -2,13 +2,19 @@ package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAICompatibleAdapter
+import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAIResponsesEventAssembler
 import dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAttachmentEncoder
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ErrorDetail
@@ -1497,6 +1503,61 @@ class OpenAIRecoveryTransportTest {
                 assertFalse(known?.inputComplete == true)
                 assertFalse(known?.outputComplete == true)
                 if (!measured) assertNull(known)
+            }
+        }
+    }
+
+    @Test fun responsesTransportBindsAdmittedControlsAndProviderEffortToTerminalUsage() = runTest {
+        val variants = listOf(
+            Triple("resp_owned", """{"effort":"high","summary":"private detail"}""", "high"),
+            Triple("resp_owned", """{"effort":"private value"}""", null),
+            Triple("resp_other", """{"effort":"none"}""", null)
+        )
+        for ((terminalId, responseReasoning, acknowledged) in variants) {
+            withApi(
+                MockEngine { incoming ->
+                    val body = NetworkClient.openAIJson.parseToJsonElement((incoming.body as TextContent).text).jsonObject
+                    assertEquals("none", body.getValue("reasoning").jsonObject.getValue("effort").jsonPrimitive.content)
+                    assertEquals("1024", body.getValue("max_output_tokens").jsonPrimitive.content)
+                    respond(
+                        """
+                        data: {"type":"response.created","response":{"id":"resp_owned"}}
+
+                        data: {"type":"response.completed","response":{"id":"$terminalId","reasoning":$responseReasoning,"usage":{"input_tokens":4,"output_tokens":12,"total_tokens":16,"output_tokens_details":{"reasoning_tokens":9}}}}
+
+                        """.trimIndent() + "\n",
+                        headers = headersOf(HttpHeaders.ContentType to listOf("text/event-stream"), "X-Request-ID" to listOf("req_owned"))
+                    )
+                }
+            ) { api ->
+                val dispatch = RequestDispatchContext(emptySet(), invocationId = "fixture-invocation")
+                val request = ResponsesRequest(
+                    model = "gpt-5.6",
+                    input = listOf(ResponseInputMessage("user", ResponseInputContent.text("Fixture."))),
+                    maxOutputTokens = 1024,
+                    reasoning = ReasoningConfig(effort = "none")
+                )
+                val events = withContext(dispatch) {
+                    api.streamResponses(request, 5, config.copy(reasoningMode = ReasoningMode.OFF)).toList()
+                }.flatMap(OpenAIResponsesEventAssembler()::accept)
+                val attempt = requireNotNull(dispatch.receipts.single().physicalAttemptId)
+                val admitted = events.filterIsInstance<ProviderEvent.Usage>().first()
+                assertEquals(attempt, admitted.reasoningControlReceipt?.physicalAttemptId)
+                assertTrue(admitted.reasoningControlReceipt?.transmitsDisable == true)
+                assertNull(admitted.reasoningControlReceipt?.acknowledgedEffort)
+                assertTrue(events.filterIsInstance<ProviderEvent.RequestConfigured>().any { it.effectiveOutputTokens == 1024 })
+                val terminal = events.filterIsInstance<ProviderEvent.Usage>().single { it.finishReason == "response.completed" }
+                assertEquals(9, terminal.reasoningTokens)
+                if (terminalId == "resp_owned") {
+                    val receipt = requireNotNull(terminal.reasoningControlReceipt)
+                    assertEquals(attempt, receipt.physicalAttemptId)
+                    assertEquals(acknowledged, receipt.acknowledgedEffort)
+                    assertEquals("req_owned", terminal.providerResponseTiming?.serverRequestId)
+                    assertEquals("resp_owned", terminal.providerResponseTiming?.generationId)
+                    assertEquals("NOT_MEASURED", receipt.evidence().getValue("effective_settings_source").jsonPrimitive.content)
+                } else {
+                    assertNull(terminal.reasoningControlReceipt)
+                }
             }
         }
     }

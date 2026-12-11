@@ -94,6 +94,30 @@ class BenchmarkReasoningEvidenceTest {
         }
     }
 
+    @Test fun benchmarkProjectionKeepsRecognizedUpperEffortAndJoinsAcknowledgementByAttempt() {
+        val wire = ReasoningControlReceipt.fromPayload("""{"reasoning":{"effort":"ultra"}}""", true)
+            .copy(physicalAttemptId = "physical")
+        fun observed(receipt: ReasoningControlReceipt, request: String? = null) = requireNotNull(
+            benchmarkReasoningControlEvidence(
+                ProviderEvent.Usage(
+                    reasoningControlReceipt = receipt,
+                    providerResponseTiming = ProviderResponseTiming(serverRequestId = request),
+                    invocationId = "invocation"
+                )
+            )
+        )
+        val collector = BenchmarkReasoningEvidenceCollector()
+        collector.accept(observed(wire))
+        collector.accept(observed(wire.copy(acknowledgedEffort = "max"), "request"))
+        val joined = collector.observations.single()
+        assertEquals("reasoning.effort=ultra", joined.transmittedControl)
+        assertEquals("max", joined.acknowledgedEffort)
+        assertEquals("UNVERIFIED", joined.effectiveReasoning)
+        assertNull(observed(wire.copy(acknowledgedEffort = "private")).acknowledgedEffort)
+        collector.accept(observed(wire.copy(acknowledgedEffort = "high"), "request"))
+        assertEquals(2, collector.observations.size)
+    }
+
     @Test fun reasoningDiscrepancyRequiresFinalUsageAndOnePhysicalIdentity() {
         val control = evidence()
         val round = BenchmarkRoundMetrics(
@@ -111,6 +135,8 @@ class BenchmarkReasoningEvidenceTest {
             round.copy(reasoningTokenConfidence = "estimated"),
             round.copy(reasoningTokenSource = "unknown"),
             round.copy(reasoningControlsTruncated = true),
+            round.copy(providerTimingTruncated = true),
+            round.copy(providerTimingObservations = listOf(BenchmarkProviderTimingReceipt(null, "foreign-request", null, null, null, null, 200))),
             round.copy(reasoningControls = emptyList()),
             round.copy(reasoningControls = listOf(control, evidence("physical-2"))),
             round.copy(reasoningControls = listOf(control.copy(transmitsDisable = false))),

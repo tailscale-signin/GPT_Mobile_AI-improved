@@ -46,6 +46,10 @@ def diagnostic_signal(item):
     return {'category': 'unclassified'}
 
 
+class LogBudgetExceeded(ValueError):
+    pass
+
+
 def read_log(chunks):
     """Keep the first actionable diagnostic and the build tail within one evidence allowance."""
     maximum = 12000
@@ -62,7 +66,7 @@ def read_log(chunks):
     for chunk in chunks:
         consumed += len(chunk)
         if consumed > 32 * 1024 * 1024:
-            raise ValueError('CI log exceeds the bounded download budget')
+            raise LogBudgetExceeded('CI log exceeds the bounded download budget')
         tail.extend(chunk)
         del tail[:-4 * maximum]
         if first is None:
@@ -164,6 +168,8 @@ def diagnose_jobs(candidates, read_log_for_job):
     for item in selected:
         try:
             item['excerpt'] = log_excerpt(read_log_for_job(item['job_id']))
+        except LogBudgetExceeded:
+            item.update(log_available=False, log_status='SIZE_LIMIT_EXCEEDED')
         except requests.HTTPError as error:
             if not evidence_unavailable(error):
                 raise

@@ -1,0 +1,32 @@
+{
+  "scenario": "Diagnose CI on failing revision",
+  "end_to_end_status": "PASSED",
+  "source_revision": "14e43a1873cf6ec44e76f1e61c448e47f2d44c8a",
+  "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+  "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
+  "harness_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9",
+  "gateway_manifest_sha256": "c2c2b084e6013c1d3c7feab1935c0d31572ce6bef70c790c08e13a203be87cf7",
+  "selection": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "run_id": 48704236312,
+    "head_sha": "7066282d08a255ddc0b66603ced2719da43ac51c",
+    "attempt": 1
+  },
+  "observed_job": {
+    "head_sha": "7066282d08a255ddc0b66603ced2719da43ac51c",
+    "run_id": 48704236312,
+    "attempt": 1,
+    "job_id": 149711222182,
+    "name": "Render pinned multilingual Kokoro voices",
+    "conclusion": "failure",
+    "step_number": 4,
+    "step_name": "Install pinned speech runtime and audio encoder",
+    "failure_time": "2026-12-11T03:14:26Z",
+    "diagnosis": {
+      "category": "dependency",
+      "fingerprint": "cb699a9311a6cfe8a10f0c18a06a59b957d438e1c662ce6103a2d74e675ae8b2",
+      "evidence_line": "E: Unable to locate package ffmpeg"
+    }
+  },
+  "incorrect_revision_rejected": true
+}

@@ -83,3 +83,25 @@ class CiAttemptTests(unittest.TestCase):
         excerpt = read_log([b'E: Unable to locate package ffmpeg\n', b'noise\n' * 10000,
                             b'src/Dummy.kt:4: error: Test error\nE: Unable to locate package ffmpeg\n'])
         self.assertEqual('E: Unable to locate package ffmpeg', diagnostic_signal({'excerpt': excerpt})['evidence_line'])
+
+    def test_oversized_log_preserves_failed_step_and_independent_job_evidence(self):
+        reader = self.reader()
+        reader.paged.return_value = [self.entry, dict(self.entry, id=43, name='Compile')]
+        def read(path, text=False):
+            if not text:
+                return self.run_record
+            if path.endswith('/42/logs'):
+                # Exercise the same streaming byte limit as the production HTTP reader.
+                return read_log([b'E: Unable to locate package codec\n'] + [b'x' * 65536] * 512)
+            return 'src/Audio.kt:72: error: Unresolved reference: decoder'
+        reader.api.side_effect = read
+        with patch.object(self.service.graph, 'backend', reader):
+            response = self.post()
+        self.assertEqual(200, response.status_code, response.text)
+        report = response.json()
+        self.assertEqual(2, report['failed_job_count'])
+        missing, verified = report['failure_jobs']
+        self.assertEqual((42, 4, False, 'SIZE_LIMIT_EXCEEDED'),
+                         (missing['job_id'], missing['step_number'], missing['log_available'], missing['log_status']))
+        self.assertEqual('source', verified['diagnosis']['category'])
+        self.assertNotIn('codec', missing['diagnosis'].values())

@@ -306,19 +306,34 @@ internal class BenchmarkReadinessRunner(
                             probeId in priorProbeIds ||
                             sample.readinessPhysicalIdentities().any { it in priorPhysicalIdentities }
                     } == true
-                val qualified = result.passed && !insufficient && !ambiguousTransport
+                // Calibration can decline contradictory settings while the answer validator
+                // still passes. The final gate must not qualify a different envelope.
+                val inconsistentBudget = budget != null &&
+                    result.passed &&
+                    !local &&
+                    policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
+                    (!budget.feasible || result.sample?.let { sample ->
+                        sample.requestDispatched == false ||
+                            sample.requestAdmitted == false ||
+                            sample.outputBudgetPolicy?.let { it != budget.policy } == true ||
+                            sample.effectiveRequestOutputTokens?.let { it != budget.outputTokens } == true ||
+                            (sample.effectiveRequestOutputTokens == null &&
+                                sample.requestedOutputTokens?.let { it != budget.outputTokens } == true)
+                    } == true)
+                val qualified = result.passed && !insufficient && !ambiguousTransport && !inconsistentBudget
                 check(
                     BENCHMARK_VISIBLE_READINESS,
                     if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
                     when {
                         ambiguousTransport -> "The canary transport evidence is ambiguous, truncated or reused. Fresh independent workload qualification is required."
+                        inconsistentBudget -> "The canary settings or admission evidence contradict the current output envelope. Fresh workload qualification is required."
                         insufficient -> "The completed canary used more reasoning than the admitted allowance can reserve alongside the visible answer. Fresh workload qualification is required."
                         qualified -> "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate."
                         else -> "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue."
                     },
                     result.sample
                 )
-                if (scoped && !qualified && !ambiguousTransport && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
+                if (scoped && !qualified && !ambiguousTransport && !inconsistentBudget && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
                     receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_VISIBLE_READINESS)
                 }
                 save()

@@ -427,7 +427,7 @@ class GitHubEngineeringBackend:
                             download.raise_for_status()
                             if download.status_code != 200:
                                 raise ValueError('Unexpected log storage response')
-                            value = self.read_response(download, True)
+                            value = self.read_response(download, True, ci_log=path.endswith('/logs'))
                             received_at = time.monotonic()
                             return recorded(value, download.status_code, True)
                     if response.status_code >= 400:
@@ -453,7 +453,7 @@ class GitHubEngineeringBackend:
                         raise ValueError('Unexpected GitHub response status')
                     if page_info is not None:
                         page_info['link'] = response.headers.get('Link')
-                    value = None if response.status_code == 204 and not text else self.read_response(response, text)
+                    value = None if response.status_code == 204 and not text else self.read_response(response, text, ci_log=text and path.endswith('/logs'))
                     received_at = time.monotonic()
                     if operation:
                         self.operations.finish(job, operation, value, response.status_code)
@@ -464,7 +464,9 @@ class GitHubEngineeringBackend:
             raise
 
     @staticmethod
-    def read_response(response, text):
+    def read_response(response, text, *, ci_log=False):
+        if ci_log:
+            return engineering_ci_failure.read_log(response.iter_content(8192))
         maximum = 256 * 1024 if text else 4 * 1024 * 1024
         raw = bytearray()
         consumed = 0
@@ -1467,6 +1469,7 @@ class GitHubEngineeringBackend:
             if result['head_sha'] == job['data'].get('head_sha'):
                 try:
                     result['failure_logs'] = self.failure_logs(job, failed_details)
+                    result['equivalent_failures'] = engineering_ci_failure.equivalent_failures(result['failure_logs'])
                 except requests.HTTPError as error:
                     if not engineering_ci_failure.evidence_unavailable(error):
                         raise

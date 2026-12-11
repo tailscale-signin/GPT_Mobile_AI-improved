@@ -87,6 +87,37 @@ class FailureLogTests(unittest.TestCase):
         self.assertNotEqual(signals[0]['fingerprint'], signals[2]['fingerprint'])
         self.assertNotIn('fingerprint', signals[3])
 
+    def test_log_transport_retains_split_early_compiler_signal_and_tail_before_persistence(self):
+        response = Mock(status_code=200, headers={})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.iter_content.return_value = [b'compile\nsrc/Foo.kt:12: err', b'or: Unresolved reference: run Bearer private-fixture\n',
+                                             b'noise\n' * 60000, b'Final tool exit 1']
+        receipts = []
+        self.backend.record_evidence = lambda job, row: receipts.append(row)
+        self.backend.token = lambda: 'fixture'
+        with patch('requests.request', return_value=response):
+            text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
+        self.assertEqual(text, receipts[0]['result'])
+        self.assertLessEqual(len(text), 12000)
+        self.assertIn('src/Foo.kt:12: error: Unresolved reference: run', text)
+        self.assertTrue(text.endswith('Final tool exit 1'))
+        self.assertNotIn('private-fixture', text)
+
+    def test_equivalent_failures_retain_bound_run_attempt_job_and_step(self):
+        from v14.engineering_ci_failure import diagnostic_signal, equivalent_failures
+        def observed(run, job, text):
+            return dict(run_id=run, attempt=2, job_id=job, head_sha=self.job['data']['head_sha'],
+                        step_number=3, diagnosis=diagnostic_signal({'excerpt': text}))
+        rows = [observed(7, 10, 'no space left on device in temp'),
+                observed(7, 11, 'worker stopped'), observed(8, 23, 'no space left on device in build'),
+                observed(9, 35, 'src/Foo.kt:12: error: Unresolved reference x')]
+        groups = equivalent_failures(rows)
+        self.assertEqual(['infrastructure'], [group['category'] for group in groups])
+        self.assertEqual([(7, 2, 10, 3), (8, 2, 23, 3)],
+                         [(j['run_id'], j['attempt'], j['job_id'], j['step_number']) for j in groups[0]['jobs']])
+        self.assertTrue(all(j['head_sha'] == self.job['data']['head_sha'] for j in groups[0]['jobs']))
+
     def test_transport_redacts_and_bounds_ci_text_before_persisting(self):
         response = Mock(status_code=200, headers={})
         response.__enter__ = Mock(return_value=response)

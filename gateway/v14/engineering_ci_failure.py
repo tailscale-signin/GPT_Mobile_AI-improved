@@ -17,7 +17,7 @@ def log_excerpt(value):
 
 # Only diagnostic lines with an explicit source or infrastructure signal share
 # a failure group. An arbitrary log line never determines repository policy.
-SOURCE_ERROR = re.compile(r'(?:[^\s:]+\.(?:kt|kts|java|py|tsx?|jsx?|c|cc|cpp|h|rs|go))(?::|\()[0-9]+.*?(?:error:|unresolved reference|assertionerror)', re.I)
+SOURCE_ERROR = re.compile(r'(?<![^\s:])(?:[^\s:]+\.(?:kt|kts|java|py|tsx?|jsx?|c|cc|cpp|h|rs|go))(?::|\()[0-9]+.*?(?:error:|unresolved reference|assertionerror)', re.I)
 RUNNER_ERROR = re.compile(r'no space left on device|lost communication with the server|the hosted runner .*lost|unable to resolve host|could not resolve host|connection reset by peer', re.I)
 
 
@@ -37,6 +37,52 @@ def diagnostic_signal(item):
                 digest = hashlib.sha256((category + '\n' + signature.casefold()).encode()).hexdigest()
                 return {'category': category, 'fingerprint': digest, 'evidence_line': evidence}
     return {'category': 'unclassified'}
+
+
+def read_log(chunks):
+    """Keep the first actionable diagnostic and the build tail within one evidence allowance."""
+    maximum = 12000
+    line = bytearray()
+    tail = bytearray()
+    consumed = 0
+    first = None
+
+    def observed():
+        # Avoid scanning arbitrarily long single-line compiler or tool output.
+        text = CREDENTIAL.sub('[redacted]', line.decode('utf-8', 'replace'))
+        return diagnostic_signal({'excerpt': text}).get('evidence_line')
+
+    for chunk in chunks:
+        consumed += len(chunk)
+        if consumed > 32 * 1024 * 1024:
+            raise ValueError('CI log exceeds the bounded download budget')
+        tail.extend(chunk)
+        del tail[:-4 * maximum]
+        if first is None:
+            for index, part in enumerate(chunk.split(b'\n')):
+                if index:
+                    first = observed()
+                    line.clear()
+                    if first:
+                        break
+                line.extend(part[:8192-len(line)])
+    first = first or observed()
+    excerpt = log_excerpt(tail.decode('utf-8', 'replace'))
+    if not first or first in excerpt:
+        return excerpt
+    prefix = first + '\n[intervening CI output omitted]\n'
+    return prefix + excerpt[-(maximum-len(prefix)):]
+
+
+def equivalent_failures(items):
+    groups = {}
+    for row in items:
+        signal = row.get('diagnosis') or {}
+        key = signal.get('fingerprint')
+        if key and signal.get('category') in {'source', 'infrastructure'}:
+            group = groups.setdefault(key, {'fingerprint': key, 'category': signal['category'], 'jobs': []})
+            group['jobs'].append({name: row.get(name) for name in ('head_sha', 'run_id', 'attempt', 'job_id', 'step_number')})
+    return [group for group in groups.values() if len({job['run_id'] for job in group['jobs']}) > 1]
 
 
 def linked_jobs(repository, checks):

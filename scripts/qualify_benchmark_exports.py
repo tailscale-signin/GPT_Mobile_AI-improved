@@ -42,9 +42,9 @@ def ratio_met(row, minimum):
 def terminal_dispatch_evidence(sample):
     """An allocated request identity or terminal flag alone is not execution evidence."""
     return (sample.get("requestDispatched") is True
-            and sample.get("requestAdmitted") is not False
+            and (sample.get("requestAdmitted") is None or sample.get("requestAdmitted") is True)
             and sample.get("terminalReceived") is True
-            and sample.get("dispositionOnly") is not True)
+            and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
 
 
 def terminal_workflow_delivery(sample):

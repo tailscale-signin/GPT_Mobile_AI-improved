@@ -131,6 +131,23 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertIsNone(checks["visibleBudgetFailures"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_malformed_optional_dispatch_flags_cannot_qualify(self):
+        for field in ("requestAdmitted", "dispositionOnly"):
+            for value in (0, 1, "false", "true", [], {}, -1):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    sample = next(s for s in changed[1]["runs"][0]["samples"]
+                                  if s["workload"] == "github_engineering_fixture_v1")
+                    sample[field] = value
+                    self.assertFalse(qualification.terminal_dispatch_evidence(sample))
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    checks = result["runs"]["n"]["checks"]
+                    self.assertIsNone(checks["terminalEvidence"])
+                    self.assertIsNone(checks["engineeringDelivered"])
+                    self.assertIsNone(checks["visibleBudgetFailures"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
     def test_zero_budget_failures_requires_terminal_dispatch_for_entire_population(self):
         for field, value in (("requestDispatched", False), ("terminalReceived", False),
                              ("dispositionOnly", True)):

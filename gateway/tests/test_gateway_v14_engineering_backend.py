@@ -693,6 +693,32 @@ class EngineeringBackendTests(unittest.TestCase):
         self.pages[0].append(dict(self.check, checkSuite={'app': {'databaseId': 17}}))
         self.assertTrue(EngineeringSupervisor.readiness(self.backend.inspect(self.job)))
 
+    def test_hidden_classic_policy_cannot_be_overridden_by_empty_visible_rules(self):
+        from v14.engineering_check_inventory import PublicationPolicyUnavailable, require_current_draft
+        self.pr['isDraft'] = True
+        calls = []
+
+        def limited(path, *args, **kwargs):
+            calls.append(path)
+            if path.endswith('/protection'):
+                response = requests.Response()
+                response.status_code = 403
+                raise requests.HTTPError(response=response)
+            result = self.api(path, *args, **kwargs)
+            if path == '/graphql':
+                result['data']['repository']['viewerPermission'] = 'READ'
+            return result
+
+        self.backend.api = limited
+        snapshot = self.backend.inspect(self.job)
+        self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', snapshot['recovery_action'])
+        self.assertFalse(EngineeringSupervisor.readiness(snapshot))
+        with self.assertRaises(PublicationPolicyUnavailable):
+            require_current_draft(self.backend, self.job, snapshot)
+        self.assertEqual(2, sum('/rules/branches/main?' in path for path in calls))
+        self.assertEqual(2, sum(path.endswith('/branches/main/protection') for path in calls))
+        self.assertFalse(any('/files?' in path for path in calls))
+
     def test_unobservable_policy_keeps_clean_pr_blocked(self):
         api = self.api
         def denied(path, *args, **kwargs):

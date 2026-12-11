@@ -34,7 +34,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.graph_context import graph_receipt, stage_selection
 from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
 
-from v14.engineering_check_inventory import collect as collect_checks
+from v14.engineering_check_inventory import collect as collect_checks, require_current_draft
 from v14 import github_collection, engineering_ci_failure
 
 
@@ -1421,12 +1421,8 @@ class GitHubEngineeringBackend:
             evidence = data['readiness']
             if evidence.get('checks_passed') is not True or evidence.get('head_sha') != data['head_sha']:
                 raise ValueError('Draft promotion requires current successful checks')
-            current, inventory = collect_checks(self, job)
-            if (current['id'] != evidence.get('node_id') or current['headRefOid'] != data['head_sha']
-                    or current['baseRefOid'] != evidence.get('base_sha') or current['state'] != 'OPEN'
-                    or current['isDraft'] is not True or inventory['checks_passed'] is not True):
-                raise ValueError('Draft promotion requires the same open draft, exact revisions and verified branch policy')
-            result = self.api('/graphql', 'POST', {'query': 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', 'variables': {'id': current['id']}}, job)
+            node_id = require_current_draft(self, job, evidence)
+            result = self.api('/graphql', 'POST', {'query': 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', 'variables': {'id': node_id}}, job)
             if result.get('errors') or result['data']['markPullRequestReadyForReview']['pullRequest']['isDraft'] is not False:
                 raise ValueError('Draft promotion was not confirmed')
             return {'promoted': True}

@@ -67,7 +67,7 @@ def check_key(name, app):
     return name, app
 
 
-def requirements(backend, job, pr, permission):
+def classic_requirements(backend, job, pr, permission):
     ref = pr.get('baseRef')
     if (not isinstance(ref, dict) or ref.get('name') != pr['baseRefName']
             or (ref.get('target') or {}).get('oid') != pr['baseRefOid'] or 'branchProtectionRule' not in ref):
@@ -106,6 +106,13 @@ def requirements(backend, job, pr, permission):
             keys.add(check_key(item['context'], app['databaseId'] if app is not None else None))
             if app is not None and app['databaseId'] is None:
                 raise ValueError('Missing required integration identity')
+    return keys
+
+
+def requirements(backend, job, pr, permission):
+    # Rulesets can be readable even when classic protection is hidden. Observe
+    # both independently so an empty rules list never erases the visibility gap.
+    keys = classic_requirements(backend, job, pr, permission)
     path = backend.root(job) + '/rules/branches/' + quote(pr['baseRefName'], safe='')
     try:
         rules = backend.paged(path, job=job)
@@ -114,6 +121,8 @@ def requirements(backend, job, pr, permission):
         if response is None or response.status_code not in {401, 403, 404} or is_rate_limit_response(
                 response.status_code, {k.lower(): v for k, v in response.headers.items()}):
             raise
+        return None
+    if keys is None:
         return None
     requires_queue = False
     for rule in rules:
@@ -128,6 +137,24 @@ def requirements(backend, job, pr, permission):
             for item in rows:
                 keys.add(check_key(item['context'], item.get('integration_id')))
     return keys, requires_queue
+
+
+class PublicationPolicyUnavailable(ValueError):
+    """The active policy could not be established for the selected PR."""
+
+
+def require_current_draft(backend, job, evidence):
+    """Read the current PR and return its node only when promotion may proceed."""
+    current, inventory = collect(backend, job)
+    if (current['id'] != evidence.get('node_id') or current['headRefOid'] != job['data']['head_sha']
+            or current['baseRefOid'] != evidence.get('base_sha') or current['state'] != 'OPEN'
+            or current['isDraft'] is not True):
+        raise ValueError('Draft promotion requires the same open draft and exact revisions')
+    if not inventory['policy_observed'] or inventory['required_check_policy']['state'] == 'UNOBSERVED':
+        raise PublicationPolicyUnavailable('Draft promotion requires verified branch policy')
+    if inventory['checks_passed'] is not True:
+        raise ValueError('Draft promotion requires current successful checks')
+    return current['id']
 
 
 def queue_receipt(pr, required):

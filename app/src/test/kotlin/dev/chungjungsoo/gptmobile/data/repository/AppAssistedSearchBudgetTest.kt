@@ -11,7 +11,10 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -22,6 +25,62 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence() = runBlocking {
+        val question = "Is Orion Example dead?"
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var now = 0L
+        var allowed = true
+        val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString(), { now }) { allowed }
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls.incrementAndGet()
+                entered.complete(Unit)
+                release.await()
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        Json.parseToJsonElement(
+                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example has died at age 71, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"The family confirmed today that Orion Example has died."}]}"""
+                        )
+                    ),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val event = mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.start(any()) } returns event
+        coEvery { trace.finish(any(), any()) } returns null
+        suspend fun lookup(id: String): AppSearchContext {
+            val state = AppSearchContext()
+            val policy = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT))
+            withContext(state + policy) {
+                val evidence = AppAssistedSearch.prepare(listOf(MessageV2(content = question, platformType = null)), listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")), trace, id, 3500, {}, policy, access)
+                assertTrue(requireNotNull(evidence).contains("https://apnews.com/one"))
+            }
+            return state
+        }
+        val first = async { lookup("cold") }
+        entered.await()
+        val concurrent = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { lookup("concurrent") }
+        release.complete(Unit)
+        assertEquals(null, first.await().cachedStatus)
+        assertTrue(requireNotNull(concurrent.await().cachedStatus).startsWith("Yes. Orion Example has died."))
+        assertEquals(1, calls.get())
+        now = 299_999_999_999L
+        assertTrue(lookup("warm").cachedStatus != null)
+        now++
+        assertEquals(null, lookup("expired").cachedStatus)
+        assertEquals(2, calls.get())
+        allowed = false
+        assertEquals(null, lookup("revoked").cachedStatus)
+        assertEquals(3, calls.get())
+    }
+
     @Test fun exhaustedSearchBudgetSeparatesUnsentCallsWithheldResultsAndEngineFailures() = runBlocking {
         data class Case(val dispatched: Boolean, val isError: Boolean, val code: String?, val expected: String, val message: String)
         val cases = listOf(

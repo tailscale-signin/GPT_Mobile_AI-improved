@@ -30,6 +30,25 @@ class PhoneRepositoryWarmupActivityTest {
         assertFalse(PhoneRepositoryWarmupActivity.foregroundBusy(false))
     }
 
+    @Test fun cloudConversationDefersIndexingUntilLastForegroundRequestFinishes() = runTest {
+        val first = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
+        val second = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
+        try {
+            assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, PhoneRepositoryWarmupActivity.deferred(false))
+            val ready = async { PhoneRepositoryWarmupActivity.awaitAvailable { !PhoneRepositoryWarmupActivity.foregroundBusy(false) } }
+            runCurrent()
+            first.close()
+            runCurrent()
+            assertFalse(ready.isCompleted)
+            second.close()
+            runCurrent()
+            assertTrue(ready.await())
+        } finally {
+            first.close()
+            second.close()
+        }
+    }
+
     @Test fun nativePreparationYieldsBackgroundWorkOnlyWhileTheGateIsOwned() {
         assertFalse(PhoneRepositoryWarmupActivity.foregroundBusy(false))
         VoiceNativeEngineGate.exclusive {

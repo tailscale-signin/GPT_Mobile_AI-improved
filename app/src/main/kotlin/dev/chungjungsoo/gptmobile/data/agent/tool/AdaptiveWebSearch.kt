@@ -3,27 +3,67 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Applied at the dispatch boundary, independently of provider tool-calling support. */
-internal data class AdaptiveWebSearch(
+internal class AdaptiveWebSearch(
     val effort: IntelligenceEffort,
     val dispatches: Int,
     val pages: Int,
     val sources: Int,
-    val timeoutMillis: Long
+    val timeoutMillis: Long,
+    val searchAllowed: Boolean = true
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
-        fun forEffort(effort: IntelligenceEffort?): AdaptiveWebSearch? = when (effort) {
-            IntelligenceEffort.INSTANT -> AdaptiveWebSearch(effort, 2, 1, 3, 2_800)
-            IntelligenceEffort.FAST -> AdaptiveWebSearch(effort, 3, 2, 5, 6_000)
-            IntelligenceEffort.BALANCED -> AdaptiveWebSearch(effort, 6, 2, 8, 10_000)
-            IntelligenceEffort.DEEP -> AdaptiveWebSearch(effort, 16, 3, 12, 12_000)
-            IntelligenceEffort.PRO -> AdaptiveWebSearch(effort, 32, 5, 20, 12_000)
+        fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = when (effort) {
+            IntelligenceEffort.INSTANT -> AdaptiveWebSearch(effort, 2, 1, 3, 2_800, searchAllowed)
+            IntelligenceEffort.FAST -> AdaptiveWebSearch(effort, 3, 2, 5, 6_000, searchAllowed)
+            IntelligenceEffort.BALANCED -> AdaptiveWebSearch(effort, 6, 2, 8, 10_000, searchAllowed)
+            IntelligenceEffort.DEEP -> AdaptiveWebSearch(effort, 16, 3, 12, 12_000, searchAllowed)
+            IntelligenceEffort.PRO -> AdaptiveWebSearch(effort, 128, 48, 20, 12_000, searchAllowed)
             null -> null
+        }
+    }
+
+    private val engineAttempts = AtomicInteger()
+    private val pageAttempts = AtomicInteger()
+    private val reusedEvidence = AtomicInteger()
+    val startedNanos = System.nanoTime()
+    val usedSearches: Int get() = engineAttempts.get()
+    val usedPages: Int get() = pageAttempts.get()
+    val cacheHits: Int get() = reusedEvidence.get()
+    val answeredFromCache = AtomicBoolean(false)
+    private val avoidedEngineAttempts = AtomicInteger()
+    val avoidedSearches: Int get() = avoidedEngineAttempts.get()
+    fun reused(previousDispatches: Int = 0) {
+        reusedEvidence.incrementAndGet()
+        avoidedEngineAttempts.addAndGet(previousDispatches.coerceIn(0, dispatches))
+    }
+    fun receipt() = dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt(
+        effort,
+        searchAllowed,
+        dispatches,
+        pages,
+        usedSearches,
+        usedPages,
+        cacheHits,
+        avoidedSearches,
+        answeredFromCache.get()
+    )
+    fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
+    fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)
+
+    private fun reserve(count: AtomicInteger, limit: Int): Boolean {
+        while (true) {
+            val used = count.get()
+            if (used >= limit) return false
+            if (count.compareAndSet(used, used + 1)) return true
         }
     }
 
@@ -31,11 +71,33 @@ internal data class AdaptiveWebSearch(
     val sequential: Boolean get() = instant || effort == IntelligenceEffort.FAST
 }
 
+/** The aggregate reserves one child attempt. A native engine can make additional HTTP requests. */
+internal class ReservedSearchAttempt : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ReservedSearchAttempt>
+    private val available = AtomicBoolean(true)
+    fun claim(): Boolean = available.compareAndSet(true, false)
+}
+
+internal suspend fun admitSearchTransport(): Boolean {
+    val context = currentCoroutineContext()
+    val policy = context[AdaptiveWebSearch] ?: return true
+    return context[ReservedSearchAttempt]?.claim() == true || policy.reserveSearch()
+}
+
+/** App-assisted retrieval checks snippet sufficiency before opening any pages itself. */
+internal class AppOwnsPageEnrichment : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<AppOwnsPageEnrichment>
+}
+
+internal class OfficialDiscovery(val domains: Set<String>) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<OfficialDiscovery>
+}
+
 internal object AuthoritativeSearchEvidence {
     private data class SourceFamily(val terms: Regex, val domains: Set<String>)
 
     private val families = listOf(
-        SourceFamily(Regex("\\b(?:dead|alive|died|passed away|obituary)\\b"), setOf("apnews.com", "reuters.com", "wwe.com")),
+        SourceFamily(Regex("\\b(?:dead|alive|died|passed away|obituary)\\b"), setOf("apnews.com", "reuters.com")),
         SourceFamily(Regex("\\b(?:weather|forecast|temperature)\\b"), setOf("weather.gc.ca", "weather.gov", "metoffice.gov.uk")),
         SourceFamily(Regex("\\b(?:medical|medicine|vaccine|drug|treatment|health)\\b"), setOf("canada.ca", "fda.gov", "who.int", "pubmed.ncbi.nlm.nih.gov")),
         SourceFamily(Regex("\\b(?:government|statistics|census|population)\\b"), setOf("canada.ca", "statcan.gc.ca", "census.gov", "data.gov")),
@@ -44,43 +106,120 @@ internal object AuthoritativeSearchEvidence {
         SourceFamily(Regex("\\b(?:research|study|science|paper|doi)\\b"), setOf("pubmed.ncbi.nlm.nih.gov", "crossref.org", "nature.com", "science.org")),
         SourceFamily(Regex("\\b(?:sports|score|nhl|nba|nfl|mlb|fifa)\\b"), setOf("nhl.com", "nba.com", "nfl.com", "mlb.com", "fifa.com"))
     )
+    private val organizations = listOf(
+        SourceFamily(Regex("\\b(?:wwe|hulk hogan|wrestlemania)\\b"), setOf("wwe.com")),
+        SourceFamily(Regex("\\b(?:asus|rog phone)\\b"), setOf("asus.com")),
+        SourceFamily(Regex("\\b(?:iphone|ipad|macbook|apple watch)\\b"), setOf("apple.com")),
+        SourceFamily(Regex("\\b(?:galaxy|samsung)\\b"), setOf("samsung.com")),
+        SourceFamily(Regex("\\b(?:geforce|nvidia|cuda)\\b"), setOf("nvidia.com")),
+        SourceFamily(Regex("\\b(?:pixel phone|google pixel)\\b"), setOf("support.google.com", "store.google.com")),
+        SourceFamily(Regex("\\b(?:android sdk|jetpack compose)\\b"), setOf("developer.android.com"))
+    )
     private val excludedWords = setOf("the", "and", "did", "has", "was", "are", "still", "search", "online", "latest", "current", "today", "official", "source", "sources", "dead", "alive", "died", "passed", "away")
     private val words = Regex("[\\p{L}\\p{N}]{3,}")
     private val lifeStatus = families.first().terms
-    private val statusEvidence = Regex("\\b(?:dead|died|death|alive|passed away|deceased)\\b")
+    private val statusQuestion = Regex("""(?i)^(?:(?:is|was|has|did)\s+)(.+?)\s+(?:still alive|dead|alive|die|died|passed away)\??$""")
+    private fun supportsStatus(query: String, sourceText: String): Boolean {
+        val name = statusQuestion.matchEntire(query)?.groupValues?.get(1) ?: return false
+        val subject = Regex.escape(name)
+        val clause = Regex("""\b(?:$subject\s+(?:(?:is|was)\s+(?:still\s+)?(?:alive|dead)|(?:has\s+)?(?:died|passed away)|dies|passes away)|(?:death|passing)\s+of\s+$subject)\b""")
+        return clause.containsMatchIn(sourceText) && !Regex("""\b(?:if|hoax|rumou?r|unconfirmed)\b|\?""").containsMatchIn(sourceText)
+    }
 
     private fun text(source: JsonObject, key: String) = (source[key] as? JsonPrimitive)?.content.orEmpty()
-    private fun preferred(query: String, source: JsonObject): Boolean {
-        val uri = runCatching { URI(text(source, "url")) }.getOrNull() ?: return false
-        if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) return false
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
-        return families.any { family ->
-            family.terms.containsMatchIn(query) && family.domains.any { host == it || host.endsWith(".$it") }
-        }
+    private fun host(source: JsonObject): String? {
+        val uri = runCatching { URI(text(source, "url")) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) return null
+        return uri.host?.lowercase(Locale.ROOT)
     }
+
+    private fun matchingDomains(query: String, groups: List<SourceFamily>) =
+        groups.filter { it.terms.containsMatchIn(query) }.flatMap { it.domains }.toSet()
+
+    private val focusedQuestion = Regex("""(?i)^(?:(?:is|was) [\p{L}\p{M}\p{N} ’'-]{2,90} (?:dead|alive)|(?:current|latest) (?:weather|score|price)(?: (?:in|for|of) [\p{L}\p{M}\p{N} ’'-]{1,80})?)\??$""")
+    fun focusedLookup(query: String): Boolean = focusedQuestion.matches(query.trim())
+
+    fun hasPrimaryDomain(query: String): Boolean = organizations.any { it.terms.containsMatchIn(query.lowercase(Locale.ROOT)) }
 
     fun preferredDomains(query: String): Set<String> {
         val normalized = query.lowercase(Locale.ROOT)
-        return families.firstOrNull { it.terms.containsMatchIn(normalized) }?.domains.orEmpty()
+        return matchingDomains(normalized, organizations) + matchingDomains(normalized, families)
+    }
+
+    private fun matches(host: String?, domains: Set<String>): Boolean =
+        host != null && domains.any { host == it || host.endsWith(".$it") }
+
+    fun discoveredDomains(query: String, sources: List<JsonObject>): Set<String> {
+        val allowed = preferredDomains(query)
+        return sources.mapNotNull { source -> allowed.firstOrNull { matches(host(source), setOf(it)) } }.take(3).toSet()
     }
 
     fun sufficient(query: String, sources: List<JsonObject>): Boolean {
         val normalized = query.lowercase(Locale.ROOT)
         val subject = words.findAll(normalized).map { it.value }.filterNot { it in excludedWords }.toSet()
-        if (subject.isEmpty()) return false
+        if (subject.isEmpty() || conflicts(query, sources)) return false
         return sources.any { source ->
             val snippet = text(source, "snippet")
             val text = (text(source, "title") + " " + snippet).lowercase(Locale.ROOT)
             val tokens = words.findAll(text).map { it.value }.toSet()
-            preferred(normalized, source) &&
+            matches(host(source), preferredDomains(normalized)) &&
                 snippet.length >= 32 &&
                 tokens.containsAll(subject) &&
-                (!lifeStatus.containsMatchIn(normalized) || statusEvidence.containsMatchIn(text))
+                (!lifeStatus.containsMatchIn(normalized) || supportsStatus(normalized, text))
         }
+    }
+
+    private val affirmativeDeath = Regex("\\b(?:has died|died|dies|is dead|passed away|passes away|death of)\\b", RegexOption.IGNORE_CASE)
+    private val affirmativeLife = Regex("\\b(?:is (?:still )?alive|is not dead|death hoax|false death report)\\b", RegexOption.IGNORE_CASE)
+    private val verificationRequest = Regex("\\b(?:verify|cross.check|corroborate|fact.check|conflicting|independent sources)\\b", RegexOption.IGNORE_CASE)
+
+    fun conflicts(query: String, sources: List<JsonObject>): Boolean {
+        if (!lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT))) return false
+        val name = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in excludedWords }.toSet()
+        val relevant = sources.map { text(it, "title") }.filter { title -> name.isNotEmpty() && name.all { title.contains(it, ignoreCase = true) } }
+        return relevant.any { affirmativeLife.containsMatchIn(it) } && relevant.any { affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it) }
+    }
+
+    fun verificationRequested(query: String): Boolean = verificationRequest.containsMatchIn(query)
+
+    fun freshnessMillis(query: String): Long = when {
+        Regex("\\b(?:weather|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L
+        lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT)) -> 300_000L
+        else -> 30_000L
+    }
+
+    /** Only an unambiguous affirmative headline corroborated by a second publisher is replayable. */
+    fun corroboratedStatus(query: String, sources: List<JsonObject>): String? {
+        val subject = Regex("^Is ([\\p{L}][\\p{L} ’'-]{1,90}) (dead|alive)\\??$", RegexOption.IGNORE_CASE)
+            .matchEntire(query.trim()) ?: return null
+        val name = subject.groupValues[1]
+        val headline = Regex("^${Regex.escape(name)} (?:has died|dies|died|is dead|passes away|has passed away)(?: at (?:age )?\\d{1,3})?[.!]?$", RegexOption.IGNORE_CASE)
+        val normalized = query.lowercase(Locale.ROOT)
+        val publishers = mutableMapOf<String, String>()
+        for (source in sources) {
+            val domain = preferredDomains(normalized).firstOrNull { matches(host(source), setOf(it)) } ?: continue
+            val title = text(source, "title").trim()
+            val snippet = text(source, "snippet")
+            if (Regex("\\b(?:alive|hoax|rumou?r|false|denies|not|retracted|unconfirmed)\\b", RegexOption.IGNORE_CASE).containsMatchIn("$title $snippet")) return null
+            if (headline.matches(title) &&
+                sufficient(query, listOf(source)) &&
+                (domain in setOf("apnews.com", "reuters.com") || matches(host(source), matchingDomains(normalized, organizations)))
+            ) {
+                publishers[domain] = text(source, "url")
+            }
+        }
+        if (publishers.size < 2) return null
+        val response = if (subject.groupValues[2].equals("dead", true)) "Yes" else "No"
+        return "$response. $name has died. " + publishers.values.take(2).joinToString(" ")
     }
 
     fun prioritize(query: String, sources: List<JsonObject>): List<JsonObject> {
         val normalized = query.lowercase(Locale.ROOT)
-        return sources.sortedByDescending { preferred(normalized, it) }
+        val official = matchingDomains(normalized, organizations)
+        val preferred = preferredDomains(normalized)
+        return sources.sortedWith(
+            compareByDescending<JsonObject> { sufficient(normalized, listOf(it)) }
+                .thenByDescending { matches(host(it), official) }.thenByDescending { matches(host(it), preferred) }
+        )
     }
 }

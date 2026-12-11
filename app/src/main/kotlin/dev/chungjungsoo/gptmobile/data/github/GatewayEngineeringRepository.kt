@@ -842,6 +842,7 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     suspend fun syncAll(): Boolean {
+        if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return false
         var success = true
         val candidates = bindings().filter { store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true && (it.job == null || it.job.terminal != true || it.syncedRevision < it.job.revision || conversations.needsEngineeringRefresh(it)) }
         // The same unavailable gateway must not monopolize the 16-job observer
@@ -851,6 +852,7 @@ class GatewayEngineeringRepository @Inject constructor(
             GatewayObserverPolling.select(candidates.map { it.request.requestId }, lastPoll)
         }
         for (requestId in selected) {
+            if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return false
             try {
                 observe(requestId)
             } catch (cancelled: CancellationException) {

@@ -2533,6 +2533,9 @@ class ChatRepositoryImpl(
         rebuildFence: dev.chungjungsoo.gptmobile.data.context.PreparationReplayFence,
         stage: dev.chungjungsoo.gptmobile.data.agent.AgentStageRequest?
     ): Flow<ApiState> = channelFlow {
+        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.let { policy ->
+            AppLogRecorder.record("Search", "FOREGROUND_PREPARATION_START · run=$runId · sinceAdmissionMs=${(System.nanoTime() - policy.startedNanos) / 1_000_000L}")
+        }
         val voicePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, chatToolConfig?.voiceResponsePolicy)
         val chatToolConfig = chatToolConfig?.withVoicePolicy(voicePolicy)
             ?: voicePolicy?.let { ChatMcpToolConfig().withVoicePolicy(it) }
@@ -2976,14 +2979,11 @@ class ChatRepositoryImpl(
                             taskRecovery == null &&
                             stage == null &&
                             recovery == null
-                        val adaptiveSearch = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
-                            chatToolConfig?.intelligenceEffort?.takeIf { effort ->
-                                appSearchRequested &&
-                                    ordinaryTurn &&
-                                    (effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT || AppAssistedSearch.instantCandidate(effectiveUserMessages))
-                            }
-                        )
-                        val instantSearch = adaptiveSearch?.instant == true
+                        val adaptiveSearch = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+                        val instantSearch = adaptiveSearch?.instant == true &&
+                            appSearchRequested &&
+                            ordinaryTurn &&
+                            AppAssistedSearch.instantCandidate(effectiveUserMessages)
                         val instantDirect = ordinaryTurn &&
                             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                             preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT &&
@@ -3009,9 +3009,6 @@ class ChatRepositoryImpl(
                                 (answer.targetWords ?: 0) <= 230 &&
                                 (answer.requestedItems ?: 0) <= 8
                         } == true
-                        if (adaptiveSearch != null) {
-                            AppLogRecorder.record("Search", "ACCEPTED_SEARCH_POLICY · run=$runId · effort=${adaptiveSearch.effort} · engineLimit=${adaptiveSearch.dispatches} · pageLimit=${adaptiveSearch.pages} · timeoutMs=${adaptiveSearch.timeoutMillis}")
-                        }
                         if (appSearchRequested) {
                             AppAssistedSearch.configurationBlock(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools)?.let {
                                 emit(it)
@@ -3160,16 +3157,23 @@ class ChatRepositoryImpl(
                         if (appSearchRequested) {
                             val searchEngines = boundedTools.filter { it.isWebSearchEngine() }
                             val evidenceCache = latestUser?.takeIf {
-                                instantSearch &&
+                                adaptiveSearch?.instant == true &&
+                                    ordinaryTurn &&
+                                    AppAssistedSearch.instantCandidate(listOf(it)) &&
                                     !privateConversation &&
                                     searchPolicy.reuseIdenticalRequests &&
                                     searchEngines.isNotEmpty() &&
                                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null
                             }?.let { user ->
-                                val scope = "${user.chatId}:${platform.uid}:${dispatchAuthority.revision}:${searchEngines.joinToString { it.selectionId() }}"
+                                val scope = "$searchPolicy:${user.chatId}:${platform.uid}:${dispatchAuthority.revision}:${searchEngines.joinToString { it.selectionId() }}"
                                 AppAssistedSearch.CacheAccess(scope) {
                                     dispatchAuthority.validate()
-                                    settingRepository.getFeatureSettings().reuseSearchRequests &&
+                                    val room = agentPersistenceDao.getChatRoom(user.chatId)
+                                    room != null &&
+                                        !room.isTemporary &&
+                                        !room.privacyModeEnabled &&
+                                        !room.privacyModeLocked &&
+                                        settingRepository.getFeatureSettings().reuseSearchRequests &&
                                         searchEngines.all { engine ->
                                             engine.canReuseResult?.invoke() ?: (engine.connectionUid == null && engine.shareableReadOnly)
                                         }
@@ -3187,10 +3191,37 @@ class ChatRepositoryImpl(
                             ) {
                                 AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
                             } ?: return@preparedDispatch
+                            val searchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+                            searchState?.mark(runId, "evidence_ready")
+                            val cachedAnswer = searchState?.cachedStatus
+                            if (cachedAnswer != null &&
+                                ordinaryTurn &&
+                                evidenceCache != null &&
+                                chatToolConfig?.voiceResponsePolicy == null &&
+                                platform.systemPrompt.isNullOrBlank() &&
+                                projectInstructions.isBlank() &&
+                                recalled.facts.isEmpty() &&
+                                documentContext.isBlank() &&
+                                researchMemory.text.isBlank() &&
+                                connectedMemoryTools.isEmpty() &&
+                                effectiveUserMessages.all { it.content == latestUser?.content && it.attachments.isEmpty() } &&
+                                assistantMessages.flatten().none { it.attachments.isNotEmpty() } &&
+                                evidenceCache.canReuse()
+                            ) {
+                                dispatchAuthority.validate()
+                                adaptiveSearch?.answeredFromCache?.set(true)
+                                emit(ApiState.Success(cachedAnswer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                                searchState.mark(runId, "first_answer_chunk")
+                                delegationDelivered = true
+                                emit(ApiState.Done)
+                                return@preparedDispatch
+                            }
                             appendPreparedEvidence(evidence)
                         }
+                        val timing = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
                         val postSearchStarted = System.nanoTime().takeIf { appSearchRequested }
                         if (!resumeWriterOnly && !verificationOnlyRequested) prepareConnectedMemory()
+                        timing?.mark(runId, "connected_memory_ready")
                         var preparedEvidenceComplete = false
                         var preparedEvidenceReviewed = false
                         suspend fun prepareDelegatedEvidenceAcquisition() {
@@ -3305,12 +3336,24 @@ class ChatRepositoryImpl(
                                 prepareDelegatedEvidence()
                             }
                         }
+                        timing?.mark(runId, "delegated_evidence_ready")
                         suspend fun finalizePreparedContext() {
                             if (lightweightInstant) {
                                 // App-owned acquisition is complete. A second provider-driven search
                                 // would escape the dispatch budget and repeat the same evidence work.
                                 exposedTools = emptyList()
-                                val writerLimits = if (instantWriter) limits.copy(outputTokens = minOf(limits.outputTokens.takeIf { it > 0 } ?: 512, 512)) else limits
+                                val compactLookup = instantSearch &&
+                                    instantContract?.answerPolicy?.let {
+                                        it.minimumWords == null && it.targetWords == null && it.requestedItems == null
+                                    } == true &&
+                                    projectInstructions.isBlank() &&
+                                    platform.systemPrompt.isNullOrBlank()
+                                val writerCap = when {
+                                    !compactLookup -> 512
+                                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.WriterLatencyHint]?.compactInstantLookup() == true -> 192
+                                    else -> 256
+                                }
+                                val writerLimits = if (instantWriter) limits.copy(outputTokens = minOf(limits.outputTokens.takeIf { it > 0 } ?: writerCap, writerCap)) else limits
                                 if (instantWriter) {
                                     requestPlatform = requestPlatform.withSystemPrompt(
                                         systemPrompt = recalled.prefix() + researchMemory.text + documentContext +
@@ -3386,6 +3429,7 @@ class ChatRepositoryImpl(
                             return@preparedDispatch
                         }
                         finalizePreparedContext()
+                        timing?.mark(runId, "writer_context_ready")
                         postSearchStarted?.let {
                             AppLogRecorder.record("Search", "POST_SEARCH_PREPARATION · run=$runId · elapsedMs=${(System.nanoTime() - it) / 1_000_000L}")
                         }
@@ -3443,6 +3487,7 @@ class ChatRepositoryImpl(
                                     else -> null
                                 }
                                 if (!visibleOutput.isNullOrBlank()) {
+                                    timing?.mark(runId, "first_answer_chunk")
                                     delegationProducedOutput = true
                                     if (delegationTerminal != dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus.FAILED) delegationTerminal = dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus.RETURNED_OUTPUT
                                 }
@@ -3583,8 +3628,25 @@ class ChatRepositoryImpl(
         flow {
             val lease = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
             try {
-                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INPUT_PERSISTED)
-                emitAll(measureBenchmarkAdmission(upstream, runId, platform, chatToolConfig?.combined))
+                val policy = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
+                    chatToolConfig?.intelligenceEffort,
+                    searchAllowed = !AppAssistedSearch.offline(AppAssistedSearch.question(userMessages)) &&
+                        !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(userMessages.lastOrNull()?.content.orEmpty())
+                )
+                val journal = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal
+                journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INPUT_PERSISTED, searchEffort = policy?.receipt())
+                val measured = measureBenchmarkAdmission(upstream, runId, platform, chatToolConfig?.combined)
+                if (policy == null) {
+                    emitAll(measured)
+                } else {
+                    AppLogRecorder.record("Search", "ACCEPTED_SEARCH_POLICY · run=$runId · effort=${policy.effort} · engineLimit=${policy.dispatches} · pageLimit=${policy.pages} · timeoutMs=${policy.timeoutMillis}")
+                    try {
+                        emitAll(measured.flowOn(policy))
+                    } finally {
+                        journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CACHE_OBSERVATION, searchEffort = policy.receipt())
+                        AppLogRecorder.record("Search", "ACTUAL_SEARCH_EFFORT · run=$runId · effort=${policy.effort} · engineAttempts=${policy.usedSearches} · pageAttempts=${policy.usedPages} · cacheHits=${policy.cacheHits} · previousDispatchesAvoided=${policy.avoidedSearches}")
+                    }
+                }
             } finally {
                 lease.close()
             }
@@ -3921,7 +3983,8 @@ class ChatRepositoryImpl(
             hasHistory = effectiveUserMessages.size > 1 || assistantMessages.flatten().any { it.content.isNotBlank() },
             requiredWorkflow = platform.compatibleType == ClientType.LITERT_LM || requiredIntent || (chatToolConfig?.allowAllByDefault == false && chatToolConfig.enabledToolIds.isNotEmpty()) || mandatoryDelegation || chatToolConfig?.research?.researchToggle == true,
             recovery = recovering,
-            synthesis = runId.startsWith("combined-synthesis:")
+            synthesis = runId.startsWith("combined-synthesis:"),
+            instant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
         )
         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(
             runId,
@@ -5481,7 +5544,7 @@ class ChatRepositoryImpl(
         val scoped = chatToolConfig?.github?.let {
             dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(admittedFeatures, it, effectiveUserMessages.lastOrNull()?.chatId, chatToolConfig.delegation)
         } ?: dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.resolve(admittedFeatures, platform.uid, chatToolConfig?.delegation)
-        val admittedPolicy = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.delegation(
+        val configuredDelegation = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.delegation(
             dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.suppressForCombined(
                 chatToolConfig?.research?.applyTo(scoped) ?: scoped,
                 chatToolConfig?.combined
@@ -5491,6 +5554,23 @@ class ChatRepositoryImpl(
                 dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped)
             }
         )
+        val simpleInstant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            chatToolConfig.github == null &&
+            chatToolConfig.combined == null &&
+            chatToolConfig.research?.researchToggle != true &&
+            chatToolConfig.delegation?.enabled != true &&
+            taskRecovery == null &&
+            stage == null &&
+            configuredDelegation.processingOwnership > 0 &&
+            configuredDelegation.taskPlan.steps.isEmpty() &&
+            configuredDelegation.reviewMode != dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED &&
+            (
+                AppAssistedSearch.instantCandidate(effectiveUserMessages) ||
+                    effectiveUserMessages.singleOrNull()?.let {
+                        it.attachments.isEmpty() && dev.chungjungsoo.gptmobile.data.readiness.SendPreparationPlanner.selfContained(it.content)
+                    } == true
+                )
+        val admittedPolicy = if (simpleInstant) configuredDelegation.copy(enabled = false, automaticResearch = false) else configuredDelegation
         val roleAdmission = dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver.resolve(admittedPolicy, admittedProfiles, platform)
         if (admittedPolicy.enabled && taskRecovery?.primaryOnly != true && !resumeWriterOnly && roleAdmission.blocked) {
             emit(ApiState.Error(roleAdmission.explanation))
@@ -6957,6 +7037,7 @@ class ChatRepositoryImpl(
                 }
 
             val durableGatewayBinding = (dev.chungjungsoo.gptmobile.data.agent.provider.gatewayTaskRole(kind) || kind == "synthesis") && agentRunDao.getById(runId) != null
+            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.mark(runId, "provider_session_admission")
             val routedSession = if (privateTurn && platform.compatibleType != ClientType.LITERT_LM) {
                 val store = requireNotNull(privacyMode)
                 dev.chungjungsoo.gptmobile.data.privacy.PrivateLocalToolSession(

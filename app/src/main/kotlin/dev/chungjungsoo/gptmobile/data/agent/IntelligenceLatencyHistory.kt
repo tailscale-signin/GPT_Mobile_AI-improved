@@ -39,6 +39,14 @@ class IntelligenceLatencyForecast internal constructor(
     internal fun currentEstimate(): IntelligenceLatencyEstimate? = initialEstimate.takeIf { stillQualified() }
 }
 
+/** Scoped to the original privacy-eligible admission; invalidated forecasts are never used for allocation. */
+internal class WriterLatencyHint(private val forecast: IntelligenceLatencyForecast) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<WriterLatencyHint>
+    fun compactInstantLookup(): Boolean = forecast.currentEstimate()?.minimumMillis?.let {
+        it > IntelligenceEffort.INSTANT.targetSeconds.last * 1000L
+    } == true
+}
+
 /** Process-local, bounded history. No prompt text, credentials or message identifiers are retained. */
 internal class IntelligenceLatencyHistory(
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },

@@ -1406,7 +1406,9 @@ class AgentRunCoordinator @Inject constructor(
                     request.stage
                 )
             }
-            return response.flowOn(researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext).collectApiStateUpdates(
+            val forecast = intelligenceLatencyAdmission?.let(IntelligenceLatencyHistory.shared::forecast)
+            val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
+            return response.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,

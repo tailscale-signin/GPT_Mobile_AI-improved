@@ -148,6 +148,13 @@ class ReadUrlTool(
         val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
         if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION")
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
+        val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        if (policy?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
+        if (policy?.reservePage() == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+        }
         var responseReceived = false
         val result = try {
             kotlinx.coroutines.withTimeoutOrNull(25_000) {

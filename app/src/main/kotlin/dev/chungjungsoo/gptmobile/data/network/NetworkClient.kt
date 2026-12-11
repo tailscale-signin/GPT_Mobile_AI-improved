@@ -37,6 +37,13 @@ class NetworkClient @Inject constructor(
     internal suspend fun evictIdleConnections() = withContext(Dispatchers.IO) { gatewayReadConnectionPool.evictAll() }
 
     private val client by lazy { createClient(idleConnectionPool) }
+    private val foregroundSearch by lazy {
+        createClient(ConnectionPool(4, 5, TimeUnit.MINUTES), foregroundSearch = true)
+    }
+
+    internal suspend fun searchClient(): HttpClient =
+        if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.sequential == true) foregroundSearch else client
+
     private val gatewayReads by lazy { createClient(gatewayReadConnectionPool) }
 
     /** Only bounded gateway GETs use this pool; mutations and event streams keep the ordinary client. */
@@ -46,7 +53,7 @@ class NetworkClient @Inject constructor(
 
     internal fun maskedInferenceClient(): HttpClient = maskedInference
 
-    private fun createClient(pool: ConnectionPool, maskedProvider: Boolean = false): HttpClient = HttpClient(httpEngine) {
+    private fun createClient(pool: ConnectionPool, maskedProvider: Boolean = false, foregroundSearch: Boolean = false): HttpClient = HttpClient(httpEngine) {
         install(PrivateMetadataGate) { allowMaskedProvider = maskedProvider }
         install(dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsHttpPlugin)
         if (httpEngine == OkHttp) {
@@ -102,6 +109,7 @@ class NetworkClient @Inject constructor(
                     writeTimeout(5, TimeUnit.MINUTES)
                     callTimeout(0, TimeUnit.MILLISECONDS)
                     pingInterval(30, TimeUnit.SECONDS)
+                    if (foregroundSearch) dispatcher(okhttp3.Dispatcher())
                     connectionPool(pool)
                 }
             }

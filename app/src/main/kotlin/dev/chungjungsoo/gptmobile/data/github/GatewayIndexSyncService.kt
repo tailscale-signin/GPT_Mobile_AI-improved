@@ -23,6 +23,7 @@ class GatewayIndexSyncService @Inject constructor(
     private var nextRepository = 0
 
     suspend fun synchronizeKnownRepositories() = synchronization.withLock {
+        if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock
         val features = settings.getFeatureSettings()
         if (!features.githubBlobCache) return@withLock
         val profiles = settings.fetchPlatformV2s()
@@ -34,6 +35,7 @@ class GatewayIndexSyncService @Inject constructor(
             .distinctBy { (_, context) -> listOf(context.connectionUid, context.owner.lowercase(), context.repo.lowercase(), context.ref, context.mainProfileUid) }
         if (eligible.isEmpty()) return@withLock
         repeat(minOf(4, eligible.size)) {
+            if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
             val scope = GitHubRepositoryStateStore.digest(listOf(selected.connectionUid, selected.owner, selected.repo, selected.ref, selected.mainProfileUid, selected.commitSha).joinToString("\n"))

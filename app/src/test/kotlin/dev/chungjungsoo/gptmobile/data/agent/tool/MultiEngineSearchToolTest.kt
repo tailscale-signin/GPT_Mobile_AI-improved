@@ -55,6 +55,49 @@ class MultiEngineSearchToolTest {
         assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
     }
 
+    @Test fun matchedFiveLevelFactualLookupReturnsWithoutWaitingForAnUnneededProvider() = runBlocking {
+        for (level in IntelligenceEffort.entries) {
+            var slowCalls = 0
+            val fast = engine("matched-fast-$level") { id, _ ->
+                kotlinx.coroutines.delay(25)
+                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\\nURL: https://apnews.com/article/orion\\nDescription: The family confirmed that Orion Example has died."), false)
+            }
+            val slow = engine("matched-slow-$level") { _, _ ->
+                slowCalls++
+                awaitCancellation()
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val tool = MultiEngineSearchTool(listOf(fast, slow), afterSearch = { _, _ -> error("Sufficient evidence must avoid crawling") })
+            val result = withTimeout(5_000) {
+                withContext(policy) { tool.execute("matched-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+            }
+            assertFalse(level.title, result.isError)
+            assertEquals(level.title, 0, slowCalls)
+            assertEquals(level.title, 1, policy.usedSearches)
+            assertEquals(level.title, 0, policy.usedPages)
+        }
+    }
+
+    @Test fun twoSearchesAreSharedByConcurrentAggregateCallsInOneInstantTurn() = runBlocking {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val aggregate = MultiEngineSearchTool(
+            (1..4).map { index ->
+                engine("shared-instant-$index") { id, _ ->
+                    attempts.incrementAndGet()
+                    AgentToolResult(id, ToolResultContent.Text("Title: Sample result\\nURL: https://example.org/item\\nDescription: Unverified sample."), false)
+                }
+            }
+        )
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(policy) {
+            listOf("first", "second", "third").map { query ->
+                async { aggregate.execute(query, buildJsonObject { put("query", query) }) }
+            }.forEach { it.await() }
+        }
+        assertEquals(2, attempts.get())
+        assertEquals(2, policy.usedSearches)
+    }
+
     @Test fun instantCountsEngineAttemptsEvenWhenTheProviderReportsNoDispatch() = runBlocking {
         val calls = mutableListOf<String>()
         val engines = (1..4).map { index ->

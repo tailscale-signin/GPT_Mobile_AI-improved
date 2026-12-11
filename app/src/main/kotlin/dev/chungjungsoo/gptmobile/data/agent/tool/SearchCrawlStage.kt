@@ -31,15 +31,16 @@ internal class SearchCrawlStage(
     private val permits = Semaphore(2)
 
     suspend fun execute(callId: String, sources: List<JsonObject>): JsonObject = coroutineScope {
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val urls = sources.mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
             .filter { runCatching { URI(it).let { uri -> uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null } }.getOrDefault(false) }
-            .distinctBy(::canonicalSearchUrl).take(maxPages.coerceIn(0, 20))
+            .distinctBy(::canonicalSearchUrl).take(minOf(maxPages, effort?.pages ?: maxPages).coerceIn(0, 20))
         val pages = urls.mapIndexed { index, url ->
             async {
                 val key = canonicalSearchUrl(url)
                 locks.computeIfAbsent(key) { Mutex() }.withLock {
                     cache[key]?.let { return@withLock it }
-                    if (!stillEnabled() || !reservePage()) return@withLock null
+                    if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages) || !reservePage()) return@withLock null
                     val page = permits.withPermit { read("$callId:crawl:$index", url) }
                     cache[key] = page
                     page
@@ -68,6 +69,10 @@ internal class SearchCrawlStage(
     private suspend fun read(callId: String, url: String): JsonObject {
         for (reader in crawlers) {
             val arguments = crawlerArguments(reader.tool.definition, url) ?: continue
+            val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+            // The native reader reserves after validating the URL. Each external reader is a separate attempt.
+            val native = reader.connectionUid == null && reader.realToolName == "read_url"
+            if (!native && effort?.reservePage() == false) break
             val result = try {
                 withTimeoutOrNull(30_000) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
             } catch (cancelled: CancellationException) {
@@ -75,7 +80,7 @@ internal class SearchCrawlStage(
             } catch (_: Exception) {
                 null
             } ?: continue
-            if (result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) break
+            if (result.errorCode == "PAGE_EFFORT_EXHAUSTED" || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) break
             if (result.isError) {
                 if (Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(result.errorCode.orEmpty() + result.content.toString())) break
                 continue

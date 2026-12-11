@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal object PhoneRepositoryWarmupActivity {
     fun foregroundBusy(hasForegroundReads: Boolean): Boolean =
         hasForegroundReads ||
+            dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0 ||
             !DiagnosticExportGate.preparationAllowed ||
             InferenceAdmission.hasLocalRuntimeWork ||
             InferenceAdmission.isExclusiveBusy ||
@@ -30,7 +31,7 @@ internal object PhoneRepositoryWarmupActivity {
     /** Sleep without a polling loop; releases wake the worker, and a deadline bounds ownership. */
     suspend fun awaitAvailable(waitMillis: Long = 30_000, available: () -> Boolean): Boolean =
         withTimeoutOrNull(waitMillis.coerceIn(1, 30_000)) {
-            merge(InferenceAdmission.availability, dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changes)
+            merge(InferenceAdmission.availability, dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changes, dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active)
                 .first { available() }
             true
         } ?: false

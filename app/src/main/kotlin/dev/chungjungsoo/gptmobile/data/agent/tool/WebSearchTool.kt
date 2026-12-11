@@ -156,18 +156,24 @@ class WebSearchTool(
     }
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
         val request = parseRequest(arguments) ?: return error(callId, "Invalid web search request: ${validationErrors(arguments).joinToString("; ")}.")
 
-        return if (config.provider == WebSearchProvider.AUTO) {
-            executeAutoSearch(callId, request)
-        } else {
-            executeConfiguredProvider(callId, request)
+        return try {
+            if (config.provider == WebSearchProvider.AUTO) executeAutoSearch(callId, request) else executeConfiguredProvider(callId, request)
+        } catch (_: SearchAllowanceReached) {
+            AgentToolResult(callId, ToolResultContent.Text("Selected intelligence search allowance reached."), true, errorCode = "SEARCH_EFFORT_EXHAUSTED", dispatched = false)
         }
     }
 
     private suspend fun chargeResearchRequest() {
+        if (!admitSearchTransport()) throw SearchAllowanceReached()
         check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.budget?.tryChargeRequests(1, dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger.AcquisitionLane.SEARCH) != false) { "User research request limit reached" }
     }
+
+    private class SearchAllowanceReached : IllegalStateException("Selected intelligence search allowance reached.")
 
     private suspend fun researchBody(text: String): String {
         check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.budget?.tryChargeDownloadedBytes(text.toByteArray().size) != false) { "User research download limit reached" }
@@ -198,7 +204,7 @@ class WebSearchTool(
                 chargeResearchRequest()
                 requestSent = null // Dispatch started; transmission is unknown until an HTTP response arrives.
                 if (config.provider == WebSearchProvider.BRAVE) {
-                    networkClient().get(config.endpointUrl) {
+                    networkClient.searchClient().get(config.endpointUrl) {
                         timeout { requestTimeoutMillis = 30_000 }
                         header("X-Subscription-Token", config.bearerToken.trim())
                         header("Accept", "application/json")
@@ -209,7 +215,7 @@ class WebSearchTool(
                         request.recencyDays?.let { parameter("freshness", braveSearchFreshness(it, clock)) }
                     }
                 } else {
-                    networkClient().post(config.endpointUrl) {
+                    networkClient.searchClient().post(config.endpointUrl) {
                         timeout { requestTimeoutMillis = 30_000 }
                         when (config.provider) {
                             WebSearchProvider.EXA -> header("x-api-key", config.bearerToken.trim())
@@ -264,6 +270,8 @@ class WebSearchTool(
             )
         } catch (exception: CancellationException) {
             throw exception
+        } catch (limit: SearchAllowanceReached) {
+            throw limit
         } catch (failure: Exception) {
             val transport = SearchTransportFailure.from(failure)
             if (requestSent == null) requestSent = transport.requestSent
@@ -289,6 +297,8 @@ class WebSearchTool(
             request().also { health.recordHandshakeSuccess(endpoint) }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (limit: SearchAllowanceReached) {
+            throw limit
         } catch (failure: Exception) {
             if (health.classify(failure) in setOf(
                     dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.DNS_FAILED,
@@ -325,7 +335,7 @@ class WebSearchTool(
 
     private suspend fun executeAutoSearch(callId: String, request: WebSearchRequest): AgentToolResult = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        if (effort?.sequential == true && config.allowLocalSearch && config.endpointUrl.isNotBlank()) {
+        if ((effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) && config.allowLocalSearch && config.endpointUrl.isNotBlank()) {
             return@coroutineScope try {
                 val results = tryTermuxMcpSearch(request)
                 if (results == null) {
@@ -337,6 +347,8 @@ class WebSearchTool(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
             } catch (error: Exception) {
                 val failure = SearchTransportFailure.from(error)
                 structuredFailure(callId, SearchEvidenceOutcome.UNAVAILABLE, failure.message, requestSent = failure.requestSent, failureCode = failure.code, phase = failure.phase)
@@ -348,6 +360,8 @@ class WebSearchTool(
                 withTimeoutOrNull(2_000) { tryTermuxMcpSearch(request) }.orEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SearchAllowanceReached) {
+                emptyList()
             } catch (_: Exception) {
                 emptyList()
             }
@@ -366,6 +380,8 @@ class WebSearchTool(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SearchAllowanceReached) {
+                AutoAttempt(failure = RouteFailure(SearchEvidenceOutcome.UNAVAILABLE, code = "SEARCH_EFFORT_EXHAUSTED", requestSent = false, phase = "SEARCH_PRECHECK"))
             } catch (failure: Exception) {
                 val transport = SearchTransportFailure.from(failure)
                 AutoAttempt(failure = failure as? RouteFailure ?: RouteFailure(if (transport.code == "TIMEOUT") SearchEvidenceOutcome.TIMEOUT else SearchEvidenceOutcome.UNAVAILABLE, code = transport.code, requestSent = transport.requestSent, phase = transport.phase))
@@ -384,7 +400,7 @@ class WebSearchTool(
                 failure.requestSent
             }
             val receipt = searchOperationReceipt(callId, "DuckDuckGo", if (failure.cached) "COOLDOWN" else failure.phase, sent, !failure.cached && failure.status != null, failure.code, failure.status)
-            if (!failure.cached) SearchServiceHealth.record("builtin-duckduckgo", SearchServiceObservation("DuckDuckGo", "DuckDuckGo public frontends", failure.code, failure.status, sent, failure.status != null, clock.millis(), failure.cooldownUntil, failure.message.orEmpty()))
+            if (!failure.cached && failure.code != "SEARCH_EFFORT_EXHAUSTED") SearchServiceHealth.record("builtin-duckduckgo", SearchServiceObservation("DuckDuckGo", "DuckDuckGo public frontends", failure.code, failure.status, sent, failure.status != null, clock.millis(), failure.cooldownUntil, failure.message.orEmpty()))
             return@coroutineScope AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -451,7 +467,7 @@ class WebSearchTool(
         val endpoint = config.endpointUrl.takeIf { it.isNotBlank() } ?: return null
         val response = withSearchConnection(endpoint) {
             chargeResearchRequest()
-            networkClient().get(endpoint) {
+            networkClient.searchClient().get(endpoint) {
                 parameter("query", request.query)
                 parameter("limit", request.maxResults)
             }
@@ -480,16 +496,21 @@ class WebSearchTool(
             throw RouteFailure(previous?.outcome ?: SearchEvidenceOutcome.UNAVAILABLE, previous?.status, cached = true, cooldownUntil = autoSearchBlockedUntilMs.get(), code = previous?.code ?: "UNAVAILABLE", requestSent = false, phase = "COOLDOWN")
         }
         var lastFailure = RouteFailure(SearchEvidenceOutcome.UNAVAILABLE)
-        val encodedQuery = URLEncoder.encode(request.query, StandardCharsets.UTF_8.name())
+        val discoveryQuery = buildString {
+            append(request.query)
+            if (request.includeDomains.isNotEmpty()) append(request.includeDomains.joinToString(" OR ", prefix = " ") { "site:$it" })
+            request.excludeDomains.forEach { append(" -site:$it") }
+        }
+        val encodedQuery = URLEncoder.encode(discoveryQuery, StandardCharsets.UTF_8.name())
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        val templates = if (effort?.sequential == true) autoSearchEndpointTemplates.take(1) else autoSearchEndpointTemplates
+        val templates = if (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) autoSearchEndpointTemplates.take(1) else autoSearchEndpointTemplates
         val endpoints = templates.map { it.replace("{query}", encodedQuery) }
 
         for (url in endpoints) {
             try {
                 val response = withSearchConnection(url) {
                     chargeResearchRequest()
-                    networkClient().get(url) {
+                    networkClient.searchClient().get(url) {
                         header("User-Agent", USER_AGENT)
                         header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                         header("Accept-Language", "en-US,en;q=0.9")
@@ -532,6 +553,8 @@ class WebSearchTool(
                 throw RouteFailure(SearchEvidenceOutcome.PARSE_FAILED, response.status.value)
             } catch (e: CancellationException) {
                 throw e
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
             } catch (failure: Exception) {
                 val transport = SearchTransportFailure.from(failure)
                 lastFailure = failure as? RouteFailure ?: RouteFailure(if (transport.code == "TIMEOUT") SearchEvidenceOutcome.TIMEOUT else SearchEvidenceOutcome.UNAVAILABLE, code = transport.code, requestSent = transport.requestSent, phase = transport.phase)

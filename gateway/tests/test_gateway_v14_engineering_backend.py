@@ -637,6 +637,33 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(2, review['subsystems'][0]['files'])
         self.assertEqual([{'path': 'earlier_fix.kt'}], review['scope_review']['examples'])
 
+    def test_ten_thousand_checks_bind_terminal_producer_and_public_receipt(self):
+        from v14.engineering_check_inventory import public_inventory_receipt
+
+        self.rules = [{'type': 'required_status_checks', 'parameters': {
+            'required_status_checks': [{'context': self.check['name'], 'integration_id': 17}]}}]
+        self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
+                       for i in range(100)] for page in range(100)]
+        self.pages[-1][-1] = dict(self.check, checkSuite={'app': {'databaseId': 29}})
+        self.assertFalse(EngineeringSupervisor.readiness(self.backend.inspect(self.job)))
+        self.pages[-1][-1] = dict(self.check, checkSuite={'app': {'databaseId': 17}})
+        result = self.backend.inspect(self.job)
+        self.assertTrue(EngineeringSupervisor.readiness(result))
+        self.job['data']['readiness'] = result
+        inventory = result['check_inventory']
+        receipt = public_inventory_receipt(self.job)
+        self.assertEqual((10000, 100), (receipt['observed_count'], receipt['pages']))
+        self.assertEqual(128, len(result['checks']))
+        for field, value in [('context_count', 9999), ('graphql_pages', 99)]:
+            with patch.dict(inventory, {field: value}):
+                self.assertIsNone(public_inventory_receipt(self.job))
+        inventory.pop('graphql_pages')
+        inventory['completeness']['pages'] = 99
+        self.assertIsNone(public_inventory_receipt(self.job))
+        self.pages.append([self.check])
+        with self.assertRaisesRegex(ValueError, 'Invalid or changing check inventory'):
+            self.backend.inspect(self.job)
+
     def test_1001_checks_preserve_last_page_acceptance_with_bounded_preview(self):
         self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
                        for i in range(100)] for page in range(10)] + [[self.check]]

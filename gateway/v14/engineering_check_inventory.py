@@ -31,6 +31,8 @@ def public_inventory_receipt(job):
     """Expose only bounded inventory evidence for the job's current PR head."""
     data = job['data']
     readiness = data.get('readiness') or {}
+    if not isinstance(readiness, dict):
+        return None
     inventory = readiness.get('check_inventory')
     receipt = inventory.get('completeness') if isinstance(inventory, dict) else None
     if not isinstance(receipt, dict) or receipt.get('schema') != INVENTORY_SCHEMA:
@@ -51,11 +53,15 @@ def public_inventory_receipt(job):
     if type(observed) is not int or type(pages) is not int:
         return None
     if status == 'COMPLETE':
-        if (type(expected) is not int or not 0 <= expected == observed <= MAX_CHECKS or not 1 <= pages <= 100
+        if (type(expected) is not int or not 0 <= expected == observed <= MAX_CHECKS or not 1 <= pages <= min(100, max(1, observed))
+                or observed > pages * 100
                 or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)):
             return None
     elif status != 'ROLLUP_UNAVAILABLE' or expected is not None or observed != 0 or pages != 0 or digest is not None:
         return None
+    for field, count in (('context_count', observed), ('graphql_pages', pages or 1)):
+        if field in inventory and (type(inventory[field]) is not int or inventory[field] != count):
+            return None
     return {'schema': INVENTORY_SCHEMA, 'status': status, 'repository': job['request']['repository'],
             'pr': pr, 'head_sha': head, 'base_sha': base, 'expected_count': expected, 'observed_count': observed,
             'pages': pages, 'contexts_sha256': digest}

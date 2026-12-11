@@ -304,8 +304,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
           python -m venv "$RUNNER_TEMP/pocket-alignment-sdk"
           "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Capture actual Pocket Multilingual output in every supported language
@@ -372,8 +371,7 @@ jobs:
           python-version: '3.12'
       - name: Install published runtime dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
           python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Verify numerical speech reference controls
         timeout-minutes: 2

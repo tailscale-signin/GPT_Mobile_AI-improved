@@ -345,8 +345,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts/tests -p test_sopro_emulator_smoke.py -v
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y espeak-ng ffmpeg
+          bash scripts/ci/install_ubuntu_audio_packages.sh espeak-ng ffmpeg
           python3 scripts/validation/prepare_sopro_litert_android.py --asset-dir "$SOPRO_ASSET_DIR" --download > app/build/sopro-emulator/provisioning.json
           sudo chmod 666 /dev/kvm
       - name: Run exact production candidate synthesis on disposable Android

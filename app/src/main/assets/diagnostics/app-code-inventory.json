@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "cc2123b0364616c5e10d37b36fec0fef9b9d416690901287cd1d122d4a2d2998",
+  "source_digest": "c8e97286740923ea15f8f93d780d37dba6cf43af374c298c1b89e5f4493f764c",
   "file_count": 3718,
-  "indexed_line_count": 650458,
+  "indexed_line_count": 650470,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 78,
-      "indexed_line_count": 11083
+      "indexed_line_count": 11089
     },
     {
       "id": "models_and_profiles",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 183,
-      "indexed_line_count": 32433
+      "indexed_line_count": 32439
     },
     {
       "id": "auth_and_security",
@@ -2825,8 +2825,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "32ddc63d957935e0d3be73c5710021ef2b7e3e9c7dfe7bdfff37206d96930ee7",
-      "indexed_lines": 101
+      "sha256": "feb62945d6d44058b1905e88f5cbf276c92a5407f5b76261c052c149c8ce9645",
+      "indexed_lines": 107
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiImageOutput.kt",
@@ -5002,8 +5002,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "edebd3d8840e620b9030e625c55cfcf897613f5c7fd2d1481bbb52d22a0d9bda",
-      "indexed_lines": 331
+      "sha256": "a757c98b7fc3f800d4e027d66a6f1b12b5bf6d0c4572d15ef0a6610550289993",
+      "indexed_lines": 337
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",

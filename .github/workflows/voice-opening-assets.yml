@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/voice-opening-assets.yml'
       - 'scripts/render_voice_opening_bank.py'
+      - 'scripts/ci/install_ubuntu_audio_packages.sh'
       - 'app/src/main/assets/voice-opening-lines.json'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt'
 
@@ -30,8 +31,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned speech runtime and audio encoder
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh ffmpeg libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
           python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Render the bundled voices
         run: python scripts/render_voice_opening_bank.py --model-dir "$RUNNER_TEMP/voice-model" --output "$RUNNER_TEMP/voice-bank/voice-openings.zip"

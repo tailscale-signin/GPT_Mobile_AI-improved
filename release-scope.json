@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Bind adaptive search transport reservations to their exact charged policy, refuse offline or missing-policy transport, and charge foreign authorized scopes independently. Preserve per-effort caps and require all-five-level regression qualification.",
     "Add the Android engineering process-termination qualifier. It requires the selected APK and Gateway build, a live job advancing while the app is stopped and the original task visibly restored after reopening.",
     "Verify archived and current Gateway 20 qualification data against the recorded content hash, scenario and execution metadata. Include the 24 measured provider, integration, benchmark and end-to-end records referenced by the qualification ledger. Preserve the original cross-provider file test record alongside its later revision.",
     "Publish live branch check policy separately from requested CI and remove stale checks, merge readiness and completion verification from the job status after a branch or PR changes.",
@@ -4844,7 +4845,10 @@
     "docs/architecture/qualification/gateway-20-public-directories.json",
     "docs/architecture/qualification/gateway-20-public-source-f5226b867.json",
     "scripts/tests/test_android_engineering_restart.py",
-    "scripts/validation/qualify_android_engineering_restart.py"
+    "scripts/validation/qualify_android_engineering_restart.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

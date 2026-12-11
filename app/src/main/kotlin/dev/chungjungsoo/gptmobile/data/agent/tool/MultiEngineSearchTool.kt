@@ -304,12 +304,15 @@ class MultiEngineSearchTool(
             val allowance = minOf(engineTimeoutMillis, remainingMillis(), deadline)
             val attemptStarted = nanoTime()
             if (allowance <= 0) return failure(id, "timeout", "Search phase deadline reached; other sources remain available.")
-            if (ready.effectiveCount > 0 && effort?.reserveSearch() == false) {
-                return failure(id, "effort_exhausted", "Selected intelligence search allowance reached.")
+            val reservation = if (ready.effectiveCount > 0 && effort != null) {
+                ReservedSearchAttempt.reserve(effort)
+                    ?: return failure(id, "effort_exhausted", "Selected intelligence search allowance reached.")
+            } else {
+                null
             }
             val result = try {
                 withTimeoutOrNull(allowance) {
-                    if (effort == null || ready.effectiveCount == 0) ready.invoke() else withContext(ReservedSearchAttempt()) { ready.invoke() }
+                    if (reservation == null) ready.invoke() else withContext(reservation) { ready.invoke() }
                 } ?: return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()

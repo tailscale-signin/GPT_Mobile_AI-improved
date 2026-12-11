@@ -72,16 +72,25 @@ internal class AdaptiveWebSearch(
 }
 
 /** The aggregate reserves one child attempt. A native engine can make additional HTTP requests. */
-internal class ReservedSearchAttempt : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<ReservedSearchAttempt>
+internal class ReservedSearchAttempt private constructor(
+    private val owner: AdaptiveWebSearch
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ReservedSearchAttempt> {
+        fun reserve(policy: AdaptiveWebSearch): ReservedSearchAttempt? =
+            if (policy.reserveSearch()) ReservedSearchAttempt(policy) else null
+    }
+
     private val available = AtomicBoolean(true)
-    fun claim(): Boolean = available.compareAndSet(true, false)
+    fun claim(policy: AdaptiveWebSearch): Boolean =
+        owner === policy && policy.searchAllowed && available.compareAndSet(true, false)
 }
 
 internal suspend fun admitSearchTransport(): Boolean {
     val context = currentCoroutineContext()
-    val policy = context[AdaptiveWebSearch] ?: return true
-    return context[ReservedSearchAttempt]?.claim() == true || policy.reserveSearch()
+    val reservation = context[ReservedSearchAttempt]
+    val policy = context[AdaptiveWebSearch] ?: return reservation == null
+    if (!policy.searchAllowed) return false
+    return reservation?.claim(policy) == true || policy.reserveSearch()
 }
 
 /** App-assisted retrieval checks snippet sufficiency before opening any pages itself. */

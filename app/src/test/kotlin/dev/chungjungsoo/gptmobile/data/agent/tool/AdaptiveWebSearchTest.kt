@@ -31,8 +31,8 @@ class AdaptiveWebSearchTest {
 
     @Test fun aggregateAndNativeTransportShareOneReservationAndChargeEveryRetry() = runBlocking {
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
-        assertTrue(policy.reserveSearch())
-        withContext(policy + ReservedSearchAttempt()) {
+        val reservation = requireNotNull(ReservedSearchAttempt.reserve(policy))
+        withContext(policy + reservation) {
             assertTrue(admitSearchTransport())
             assertEquals(1, policy.usedSearches)
             assertTrue(admitSearchTransport())
@@ -45,6 +45,36 @@ class AdaptiveWebSearchTest {
             assertFalse(offline.reservePage())
         }
         assertEquals(0, offline.usedSearches)
+    }
+
+    @Test fun reservationCannotBypassOfflinePolicyOrBorrowAnotherRunsAllowance() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val owner = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val reservation = requireNotNull(ReservedSearchAttempt.reserve(owner))
+            val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
+            assertNull(ReservedSearchAttempt.reserve(offline))
+            withContext(offline + reservation) {
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(0, offline.usedSearches)
+            withContext(reservation) {
+                assertFalse(admitSearchTransport())
+            }
+            val other = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            withContext(other + reservation) {
+                repeat(other.dispatches) { assertTrue(admitSearchTransport()) }
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(other.dispatches, other.usedSearches)
+            assertNull(ReservedSearchAttempt.reserve(other))
+            withContext(owner + reservation) {
+                assertTrue(admitSearchTransport())
+                assertEquals(1, owner.usedSearches)
+                repeat(owner.dispatches - 1) { assertTrue(admitSearchTransport()) }
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(owner.dispatches, owner.usedSearches)
+        }
     }
 
     private fun source(host: String, title: String = "Hulk Hogan dies at 71", snippet: String = "Hulk Hogan has died at age 71, according to his family."): JsonObject =

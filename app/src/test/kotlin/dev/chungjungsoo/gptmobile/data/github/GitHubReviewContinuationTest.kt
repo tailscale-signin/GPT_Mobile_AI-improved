@@ -201,6 +201,11 @@ class GitHubReviewContinuationTest {
             )
         )
         fun alteredCoverage(changed: JsonObject) = JsonObject(native + ("result" to JsonObject(observation + ("changed_file_coverage" to changed))))
+        val unbound = requireNotNull(GitHubReviewComparison.plan(task, tools, mapOf("terminal" to native)))
+        val metadataRead = requireNotNull(unbound.nextCall)
+        assertEquals(pull.name, metadataRead.name)
+        assertEquals(JsonPrimitive(false), metadataRead.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), metadataRead.arguments["include_checks"])
         for (invalid in listOf(
             JsonObject(native + ("binding" to JsonPrimitive("another-task"))),
             JsonObject(native + ("verification_eligible" to JsonPrimitive(false))),

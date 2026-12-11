@@ -6320,7 +6320,18 @@
         "merge-freshness",
         "merge-current-selection"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "PASSED",
+      "end_to_end_receipt": {
+        "revision": "5e7e85d3c126aeae5a8f34a616d754616d5a7f70",
+        "environment": "Linux packaged Gateway over loopback HTTP and production publisher gate with authenticated live Actions inventory",
+        "path": "docs/architecture/qualification/gateway-20-ci-freshness.json",
+        "sha256": "504d5df60f1d434a3226e080e09fc21762ac229ec361d2346f1f82719a0b0b63",
+        "qualifier": "scripts/validation/qualify_release_ci_freshness.py",
+        "qualifier_sha256": "b890a0b1a05bc41ae13be044c2dd4b9674c5e397b61250eecab2a9aa96a5992f",
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48717117230/job/149754265389",
+        "artifact_id": 16487759677,
+        "artifact_archive_sha256": "d6339d791ed36309704b8d44e79d5197873bad9f389780f402fc4317730a7899"
+      }
     },
     {
       "scenario": "Withhold publication when protection is unavailable",

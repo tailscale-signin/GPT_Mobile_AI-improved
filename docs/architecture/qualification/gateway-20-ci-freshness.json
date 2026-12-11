@@ -1,0 +1,94 @@
+{
+  "scenario": "Reject outdated green CI",
+  "scope": "Gateway CI evidence and publication gate on consecutive main revisions",
+  "end_to_end_status": "PASSED",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "source_revision": "5e7e85d3c126aeae5a8f34a616d754616d5a7f70",
+  "environment": "Linux packaged Gateway over loopback HTTP and production publisher gate with authenticated live Actions inventory",
+  "qualifier_sha256": "b890a0b1a05bc41ae13be044c2dd4b9674c5e397b61250eecab2a9aa96a5992f",
+  "publisher_gate_sha256": "a4f737388d77cf26fd36220c2c9a710dc2bc491d1ff956098c39909c05a9beee",
+  "gateway_manifest_sha256": "aae8d833f529509a5f27bc64db0f3482aa4e2dc866047d3575929569cbe2c542",
+  "harness_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9",
+  "previous": {
+    "source_sha": "5d0ba556abca5b5b5c40625fd482d773179f9988",
+    "release_scope_sha256": "757578ff9f0b158eeb70fb9907980139e4e1d29867b83a3c64d615628e865d12",
+    "configured_workflows": [
+      "Build Android APK",
+      "CodeQL Advanced",
+      "PR Validation",
+      "Post-merge correctness",
+      "v0.9.50 Android acceptance",
+      "Gateway stability",
+      "Gateway Windows installer",
+      "Development environments"
+    ],
+    "gate_exit": 0,
+    "gate_status": "PASSED",
+    "failed": [],
+    "pending": [],
+    "workflow_evidence": {
+      "name": "Development environments",
+      "headSha": "5d0ba556abca5b5b5c40625fd482d773179f9988",
+      "runId": 44822399608,
+      "attempt": 2,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/44822399608"
+    }
+  },
+  "candidate": {
+    "source_sha": "9a50912fdeb0bde59a83ea32764e0b403b19e620",
+    "release_scope_sha256": "7fdb3e3cd950dabe1e7e6a63b0640a8e673e30f1f9b9a6973f71e6733871975e",
+    "configured_workflows": [
+      "Build Android APK",
+      "CodeQL Advanced",
+      "PR Validation",
+      "Post-merge correctness",
+      "v0.9.50 Android acceptance",
+      "Gateway stability",
+      "Gateway Windows installer",
+      "Development environments"
+    ],
+    "gate_exit": 1,
+    "gate_status": "FAILED",
+    "failed": [
+      "Development environments"
+    ],
+    "pending": [],
+    "workflow_evidence": {
+      "name": "Development environments",
+      "headSha": "9a50912fdeb0bde59a83ea32764e0b403b19e620",
+      "runId": 44892525763,
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/44892525763"
+    }
+  },
+  "gateway": {
+    "previous": {
+      "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+      "head_sha": "5d0ba556abca5b5b5c40625fd482d773179f9988",
+      "run_id": 44822399608,
+      "attempt": 2,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "candidate": {
+      "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+      "head_sha": "9a50912fdeb0bde59a83ea32764e0b403b19e620",
+      "run_id": 44892525763,
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    "stale": {
+      "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+      "head_sha": "9a50912fdeb0bde59a83ea32764e0b403b19e620",
+      "run_id": 44822399608,
+      "attempt": 2,
+      "http_status": 409,
+      "error_code": "ci_attempt_identity_changed"
+    }
+  }
+}

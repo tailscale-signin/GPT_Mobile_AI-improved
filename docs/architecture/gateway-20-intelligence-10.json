@@ -2911,12 +2911,18 @@
         {
           "id": "U09",
           "criterion": "Detect architectural regressions before committing.",
-          "component": "validation",
+          "component": "architecture-dependencies",
           "depends_on": [
             "S05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "staged-gateway-dependency-inventory",
+            "historical-gateway-dependency-impact",
+            "invalid-gateway-dependency-rejected",
+            "cyclic-gateway-dependency-rejected"
+          ],
+          "implementation_scope": "The staged-tree architecture registry maps changed implementation and evidence sources through the complete requirement dependency graph, selects affected test candidates and rejects unknown or cyclic prerequisite changes before a commit. Running the selected candidate tests remains a separate qualification step."
         },
         {
           "id": "U10",
@@ -7105,6 +7111,26 @@
       "test": "scripts/tests/test_gateway_architecture_registry.py",
       "case": "test_transitive_dependents_survive_a_changed_edge_and_retired_source",
       "scope": "A retired source and dependency edge still select downstream candidate suites. Unmapped changes remain explicit.",
+      "sha256": {
+        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
+        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+      }
+    },
+    "invalid-gateway-dependency-rejected": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_architecture_registry.py",
+      "case": "test_unknown_dependency_cannot_disappear_from_the_registry",
+      "scope": "The production architecture registry refuses a requirement whose prerequisite is absent instead of emitting an incomplete impact report.",
+      "sha256": {
+        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
+        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+      }
+    },
+    "cyclic-gateway-dependency-rejected": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_architecture_registry.py",
+      "case": "test_dependency_cycle_cannot_be_exported_as_valid_impact_data",
+      "scope": "The production architecture registry detects a prerequisite cycle and rejects it before exporting candidate impact data.",
       "sha256": {
         "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
         "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"

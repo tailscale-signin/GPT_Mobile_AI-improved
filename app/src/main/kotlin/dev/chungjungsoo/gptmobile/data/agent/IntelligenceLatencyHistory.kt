@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+
 /**
  * Advisory range of observed completed runs, not a deadline, a promise, or an
  * estimate of provider reasoning tokens. Only the configured cohort is known.
@@ -104,6 +106,23 @@ internal class IntelligenceLatencyHistory(
     @Synchronized
     fun discard(admission: Admission) {
         if (claimOutcome(admission, clockMillis()) != null) cohorts.remove(admission.key)
+    }
+
+    /** Release a forecast without interpreting an unobserved or user-paused outcome as a failure. */
+    @Synchronized
+    fun abandon(admission: Admission) {
+        claimOutcome(admission, clockMillis())
+    }
+
+    /** Only a committed, useful completion is a successful timing sample. */
+    @Synchronized
+    fun recordCommittedOutcome(admission: Admission, status: String, usefulCompletion: Boolean, durationMillis: Long) {
+        when (status) {
+            AgentRunStatus.COMPLETED -> if (usefulCompletion) record(admission, durationMillis) else discard(admission)
+            AgentRunStatus.FAILED, AgentRunStatus.BLOCKED, AgentRunStatus.PARTIAL,
+            AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.INTERRUPTED -> discard(admission)
+            else -> abandon(admission)
+        }
     }
 
     private fun claimOutcome(admission: Admission, now: Long): Cohort? {

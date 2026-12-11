@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -255,6 +256,56 @@ class IntelligenceLatencyHistoryTest {
         val currentFailure = history.begin("A")
         history.discard(currentFailure)
         assertNull(history.estimate("A"))
+    }
+
+    @Test
+    fun committedIncompleteOutcomesInvalidateOnlyTheirOwnTimingCohort() {
+        val incomplete = setOf(
+            AgentRunStatus.FAILED, AgentRunStatus.BLOCKED, AgentRunStatus.PARTIAL,
+            AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.INTERRUPTED, AgentRunStatus.COMPLETED
+        )
+        for (status in incomplete) {
+            val history = IntelligenceLatencyHistory(clockMillis = { 10L })
+            repeat(5) {
+                history.record("A", 200L)
+                history.record("B", 300L)
+            }
+            val admission = history.begin("A")
+            val forecast = requireNotNull(history.forecast(admission))
+            history.recordCommittedOutcome(admission, status, false, 100L)
+            assertNull(forecast.currentEstimate())
+            assertNull(history.estimate("A"))
+            assertEquals(IntelligenceLatencyEstimate(300L, 300L, 5), history.estimate("B"))
+        }
+    }
+
+    @Test
+    fun pausedCanceledAndUncommittedAttemptsReleaseTheirForecastWithoutInventingObservations() {
+        val neutral = listOf(
+            AgentRunStatus.CANCELED, AgentRunStatus.WAITING_FOR_APPROVAL,
+            AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT,
+            AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.QUEUED, AgentRunStatus.RUNNING
+        )
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L })
+        repeat(5) { history.record("A", 200L) }
+        val original = IntelligenceLatencyEstimate(200L, 200L, 5)
+        for (status in neutral) {
+            val admission = history.begin("A")
+            val forecast = requireNotNull(history.forecast(admission))
+            history.recordCommittedOutcome(admission, status, false, 900L)
+            assertNull(forecast.currentEstimate())
+            assertEquals(original, history.estimate("A"))
+            history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 900L)
+            assertEquals(original, history.estimate("A"))
+        }
+        val uncommitted = history.begin("A")
+        val forecast = requireNotNull(history.forecast(uncommitted))
+        history.abandon(uncommitted)
+        assertNull(forecast.currentEstimate())
+        history.recordCommittedOutcome(uncommitted, AgentRunStatus.FAILED, false, 900L)
+        assertEquals(original, history.estimate("A"))
+        history.recordCommittedOutcome(history.begin("A"), AgentRunStatus.COMPLETED, true, 400L)
+        assertEquals(IntelligenceLatencyEstimate(200L, 400L, 6), history.estimate("A"))
     }
 
     @Test

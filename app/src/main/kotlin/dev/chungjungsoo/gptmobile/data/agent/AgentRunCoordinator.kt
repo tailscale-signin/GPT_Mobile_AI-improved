@@ -1273,6 +1273,7 @@ class AgentRunCoordinator @Inject constructor(
             } catch (error: Throwable) {
                 failRun(error)
             } finally {
+                intelligenceLatencyAdmission?.let(IntelligenceLatencyHistory.shared::abandon)
                 withContext(NonCancellable) {
                     checkpoints.cancelAndJoin()
                     providerWaits?.reconcileTerminalCheckpointSafely(request.runId)
@@ -1533,7 +1534,7 @@ class AgentRunCoordinator @Inject constructor(
             )
         }
 
-        private suspend fun recordLatencyOutcome(usefulCompletion: Boolean) {
+        private suspend fun recordLatencyOutcome(status: String, usefulCompletion: Boolean = false) {
             val admission = intelligenceLatencyAdmission ?: return
             val stillAllowed = try {
                 chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
@@ -1543,11 +1544,12 @@ class AgentRunCoordinator @Inject constructor(
                 false
             }
             if (!stillAllowed) return
-            if (usefulCompletion) {
-                IntelligenceLatencyHistory.shared.record(admission, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
-            } else {
-                IntelligenceLatencyHistory.shared.discard(admission)
-            }
+            IntelligenceLatencyHistory.shared.recordCommittedOutcome(
+                admission,
+                status,
+                usefulCompletion,
+                ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L)
+            )
         }
 
         private suspend fun finishResponse(outcome: ApiStateFlowOutcome): Boolean {
@@ -1597,6 +1599,7 @@ class AgentRunCoordinator @Inject constructor(
                     chatRepository.commitAgentRun(terminalMessage, request.runId, terminal.status, completedAt, terminal.error)
                 }
             }
+            if (committed && terminal.status != AgentRunStatus.COMPLETED) recordLatencyOutcome(terminal.status)
             if (committed && waitingRemote) {
                 _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, "The remote job is still waiting. Its job ID and any answer are saved; check its status or continue without this profile.", true))
                 return false
@@ -1608,9 +1611,9 @@ class AgentRunCoordinator @Inject constructor(
             }
             if (committed && terminal.status == AgentRunStatus.COMPLETED && terminalMessage.id > 0) {
                 completionStore.record(request.runId, request.chatId, terminalMessage.id, completedAt)
-                recordLatencyOutcome(firstAnswerCheckpoint && terminalMessage.content.isNotBlank())
-            } else if (committed && terminal.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.BLOCKED)) {
-                recordLatencyOutcome(false)
+                recordLatencyOutcome(terminal.status, firstAnswerCheckpoint && terminalMessage.content.isNotBlank())
+            } else if (committed && terminal.status == AgentRunStatus.COMPLETED) {
+                recordLatencyOutcome(terminal.status)
             }
             return true
         }
@@ -1641,7 +1644,11 @@ class AgentRunCoordinator @Inject constructor(
                         completedAt,
                         cancellationReason
                     )
-                    if (committed) settleResearchOutcome(request, researchLifecycle, cancelledMessage, if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED, cancellationReason)
+                    if (committed) {
+                        val status = if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED
+                        recordLatencyOutcome(status)
+                        settleResearchOutcome(request, researchLifecycle, cancelledMessage, status, cancellationReason)
+                    }
                 }.onFailure { failure -> finishUnavailablePolicy(failure, if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED) }
             }
         }
@@ -1758,9 +1765,9 @@ class AgentRunCoordinator @Inject constructor(
                         AppLogRecorder.record("Agent", "ADMISSION_FAILURE_LINK · runId=${request.runId} · causalIncidentId=$operationId · operation_id=$operationId · dependentDispatch=${typedFailure?.dispatched} · preparationPost=${admission?.preparationPost ?: (preparation != null)}")
                     }
                     if (committed) {
+                        recordLatencyOutcome(status)
                         observeClaimedProviderWait(status)
                         settleResearchOutcome(request, researchLifecycle, terminalMessage, status, message)
-                        if (status in setOf(AgentRunStatus.FAILED, AgentRunStatus.BLOCKED)) recordLatencyOutcome(false)
                     }
                     if (committed && revokedWait) _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, "Saved work needs review before it can resume. Its evidence and answer are retained.", true))
                 }.onFailure { failure -> finishUnavailablePolicy(failure) }

@@ -117,6 +117,24 @@ class PublishedReleaseTest(unittest.TestCase):
             verifier.main()
         return json.loads(self.output.read_text())
 
+    def test_draft_body_is_bound_before_and_after_asset_download(self):
+        notes = self.root / "notes.md"
+        notes.write_text("Pinned changes.\nVerified revision.\n")
+        self.release["body"] = "Pinned changes.\r\nVerified revision."
+        receipt = self.verify("--expected-notes", str(notes))
+        self.assertEqual(verifier.notes_digest(notes.read_text()), receipt["releaseNotesSha256"])
+        original = self.download
+        def change_during_download(*args, **kwargs):
+            original(*args, **kwargs)
+            self.release["body"] = "Changed after download."
+        with patch.object(self, "download", change_during_download), self.assertRaisesRegex(ValueError, "notes changed"):
+            self.verify("--expected-notes", str(notes))
+        self.release["body"] = "Old draft"
+        self.downloads.clear()
+        with self.assertRaisesRegex(ValueError, "notes differ"):
+            self.verify("--expected-notes", str(notes))
+        self.assertEqual([], self.downloads)
+
     def test_draft_upload_resolves_unpublished_tag_by_paginated_identity(self):
         self.endpoints[ROOT + "/releases?per_page=100&page=1"] = [
             {"id": index + 200, "tag_name": "v0." + str(index)} for index in range(100)

@@ -24,6 +24,18 @@ class QualificationReceiptTests(unittest.TestCase):
                 require_release_qualification(document, ROOT)
             compare.assert_not_called()
 
+    def test_partial_implementation_blocks_release_even_after_all_scenarios_pass(self):
+        document = copy.deepcopy(self.ledger)
+        for row in document['mandatory_scenarios']:
+            row['end_to_end_status'] = 'PASSED'
+        # Isolate the release policy from independent scenario-receipt integrity validation.
+        with patch('scripts.check_gateway_generation.validate'), patch('scripts.check_gateway_generation.subprocess.run') as compare:
+            for status in ('PARTIAL', 'MISSING'):
+                document['areas']['A']['requirements'][0]['status'] = status
+                with self.subTest(status=status), self.assertRaisesRegex(ValueError, 'implementation requirements outstanding: A01'):
+                    require_release_qualification(document, ROOT)
+            compare.assert_not_called()
+
     def test_release_accepts_evidence_commit_but_rejects_changed_runtime(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -44,7 +56,8 @@ class QualificationReceiptTests(unittest.TestCase):
             (root / 'release-scope.json').write_text(json.dumps(scope))
             git('add', '.')
             git('commit', '-qm', 'record result')
-            document = {'mandatory_scenarios': [{'end_to_end_status': 'PASSED', 'end_to_end_receipt': {'revision': revision, 'path': receipt_path}}]}
+            document = {'areas': {'A': {'requirements': [{'id': 'A01', 'status': 'IMPLEMENTATION_IDENTIFIED'}]}},
+                        'mandatory_scenarios': [{'end_to_end_status': 'PASSED', 'end_to_end_receipt': {'revision': revision, 'path': receipt_path}}]}
             # Ledger shape and receipt integrity have separate validation cases.
             with patch('scripts.check_gateway_generation.validate'):
                 require_release_qualification(document, root)

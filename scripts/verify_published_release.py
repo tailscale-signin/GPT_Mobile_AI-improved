@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -168,6 +169,13 @@ def required_asset_inventory(release, names):
     return selected
 
 
+def notes_digest(body):
+    if not isinstance(body, str) or not body.strip():
+        raise ValueError("Release notes are missing")
+    normalized = body.replace("\r\n", "\n").rstrip("\n")
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
@@ -175,6 +183,7 @@ def main():
     parser.add_argument("--release-id", type=int, help="Pin a previously verified release identity")
     parser.add_argument("--published", action="store_true")
     parser.add_argument("--signer-workflow", help="Require cryptographically verified asset provenance from this exact workflow")
+    parser.add_argument("--expected-notes", type=Path, help="Require the rendered candidate notes on both release reads")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
@@ -187,6 +196,9 @@ def main():
         raise ValueError("Unexpected release tag")
     root = "repos/" + args.repository
     release = resolve_release(root, tag, source, release_id=args.release_id, published=args.published)
+    expected_notes = notes_digest(args.expected_notes.read_text(encoding="utf-8")) if args.expected_notes else None
+    if expected_notes and notes_digest(release.get("body")) != expected_notes:
+        raise ValueError("Release notes differ from the candidate")
     sha = resolve_tag_commit(root, tag, source, release, published=args.published)
     if sha is not None and sha != source:
         raise ValueError("Release tag does not identify the verified source commit")
@@ -222,8 +234,12 @@ def main():
         current = resolve_release(root, tag, source, release_id=release["id"], published=args.published)
         if current["draft"] != release["draft"] or required_asset_inventory(current, names) != remote:
             raise ValueError("Release or required assets changed during verification")
+        if expected_notes and notes_digest(current.get("body")) != expected_notes:
+            raise ValueError("Release notes changed during verification")
         current_sha = resolve_tag_commit(root, tag, source, current, published=args.published)
         result = verify_uploaded_release(current, provenance, current_sha, assets, published=args.published)
+        if expected_notes:
+            result["releaseNotesSha256"] = expected_notes
         result["assetIds"] = {name: row["id"] for name, row in remote.items()}
         result["assetSourceVerified"] = bool(attested) and len(attested) == len(assets)
         result["assetAttestations"] = attested

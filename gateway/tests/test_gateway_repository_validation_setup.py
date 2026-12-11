@@ -112,7 +112,8 @@ class ManagedValidationTests(unittest.TestCase):
         self.assertEqual('', value['image'])
         self.assertEqual([], value['acceptance_map'])
         self.assertEqual(['Required verification', 'Analyze (java-kotlin)'], value['allowed_checks'])
-        self.assertEqual(3, len(value['commands']))
+        self.assertEqual(['-c', 'scripts/generate_diagnostic_schema.py', 'scripts/generate_gateway_progress_contract.py',
+                          'scripts/check_ci_policy.py'], [command[1] for command in value['commands']])
         self.assertFalse(any('pip' in command or 'git' in command for command in value['commands']))
 
     def test_repository_url_and_case_are_normalized(self):

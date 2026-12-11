@@ -214,8 +214,15 @@ def require_release_qualification(document, root):
     validate(document, root)
     scenarios = document['mandatory_scenarios']
     outstanding = [row['scenario'] for row in scenarios if row['end_to_end_status'] != 'PASSED']
+    incomplete = [row['id'] for area in document['areas'].values() for row in area['requirements']
+                  if row['status'] != 'IMPLEMENTATION_IDENTIFIED']
+    blockers = []
     if outstanding:
-        raise ValueError('Gateway generation qualification outstanding: ' + ', '.join(outstanding))
+        blockers.append('Gateway generation qualification outstanding: ' + ', '.join(outstanding))
+    if incomplete:
+        blockers.append(f'{len(incomplete)} implementation requirements outstanding: ' + ', '.join(incomplete))
+    if blockers:
+        raise ValueError(' / '.join(blockers))
     # Receipts and the ledger are committed after a run. Compare the source
     # tree while allowing those evidence-only commits to follow the candidate.
     recorded = {receipt['path'] for row in scenarios
@@ -247,7 +254,7 @@ if __name__ == '__main__':
     document = json.loads(LEDGER.read_text())
     if args.require_release_qualification:
         require_release_qualification(document, ROOT)
-        print('All mandatory scenarios passed on the candidate source.')
+        print('All requirements have identified implementation and all mandatory scenarios passed on the candidate source.')
     else:
         count, current, historical = validate(document, ROOT)
         print(f'{count} requirements, {current} current and {historical} historical host cases, 18 end-to-end scenarios tracked.')

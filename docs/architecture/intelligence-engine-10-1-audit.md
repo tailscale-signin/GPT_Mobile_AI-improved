@@ -7,9 +7,9 @@ Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-
 | ID | Requirement | Existing owner or Gateway overlap | This change and remaining acceptance |
 | --- | --- | --- | --- |
 | I01 | Dynamic task complexity classification | EngineeringAdaptivePolicy, Q04, Q05 | Compare classification to independently graded task complexity. |
-| I02 | Automatic mathematical verification | GitHubVerifiedCalculation, ReasoningRepairPolicy | Replay the two recorded numeric failures through actual reasoning rounds. |
-| I03 | Logical consistency checking | ReasoningRepairPolicy, B09 | Add independent checks for the recorded logical failures. |
-| I04 | Planning dependency validation | ObjectiveToolRanking, B03 | Validate accepted plan dependencies and replay the recorded planning failure. |
+| I02 | Automatic mathematical verification | RequestedNumericAnswer, GitHubVerifiedCalculation | The answer validator checks an explicitly requested projection of two linear equations exactly. A JVM replay rejected both recorded wrong values and accepted both correct projections. A matched model run remains pending. |
+| I03 | Logical consistency checking | CalculatorTool, B09 | The task-specific calculator enumerates finite candidates against supplied statement truth sets and distinguishes unique, ambiguous and inconsistent outcomes. A JVM tool replay of the premises shared by both recorded failures identified C. Live model translation of the premises remains unqualified. |
+| I04 | Planning dependency validation | CalculatorTool, ObjectiveToolRanking, B03 | A bounded native solver verifies dependencies and the minimum finish time for up to eight nonpreemptive tasks on identical workers. A JVM tool replay returned five minutes for the recorded planning problem. Live model selection remains unqualified. |
 | I05 | Independent verification for uncertain answers | GitHubVerificationCheckpoint, AH04 | Verify that uncertain claims receive independent evidence before delivery. |
 | I06 | Confidence-driven reasoning escalation | GitHubReasoningPolicy, Q05 | Qualify escalation against matched confident and ambiguous tasks. |
 | I07 | Provider-specific reasoning capability registry | Q07, BenchmarkReasoningControlEvidence | Exercise capability selection against actual adapters and supported controls. |

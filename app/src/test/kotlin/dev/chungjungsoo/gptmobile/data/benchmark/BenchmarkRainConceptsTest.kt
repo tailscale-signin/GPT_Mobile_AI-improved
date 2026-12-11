@@ -16,6 +16,9 @@ class BenchmarkRainConceptsTest {
             assertEquals(expected, evidence.gradePassed)
             assertEquals(expected, evidence.factualCorrect)
         }
+        val withHeading = "# Rain\n$answer"
+        assertEquals(false, validBenchmarkSpeedAnswer(current, withHeading))
+        assertEquals(false, benchmarkValidation(current, withHeading, withHeading, null, false, null).formatCompliant)
         assertEquals(false, validBenchmarkSpeedAnswer(current, answer.replace("condenses", "collects")))
         assertEquals(false, validBenchmarkSpeedAnswer(current, answer.substringBefore(" water ")))
     }

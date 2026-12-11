@@ -237,6 +237,7 @@ internal fun invalidBenchmarkEnvelope(answer: String): Boolean {
 
 internal fun validBenchmarkSpeedAnswer(test: BenchmarkCase, answer: String): Boolean {
     if (invalidBenchmarkEnvelope(answer) || answer.length < 100) return false
+    if (test.validatorVersion == BENCHMARK_RAIN_VALIDATOR && !benchmarkSpeedHeadingValid(test, answer)) return false
     val words = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
     if ("180 to 220" in test.prompt && (words !in 180..220 || benchmarkRainGradeConcepts(test, answer).containsValue(false))) return false
     if ("about 120 words" in test.prompt && words !in 90..150) return false

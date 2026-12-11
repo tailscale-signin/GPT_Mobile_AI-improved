@@ -393,7 +393,7 @@ class AgentToolResolver @Inject constructor(
             if (platform?.enabled != true || disableLocal || chatToolConfig?.allToolsDisabled == true) return emptyList()
             // Do not load bindings, discover services, or instantiate tools with external dependencies.
             return finalizeResolvedTools(
-                resolveTransportFreeBuiltIns(profileUid, platform, featureSettings, chatToolConfig),
+                resolveTransportFreeBuiltIns(profileUid, platform, featureSettings, chatToolConfig, userMessage),
                 profileUid,
                 platform,
                 featureSettings,
@@ -1036,17 +1036,17 @@ class AgentToolResolver @Inject constructor(
                 resolved += tool.resolved(null, "Memory", tool.definition.name)
             }
         }
-        resolved += resolveTransportFreeBuiltIns(profileUid, platform, featureSettings, chatToolConfig)
+        resolved += resolveTransportFreeBuiltIns(profileUid, platform, featureSettings, chatToolConfig, userMessage)
         return resolved
     }
 
-    private fun resolveTransportFreeBuiltIns(profileUid: String, platform: PlatformV2?, featureSettings: AppFeatureSettings, chatToolConfig: ChatMcpToolConfig?): List<ResolvedAgentTool> {
+    private fun resolveTransportFreeBuiltIns(profileUid: String, platform: PlatformV2?, featureSettings: AppFeatureSettings, chatToolConfig: ChatMcpToolConfig?, userMessage: MessageV2?): List<ResolvedAgentTool> {
         val resolved = mutableListOf<Pair<ResolvedAgentTool, String>>()
         if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.CURRENT_DATE)) {
             resolved += CurrentDateTool(java.time.Clock.system(runCatching { java.time.ZoneId.of(featureSettings.pluginExecution[ToolPluginId.CURRENT_DATE]?.timeZone.orEmpty()) }.getOrDefault(java.time.ZoneId.systemDefault()))).resolved(null, null, BuiltInAgentTool.CURRENT_DATE) to ToolPluginId.CURRENT_DATE
         }
         if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.CALCULATOR)) {
-            resolved += CalculatorTool(featureSettings.pluginExecution[ToolPluginId.CALCULATOR]?.decimalPlaces ?: 8).resolved(null, null, BuiltInAgentTool.CALCULATE_EXPRESSION) to ToolPluginId.CALCULATOR
+            resolved += CalculatorTool(featureSettings.pluginExecution[ToolPluginId.CALCULATOR]?.decimalPlaces ?: 8, userMessage?.content.orEmpty()).resolved(null, null, BuiltInAgentTool.CALCULATE_EXPRESSION) to ToolPluginId.CALCULATOR
         }
         if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_FILES)) {
             resolved += ReadFileSliceTool().resolved(null, null, BuiltInAgentTool.READ_FILE_SLICE) to ToolPluginId.READ_FILES
@@ -1533,7 +1533,7 @@ class AgentToolResolver @Inject constructor(
         }
 
         BuiltInAgentTool.CALCULATE_EXPRESSION -> if (binding.binding.connectionUid == null) {
-            CalculatorTool(featureSettings.pluginExecution[ToolPluginId.CALCULATOR]?.decimalPlaces ?: 8).resolved(null, null, BuiltInAgentTool.CALCULATE_EXPRESSION)
+            CalculatorTool(featureSettings.pluginExecution[ToolPluginId.CALCULATOR]?.decimalPlaces ?: 8, userMessage?.content.orEmpty()).resolved(null, null, BuiltInAgentTool.CALCULATE_EXPRESSION)
         } else {
             null
         }

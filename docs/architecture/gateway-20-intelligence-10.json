@@ -3023,7 +3023,11 @@
             "U02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "two-equation-projection",
+            "finite-statement-verification",
+            "worker-constrained-schedule"
+          ]
         },
         {
           "id": "W07",
@@ -6609,6 +6613,41 @@
       "sha256": {
         "gateway/tests/test_gateway_inference_resources.py": "41021e86288e6ee64bc9aa1f4cfe9a5d6fd3292272ddab7ad70ad72e825fb90a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+      }
+    },
+    "two-equation-projection": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt",
+      "case": "verifiesTheRequestedProjectionOfBothEquations",
+      "scope": "JVM execution of the production numeric validator rejected both reported component answers and accepted the requested projections of the two public questions. Singular and unsupported expressions were left unresolved.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt": "a077c469262ecfabeb4af70984b3de94a5c92ce9f8a99ad2100ad91cb69ceab6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt": "96477fde4fb8e90e91aafaee8ad6348e009be88eab05716f2ca0846d6e5083b0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt": "ef3708a842c870f9e97be66fcdcf0bf828a739b3ce8f4b08976870b8cea9ff9b"
+      }
+    },
+    "finite-statement-verification": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoningTest.kt",
+      "case": "exclusiveLabelsPreserveAmbiguityAndContradiction",
+      "scope": "The production calculator dispatch and contract validator, compiled with JVM test ports, identified the sole candidate for the supplied truth sets from the recorded coin problem and distinguished ambiguous and impossible populations.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoningTest.kt": "f882ddd25bc3c8cad3c1c0879312b45fe779f2434c7fd1142a18b9e7544335bc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt": "c6a05ad9d761e6bf2465b82f514e6d774a1a6fa8c4e423d67dd964b896c17d03",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006"
+      }
+    },
+    "worker-constrained-schedule": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoningTest.kt",
+      "case": "optimumUsesDependenciesAndAvailableWorkers",
+      "scope": "The same JVM dispatch accepted the public A/B/C duration and dependency premises and returned a five-minute schedule. Single-worker and chained controls required nine minutes. Unknown prerequisites and cycles were rejected.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoningTest.kt": "f882ddd25bc3c8cad3c1c0879312b45fe779f2434c7fd1142a18b9e7544335bc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt": "c6a05ad9d761e6bf2465b82f514e6d774a1a6fa8c4e423d67dd964b896c17d03",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006"
       }
     }
   },

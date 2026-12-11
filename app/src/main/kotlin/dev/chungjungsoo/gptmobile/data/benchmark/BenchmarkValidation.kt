@@ -67,6 +67,9 @@ internal fun benchmarkJsonMatchesSchema(answer: String, schema: String?): Boolea
     dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(value, contract).isEmpty()
 }.getOrDefault(false)
 
+internal fun benchmarkSpeedHeadingValid(test: BenchmarkCase, answer: String): Boolean =
+    !test.prompt.contains("No heading", true) || !Regex("(?m)^\\s*#{1,6}\\s+").containsMatchIn(answer)
+
 internal fun benchmarkWordCount(answer: String): Int = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
 
 internal fun benchmarkValidation(
@@ -99,7 +102,7 @@ internal fun benchmarkValidation(
     val format = when {
         mass != null || test.category == "tools" || test.category == "task" -> expected?.let { answer == it }
         test.category == "json" -> benchmarkJsonMatchesSchema(answer, test.responseSchemaJson)
-        test.category == "speed" -> !invalidBenchmarkEnvelope(answer) && (!test.prompt.contains("No heading", true) || !Regex("(?m)^\\s*#{1,6}\\s+").containsMatchIn(answer))
+        test.category == "speed" -> !invalidBenchmarkEnvelope(answer) && benchmarkSpeedHeadingValid(test, answer)
         else -> null
     }
     val protocol = output.protocolComplete && !invalidBenchmarkEnvelope(answer) && (!output.containsProgress || test.outputPolicy == "TYPED_PROGRESS_V1")

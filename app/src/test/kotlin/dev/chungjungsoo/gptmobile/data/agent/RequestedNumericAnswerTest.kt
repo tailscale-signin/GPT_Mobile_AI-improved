@@ -28,4 +28,18 @@ class RequestedNumericAnswerTest {
         assertNull(RequestedNumericAnswer.failure("Calculate 1.25 × 4. Return only the number.", "5"))
         assertNull(RequestedNumericAnswer.failure("Explain the example '6 + 6'.", "It equals twelve."))
     }
+
+    @Test fun verifiesTheRequestedProjectionOfBothEquations() {
+        for ((sum, correct, wrong) in listOf(Triple(29, "12", "7"), Triple(19, "8", "5"))) {
+            val request = "Solve 2*x + 3*y = $sum and x - y = 2. Give x+y. Return a whole number in digits, without a unit or other text."
+            assertEquals("INCORRECT_ARITHMETIC_VALUE", RequestedNumericAnswer.failure(request, wrong))
+            assertNull(RequestedNumericAnswer.failure(request, correct))
+        }
+        val shifted = "Solve 3b = a + 4; a + b = 8. Find 2a - b + 1. Return only the integer."
+        assertNull(RequestedNumericAnswer.failure(shifted, "8"))
+        assertEquals("INCORRECT_ARITHMETIC_VALUE", RequestedNumericAnswer.failure(shifted, "5"))
+        for (problem in listOf("Solve a+b=2 and 2a+2b=4. Give a+b", "Solve a*b=9 and a-b=0. Find b", "Explain why a+b=8", "Solve 1 2a+b=8 and a-b=1. Give a")) {
+            assertNull(RequestedNumericAnswer.failure("$problem. Return only the integer.", "99"))
+        }
+    }
 }

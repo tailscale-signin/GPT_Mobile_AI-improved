@@ -60,6 +60,8 @@ def schedule_policy(recurrence, zone_name, local_time, weekdays, missed_run_poli
 
 
 class OperatorSchedule:
+    HISTORY_LIMIT = 128
+
     def __init__(self, directory, now=time.time):
         self.directory = Path(directory)
         self.path = self.directory / 'operator-schedules.sqlite3'
@@ -100,6 +102,22 @@ class OperatorSchedule:
         db.execute("""CREATE TABLE IF NOT EXISTS schedule_occurrence (
             id TEXT NOT NULL REFERENCES schedule(id) ON DELETE CASCADE, due INTEGER NOT NULL,
             token TEXT, status TEXT NOT NULL, result TEXT, PRIMARY KEY(id,due))""")
+        # Older databases retain only the final state of an occurrence. Preserve
+        # those observations with unknown timestamps exactly once, including when
+        # worker and desktop open the same legacy database concurrently.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedule_transition'").fetchone():
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedule_transition'").fetchone():
+                    db.execute("""CREATE TABLE schedule_transition (
+                        seq INTEGER PRIMARY KEY, id TEXT NOT NULL REFERENCES schedule(id) ON DELETE CASCADE,
+                        due INTEGER, status TEXT NOT NULL, recorded_at INTEGER, schedule_revision INTEGER,
+                        origin TEXT NOT NULL)""")
+                    db.execute('CREATE INDEX schedule_transition_recent ON schedule_transition(id,seq)')
+                    db.execute("""INSERT INTO schedule_transition (id,due,status,origin)
+                                  SELECT id,due,status,'retained_occurrence' FROM schedule_occurrence ORDER BY id,due""")
+                    db.execute("""INSERT INTO schedule_transition (id,status,schedule_revision,origin)
+                                  SELECT id,'CANCEL_REQUESTED',revision,'retained_schedule' FROM schedule WHERE cancel_requested=1""")
         return db
 
     @staticmethod
@@ -109,8 +127,16 @@ class OperatorSchedule:
         period, due = row['period'], row['due']
         return due + ((now - due) // period + 1) * period if period else None
 
-    @staticmethod
-    def record_occurrence(db, key, due, status, result=None, token=None):
+    def record_transition(self, db, key, due, status):
+        db.execute("""INSERT INTO schedule_transition (id,due,status,recorded_at,schedule_revision,origin)
+                      SELECT id,?,?,?,revision,'observed' FROM schedule WHERE id=?""",
+                   (due, status, int(self.now()), key))
+        db.execute("""DELETE FROM schedule_transition WHERE id=? AND seq <= (
+                      SELECT seq FROM schedule_transition WHERE id=? ORDER BY seq DESC LIMIT 1 OFFSET ?)""",
+                   (key, key, self.HISTORY_LIMIT))
+
+    def record_occurrence(self, db, key, due, status, result=None, token=None):
+        self.record_transition(db, key, due, status)
         db.execute('INSERT INTO schedule_occurrence VALUES(?,?,?,?,?) ON CONFLICT(id,due) DO UPDATE SET '
                    'status=excluded.status,result=excluded.result,token=excluded.token', (key, due, token, status, result))
         db.execute('DELETE FROM schedule_occurrence WHERE id=? AND due NOT IN '
@@ -205,6 +231,8 @@ class OperatorSchedule:
             db.execute('UPDATE schedule SET enabled=?,title=?,period=?,due=?,recurrence=?,timezone=?,local_time=?,weekdays=?,missed_run_policy=?,cancel_requested=?,revision=revision+1 WHERE id=?',
                        (row['enabled'] if enabled is None else int(enabled), title.strip() if title else row['title'], period, due, *policy,
                         0 if enabled else row['cancel_requested'], key))
+            if enabled is not None and int(enabled) != row['enabled']:
+                self.record_transition(db, key, due, 'ENABLED' if enabled else 'PAUSED')
             return dict(db.execute('SELECT * FROM schedule WHERE id=?', (key,)).fetchone())
 
     def cancel(self, key, revision):
@@ -217,12 +245,20 @@ class OperatorSchedule:
                 raise ValueError('Schedule changed. Reload before cancelling.')
             # Retain physical-worker tokens until their original callable retires.
             # A cancelled generation can never publish an in-flight result.
-            db.execute("UPDATE schedule SET enabled=0,cancel_requested=1,result='Cancelled · scheduled work stopped',revision=revision+1 WHERE id=?", (key,))
+            db.execute("UPDATE schedule SET enabled=0,cancel_requested=1,result='Cancellation requested · schedule disabled',revision=revision+1 WHERE id=?", (key,))
+            active = db.execute("SELECT due FROM schedule_occurrence WHERE id=? AND status='RUNNING' ORDER BY due DESC LIMIT 1", (key,)).fetchone()
+            self.record_transition(db, key, active['due'] if active else row['due'], 'CANCEL_REQUESTED')
             return dict(db.execute('SELECT * FROM schedule WHERE id=?', (key,)).fetchone())
 
     def occurrences(self, key):
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute('SELECT due,status,result FROM schedule_occurrence WHERE id=? ORDER BY due DESC LIMIT 32', (key,))]
+
+    def history(self, key):
+        with closing(self.connect()) as db:
+            return [dict(row) for row in db.execute(
+                """SELECT due,status,recorded_at,schedule_revision,origin FROM schedule_transition
+                   WHERE id=? ORDER BY seq DESC LIMIT ?""", (key, self.HISTORY_LIMIT))]
 
     @staticmethod
     def notify(db, key, due, message):

@@ -52,7 +52,7 @@ def schedules(root, action, args):
         store.acknowledge(key, args['through'])
     elif action == 'schedule-results':
         return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key),
-                'occurrences': store.occurrences(key)}
+                'occurrences': store.occurrences(key), 'history': store.history(key), 'history_limit': store.HISTORY_LIMIT}
     else:
         raise ValueError('Unknown schedule operation.')
     return {'id': key}

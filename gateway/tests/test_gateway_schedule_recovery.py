@@ -162,3 +162,59 @@ class ScheduleRecoveryTests(TestCase):
                         {'recurrence': 'DAILY', 'local_time': '24:00'}, {'weekdays': [0, 0]}, {'weekdays': [True]}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.store().change(key, 0, **changes)
+
+    def test_control_and_worker_transitions_survive_reopen_without_exposing_worker_tokens(self):
+        store = self.store()
+        key = store.add('Scheduled check', 'Reminder', 1, 0)
+        self.now = 160
+        with closing(store.connect()) as db, db:
+            store.record_occurrence(db, key, self.now, 'RUNNING', token='private-worker-token')
+        self.now = 161
+        store.cancel(key, 0)
+        with self.assertRaisesRegex(ValueError, 'Schedule changed'):
+            store.cancel(key, 0)
+        self.assertEqual(['CANCEL_REQUESTED', 'RUNNING'], [r['status'] for r in self.store().history(key)])
+        self.assertEqual('RUNNING', self.store().occurrences(key)[0]['status'])
+        self.now = 162
+        with closing(store.connect()) as db, db:
+            store.record_occurrence(db, key, 160, 'CANCELLED')
+        public = schedules(self.root, 'schedule-results', {'id': key})
+        history = public['history']
+        self.assertEqual(['CANCELLED', 'CANCEL_REQUESTED', 'RUNNING'], [r['status'] for r in history])
+        self.assertEqual([162, 161, 160], [r['recorded_at'] for r in history])
+        self.assertEqual([1, 1, 0], [r['schedule_revision'] for r in history])
+        self.assertTrue(all(r['due'] == 160 for r in history))
+        self.assertNotIn('private-worker-token', json.dumps(public))
+        self.assertEqual(['CANCELLED'], [r['status'] for r in public['occurrences']])
+
+    def test_history_upgrade_is_idempotent_and_does_not_invent_old_times(self):
+        store = self.store()
+        key = store.add('Legacy', 'Reminder', 1, 0)
+        with closing(store.connect()) as db, db:
+            db.execute('DROP TABLE schedule_transition')
+            db.execute("INSERT INTO schedule_occurrence VALUES(?,?,NULL,'COMPLETED','done')", (key, 90))
+            db.execute('UPDATE schedule SET cancel_requested=1,enabled=0,revision=3 WHERE id=?', (key,))
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(lambda _: self.store().history(key), range(2))
+        self.assertEqual(first, second)
+        self.assertEqual(['CANCEL_REQUESTED', 'COMPLETED'], [row['status'] for row in first])
+        self.assertTrue(all(row['recorded_at'] is None for row in first))
+        self.assertEqual(['retained_schedule', 'retained_occurrence'], [row['origin'] for row in first])
+        self.assertEqual(first, self.store().history(key))
+
+    def test_history_is_bounded_per_schedule_and_rolls_back_with_failed_updates(self):
+        store = self.store()
+        key = store.add('Frequent', 'Reminder', 1, 0)
+        other = store.add('Other', 'Reminder', 1, 0)
+        with closing(store.connect()) as db, db:
+            store.record_occurrence(db, other, 1, 'COMPLETED')
+            for due in range(store.HISTORY_LIMIT + 3):
+                store.record_occurrence(db, key, due, 'COMPLETED')
+        with self.assertRaises(RuntimeError), closing(store.connect()) as db, db:
+            store.record_occurrence(db, key, 9999, 'RUNNING')
+            raise RuntimeError('interrupt transaction')
+        self.assertEqual(list(range(store.HISTORY_LIMIT + 2, 2, -1)), [r['due'] for r in store.history(key)])
+        self.assertEqual([1], [r['due'] for r in store.history(other)])
+        store.remove(key)
+        self.assertEqual([], store.history(key))
+        self.assertEqual([1], [r['due'] for r in store.history(other)])

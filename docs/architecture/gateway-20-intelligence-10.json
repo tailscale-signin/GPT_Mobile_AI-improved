@@ -4707,8 +4707,12 @@
           "depends_on": [
             "D01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "schedule-cancellation-history",
+            "schedule-history-upgrade",
+            "schedule-history-retention"
+          ]
         }
       ]
     },
@@ -7024,6 +7028,39 @@
       "sha256": {
         "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
         "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+      }
+    },
+    "schedule-cancellation-history": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_schedule_recovery.py",
+      "case": "test_control_and_worker_transitions_survive_reopen_without_exposing_worker_tokens",
+      "scope": "Real SQLite storage and the desktop result command preserve execution, cancellation request, and worker-confirmed outcomes after reopen, without exposing worker tokens.",
+      "sha256": {
+        "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
+        "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
+        "gateway/desktop/workspace_actions.py": "298a1214b326dc37b4821dbd016894273dc868bc9ad1b95c6d7abf9f81342437"
+      }
+    },
+    "schedule-history-upgrade": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_schedule_recovery.py",
+      "case": "test_history_upgrade_is_idempotent_and_does_not_invent_old_times",
+      "scope": "Two concurrent openers migrate a legacy schedule and its retained occurrence. Both readers retain the same history and unknown historical times.",
+      "sha256": {
+        "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
+        "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
+        "gateway/desktop/workspace_actions.py": "298a1214b326dc37b4821dbd016894273dc868bc9ad1b95c6d7abf9f81342437"
+      }
+    },
+    "schedule-history-retention": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_schedule_recovery.py",
+      "case": "test_history_is_bounded_per_schedule_and_rolls_back_with_failed_updates",
+      "scope": "A rolled-back worker transaction leaves history intact. Each schedule retains its own last 128 transitions. Explicit removal deletes only its own history.",
+      "sha256": {
+        "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
+        "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
+        "gateway/desktop/workspace_actions.py": "298a1214b326dc37b4821dbd016894273dc868bc9ad1b95c6d7abf9f81342437"
       }
     }
   },

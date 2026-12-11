@@ -4720,7 +4720,7 @@
           ],
           "implementation_scope": "The public provider registry supplies file reads and optional paginated directory listings to the Gateway HTTP graph endpoint.",
           "live_integration_receipt": {
-            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "path": "docs/architecture/qualification/gateway-20-public-source-f5226b867.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
           },
           "directory_integration_receipt": {
@@ -4753,7 +4753,7 @@
           ],
           "implementation_scope": "Public, revision-pinned file reads and paginated directory listings, including nested GitLab projects. Private projects and repository mutations remain open.",
           "live_integration_receipt": {
-            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "path": "docs/architecture/qualification/gateway-20-public-source-f5226b867.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
           },
           "directory_integration_receipt": {
@@ -4776,7 +4776,7 @@
           ],
           "implementation_scope": "Public, revision-pinned file reads and paginated Bitbucket Cloud directory listings. Private repositories and repository mutations remain open.",
           "live_integration_receipt": {
-            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "path": "docs/architecture/qualification/gateway-20-public-source-f5226b867.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
           },
           "directory_integration_receipt": {

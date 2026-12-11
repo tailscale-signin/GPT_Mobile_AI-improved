@@ -1,0 +1,44 @@
+import copy
+import json
+import unittest
+
+from scripts.check_gateway_generation import LEDGER, ROOT, validate
+
+
+class QualificationReceiptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ledger = json.loads(LEDGER.read_text())
+
+    def test_integration_and_historical_receipts_remain_bound_to_their_observations(self):
+        for name, field, key, value in [
+                ('Receive concurrent branch update', 'previous_live_integration_receipts', 'sha256', '0' * 64),
+                ('Interrupt local inference', 'live_integration_receipt', 'scope', ''),
+                ('Exhaust model context', 'previous_end_to_end_attempts', 'revision', '0' * 40),
+                ('Diagnose CI on failing revision', 'previous_end_to_end_attempts', 'qualifier_sha256', '0' * 64)]:
+            with self.subTest(name=name, key=key):
+                ledger = copy.deepcopy(self.ledger)
+                row = next(r for r in ledger['mandatory_scenarios'] if r['scenario'] == name)
+                receipt = row[field][0] if isinstance(row[field], list) else row[field]
+                receipt[key] = value
+                with self.assertRaises(ValueError):
+                    validate(ledger, ROOT)
+
+    def test_valid_receipt_cannot_certify_a_different_or_unexecuted_scenario(self):
+        ledger = copy.deepcopy(self.ledger)
+        rows = {r['scenario']: r for r in ledger['mandatory_scenarios']}
+        concurrent = rows['Receive concurrent branch update']
+        concurrent['live_integration_receipt'] = rows['Interrupt local inference']['live_integration_receipt']
+        with self.assertRaisesRegex(ValueError, 'different scenario'):
+            validate(ledger, ROOT)
+        del concurrent['live_integration_receipt']
+        concurrent['end_to_end_receipt'] = rows['Disconnect Gateway during investigation']['end_to_end_receipt']
+        with self.assertRaisesRegex(ValueError, 'unqualified scenario'):
+            validate(ledger, ROOT)
+
+    def test_file_observation_cannot_stand_in_for_a_directory_receipt(self):
+        ledger = copy.deepcopy(self.ledger)
+        row = next(r for r in ledger['areas']['AL']['requirements'] if r['id'] == 'AL03')
+        row['directory_integration_receipt'] = row['live_integration_receipt']
+        with self.assertRaisesRegex(ValueError, 'Invalid provider directory_integration_receipt'):
+            validate(ledger, ROOT)

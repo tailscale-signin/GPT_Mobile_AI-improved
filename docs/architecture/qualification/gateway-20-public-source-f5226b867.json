@@ -1,0 +1,40 @@
+{
+  "scope": "Gateway HTTP route exercised in-process on Linux with disposable local test state and real anonymous provider requests. All response pages were reassembled and checked against the pinned blob.",
+  "source_sha256": {
+    "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+    "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50",
+    "gateway/v14/engineering_routes.py": "d4388cceb55ddf3b8164afb8a7cda71241b36c6b4d0183d53c24144b6c749b6f"
+  },
+  "observations": [
+    {
+      "provider": "github",
+      "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+      "commit_sha": "3be716b9ce537667e4e37dbcfc608bd3ab8b3c36",
+      "path": "README.md",
+      "blob_sha": "a6455ce536596d3658f53a0ef1d3875c3cd50751",
+      "bytes": 20189,
+      "http_status": 200,
+      "sha256": "3ecf4b32315db11fb0697919bb41dd92904a2e14b58b17c13221acdc4a80e47c"
+    },
+    {
+      "provider": "gitlab",
+      "repository": "gitlab-org/gitlab-runner",
+      "commit_sha": "16c991a4d3807741a52a31d7024c69f8252e6df8",
+      "path": "README.md",
+      "blob_sha": "9b0ca792cf47a65754ac108767eef4b534ca23f6",
+      "bytes": 3895,
+      "http_status": 200,
+      "sha256": "83dd12da03d7e427f9e131b3019d9b0986daaa391862dab7b41ef9d02e02bb10"
+    },
+    {
+      "provider": "bitbucket",
+      "repository": "atlassian/pypi-publish",
+      "commit_sha": "f4c701369b44cc0169e4c119da17855877ca896a",
+      "path": "README.md",
+      "blob_sha": "09ce698f2ef358631f1faa6d35e13d18b503d841",
+      "bytes": 3330,
+      "http_status": 200,
+      "sha256": "e4d5c3c93b555dc2b1b2a5b54d0e7e3ea9cd0ad2b7b6dc3b6da468e72579a758"
+    }
+  ]
+}

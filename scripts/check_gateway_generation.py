@@ -1,6 +1,7 @@
 """Validate Gateway 20 / IE 10 traceability and distinguish current from historical host evidence."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 
@@ -17,6 +18,29 @@ def validate(document, root):
         if Path(path).is_absolute() or not target.is_relative_to(root) or not target.is_file():
             raise ValueError(f'Missing or unsafe ledger path {path}')
         return target
+
+    def recorded_json(receipt):
+        raw = source(receipt['path']).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != receipt.get('sha256'):
+            raise ValueError('Qualification receipt content differs from its recorded hash')
+        return json.loads(raw)
+
+    def recorded_scenario(receipt, scenario):
+        result = recorded_json(receipt)
+        if result.get('scenario') != scenario:
+            raise ValueError('Scenario receipt belongs to a different scenario')
+        return result
+
+    def executed_outcome(receipt, scenario):
+        result = recorded_scenario(receipt, scenario)
+        if (not receipt.get('environment') or not receipt.get('revision')
+                or result.get('source_revision') != receipt['revision']
+                or result.get('environment') != receipt['environment']
+                or result.get('end_to_end_status') not in {'PASSED', 'FAILED', 'BLOCKED'}
+                or (receipt.get('qualifier') and (not re.fullmatch(r'[a-f0-9]{64}', receipt.get('qualifier_sha256') or '')
+                    or receipt['qualifier_sha256'] != result.get('qualifier_sha256')))):
+            raise ValueError('Executed scenario receipt does not match its recorded attempt')
+        return result
 
     for item in components.values():
         source(item['source'])
@@ -49,6 +73,16 @@ def validate(document, root):
             if (not row['criterion'].strip() or row['component'] not in components or row['status'] not in statuses
                     or set(row['evidence']) - evidence.keys()):
                 raise ValueError(f"Invalid requirement {row['id']}")
+            for key, identity in [('live_integration_receipt', 'sha256'), ('directory_integration_receipt', 'file_sha256')]:
+                if key not in row:
+                    continue
+                result = recorded_json(row[key])
+                observations = result.get('observations')
+                if (not result.get('scope') or not isinstance(observations, list) or not observations
+                        or not all(isinstance(item, dict) and item.get('provider') and item.get('repository')
+                                   and re.fullmatch(r'[0-9a-f]{40}', item.get('commit_sha') or '')
+                                   and re.fullmatch(r'[0-9a-f]{64}', item.get(identity) or '') for item in observations)):
+                    raise ValueError(f"Invalid provider {key} for {row['id']}")
             dependencies[row['id']] = set(row['depends_on'])
     ready = set()
     while len(ready) < len(dependencies):
@@ -87,15 +121,25 @@ def validate(document, root):
                     or incremental['files'] != shared + changed or incremental['metrics']['cache_hits'] != shared
                     or incremental['metrics']['parsed_files'] != changed or incremental['source_reads'] > changed):
                 raise ValueError('Invalid cross-revision index benchmark receipt')
-        if row['end_to_end_status'] != 'NOT_QUALIFIED':
-            receipt = row.get('end_to_end_receipt') or {}
-            if (not receipt.get('environment') or not receipt.get('revision')
-                    or receipt.get('sha256') != hashlib.sha256(source(receipt['path']).read_bytes()).hexdigest()):
-                raise ValueError('Executed scenario needs an environment, revision and matching receipt')
-            result = json.loads(source(receipt['path']).read_bytes())
-            if (result.get('scenario') != row['scenario'] or result.get('source_revision') != receipt['revision']
-                    or result.get('environment') != receipt['environment'] or result.get('end_to_end_status') != row['end_to_end_status']):
-                raise ValueError('Scenario outcome, revision and environment must match the executed receipt')
+        live_receipts = list(row.get('previous_live_integration_receipts', ()))
+        if 'live_integration_receipt' in row:
+            live_receipts.append(row['live_integration_receipt'])
+        for receipt in live_receipts:
+            result = recorded_scenario(receipt, row['scenario'])
+            if not receipt.get('scope') or not result.get('environment') or not result.get('scope'):
+                raise ValueError('A live integration observation needs a recorded environment and scope')
+        for attempt in row.get('previous_end_to_end_attempts', ()):
+            executed_outcome(attempt, row['scenario'])
+        if row['end_to_end_status'] == 'NOT_QUALIFIED':
+            if 'end_to_end_receipt' in row:
+                raise ValueError('An unqualified scenario cannot carry a current execution receipt')
+        else:
+            receipt = row.get('end_to_end_receipt')
+            if not isinstance(receipt, dict):
+                raise ValueError('An executed scenario requires its current execution receipt')
+            result = executed_outcome(receipt, row['scenario'])
+            if result['end_to_end_status'] != row['end_to_end_status']:
+                raise ValueError('Scenario outcome must match the current executed receipt')
             if qualifier := receipt.get('qualifier'):
                 script = source(qualifier).read_bytes().replace(b'\r\n', b'\n')
                 endings = receipt.get('qualifier_line_endings', 'LF')

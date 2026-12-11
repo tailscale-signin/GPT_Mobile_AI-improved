@@ -60,7 +60,7 @@ class MultiEngineSearchToolTest {
             var slowCalls = 0
             val fast = engine("matched-fast-$level") { id, _ ->
                 kotlinx.coroutines.delay(25)
-                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\\nURL: https://apnews.com/article/orion\\nDescription: The family confirmed that Orion Example has died."), false)
+                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: The family confirmed that Orion Example has died."), false)
             }
             val slow = engine("matched-slow-$level") { _, _ ->
                 slowCalls++
@@ -84,7 +84,7 @@ class MultiEngineSearchToolTest {
             (1..4).map { index ->
                 engine("shared-instant-$index") { id, _ ->
                     attempts.incrementAndGet()
-                    AgentToolResult(id, ToolResultContent.Text("Title: Sample result\\nURL: https://example.org/item\\nDescription: Unverified sample."), false)
+                    AgentToolResult(id, ToolResultContent.Text("Title: Sample result\nURL: https://example.org/item\nDescription: Unverified sample."), false)
                 }
             }
         )

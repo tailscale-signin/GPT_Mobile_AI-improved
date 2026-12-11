@@ -153,7 +153,7 @@ internal object GitHubTaskContinuity {
             "retry", "retry full", "retry failed stage", "try again", "resume verification", "verify saved results", "proceed primary-only", "proceed primary only",
             "continue primary-only", "continue primary only", "primary-only"
         ) ||
-        remainingWorkDirective.matches(normalized(text)) ||
+        remainingWork(text) ||
         GitHubNativeContinuation.matches(text) ||
         GitHubExecutionLimits.renewedDuration(text) != null
 
@@ -166,10 +166,22 @@ internal object GitHubTaskContinuity {
     )
 
     private val remainingWorkDirective = Regex(
-        "^continue (?:all missing|all remaining|the remaining|remaining|unfinished) (?:features?|requirements?|work|implementation)(?:[.:!?\\s].*)?$"
+        "^continue (?:all development|(?:all missing|all remaining|the remaining|remaining|unfinished) (?:features?|requirements?|work|implementation))$"
     )
 
-    fun followUp(text: String): Boolean = normalized(text) in followUpControls || remainingWorkDirective.matches(normalized(text))
+    /** A pasted report may follow a colon on its own line. Inline instructions are a new request. */
+    fun remainingWork(text: String): Boolean {
+        val request = request(text)
+        val firstLine = request.lineSequence().first()
+        val directive = if ('\n' in request && firstLine.trimEnd().endsWith(":")) {
+            firstLine.trimEnd().dropLast(1)
+        } else {
+            request
+        }
+        return remainingWorkDirective.matches(normalized(directive))
+    }
+
+    fun followUp(text: String): Boolean = normalized(text) in followUpControls || remainingWork(text)
 
     /** A request for the saved report authorizes delivery, not another mutation or test run. */
     fun reportOnly(text: String): Boolean = analysisReport(text) ||
@@ -181,7 +193,7 @@ internal object GitHubTaskContinuity {
 
     fun resolved(current: String, previous: String): String {
         if (!followUp(current) || previous.isBlank()) return request(current)
-        if (remainingWorkDirective.matches(normalized(current))) {
+        if (remainingWork(current)) {
             return "Continue the saved engineering task below. Keep its original acceptance criteria, prohibitions, repository identity and completed operation receipts. Apply the latest user instruction as the next-step direction; current repository access and authorization are still required.\n\nLatest instruction:\n${request(current)}\n\nOriginal accepted task:\n${request(previous)}"
         }
         val action = if (normalized(current) in fixControls) "Implement and validate the fixes identified for the following saved request" else "Continue the following saved request using its retained findings and the user's accepted next step"

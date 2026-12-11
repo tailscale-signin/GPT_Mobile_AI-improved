@@ -67,7 +67,7 @@ internal data class IntelligenceIntent(val repository: Boolean, val research: Bo
                         GitHubRequestCompletion.requiresRepositoryEvidence(text) &&
                         (repositorySubject.containsMatchIn(text) || !IndexedFeatureToolSelection(text).hasNamedProduct) ||
                         followup.matches(text) ||
-                        GitHubTaskContinuity.continuation(text) ||
+                        GitHubTaskContinuity.remainingWork(text) ||
                         implementationFollowup.containsMatchIn(text) ||
                         research &&
                         scopedSubject.containsMatchIn(text) &&

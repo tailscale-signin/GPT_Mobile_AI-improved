@@ -6651,14 +6651,15 @@
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
         "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
-        "revision": "306918b10d469103b3c5275a19e0bf97607d4aee",
-        "path": "docs/architecture/qualification/gateway-20-ci-source.json",
-        "sha256": "1df6b9102a1c722087d87dec8e80c18b6038fac72e2fe59bb3f0d576f672a001",
-        "qualifier": "scripts/validation/qualify_gateway_ci_source.py",
-        "qualifier_sha256": "9cea92c7015b9bca9f7dad662479622f9b17605bf992a42376f6337de4764d4c",
-        "workflow_run_id": 48708849578,
-        "artifact_id": 16485495152,
-        "artifact_archive_sha256": "38760246fe774bcaf1d61666f3ccc64d23231336ffb59405ed070e36668e6ba4"
+        "revision": "7da469fa000c314324880040387d53215385ae95",
+        "path": "docs/architecture/qualification/gateway-20-ci-unittest-attempt.json",
+        "sha256": "54f102ea4247337e1ea3cc383f0e1ec84097e468c263abc168143623ef64133d",
+        "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
+        "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
+        "workflow_run_id": 48819684025,
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48819684025/job/150104845248",
+        "artifact_id": 16540731964,
+        "artifact_archive_sha256": "be0d66f62cd46cf692c967e67655b3fad686953f35dfdc39684f1ab6c3a1e3c3"
       },
       "previous_end_to_end_attempts": [
         {
@@ -6671,6 +6672,17 @@
           "workflow_run_id": 48707613267,
           "artifact_id": 16483204236,
           "artifact_archive_sha256": "365106671c29dd89d6c1b27c25b3f4c3a58c001474894a2021de3526133e7df2"
+        },
+        {
+          "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+          "revision": "306918b10d469103b3c5275a19e0bf97607d4aee",
+          "path": "docs/architecture/qualification/gateway-20-ci-source.json",
+          "sha256": "1df6b9102a1c722087d87dec8e80c18b6038fac72e2fe59bb3f0d576f672a001",
+          "qualifier": "scripts/validation/qualify_gateway_ci_source.py",
+          "qualifier_sha256": "9cea92c7015b9bca9f7dad662479622f9b17605bf992a42376f6337de4764d4c",
+          "workflow_run_id": 48708849578,
+          "artifact_id": 16485495152,
+          "artifact_archive_sha256": "38760246fe774bcaf1d61666f3ccc64d23231336ffb59405ed070e36668e6ba4"
         }
       ]
     },

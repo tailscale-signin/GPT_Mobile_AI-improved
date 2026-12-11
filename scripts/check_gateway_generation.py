@@ -81,6 +81,10 @@ def validate(document, root):
             if (result.get('scenario') != row['scenario'] or result.get('source_revision') != receipt['revision']
                     or result.get('environment') != receipt['environment'] or result.get('end_to_end_status') != row['end_to_end_status']):
                 raise ValueError('Scenario outcome, revision and environment must match the executed receipt')
+            if qualifier := receipt.get('qualifier'):
+                digest = hashlib.sha256(source(qualifier).read_bytes()).hexdigest()
+                if receipt.get('qualifier_sha256') != digest or result.get('qualifier_sha256') != digest:
+                    raise ValueError('Scenario qualifier does not match the recorded execution')
     return len(ready), len(current), len(evidence) - len(current)
 
 

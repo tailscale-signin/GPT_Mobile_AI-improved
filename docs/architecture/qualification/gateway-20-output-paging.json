@@ -1,0 +1,47 @@
+{
+  "scenario": "Handle oversized tool output",
+  "end_to_end_status": "PASSED",
+  "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+  "source_revision": "9fa071920a2387c4982ab0b5cd6e155bb708beb8",
+  "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9",
+  "input_revision": "9fa071920a2387c4982ab0b5cd6e155bb708beb8",
+  "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt",
+  "blob_sha": "8985d35b09f55368419ec8704b0223d8cd21ecbe",
+  "sha256": "f589ae000d55663da96e1f2e654942b3e1b2a7b0a29ef1fb8e809eccfe0509ce",
+  "complete_bytes": 49076,
+  "client_response_limit": 16000,
+  "restart_after_page": 1,
+  "pages": [
+    {
+      "offset": 0,
+      "source_bytes": 8192,
+      "response_bytes": 11282
+    },
+    {
+      "offset": 8192,
+      "source_bytes": 8192,
+      "response_bytes": 11286
+    },
+    {
+      "offset": 16384,
+      "source_bytes": 8192,
+      "response_bytes": 11287
+    },
+    {
+      "offset": 24576,
+      "source_bytes": 8192,
+      "response_bytes": 11287
+    },
+    {
+      "offset": 32768,
+      "source_bytes": 8192,
+      "response_bytes": 11287
+    },
+    {
+      "offset": 40960,
+      "source_bytes": 8116,
+      "response_bytes": 11186
+    }
+  ],
+  "scope": "Public source evidence over the Gateway HTTP endpoint; the next request resumes with its byte offset and blob identity after the service restarts."
+}

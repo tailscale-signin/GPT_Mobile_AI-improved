@@ -81,6 +81,7 @@ internal class GitHubInspection(
                 val more = link?.get("has_more") == JsonPrimitive(true) || link == null && raw.size == perPage
                 buildJsonObject {
                     put("items", JsonArray(issues))
+                    put("potential_duplicates", GitHubIssueTriage.duplicateCandidates(issues))
                     put("page", page)
                     put("per_page", perPage)
                     put("returned", issues.size)
@@ -174,7 +175,9 @@ internal class GitHubInspection(
             }
             "issue_context" -> buildJsonObject {
                 val id = number("issue_number")
-                put("issue", get("$root/issues/$id"))
+                val issue = get("$root/issues/$id").jsonObject
+                put("issue", issue)
+                if ("pull_request" !in issue) put("triage", GitHubIssueTriage.detail(issue))
                 put("comments_continuation", JsonObject(args + ("action" to JsonPrimitive("issue_comments"))))
                 put("history_continuation", JsonObject(args + ("action" to JsonPrimitive("issue_events"))))
                 put("history_scope", "GitHub timeline events; not a complete revision history of edited issue bodies.")
@@ -326,6 +329,7 @@ internal class GitHubInspection(
         }
         return buildJsonObject {
             put("items", JsonArray(issues))
+            put("potential_duplicates", GitHubIssueTriage.duplicateCandidates(issues))
             put("upstream_record_ids", JsonArray(nodes.mapNotNull { it["id"] }))
             put("upstream_returned", issues.size)
             put("returned", issues.size)

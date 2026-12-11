@@ -70,20 +70,32 @@ def qualify(args, work):
         waits.append({'code': detail['code'], 'retry_at': retry_at, 'delay_seconds': round(wait)})
         print('Respecting provider reset', waits[-1], flush=True)
         time.sleep(wait)
+    def capabilities(client, process):
+        ready_by = time.monotonic() + 40
+        while time.monotonic() < ready_by:
+            require(process.poll() is None, 'Packaged Gateway exited before readiness')
+            try:
+                if client.get(base + '/gateway/live', timeout=1).status_code == 200:
+                    break
+            except requests.ConnectionError:
+                pass
+            time.sleep(.15)
+        else:
+            raise TimeoutError('Gateway startup exceeded its deadline')
+        response = client.get(base + '/v1/gateway/engineering/capabilities', timeout=15)
+        response.raise_for_status()
+        return response.json()
+
+    def launch(log):
+        return subprocess.Popen([sys.executable, str(work/'gateway/gateway.py')], cwd=work, env=env,
+                                stdout=log, stderr=log)
+
     request_id = 'qualification-' + uuid.uuid4().hex
     with (work/'server.log').open('w', encoding='utf-8') as log, requests.Session() as client:
-        proc = subprocess.Popen([sys.executable, str(work/'gateway/gateway.py')], cwd=work, env=env, stdout=log, stderr=log)
+        proc = launch(log)
+        restart = None
         try:
-            while time.monotonic() - start < 40 and proc.poll() is None:
-                try:
-                    if client.get(base + '/gateway/live', timeout=1).status_code == 200:
-                        break
-                except requests.ConnectionError:
-                    pass
-                time.sleep(.15)
-            caps = client.get(base + '/v1/gateway/engineering/capabilities', timeout=15)
-            caps.raise_for_status()
-            info = caps.json()
+            info = capabilities(client, proc)
             require(info['code_graph']['access'] == 'public_only', 'Anonymous repository reader required')
             headers = {'X-Gateway-Installation-ID': info['gateway_id'], 'X-Gateway-Principal-ID': info['principal_id']}
             starts = 0
@@ -98,6 +110,18 @@ def qualify(args, work):
             client.close()
             samples = []
             with requests.Session() as reconnected:
+                if args.restart_after_admission:
+                    require(platform.system() == 'Windows', 'The Windows restart scenario requires a Windows runner')
+                    require(accepted['state'] in {'QUEUED', 'RUNNING'}, 'The accepted job was already terminal')
+                    old_pid = proc.pid
+                    proc.kill()
+                    proc.wait(timeout=15)
+                    proc = launch(log)
+                    restored = capabilities(reconnected, proc)
+                    require(all(restored[key] == info[key] for key in ('gateway_id', 'principal_id')),
+                            'Restart changed the Gateway or principal identity')
+                    restart = {'accepted_state': accepted['state'], 'before_pid': old_pid, 'after_pid': proc.pid,
+                               'termination': 'forced', 'additional_job_submissions': 0}
                 while time.monotonic() < deadline:
                     time.sleep(args.poll)
                     try:
@@ -128,11 +152,12 @@ def qualify(args, work):
                         and job['completed_files'] >= 2000 and job['failed_files'] == 0,
                         'Expected at least 2,000 processed files and no failed reads')
                 require(current['graph']['commit_sha'] == args.commit and job['batches'] >= 2, 'Index revision or batch count mismatch')
-            return {'scenario': 'Index thousands of source files', 'end_to_end_status': 'PASSED',
+            return {'scenario': 'Restart Windows Gateway' if restart else 'Index thousands of source files', 'end_to_end_status': 'PASSED',
                     'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP and live anonymous GitHub',
                     'scope': 'Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.',
                     'gateway_manifest_sha256': hashlib.sha256((work/'gateway/manifest-v14.json').read_bytes()).hexdigest(),
-                    'target': target, 'job_id': accepted['id'], 'start_attempts': starts, 'distinct_start_request_ids': 1, 'provider_waits': waits, 'elapsed_seconds': round(time.monotonic()-start, 3),
+                    'qualifier_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                    'process_restart': restart, 'target': target, 'job_id': accepted['id'], 'start_attempts': starts, 'distinct_start_request_ids': 1, 'provider_waits': waits, 'elapsed_seconds': round(time.monotonic()-start, 3),
                     'job': {k: job.get(k) for k in ('state', 'completed_files', 'total_files', 'partial_files', 'failed_files', 'unsupported_files',
                                                     'coverage_complete', 'processing_complete', 'batches')}, 'observations': samples}
         finally:
@@ -147,6 +172,7 @@ def qualify(args, work):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime-ref', default='HEAD')
+    parser.add_argument('--restart-after-admission', action='store_true', help='Qualify forced service restart on a Windows host')
     parser.add_argument('--repository', required=True)
     parser.add_argument('--branch', required=True)
     parser.add_argument('--commit', required=True)

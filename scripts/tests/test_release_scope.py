@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -42,6 +43,33 @@ class ReleaseScopeTests(unittest.TestCase):
         (self.root / 'RELEASE_NOTES.md').write_text('1.2.3 all complete')
         with self.assertRaises(ValueError):
             scope.validate(self.root, self.manifest, [])
+
+    def test_git_inventory_includes_renamed_origin_and_exact_unusual_paths(self):
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=self.root)
+        git('init', '-q')
+        git('config', 'user.name', 'Fixture')
+        git('config', 'user.email', 'fixture@example.test')
+        source = 'outside original.txt'
+        target = 'app/approved.txt'
+        (self.root / source).write_text('retained content')
+        git('add', '.')
+        git('commit', '-qm', 'base')
+        base = git('rev-parse', 'HEAD').decode().strip()
+        git('mv', source, target)
+        unusual = 'space and café.txt'
+        (self.root / unusual).write_text('additional change')
+        git('add', '--', unusual)
+        git('commit', '-qm', 'candidate')
+        changed = scope.changed_paths(self.root, base)
+        self.assertCountEqual([source, target, unusual], changed)
+        manifest = dict(self.manifest, baseCommit=base, allowedPaths=['app/', unusual])
+        with self.assertRaisesRegex(ValueError, 'outside original'):
+            scope.validate(self.root, manifest, changed)
+        manifest['allowedPaths'].append(source)
+        self.assertEqual('scoped', scope.validate(self.root, manifest, changed))
+        with self.assertRaisesRegex(ValueError, 'exact base commit'):
+            scope.changed_paths(self.root, 'HEAD')
 
     def test_checks_require_exact_commit_success_and_do_not_accept_skips(self):
         success = dict(id=1, name='Build', head_sha='candidate', event='push', status='completed', conclusion='success')

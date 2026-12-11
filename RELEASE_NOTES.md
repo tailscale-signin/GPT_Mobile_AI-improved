@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Gateway 20 qualification
+
+Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.
+
 ## Gateway regression qualification
 
 - Make the signed MCP held-session catalogue expiry regression use explicitly aged evidence instead of relying on monotonic clock resolution between adjacent calls; preserve positive dispatch and revoked-configuration assertions. No production authentication or freshness policy is relaxed.

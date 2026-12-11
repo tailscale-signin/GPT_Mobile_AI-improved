@@ -2,6 +2,7 @@
 """Validate an explicit scoped release; missing/full manifests retain full-v2 qualification."""
 import argparse
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -29,15 +30,26 @@ def validate(root, manifest, changed):
     allowed = manifest["allowedPaths"]
     if any(p in {"", "/", "*", "**"} or p.startswith("/") or ".." in p.split("/") for p in allowed):
         raise ValueError("Scope paths must be bounded repository paths")
-    outside = [p for p in changed if not any(p == a or (a.endswith("/") and p.startswith(a)) for a in allowed)]
+    exact = set(allowed)
+    directories = tuple(path for path in allowed if path.endswith("/"))
+    outside = [path for path in changed if path not in exact and not path.startswith(directories)]
     if outside:
-        raise ValueError("Changes outside release scope: " + ", ".join(outside))
+        raise ValueError("Changes outside release scope: " + ", ".join(json.dumps(path, ensure_ascii=False) for path in outside))
     notes = (root / "RELEASE_NOTES.md").read_text()
     if DISCLOSURE not in notes or version not in notes:
         raise ValueError("Scoped release notes must identify this version and disclose incomplete v2 qualification")
     if any(limitation not in notes for limitation in manifest["limitations"]):
         raise ValueError("Release notes must disclose every scoped limitation")
     return mode
+
+
+def changed_paths(root, base):
+    if not isinstance(base, str) or not re.fullmatch(r'[a-f0-9]{40}', base):
+        raise ValueError('Scope requires an exact base commit')
+    subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=root, check=True)
+    # Both names of a rename are release changes, including names requiring Git quoting.
+    output = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', base, 'HEAD', '--'], cwd=root)
+    return [os.fsdecode(path) for path in output.split(b'\0') if path]
 
 
 def main():
@@ -54,9 +66,7 @@ def main():
     manifest = json.loads(path.read_text())
     changed = []
     if manifest.get("qualification") == "scoped":
-        base = manifest.get("baseCommit", "")
-        subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], check=True)
-        changed = subprocess.check_output(["git", "diff", "--name-only", base, "HEAD"], text=True).splitlines()
+        changed = changed_paths(root, manifest.get("baseCommit"))
     print(validate(root, manifest, changed))
 
 

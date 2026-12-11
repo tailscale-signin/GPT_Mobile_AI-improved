@@ -1324,7 +1324,7 @@
 "scripts/tests/test_qualcomm_candidate_download.py":"9ef660a70d48644a39c4672f8b5380660e95692c",
 "scripts/tests/test_qualcomm_dispatch_candidate.py":"71838778cb136515bd77cd45fa9bbb29755daae0",
 "scripts/tests/test_release_apk_compression.py":"7607cdb6375ea377ea12806f7a9460763484a3de",
-"scripts/tests/test_release_scope.py":"50430b4897e02dafc460f8cbc2f95b834ca343dc",
+"scripts/tests/test_release_scope.py":"c84c37a161764c05aec54002651ae4f1879293d5",
 "scripts/tests/test_secret_history_reporting.py":"249268fcacc078dca7f7357898091218ee47bae8",
 "scripts/tests/test_task_artifact_queries.py":"93b8d55c2588d210a0324360a5102a231b817dd1"
 }}

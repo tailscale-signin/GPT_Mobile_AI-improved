@@ -210,6 +210,7 @@ internal class AssistCoordinator(
         val extracts = mutableListOf<AssistSpan>()
         val queries = mutableListOf<JsonElement>()
         var offered = false
+
         // Stop optional traversal once the admitted window or physical allowance
         // is exhausted. Preserve exact unprocessed IDs in bounded receipts.
         suspend fun skipRemainingChunks(kind: String, remainingIds: () -> List<String>): Boolean {

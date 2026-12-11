@@ -1,6 +1,7 @@
 """Collect exact-head CI evidence across GraphQL pages and applicable branch rules."""
 import hashlib
 import json
+import re
 from urllib.parse import quote
 
 import requests
@@ -22,7 +23,42 @@ HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String)
 
 MAX_CHECKS = 10000
 PREVIEW_ROWS = 128
+INVENTORY_SCHEMA = 'gateway.ci-context-inventory.v1'
 PR_FIELDS = ('id', 'headRefOid', 'baseRefOid', 'state', 'isDraft', 'mergeable', 'mergeStateStatus', 'reviewDecision', 'baseRef', 'isInMergeQueue', 'mergeQueue', 'mergeQueueEntry')
+
+
+def public_inventory_receipt(job):
+    """Expose only bounded inventory evidence for the job's current PR head."""
+    data = job['data']
+    readiness = data.get('readiness') or {}
+    inventory = readiness.get('check_inventory')
+    receipt = inventory.get('completeness') if isinstance(inventory, dict) else None
+    if not isinstance(receipt, dict) or receipt.get('schema') != INVENTORY_SCHEMA:
+        return None
+    pr = data.get('pr')
+    head = data.get('head_sha')
+    base = readiness.get('base_sha')
+    if (type(pr) is not int or pr < 1 or type(readiness.get('pr')) is not int or readiness['pr'] != pr
+            or type(receipt.get('pr')) is not int or receipt['pr'] != pr
+            or receipt.get('repository') != job['request']['repository']
+            or readiness.get('head_sha') != head or receipt.get('head_sha') != head
+            or receipt.get('base_sha') != base
+            or not all(isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{40}', sha) for sha in (head, base))):
+        return None
+    status = receipt.get('status')
+    expected, observed, pages, digest = (receipt.get(key) for key in
+                                         ('expected_count', 'observed_count', 'pages', 'contexts_sha256'))
+    if type(observed) is not int or type(pages) is not int:
+        return None
+    if status == 'COMPLETE':
+        if (type(expected) is not int or not 0 <= expected == observed <= MAX_CHECKS or not 1 <= pages <= 100
+                or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)):
+            return None
+    elif status != 'ROLLUP_UNAVAILABLE' or expected is not None or observed != 0 or pages != 0 or digest is not None:
+        return None
+    return {'schema': INVENTORY_SCHEMA, 'status': status, 'repository': job['request']['repository'],
+            'pr': pr, 'head_sha': head, 'base_sha': base, 'expected_count': expected, 'observed_count': observed,
+            'pages': pages, 'contexts_sha256': digest}
 
 
 def check_key(name, app):
@@ -285,7 +321,7 @@ def collect(backend, job):
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
     completeness = {
-        'schema': 'gateway.ci-context-inventory.v1',
+        'schema': INVENTORY_SCHEMA,
         'status': 'COMPLETE' if expected is not None else 'ROLLUP_UNAVAILABLE',
         'repository': job['request']['repository'], 'pr': job['data']['pr'],
         'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'],

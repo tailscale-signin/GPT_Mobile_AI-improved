@@ -478,6 +478,33 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.service.tick(job_id)
         self.assertEqual('COMPLETED', self.store.get(job_id)['state'])
 
+    def test_job_readback_projects_only_the_current_pr_inventory_receipt(self):
+        accepted = self.client.post('/v1/gateway/engineering/jobs', json=self.request, headers=self.headers)
+        self.assertEqual(202, accepted.status_code, accepted.text)
+        job_id = accepted.json()['id']
+        receipt = dict(schema='gateway.ci-context-inventory.v1', status='COMPLETE', repository='owner/repo',
+                       pr=7, head_sha='a' * 40, base_sha='b' * 40, expected_count=0, observed_count=0, pages=1,
+                       contexts_sha256=hashlib.sha256(b'').hexdigest())
+        self.backend.evidence.update(checks=[], checks_passed=False, ci_verdict='PENDING',
+                                     check_inventory={'completeness': dict(receipt, raw_provider_rows=['private'])})
+        for _ in range(7):
+            self.service.tick(job_id)
+        url = '/v1/gateway/engineering/jobs/' + job_id
+        snapshot = self.client.get(url, headers=self.headers)
+        self.assertEqual(200, snapshot.status_code)
+        self.assertEqual(receipt, snapshot.json()['ci_observation']['inventory'])
+        self.assertNotIn('raw_provider_rows', snapshot.text)
+        self.assertFalse(snapshot.json()['merge_ready'])
+        self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
+
+        # Simulate old persisted evidence left behind when a job has advanced.
+        self.store.tx(lambda db: db.execute(
+            "UPDATE engineering_jobs SET data = json_set(data, '$.data.head_sha', ?) WHERE id = ?",
+            ('c' * 40, job_id)))
+        advanced = self.client.get(url, headers=self.headers)
+        self.assertEqual('c' * 40, advanced.json()['head_sha'])
+        self.assertIsNone(advanced.json()['ci_observation'])
+
     def test_mutations_check_optional_gateway_and_principal_preconditions_before_admission(self):
         gateway_id = self.service.bindings.installation_id()
         valid = dict(self.headers, **{'X-Gateway-Installation-ID': gateway_id, 'X-Gateway-Principal-ID': 'tailnet:owner'})

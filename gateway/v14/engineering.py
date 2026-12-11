@@ -2129,12 +2129,20 @@ class EngineeringService:
 
 
 def public_job(job):
+    from v14.engineering_check_inventory import public_inventory_receipt
     data = job['data']
     state = job['state']
     completed = len(job.get('milestones', []))
     wait = job.get('provider_wait') or {}
     active_retry = retry_summary(job, active_only=True) or {}
     readiness = data.get('readiness') or {}
+    inventory = public_inventory_receipt(job)
+    ci_observation = None
+    if readiness.get('checks') or inventory is not None:
+        ci_observation = {'revision': readiness.get('head_sha'), 'verdict': readiness.get('ci_verdict'),
+                          'pr': readiness.get('pr')}
+        if inventory is not None:
+            ci_observation['inventory'] = inventory
     return {'conversation_id': job.get('conversation_id'), 'gateway_id': job.get('gateway_id'), 'principal_id': job['principal'],
             'command_id': job.get('command_id', job['request']['request_id']), 'accepted_at': job.get('accepted_at', job['created_at']),
             'server_now': time.time(), 'detach_safe': bool(job.get('detach_safe')), 'task_scope': accepted_scope(job['request']),
@@ -2160,8 +2168,7 @@ def public_job(job):
             'change_review': current_review(data),
             **({'changed_file_coverage': readiness['changed_file_coverage']} if 'changed_file_coverage' in readiness else {}),
             'tests': readiness.get('checks', []), 'checks_passed': readiness.get('checks_passed', False),
-            'ci_observation': {'revision': readiness.get('head_sha'), 'verdict': readiness.get('ci_verdict'),
-                               'pr': readiness.get('pr')} if readiness.get('checks') else None,
+            'ci_observation': ci_observation,
             'merge_ready': state == 'MERGE_READY' and bool(EngineeringSupervisor.readiness(readiness)),
             'approval_expires_at': (job.get('approval') or {}).get('expires_at'),
             'merge_sha': data.get('merge_sha'), 'review': data.get('review', {}),

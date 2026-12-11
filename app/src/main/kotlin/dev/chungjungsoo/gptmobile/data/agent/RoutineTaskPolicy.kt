@@ -10,12 +10,13 @@ internal object RoutineTaskPolicy {
     private val externalOrAdditionalWork = Regex("(?i)https?://|www\\.|\\b(?:attachments?|attached|files?|documents?|spreadsheets?|images?|repositories|repository|then|also|afterwards)\\b")
 
     // A colon can introduce content, but it does not prove all subsequent text is quoted.
+    // Commas, dashes and list markers can also introduce another action.
     // Ambiguous additional instructions keep normal preparation rather than using the shortcut.
     private val additionalInstruction = Regex(
-        """(?i)(?:[:.!?;\n]\s*|\band\s+)(?:please\s+)?(?:send|email|message|post|publish|upload|download|open|search|browse|look\s+up|check|find|fetch|read|save|delete|remove|install|run|execute|book|order|buy|schedule|call|contact|submit|share|update|change|answer|explain|calculate|compare|summarize|translate|rewrite)\b"""
+        """(?i)(?:[:.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s&\s+)(?:please\s+)?(?:send|email|message|post|publish|upload|download|open|search|browse|look\s+up|check|find|fetch|read|save|delete|remove|install|run|execute|book|order|buy|schedule|call|contact|submit|share|update|change|answer|explain|calculate|compare|summarize|translate|rewrite)\b"""
     )
     private val additionalQuestion = Regex(
-        """(?i)(?:[.!?;\n]\s*|\band\s+)(?:what|who|where|when|why|how|which|can\s+you|could\s+you|would\s+you)\b"""
+        """(?i)(?:[.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s&\s+)(?:what|who|where|when|why|how|which|can\s+you|could\s+you|would\s+you)\b"""
     )
 
     fun classify(request: String): RoutineTaskKind? {

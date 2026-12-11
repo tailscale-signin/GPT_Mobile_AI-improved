@@ -7,6 +7,9 @@ on:
       - '.github/workflows/gateway-20-windows-restart.yml'
       - 'scripts/validation/qualify_gateway_graph_http.py'
       - 'gateway/v14/code_graph/index_jobs.py'
+concurrency:
+  group: gateway-windows-restart-${{ github.sha }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

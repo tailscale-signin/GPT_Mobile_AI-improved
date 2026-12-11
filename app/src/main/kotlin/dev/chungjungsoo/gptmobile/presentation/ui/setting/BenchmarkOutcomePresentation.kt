@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcomeSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonBinding
@@ -12,8 +13,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkTaskEfficiency
 import java.util.Locale
 
 /** Human labels use the same denominator and evidence axes as the machine-readable export. */
-internal fun benchmarkOutcomeLines(run: BenchmarkRun): List<String> {
-    val outcome = benchmarkOutcomeSummary(run)
+internal fun benchmarkOutcomeLines(run: BenchmarkRun, outcome: BenchmarkOutcomeSummary = benchmarkOutcomeSummary(run)): List<String> {
     val binding = benchmarkComparisonBinding(run)
     val efficiency = benchmarkTaskEfficiency(run)
     fun percent(value: Double?) = value?.let { String.format(Locale.ROOT, "%.1f%%", it) }

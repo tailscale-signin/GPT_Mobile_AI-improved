@@ -351,7 +351,12 @@ class BenchmarkOutputBudgetTest {
         val plan = decision()
         val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
         val round = BenchmarkRoundMetrics(
-            0, 10, 768, false, "length", true,
+            0,
+            10,
+            768,
+            false,
+            "length",
+            true,
             providerTimingObservations = listOf(timing, timing)
         )
         val sample = cutoff().copy(providerRequestIdHash = "request", rounds = listOf(round))

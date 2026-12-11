@@ -710,7 +710,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt":"77295a879c86e57416d5049b8cef0a407f8674f7",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt":"7c6c0d2ea42f0baaad5984840763bf8c36c3a62f",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt":"b4c647ce7b1e2a761df3659820a6cc5b176dbb9f",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt":"5e83720996d3ee8883dd5e73176746b14b62c388",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt":"8f1119f4c61c2f01d2df2ed83e5243edcb990184",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQueuePolicyTest.kt":"537cc87e473d92e32e7fc69d78991dc484652461",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt":"9459aed3c23226fd417dbdaef9a368ecc210e48a",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStoreTest.kt":"2c27ae21d16f151e28e470badb73958c1b2bb2ec",

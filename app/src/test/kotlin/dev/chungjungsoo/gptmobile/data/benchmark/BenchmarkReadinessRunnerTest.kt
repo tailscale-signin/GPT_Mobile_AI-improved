@@ -197,6 +197,58 @@ class BenchmarkReadinessRunnerTest {
         assertEquals(visibleBudget(), result.outputBudgets["speed"])
     }
 
+    @Test fun passingVisibleCanaryRequiresUnambiguousRetiredGenerationEvidence() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        for (variant in listOf("multiple-rounds", "unfinished", "truncated", "foreign-admission", "multiple-admissions", "blank-admission", "matching", "missing")) {
+            val control = BenchmarkReasoningControlEvidence(
+                invocationIdHash = null,
+                physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-one"),
+                requestIdHash = null,
+                generationIdHash = null,
+                disableRequested = false,
+                transmittedControl = null,
+                transmitsDisable = false,
+                providerSupport = "UNVERIFIED",
+                requestedMode = null,
+                configuredProfileReasoning = null,
+                serializedControls = buildJsonObject {},
+                profileRevision = null
+            )
+            val round = BenchmarkRoundMetrics(0, 10, 10, false, "response.completed", true, reasoningControls = listOf(control))
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+                val observed = if (test.category == "speed") {
+                    val bound = sample.copy(physicalRequestIds = listOf("physical-one"), rounds = listOf(round))
+                    when (variant) {
+                        "multiple-rounds" -> bound.copy(rounds = listOf(round, round.copy(round = 1)))
+                        "unfinished" -> bound.copy(rounds = listOf(round.copy(terminalReceived = false)))
+                        "truncated" -> bound.copy(rounds = listOf(round.copy(reasoningControlsTruncated = true)))
+                        "foreign-admission" -> bound.copy(physicalRequestIds = listOf("physical-two"))
+                        "multiple-admissions" -> bound.copy(physicalRequestIds = listOf("physical-one", "physical-two"))
+                        "blank-admission" -> bound.copy(physicalRequestIds = listOf(""))
+                        "matching" -> bound
+                        else -> sample
+                    }
+                } else {
+                    sample
+                }
+                observed.also { retain(it) }
+            }, {}).run(
+                listOf(speed),
+                policy,
+                false,
+                false,
+                scopedCapabilities = true,
+                outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                initialOutputBudgets = mapOf("speed" to visibleBudget())
+            )
+            val qualified = variant in setOf("matching", "missing")
+            assertEquals(variant, qualified, result.ready)
+            assertEquals(variant, qualified, result.independentCasesReady)
+            assertEquals(variant, if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, result.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }.status)
+        }
+    }
+
     @Test fun replayedPassingCanaryCannotQualifyAnEnlargedBudgetEvenWithoutReasoningUsage() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         for (alias in listOf("attempt", "logical", "physical", "invocation", "request", "generation", "independent")) {

@@ -313,9 +313,12 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
 
 /** Single-generation calibration must not combine distinct or truncated transport observations. */
 internal fun BenchmarkSample.readinessTransportAmbiguous(): Boolean {
-    if (rounds.any { it.providerTimingTruncated }) return true
+    // A visible-answer readiness request has no tool continuation. A second
+    // round or an unfinished/truncated round cannot prove one retired generation.
+    if (rounds.size > 1 || rounds.any { !it.terminalReceived || it.providerTimingTruncated || it.reasoningControlsTruncated }) return true
+    if (physicalRequestIds.any { benchmarkRequestIdentityHash(it) == null }) return true
     val identities = readinessPhysicalIdentities()
-    return listOf("invocation", "provider-request", "provider-generation").any { kind ->
+    return listOf("request", "admission", "invocation", "provider-request", "provider-generation").any { kind ->
         identities.count { it.first == kind } > 1
     }
 }

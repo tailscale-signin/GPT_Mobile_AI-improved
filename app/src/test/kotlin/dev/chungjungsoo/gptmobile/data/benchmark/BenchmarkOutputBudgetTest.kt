@@ -233,7 +233,7 @@ class BenchmarkOutputBudgetTest {
         )
         val earlier = admitted.readinessPhysicalIdentities()
         assertNull(benchmarkObservedOutputBudget(adjusted, next, 2, priorPhysicalIdentities = earlier))
-        val distinct = next.copy(rounds = listOf(round.copy(outputTokens = 1760, reasoningControls = listOf(control.copy(physicalAttemptIdHash = "admission-two", invocationIdHash = "invocation-two")))))
+        val distinct = next.copy(rounds = listOf(round.copy(outputTokens = 1760, reasoningControls = listOf(control.copy(physicalAttemptIdHash = benchmarkRequestIdentityHash("request-two"), invocationIdHash = "invocation-two")))))
         assertNotNull(benchmarkObservedOutputBudget(adjusted, distinct, 2, priorPhysicalIdentities = earlier))
         assertTrue(("request" to "request-one") in prior)
         assertTrue(("admission" to requireNotNull(benchmarkRequestIdentityHash("request-one"))) in prior)
@@ -376,6 +376,31 @@ class BenchmarkOutputBudgetTest {
         )
         val absent = round.copy(providerTimingObservations = emptyList())
         assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(absent))))
+    }
+
+    @Test fun contradictoryAdmissionProjectionCannotCalibrateAReadinessBudget() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val control = BenchmarkReasoningControlEvidence(
+            invocationIdHash = null,
+            physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-one"),
+            requestIdHash = null,
+            generationIdHash = null,
+            disableRequested = false,
+            transmittedControl = null,
+            transmitsDisable = false,
+            providerSupport = "UNVERIFIED",
+            requestedMode = null,
+            configuredProfileReasoning = null,
+            serializedControls = buildJsonObject {},
+            profileRevision = null
+        )
+        val round = BenchmarkRoundMetrics(0, 10, 768, false, "length", true, reasoningControls = listOf(control))
+        val sample = cutoff().copy(physicalRequestIds = listOf("physical-one"), rounds = listOf(round))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(physicalRequestIds = listOf("physical-two"))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(physicalRequestIds = listOf("x".repeat(257)))))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(physicalRequestIds = emptyList())))
     }
 
     @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {

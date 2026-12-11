@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 import sys
+import subprocess
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -112,3 +113,8 @@ class AndroidEngineeringRestartTest(unittest.TestCase):
         selected = card(['org/repo · branch', self.objective, 'Checking files'])
         self.assertTrue(restart.visible_job('<hierarchy>' + selected + other + '</hierarchy>',
                                             self.args.package, self.objective, job))
+
+    def test_importing_qualifier_keeps_the_gateway_package_importable(self):
+        subprocess.run([sys.executable, '-c',
+                        'from scripts.validation import qualify_android_engineering_restart; from gateway import check_gateway'],
+                       cwd=restart.ROOT, check=True)

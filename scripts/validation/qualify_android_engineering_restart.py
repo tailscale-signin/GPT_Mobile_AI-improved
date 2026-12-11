@@ -15,8 +15,6 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
-sys.path.insert(0, str(ROOT / 'gateway'))
-from desktop.conversation_client import Client
 from qualify_connected_chat import digest
 from qualify_device_performance import installed_apks
 
@@ -191,6 +189,9 @@ if __name__ == '__main__':
     def adb(*parts):
         return subprocess.check_output(['adb', '-s', args.serial, *parts], stderr=subprocess.DEVNULL, text=True,
                                        encoding='utf-8', errors='replace', timeout=45).strip()
+
+    sys.path.insert(0, str(ROOT / 'gateway'))
+    from desktop.conversation_client import Client
 
     result = dict(scenario='Terminate Android during work', environment='Selected Android device and paired Gateway',
                   source_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),

@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "db9525f417eb1b150908809515deda8584187f72",
+  "sourceCommit": "6b8e3b04f66bb6d9e5a4d3e51d136408d8bd3bf3",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -413,7 +413,7 @@
     "tests/test_gateway_selected_model_benchmark.py": "0b3712727237a929cfcb20ddd527e54beb1a65b8032c8a648fac911eeea93ddf",
     "tests/test_gateway_session_contract.py": "11243281bb4b6bfabae62c7f59856d7bc2f20c96eab63fd4a02701a94947115e",
     "tests/test_gateway_shutdown_ownership.py": "1aedff8d9282b1277d199941e7a1b56b2988de2a6db7dd5a1155caa3e60f89fb",
-    "tests/test_gateway_signed_mcp_manifest.py": "6331b880a680de01942ffb3e47c784550657bf1b34dd634ccca83bc942aa4dad",
+    "tests/test_gateway_signed_mcp_manifest.py": "f306990c0e572e14a16411822267001a018423439a61279a606d81916137a4fe",
     "tests/test_gateway_singleflight.py": "466dd946426c871a5a5ae25a7c308fe97ee35564de564f25c989957cf776b086",
     "tests/test_gateway_source_materialization.py": "f523e0c87e0cef5048d43628a8184da250da8141220574c72d5959cd3ff92bdf",
     "tests/test_gateway_source_qa_quality.py": "e04b6bd4dbc5f2a208922ace8e627f6941e1a31e1fad7d1f4f88795f85634b9a",

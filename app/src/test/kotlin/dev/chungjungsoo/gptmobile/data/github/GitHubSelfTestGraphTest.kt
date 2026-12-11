@@ -20,6 +20,17 @@ class GitHubSelfTestGraphTest {
     private fun graph(action: String, root: String, options: String = "", head: String = sha, scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"${tool.name}","arguments":{"action":"$action"$options},"result":{$root,"graph":{"repository":"$scope","branch":"main","commit_sha":"$head"}}}"""
     )
+    @Test fun reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence() {
+        val options = ""","options":{"paths":["src/app.py"]}"""
+        fun result(path: String, blob: String, status: String = "ANALYZED") =
+            graph("unreachable", """"status":"$status","path":"$path","blob_sha":"$blob","commit_sha":"$sha","has_more":false,"stale":false""", options)
+
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/other.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", "missing")))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha, "PARTIAL")))
+    }
+
     private fun missing() = graph("status", """"status":"NOT_INDEXED","next_action":"index"""")
     private fun indexed() = graph("index", """"has_more":false""")
     private fun calls(vararg receipts: JsonObject) = GitHubSelfTestGraph.available(listOf(tool), listOf(status()) + receipts)

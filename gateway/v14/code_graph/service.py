@@ -451,7 +451,15 @@ class GraphService:
             return result
         if action == 'index':
             with self.lock:
-                snapshot, result = self.index(namespace, request, root)
+                metadata = None
+                if not request.get('retry_failed') and not request.get('index_cursor'):
+                    metadata = self.store.completed_index(namespace, request['commit_sha'], request.get('sync_index_request_id'))
+                if metadata is None:
+                    snapshot, result = self.index(namespace, request, root)
+                    metadata = snapshot_metadata(snapshot)
+                else:
+                    result = {'has_more': False, 'index_cursor': None, 'processed_files': metadata['processed_files'],
+                              'expected_files': metadata['expected_files']}
         else:
             snapshot = self.store.load(namespace, request['commit_sha'])
             if not snapshot:
@@ -549,8 +557,8 @@ class GraphService:
                 result = self.provider(request)
             else:
                 raise ValueError('Unsupported graph action')
-        metadata = snapshot_metadata(snapshot) if action in {'index', 'status', 'metrics'} else graph.metadata()
-        result = bounded(dict(result, graph=metadata, stale=head != snapshot['sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
+            metadata = graph.metadata()
+        result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
         # Do not publish cached source if the host switches accounts during the read.
         if not self.public and self.backend.api('/user')['id'] != actor:
             raise PermissionError('GitHub account changed during graph retrieval')

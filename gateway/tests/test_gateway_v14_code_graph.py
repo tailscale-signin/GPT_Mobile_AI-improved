@@ -274,6 +274,17 @@ class GraphServiceTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 self.call('unreachable', paths=['a.py'])
 
+    def test_unreachable_reports_constant_branches_and_exhaustive_exits(self):
+        self.files['a.py'] = ('def f(flag):\n    if False:\n        never()\n    if flag:\n'
+                              '        return 3\n    else:\n        raise ValueError()\n    unreachable()\n'
+                              'def g(flag):\n    if flag:\n        return\n    reachable()\n')
+        self.call('index')
+        receipt = self.call('unreachable', paths=['a.py'])
+        self.assertEqual(self.head, receipt['commit_sha'])
+        self.assertEqual(blob_sha(self.files['a.py']), receipt['blob_sha'])
+        self.assertEqual([(3, 'constant_condition'), (8, 'all_branches_terminate')],
+                         [(finding['line'], finding['exit']) for finding in receipt['findings']])
+
     def test_unreachable_distinguishes_unanalyzed_source_from_zero_findings(self):
         self.files.update({'invalid.py': 'return 3\nprint(1)', 'large.py': '#' * (256 * 1024 + 1)})
         self.call('index')

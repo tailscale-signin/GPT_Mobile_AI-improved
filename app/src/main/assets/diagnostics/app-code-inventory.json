@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d3cad2eabd2eb130415ff75b6654cdff81d67e51b27aa9266dbdcb6171eae34e",
+  "source_digest": "3e6b21eed87f4e1c74ea546dfc76836a0fe2a9b9bd70a70feb0b716f05b9855e",
   "file_count": 3707,
-  "indexed_line_count": 648615,
+  "indexed_line_count": 648733,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -59,7 +59,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 118,
-      "indexed_line_count": 28423
+      "indexed_line_count": 28432
     },
     {
       "id": "mcp_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 436,
-      "indexed_line_count": 84635
+      "indexed_line_count": 84647
     },
     {
       "id": "research",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 321,
-      "indexed_line_count": 116158
+      "indexed_line_count": 116255
     },
     {
       "id": "authentication_service",
@@ -3784,8 +3784,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "ae84f486e4ece2430f559190747f63d4014b02d83095369adb8881b1c43d902c",
-      "indexed_lines": 698
+      "sha256": "f589ae000d55663da96e1f2e654942b3e1b2a7b0a29ef1fb8e809eccfe0509ce",
+      "indexed_lines": 707
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryWorkspaceTool.kt",
@@ -10000,8 +10000,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b00d2735306bce513981a6f80fba712bb80f94347926f3fc495c3bde0b7dcc56",
-      "indexed_lines": 385
+      "sha256": "67e6d380f1da5796653b9611741b99dd3937e22e469620f4a6f16e4c7a4d7815",
+      "indexed_lines": 397
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
@@ -13339,7 +13339,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt",
       "area_id": "auth_and_security",
       "kind": "source",
-      "sha256": "b52bf48a578fd123073db1afe4c16b977204db09a8075ee49c86d48f12b7f477",
+      "sha256": "8d33efae16fe6aa0300a72590c08e4a3cf80a3a896dae9d6726bb725562bf64c",
       "indexed_lines": 136
     },
     {
@@ -24588,8 +24588,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "de2fd4872d333d70679eb91767e40fb624a64f8e232ffebe3c6e364432037795",
-      "indexed_lines": 896
+      "sha256": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
+      "indexed_lines": 914
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -24665,8 +24665,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
-      "indexed_lines": 854
+      "sha256": "c98e81f7a6494fef284fd36bae4aa76f0eb87e87847da9cb00bfd51badb1c905",
+      "indexed_lines": 862
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -24686,8 +24686,8 @@
       "path": "gateway/v14/code_graph/unreachable.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9e7d6f226d8f4129d2b353400317e26cdd1324180db7d50e71369c9126db030b",
-      "indexed_lines": 53
+      "sha256": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
+      "indexed_lines": 79
     },
     {
       "path": "gateway/v14/config.py",
@@ -24819,8 +24819,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
-      "indexed_lines": 1670
+      "sha256": "f553e425504422dcf71b154514c23b25c33fa845c87743fbeac9ebf54466eeeb",
+      "indexed_lines": 1683
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -24847,8 +24847,8 @@
       "path": "gateway/v14/engineering_check_inventory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51",
-      "indexed_lines": 191
+      "sha256": "2168dc4abeddbb06438577d7c9fe21c9e4b1964a25a3a7766ea7c5ff8da5707b",
+      "indexed_lines": 223
     },
     {
       "path": "gateway/v14/engineering_checkpoints.py",

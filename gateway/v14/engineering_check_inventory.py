@@ -8,6 +8,8 @@ from v14.batch import is_rate_limit_response
 HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String) {
  repository(owner:$owner,name:$repo) { viewerPermission pullRequest(number:$number) {
  id state isDraft headRefOid baseRefOid headRefName baseRefName headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
+ isInMergeQueue mergeQueue { id }
+ mergeQueueEntry { id state mergeQueue { id } pullRequest { id headRefOid } }
  baseRef { name target { oid } branchProtectionRule { id requiresStatusChecks requiredStatusChecks { context app { databaseId } } } }
  commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:100,after:$after) {
  totalCount pageInfo { hasNextPage endCursor } nodes { __typename
@@ -18,7 +20,7 @@ HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String)
 
 MAX_CHECKS = 10000
 PREVIEW_ROWS = 128
-PR_FIELDS = ('id', 'headRefOid', 'baseRefOid', 'state', 'isDraft', 'mergeable', 'mergeStateStatus', 'reviewDecision', 'baseRef')
+PR_FIELDS = ('id', 'headRefOid', 'baseRefOid', 'state', 'isDraft', 'mergeable', 'mergeStateStatus', 'reviewDecision', 'baseRef', 'isInMergeQueue', 'mergeQueue', 'mergeQueueEntry')
 
 
 def check_key(name, app):
@@ -75,16 +77,44 @@ def requirements(backend, job, pr, permission):
                 response.status_code, {k.lower(): v for k, v in response.headers.items()}):
             raise
         return None
+    requires_queue = False
     for rule in rules:
         if not isinstance(rule, dict) or not isinstance(rule.get('type'), str) or not rule['type']:
             raise ValueError('Invalid active branch rule')
+        if rule['type'] == 'merge_queue':
+            requires_queue = True
         if rule['type'] == 'required_status_checks':
             rows = rule['parameters']['required_status_checks']
             if not isinstance(rows, list):
                 raise ValueError('Invalid required checks in active branch rule')
             for item in rows:
                 keys.add(check_key(item['context'], item.get('integration_id')))
-    return keys
+    return keys, requires_queue
+
+
+def queue_receipt(pr, required):
+    queue, entry, joined = pr.get('mergeQueue'), pr.get('mergeQueueEntry'), pr.get('isInMergeQueue')
+    result = {'policy_required': required, 'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'],
+              'direct_merge_permitted': False, 'status': 'UNOBSERVED'}
+    if type(joined) is not bool or 'mergeQueue' not in pr or 'mergeQueueEntry' not in pr:
+        return result
+    if queue is None:
+        if not joined and entry is None and required is not None:
+            result.update(status='REQUIRED' if required else 'NOT_CONFIGURED', direct_merge_permitted=not required)
+        return result
+    if not isinstance(queue, dict) or not isinstance(queue.get('id'), str) or not queue['id']:
+        return result
+    result['queue_id'] = queue['id']
+    if entry is None and not joined:
+        return dict(result, status='REQUIRED')
+    if not joined or not isinstance(entry, dict):
+        return result
+    subject = entry.get('pullRequest') or {}
+    if ((entry.get('mergeQueue') or {}).get('id') == queue['id'] and subject.get('id') == pr['id']
+            and subject.get('headRefOid') == pr['headRefOid'] and isinstance(entry.get('id'), str) and entry['id']
+            and entry.get('state') in {'AWAITING_CHECKS', 'LOCKED', 'MERGEABLE', 'QUEUED', 'UNMERGEABLE'}):
+        result.update(status='ENQUEUED', entry_id=entry['id'], entry_state=entry['state'])
+    return result
 
 
 def collect(backend, job):
@@ -179,10 +209,12 @@ def collect(backend, job):
             raise ValueError('CI page boundary changed during inspection')
         if required is not None and requirements(backend, job, pr, repository.get('viewerPermission')) != required:
             raise ValueError('Required check policy changed during inspection')
+    required, queue_rule = required if required is not None else (None, None)
+    queue = queue_receipt(pr, queue_rule)
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
     return pr, {
-        'checks': checks, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
+        'checks': checks, 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
         'projected_count': len(checks), 'policy_observed': required is not None,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),

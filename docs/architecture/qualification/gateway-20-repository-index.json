@@ -5,15 +5,15 @@
   "python": "3.12.16",
   "runtime_sha256": {
     "gateway/v14/code_graph/extract.py": "0243020d427781cccf267aa7de91b0b955847a226e4b13f1424b00882180a5ee",
-    "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+    "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
     "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
-    "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+    "gateway/v14/code_graph/service.py": "c98e81f7a6494fef284fd36bae4aa76f0eb87e87847da9cb00bfd51badb1c905",
     "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b",
     "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
     "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224",
-    "scripts/validation/benchmark_gateway_repository_index.py": "1049576ce20c7d15dea4f4a9921a21d054668936aa43d347993181aa0150a70a"
+    "scripts/validation/benchmark_gateway_repository_index.py": "12d158e593457375b2571151772df88b2fb0d48b7b161de703cffe64700c4915"
   },
-  "elapsed_seconds": 100.455,
+  "elapsed_seconds": 134.528,
   "expected": 9373,
   "processed": 9373,
   "indexed_states": {
@@ -33,7 +33,16 @@
     9373
   ],
   "source_reads": 9373,
-  "database_bytes": 60628992,
+  "warm_source_reads": 0,
+  "warm_index_ms": [
+    9.227,
+    8.702,
+    7.461,
+    8.578,
+    8.689
+  ],
+  "warm_median_ms": 8.689,
+  "database_bytes": 60596224,
   "processing_complete": true,
   "coverage_complete": false,
   "parser_warnings": [
@@ -67,5 +76,28 @@
       "warning": "Syntax errors or unsupported grammar constructs; inspect source",
       "occurrences": 87
     }
-  ]
+  ],
+  "comparison_baseline": {
+    "runtime_revision": "d71b795dde39e7c8f086355a317607e997fd14f8",
+    "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e",
+    "runtime_sha256": {
+      "gateway/v14/code_graph/extract.py": "0243020d427781cccf267aa7de91b0b955847a226e4b13f1424b00882180a5ee",
+      "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+      "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
+      "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+      "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b",
+      "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
+      "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
+    },
+    "warm_source_reads": 0,
+    "warm_index_ms": [
+      5417.613,
+      4948.261,
+      5310.616,
+      4613.05,
+      4783.164
+    ],
+    "warm_median_ms": 4948.261,
+    "elapsed_seconds": 103.962
+  }
 }

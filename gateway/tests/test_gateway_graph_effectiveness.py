@@ -185,6 +185,25 @@ class GraphConsumptionTests(unittest.TestCase):
     tearDown = fixtures.GraphServiceTests.tearDown
     api = fixtures.GraphServiceTests.api
     call = fixtures.GraphServiceTests.call
+    def test_warm_index_reuses_verified_summary_and_preserves_sync_and_retry_semantics(self):
+        first = self.call('index')
+        with patch.object(self.service.store, 'load', side_effect=AssertionError('Warm index loaded all fragments')), \
+                patch.object(self.service.store, 'save', side_effect=AssertionError('Warm index rewrote snapshot')):
+            self.assertEqual(first, self.call('index'))
+        receipt = '12345678-1111-1111-1111-0123456789ab'
+        self.call('index', sync_index_request_id=receipt)
+        with patch.object(self.service.store, 'save', side_effect=AssertionError('Repeated sync wrote again')):
+            self.call('index', sync_index_request_id=receipt)
+        self.assertEqual(receipt, self.call('status', confirm_sync_index_request_id=receipt)['confirmed_sync_request_id'])
+        with patch.object(self.service.store, 'save', wraps=self.service.store.save) as saved:
+            self.call('index', retry_failed=True)
+            self.assertEqual(1, saved.call_count)
+        with self.assertRaises(ValueError):
+            self.call('index', index_cursor='stale-cursor')
+        self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_fragments'))
+        with self.assertRaises(ValueError):
+            self.call('index')
+
     def test_two_thousand_sources_resume_after_restart_and_require_no_warm_rereads(self):
         self.files = {f'package_{i % 32}/module_{i}.py': f'def routine_{i}(): return {i}\n' for i in range(2048)}
         reads = []

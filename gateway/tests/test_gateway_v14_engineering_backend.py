@@ -464,7 +464,7 @@ class EngineeringBackendTests(unittest.TestCase):
                     'created_at': 1000, 'request': {'repository': 'owner/repo', 'branch': 'feature/job', 'base': 'main', 'model': 'local', 'objective': 'Fix tests'},
                     'data': {'pr': 7, 'head_sha': 'a' * 40, 'actor_id': 1}}
         self.check = {'name': 'Required verification', 'status': 'COMPLETED', 'conclusion': 'SUCCESS', 'isRequired': True}
-        self.pr = {'id': 'PR_7', 'state': 'OPEN', 'headRefOid': 'a' * 40, 'baseRefOid': 'b' * 40,
+        self.pr = {'id': 'PR_7', 'state': 'OPEN', 'mergeQueue': None, 'mergeQueueEntry': None, 'isInMergeQueue': False, 'headRefOid': 'a' * 40, 'baseRefOid': 'b' * 40,
                    'headRefName': 'feature/job', 'baseRefName': 'main', 'headRepository': {'nameWithOwner': 'owner/repo'},
                    'isDraft': False, 'mergeable': 'MERGEABLE', 'mergeStateStatus': 'CLEAN', 'reviewDecision': 'APPROVED'}
         self.rules = []
@@ -627,6 +627,33 @@ class EngineeringBackendTests(unittest.TestCase):
         self.backend.api = moved
         with self.assertRaises(ValueError):
             self.backend.inspect(self.job)
+
+    def test_queue_required_by_ruleset_blocks_direct_merge_after_successful_checks(self):
+        self.pages = [[self.check]]
+        self.rules = [{'type': 'merge_queue'}]
+        observed = self.backend.inspect(self.job)
+        self.assertTrue(observed['requested_validation_passed'])
+        self.assertEqual('REQUIRED', observed['check_inventory']['merge_queue']['status'])
+        self.assertEqual('USE_CONFIGURED_MERGE_QUEUE', observed['recovery_action'])
+        self.assertFalse(EngineeringSupervisor.readiness(observed))
+        self.backend.api = Mock(side_effect=AssertionError('No direct mutation allowed'))
+        with self.assertRaises(ValueError):
+            self.backend.merge(self.job, observed)
+        self.backend.api.assert_not_called()
+
+    def test_queue_receipt_requires_matching_queue_pr_and_head(self):
+        self.pages = [[self.check]]
+        queue = {'id': 'queue-main'}
+        entry = {'id': 'entry', 'state': 'AWAITING_CHECKS', 'mergeQueue': queue,
+                 'pullRequest': {'id': self.pr['id'], 'headRefOid': self.pr['headRefOid']}}
+        self.pr.update(mergeQueue=queue, mergeQueueEntry=entry, isInMergeQueue=True)
+        observed = self.backend.inspect(self.job)
+        self.assertEqual('OBSERVE_MERGE_QUEUE', observed['recovery_action'])
+        self.assertEqual('AWAITING_CHECKS', observed['check_inventory']['merge_queue']['entry_state'])
+        entry['pullRequest']['headRefOid'] = 'c' * 40
+        changed = self.backend.inspect(self.job)
+        self.assertEqual('UNOBSERVED', changed['check_inventory']['merge_queue']['status'])
+        self.assertFalse(changed['policy_verified'])
 
     def test_failed_checks_use_real_logs_for_the_exact_head(self):
         self.pages = [[dict(self.check, conclusion='FAILURE')]]

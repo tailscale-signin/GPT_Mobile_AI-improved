@@ -72,6 +72,24 @@ class RepositoryGraphPrerequisiteTest {
         assertFalse(observed.single().containsKey("commit_sha"))
     }
 
+    @Test fun reachabilityRequiresSelectedPythonPathsAndAGateway() = runTest {
+        val observed = mutableListOf<JsonObject>()
+        val tool = RepositoryGraphTool("repository_graph", defaultSource = { "gateway" }) { arguments ->
+            observed += arguments
+            buildJsonObject { put("commit_sha", "a".repeat(40)) }
+        }
+        fun arguments(route: String) = buildJsonObject {
+            put("action", "unreachable")
+            put("map_source", route)
+            put("options", buildJsonObject { put("paths", JsonArray(listOf(JsonPrimitive("src/app.py")))) })
+        }
+        assertTrue(tool.execute("missing", buildJsonObject { put("action", "unreachable") }).isError)
+        assertEquals("GRAPH_ACTION_REQUIRES_GATEWAY", tool.execute("phone", arguments("phone")).errorCode)
+        assertTrue(observed.isEmpty())
+        assertFalse(tool.execute("gateway", arguments("gateway")).isError)
+        assertEquals(JsonArray(listOf(JsonPrimitive("src/app.py"))), observed.single()["paths"])
+    }
+
     @Test fun statusStillNeedsNoComparisonBaseAndRepairGuidanceRequiresObservedIdentity() = runTest {
         var queries = 0
         val tool = RepositoryGraphTool("repository_graph") {

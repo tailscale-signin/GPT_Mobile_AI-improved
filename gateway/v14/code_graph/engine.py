@@ -122,19 +122,37 @@ class GraphStore:
         payload = EngineeringCipher.encrypt(db, 'graph-summary:' + namespace + ':' + snapshot['sha'], encoded(value))
         db.execute('INSERT OR REPLACE INTO code_graph_snapshot_summaries VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))
 
-    def summary(self, namespace, sha):
-        def read(db):
-            self.schema(db)
-            row = db.execute('SELECT s.payload FROM code_graph_snapshot_summaries s JOIN code_graph_snapshots g '
-                             'ON g.scope=s.scope AND g.sha=s.sha AND g.updated=s.updated WHERE s.scope=? AND s.sha=?', (namespace, sha)).fetchone()
-            if not row:
-                return None
+    def _summary(self, db, namespace, sha):
+        self.schema(db)
+        row = db.execute('SELECT s.payload FROM code_graph_snapshot_summaries s JOIN code_graph_snapshots g '
+                         'ON g.scope=s.scope AND g.sha=s.sha AND g.updated=s.updated WHERE s.scope=? AND s.sha=?', (namespace, sha)).fetchone()
+        if row:
             value = json.loads(EngineeringCipher.decrypt(db, 'graph-summary:' + namespace + ':' + sha, row[0]))
-            return value if value.get('extractor_version') == EXTRACTOR_VERSION else None
-        value = self.store.tx(read)
+            if value.get('extractor_version') == EXTRACTOR_VERSION:
+                return value
+        return None
+
+    def summary(self, namespace, sha):
+        value = self.store.tx(lambda db: self._summary(db, namespace, sha))
         if value is None and self.load(namespace, sha, refresh_summary=True) is not None:
-            value = self.store.tx(read)
+            value = self.store.tx(lambda db: self._summary(db, namespace, sha))
         return value
+
+    def completed_index(self, namespace, sha, receipt):
+        def read(db):
+            saved = self._summary(db, namespace, sha)
+            if (not saved or saved.get('has_more') is not False or saved['graph'].get('processing_complete') is not True
+                    or receipt and receipt not in saved.get('sync_index_receipts', [])):
+                return None
+            # Legacy roots, missing payloads, or extra reference rows require
+            # normal reconstruction. Check ownership without reading ciphertext.
+            refs, payloads = db.execute('SELECT count(r.digest),count(f.digest) FROM code_graph_fragment_refs r '
+                                        'LEFT JOIN code_graph_fragments f ON r.scope=f.scope AND r.digest=f.digest '
+                                        'WHERE r.scope=? AND r.sha=?', (namespace, sha)).fetchone()
+            if refs == payloads == saved['graph']['processed_files']:
+                return saved['graph']
+            return None
+        return self.store.tx(read)
 
     def save(self, namespace, snapshot):
         def write(db):

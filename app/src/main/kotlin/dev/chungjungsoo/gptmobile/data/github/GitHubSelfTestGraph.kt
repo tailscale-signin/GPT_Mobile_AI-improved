@@ -185,6 +185,9 @@ internal object GitHubSelfTestGraph {
             // Paged architecture returns file nodes; their immutable revision is
             // carried by the validated graph envelope, with optional node checks.
             val paths = (legacyPaths + nodes.map { it.getValue("path") }).distinct()
+            paths.filterIsInstance<JsonPrimitive>().firstOrNull { it.isString && it.content.endsWith(".py") }?.let { path ->
+                recipe("unreachable", "options" to buildJsonObject { put("paths", JsonArray(listOf(path))) })
+            }
             paths.firstOrNull()?.let { path ->
                 recipe(
                     "query",
@@ -260,7 +263,15 @@ internal object GitHubSelfTestGraph {
 
     fun incomplete(action: String, receipt: JsonObject, receipts: List<JsonObject>): Boolean {
         if (action == "status" || receipt["success"] != JsonPrimitive(true)) return false
-        val root = GitHubInventoryObservation.planningRoot(receipt) ?: return false
+        val root = GitHubInventoryObservation.planningRoot(receipt) ?: return action == "unreachable"
+        if (action == "unreachable") {
+            val options = (receipt["arguments"] as? JsonObject)?.get("options") as? JsonObject
+            val requested = options?.get("paths") as? JsonArray ?: return true
+            return root.text("status") != "ANALYZED" || root["has_more"] != JsonPrimitive(false) ||
+                requested.size != 1 || root["path"] != requested.single() ||
+                !root.text("blob_sha").matches(Regex("[0-9a-f]{40}")) ||
+                !root.text("commit_sha").matches(Regex("[0-9a-f]{40}")) || root["stale"] != JsonPrimitive(false)
+        }
         val job = root["index_job"] as? JsonObject
         val bounded = root["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         val incomplete = root.text("status") == "NOT_INDEXED" ||
@@ -290,7 +301,7 @@ internal object GitHubSelfTestGraph {
             return if (evidence.graph.any { it.action() == "index" }) GitHubCriterionBlocker.GRAPH_INDEX_UNCONFIRMED else GitHubCriterionBlocker.GRAPH_INDEX_REQUIRED
         }
         if (!evidence.indexed) return GitHubCriterionBlocker.CONTINUATION_REQUIRED
-        return if (action in setOf("query", "node", "callers", "callees", "path", "impact", "contracts", "diff", "diagnose")) GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED else null
+        return if (action in setOf("query", "node", "callers", "callees", "path", "impact", "contracts", "diff", "diagnose", "unreachable")) GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED else null
     }
 
     fun requiredInputs(action: String, receipts: List<JsonObject>): List<String> {
@@ -316,6 +327,7 @@ internal object GitHubSelfTestGraph {
         return when (action) {
             "diff" -> listOf("A distinct exact base_sha whose graph is already indexed under the same repository, branch and gateway principal; selecting a different revision is not an automatic smoke-test action")
             "diagnose" -> listOf("A non-empty bounded log excerpt from the selected revision's observed job; synthetic failure text cannot establish diagnostic coverage")
+            "unreachable" -> listOf("An indexed Python source path on the selected Gateway revision")
             "contracts" -> listOf("Two indexed source paths with an observed dependency to inspect as the producer and consumer")
             "query" -> listOf("An indexed source path observed in graph architecture")
             "node", "callers", "callees", "impact" -> listOf("An exact node ID observed in a successful query of this repository revision")
@@ -375,7 +387,7 @@ internal object GitHubSelfTestGraph {
             execution["call_id"] == get("call_id") &&
             execution["map_source"] in setOf(null, JsonPrimitive("gateway")) &&
             execution["action"] == arguments["action"] &&
-            arguments.text("action") in setOf("index", "status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "note", "notes", "requirements", "wiki", "metrics", "federated", "provider") &&
+            arguments.text("action") in setOf("index", "status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "note", "notes", "requirements", "wiki", "metrics", "federated", "provider", "unreachable") &&
             execution["index_outcome_unknown"] == JsonPrimitive(true) &&
             execution.text("graph_index_attempt_hash").matches(Regex("[a-f0-9]{64}"))
     }

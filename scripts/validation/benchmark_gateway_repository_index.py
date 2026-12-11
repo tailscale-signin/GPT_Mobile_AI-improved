@@ -11,6 +11,7 @@ import json
 import platform
 import re
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -100,13 +101,23 @@ def benchmark(checkout, revision):
                 options['index_cursor'] = result['index_cursor']
             elapsed = time.monotonic() - start
             graph = result['graph']
+            warm_times = []
+            reads_before = reader.reads
+            for _ in range(5):
+                service = GraphService(store, reader, public=True)
+                before = time.monotonic()
+                warm = service.execute('benchmark', {key: value for key, value in options.items() if key != 'index_cursor'})
+                warm_times.append(round((time.monotonic() - before) * 1000, 3))
+                if warm['has_more'] or warm['processed_files'] != processed:
+                    raise ValueError('Warm index lost its completed snapshot')
             namespace = service.authorize('benchmark', options)[0]
             restored = service.store.load(namespace, revision)
             warnings = collections.Counter((fragment.get('parser', 'unknown'), warning) for fragment in restored['fragments'].values()
                     if fragment['status'] != 'indexed' for warning in fragment['warnings'])
             return dict(receipt, elapsed_seconds=round(elapsed, 3), expected=result['expected_files'], processed=processed,
                         indexed_states=graph['file_statuses'], cumulative_files_per_batch=batches,
-                        source_reads=reader.reads, database_bytes=database.stat().st_size,
+                        source_reads=reads_before, warm_source_reads=reader.reads - reads_before,
+                        warm_index_ms=warm_times, warm_median_ms=statistics.median(warm_times), database_bytes=database.stat().st_size,
                         processing_complete=graph['processing_complete'], coverage_complete=graph['coverage_complete'],
                         parser_warnings=[dict(parser=k[0], warning=k[1], occurrences=n) for k, n in sorted(warnings.items())])
         finally:

@@ -1430,6 +1430,15 @@ class GitHubEngineeringBackend:
                   'reviews_satisfied': 'reviewDecision' in pr and pr['reviewDecision'] in {None, 'APPROVED'},
                   'checks': inventory.pop('checks'), 'check_inventory': inventory,
                   'message': 'Checks passed; waiting for required reviews or merge policy' if passed else 'CI validation is in progress'}
+        queue = inventory['merge_queue']
+        if not queue['direct_merge_permitted']:
+            result.update(github_permits_merging=False, policy_verified=False)
+            if queue['status'] == 'ENQUEUED':
+                result.update(recovery_action='OBSERVE_MERGE_QUEUE', message='GitHub is processing this exact PR head in its merge queue.')
+            elif queue['status'] == 'REQUIRED':
+                result.update(recovery_action='USE_CONFIGURED_MERGE_QUEUE', message='The base branch requires its configured GitHub merge queue.')
+            else:
+                result.update(recovery_action='RESTORE_MERGE_QUEUE_VISIBILITY', message='Merge queue membership could not be verified for this PR head.')
         if blocked_checks:
             result.update(message='Completed CI checks require configuration or workflow recovery: ' + ', '.join(str(check.get('name', check.get('context', 'unknown'))) for check in blocked_checks),
                           recovery_action='REPAIR_WORKFLOW_CONFIGURATION', blocked_checks=blocked_checks)
@@ -1481,6 +1490,10 @@ class GitHubEngineeringBackend:
         return pr['head'].get('sha') == job['data'].get('head_sha')
 
     def merge(self, job, evidence):
+        queue = (evidence.get('check_inventory') or {}).get('merge_queue')
+        if queue is not None and (queue.get('direct_merge_permitted') is not True or queue.get('head_sha') != evidence.get('head_sha')
+                                  or queue.get('base_sha') != evidence.get('base_sha')):
+            raise ValueError('Direct merge is unavailable under the observed merge queue policy')
         self.identity(job)
         root = self.root(job)
         path = root + '/pulls/' + str(evidence['pr'])

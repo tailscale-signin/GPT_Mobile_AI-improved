@@ -29,7 +29,7 @@ internal object GitHubAuthorizationBoundary {
             return action?.content in setOf("catalog", "status")
         }
         val graphAction = graphAction(tool, arguments)
-        if (graphAction != null) return (graphAction as? JsonPrimitive)?.content in setOf("status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "metrics")
+        if (graphAction != null) return (graphAction as? JsonPrimitive)?.content in setOf("status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "metrics", "unreachable")
         val native = if (tool == "github") {
             arguments
         } else {

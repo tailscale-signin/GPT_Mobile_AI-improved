@@ -124,6 +124,20 @@ internal class IntelligenceLatencyHistory(
         claimOutcome(admission, clockMillis())
     }
 
+    /** Revalidate live privacy before using an admission after a suspended operation. */
+    suspend fun revalidatePrivacy(admission: Admission, allowed: suspend () -> Boolean): Boolean {
+        val permitted = try {
+            allowed()
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            abandon(admission)
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!permitted) abandon(admission)
+        return permitted
+    }
+
     /** Only a committed, useful completion is a successful timing sample. */
     @Synchronized
     fun recordCommittedOutcome(admission: Admission, status: String, usefulCompletion: Boolean, durationMillis: Long) {

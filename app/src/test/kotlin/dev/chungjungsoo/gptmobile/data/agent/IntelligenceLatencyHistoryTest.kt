@@ -345,6 +345,44 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun revokedOrUnreadablePrivacyReleasesOnlyTheOriginalForecast() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val independent = requireNotNull(history.forecast(history.begin("A")))
+        for (unreadable in listOf(false, true)) {
+            val admission = history.begin("A")
+            val original = requireNotNull(history.forecast(admission))
+            org.junit.Assert.assertTrue(history.revalidatePrivacy(admission) { true })
+            org.junit.Assert.assertSame(original, history.forecast(admission))
+            org.junit.Assert.assertFalse(history.revalidatePrivacy(admission) {
+                if (unreadable) error("Policy unavailable")
+                false
+            })
+            assertNull(original.currentEstimate())
+            org.junit.Assert.assertFalse(WriterLatencyHint(original).compactInstantLookup())
+            assertNull(history.forecast(admission))
+            history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 9000L)
+            assertEquals(expected, history.estimate("A"))
+            assertEquals(expected, independent.currentEstimate())
+        }
+    }
+
+    @Test
+    fun cancellationOfPrivacyReadIsPropagatedAndReleasesForecast() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val admission = history.begin("A")
+        val forecast = requireNotNull(history.forecast(admission))
+        val cancellation = kotlin.coroutines.cancellation.CancellationException("Privacy read canceled")
+        val thrown = runCatching { history.revalidatePrivacy(admission) { throw cancellation } }.exceptionOrNull()
+        org.junit.Assert.assertSame(cancellation, thrown)
+        assertNull(forecast.currentEstimate())
+        assertNull(history.forecast(admission))
+        assertEquals(IntelligenceLatencyEstimate(6000L, 6000L, 3), history.estimate("A"))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

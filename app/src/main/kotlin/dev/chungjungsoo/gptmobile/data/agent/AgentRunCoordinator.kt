@@ -1374,7 +1374,7 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 return false
             }
-            intelligenceLatencyAdmission?.let { admission ->
+            authorizedLatencyAdmission()?.let { admission ->
                 val forecast = IntelligenceLatencyHistory.shared.forecast(admission)
                 if (forecast != null) {
                     _activeRuns.update { runs ->
@@ -1406,7 +1406,7 @@ class AgentRunCoordinator @Inject constructor(
                     request.stage
                 )
             }
-            val forecast = intelligenceLatencyAdmission?.let(IntelligenceLatencyHistory.shared::forecast)
+            val forecast = authorizedLatencyAdmission()?.let(IntelligenceLatencyHistory.shared::forecast)
             val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
             return response.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
@@ -1536,16 +1536,29 @@ class AgentRunCoordinator @Inject constructor(
             )
         }
 
-        private suspend fun recordLatencyOutcome(status: String, usefulCompletion: Boolean = false) {
-            val admission = intelligenceLatencyAdmission ?: return
-            val stillAllowed = try {
-                chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                false
+        private suspend fun authorizedLatencyAdmission(): IntelligenceLatencyHistory.Admission? {
+            val admission = intelligenceLatencyAdmission ?: return null
+            val stillAllowed = IntelligenceLatencyHistory.shared.revalidatePrivacy(admission) {
+                chatRepository.researchPersistenceAllowed(request.chatId) &&
+                    chatRepository.conversationPrivacyLocked(request.chatId) == false
             }
-            if (!stillAllowed) return
+            if (stillAllowed) return admission
+            intelligenceLatencyAdmission = null
+            _activeRuns.update { runs ->
+                runs[request.runId]?.let { active ->
+                    val updated = active.copy(
+                        intelligenceEstimate = null,
+                        intelligenceEstimateStartedNanos = null,
+                        intelligenceForecast = null
+                    )
+                    runs + (request.runId to updated)
+                } ?: runs
+            }
+            return null
+        }
+
+        private suspend fun recordLatencyOutcome(status: String, usefulCompletion: Boolean = false) {
+            val admission = authorizedLatencyAdmission() ?: return
             IntelligenceLatencyHistory.shared.recordCommittedOutcome(
                 admission,
                 status,

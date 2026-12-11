@@ -62,6 +62,12 @@ def inspect_run(run, targets):
              and set(fixture_ids) == set(by_id) and all(isinstance(i, str) and i for i in fixture_ids)
              and all(by_id[f["id"]].get("warmup", False) == f.get("warmup", False) and
                      by_id[f["id"]].get("category") == f.get("category") for f in fixtures))
+    # A retained summary cannot bind a sample scored for a different workload or
+    # validator. These are the same explicit identity fields checked by the app.
+    valid = valid and all(
+        all(isinstance(f.get(field), str) and f[field].strip() and
+            by_id[f["id"]].get(field) == f[field] for field in ("workload", "validatorVersion"))
+        for f in fixtures)
     if not valid:
         return {"evidence": None}
     if mode == "DIAGNOSTIC" or policy == ASSISTED:

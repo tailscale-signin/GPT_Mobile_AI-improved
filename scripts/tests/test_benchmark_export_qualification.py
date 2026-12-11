@@ -28,7 +28,11 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             fixtures.extend({"id": f"q{i}", "category": "reasoning", "fixtureSetVersion": 5,
                              "intelligenceQuestions": [{"id": f"q{i}"}]} for i in range(48))
             fixtures.extend({"id": f"basic{i}", "category": "text"} for i in range(14))
+        for fixture in fixtures:
+            fixture.setdefault("workload", "synthetic")
+            fixture["validatorVersion"] = "benchmark-validator-v5"
         samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
+                    "workload": f["workload"], "validatorVersion": f["validatorVersion"],
                     "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
                     "terminalReceived": True, "dispositionOnly": False} for f in fixtures]
         for sample, fixture in zip(samples, fixtures):
@@ -99,6 +103,18 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 result = self.qualify(changed)
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_summary_cannot_replace_workload_or_validator_binding(self):
+        for field in ("workload", "validatorVersion"):
+            for owner in ("samples", "caseManifest"):
+                for value in (None, "", "unrelated", 5):
+                    with self.subTest(field=field, owner=owner, value=value):
+                        changed = copy.deepcopy(self.three)
+                        changed[1]["runs"][0][owner][0][field] = value
+                        result = self.qualify(changed)
+                        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                        self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
     def test_single_profile_requires_independent_sample_ownership(self):

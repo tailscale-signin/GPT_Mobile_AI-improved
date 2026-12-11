@@ -317,6 +317,34 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun repeatedForecastRequestsShareTheFirstDecisionAndOriginalEvidence() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumSamples = 6)
+        repeat(2) { history.record("A", 6000L) }
+        val insufficient = history.begin("A")
+        assertNull(history.forecast(insufficient))
+        history.record("A", 6000L)
+        assertNull(history.forecast(insufficient))
+
+        val admitted = history.begin("A")
+        val first = requireNotNull(history.forecast(admitted))
+        val original = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        assertEquals(original, first.currentEstimate())
+        history.record("A", 6000L)
+        org.junit.Assert.assertSame(first, history.forecast(admitted))
+        assertEquals(original, history.forecast(admitted)?.currentEstimate())
+        org.junit.Assert.assertTrue(WriterLatencyHint(first).compactInstantLookup())
+
+        history.record("A", 7000L)
+        assertNull(first.currentEstimate())
+        assertNull(history.forecast(admitted))
+        org.junit.Assert.assertFalse(WriterLatencyHint(first).compactInstantLookup())
+        val independent = requireNotNull(history.forecast(history.begin("A")))
+        assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 5), independent.currentEstimate())
+        history.abandon(admitted)
+        assertNull(history.forecast(admitted))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

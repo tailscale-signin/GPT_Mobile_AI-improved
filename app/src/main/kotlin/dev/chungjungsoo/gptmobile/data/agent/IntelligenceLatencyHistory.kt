@@ -69,6 +69,8 @@ internal class IntelligenceLatencyHistory(
     ) {
         // Accessed only while the owning history is synchronized.
         internal var settled = false
+        internal var forecastEvaluated = false
+        internal var frozenForecast: IntelligenceLatencyForecast? = null
     }
 
     private class Cohort(var lastActivityMillis: Long) {
@@ -176,9 +178,17 @@ internal class IntelligenceLatencyHistory(
     @Synchronized
     fun forecast(admission: Admission): IntelligenceLatencyForecast? {
         if (admission.settled) return null
+        // The UI and writer may ask separately, after suspending preparation. Never
+        // replace the first decision with samples that arrived between those callers.
+        if (admission.forecastEvaluated) {
+            return admission.frozenForecast?.takeIf { it.currentEstimate() != null }
+        }
+        admission.forecastEvaluated = true
         val original = estimate(admission) ?: return null
         val samples = cohorts[admission.key]?.observations?.toList() ?: return null
-        return IntelligenceLatencyForecast(original) { qualifiesForecast(admission, original, samples) }
+        return IntelligenceLatencyForecast(original) { qualifiesForecast(admission, original, samples) }.also {
+            admission.frozenForecast = it
+        }
     }
 
     @Synchronized

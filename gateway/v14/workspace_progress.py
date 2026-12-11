@@ -63,6 +63,15 @@ def projection(data):
 
 
 def strategy(data):
+    progress = data.get('substantive_progress') or {}
+    if (progress.get('source_sha') == data['head_sha']
+            and progress.get('last_outcome') == 'NO_NEW_OBSERVATION'
+            and progress.get('without_progress', 0) >= 3):
+        return {'reason': 'NO_NEW_OBSERVATION', 'observed_repetitions': progress['without_progress'],
+                'remaining_attempts': max(0, progress['limit'] - progress['without_progress']),
+                'recommended_action': {'action': 'task_context_bundle', 'head_sha': data['head_sha'], 'variant': 'TASK'},
+                'completion_authority': False,
+                'basis': 'Repeated observations or working notes added no source, test or execution evidence'}
     rows = data.get('workspace_receipts', [])[-3:]
     if len(rows) != 3 or any(row.get('action') != 'read' or row.get('head_sha') != data['head_sha'] for row in rows):
         return None

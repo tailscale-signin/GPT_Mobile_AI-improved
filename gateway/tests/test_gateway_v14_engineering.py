@@ -781,7 +781,12 @@ class DurableEngineeringTests(unittest.TestCase):
         self.service.tick(job['id'])
         self.service.tick(job['id'])
         start = self.store.get(job['id'])
-        self.backend.step = lambda current, phase: {'workspace_continue': True}
+        # Session renewal requires real progress. Empty successful callbacks
+        # must exercise the separate no-progress guard, not renew indefinitely.
+        self.backend.step = lambda current, phase: {'workspace_continue': True, 'workspace_receipts': [
+            {'action': 'read', 'head_sha': current['data']['head_sha'], 'path': 'file',
+             'blob_sha': 'd' * 40, 'start_line': current['steps'] + 1, 'end_line': current['steps'] + 1,
+             'content_sha256': digest(str(current['steps']))}]}
         for index in range(1000):
             if index in (254, 510, 766):
                 self.store.recover()
@@ -1233,36 +1238,66 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertNotIn('reconcile:COMMIT', self.backend.calls)
 
     def test_validation_failure_after_dispatch_preserves_unknown_outcome_and_never_replays_write(self):
-        job = self.store.create('owner', self.request)
-        for _ in range(4):
-            self.service.tick(job['id'])
-        self.assertEqual('COMMIT', self.store.get(job['id'])['state'])
-        self.backend.physical_operation_journal = True
-        writes = []
-        def fail(claimed, phase):
-            self.assertEqual('COMMIT', phase)
-            claimed['data']['execution_integrity'] = 'VERIFIED'
-            operation = self.service.operations.prepare(claimed, 'PATCH', '/repos/owner/repo/git/refs/heads/feature/job', {'sha': 'a' * 40})
-            self.service.operations.dispatch(claimed, operation)
-            writes.append(operation['operation_id'])
-            error = ValueError('Unparseable reply after physical dispatch')
-            self.service.operations.failed(claimed, operation, error)
-            raise error
-        self.backend.step = fail
-        self.service.tick(job['id'])
-        current = self.store.get(job['id'])
-        self.assertEqual('NEEDS_INPUT', current['state'])
-        self.assertEqual('UNKNOWN_OUTCOME', current['data']['latest_operation']['state'])
-        self.assertTrue(current['data']['latest_operation']['dispatched'])
-        self.assertIn('reconcile', current['message'].lower())
-        self.assertNotIn('blocked_reason', current['data'])
-        for _ in range(5):
-            self.time += 600
-            self.assertNotIn(job['id'], self.store.due())
-            self.service.tick(job['id'])
-        self.assertEqual(1, len(writes))
-        self.assertEqual(1, self.backend.calls.count('reconcile:COMMIT'))
-        self.assertEqual('UNKNOWN_OUTCOME', self.store.get(job['id'])['data']['latest_operation']['state'])
+        original_step = self.backend.step
+        for reconciliation_raises in (False, True):
+            with self.subTest(reconciliation_raises=reconciliation_raises):
+                self.backend.step = original_step
+                job = self.store.create('owner', dict(self.request, request_id='lost-write-' + str(reconciliation_raises)))
+                for _ in range(4):
+                    self.service.tick(job['id'])
+                self.assertEqual('COMMIT', self.store.get(job['id'])['state'])
+                self.backend.physical_operation_journal = True
+                writes, reconciliations = [], []
+                def fail(claimed, phase):
+                    self.assertEqual('COMMIT', phase)
+                    claimed['data']['execution_integrity'] = 'VERIFIED'
+                    claimed['data']['blocked_reason'] = {'code': 'ENGINEERING_DURABLE_STORAGE_UNAVAILABLE',
+                                                        'recovery_action': 'RESTORE_DURABLE_STORAGE'}
+                    operation = self.service.operations.prepare(claimed, 'PATCH', '/repos/owner/repo/git/refs/heads/feature/job', {'sha': 'a' * 40})
+                    self.service.operations.dispatch(claimed, operation)
+                    writes.append(operation['operation_id'])
+                    error = ValueError('Unparseable private reply after physical dispatch')
+                    self.service.operations.failed(claimed, operation, error)
+                    raise error
+                def reconcile(claimed, phase):
+                    reconciliations.append((claimed['id'], phase))
+                    if reconciliation_raises:
+                        raise RuntimeError('Private reconciliation failure')
+                    return None
+                self.backend.step = fail
+                with patch.object(self.backend, 'reconcile', side_effect=reconcile):
+                    self.service.tick(job['id'])
+                    current = self.store.get(job['id'])
+                    self.assertEqual('NEEDS_INPUT', current['state'])
+                    operation = copy.deepcopy(current['data']['latest_operation'])
+                    self.assertEqual('UNKNOWN_OUTCOME', operation['state'])
+                    self.assertTrue(operation['dispatched'])
+                    self.assertIn('reconcile', current['message'].lower())
+                    reason = current['data']['blocked_reason']
+                    self.assertEqual({
+                        'code': 'EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'failed_stage': 'COMMIT',
+                        'recovery_action': 'RECONCILE_REMOTE_OUTCOME', 'requires_reconciliation': True,
+                        'retryable': False, 'resume_allowed': False, 'request_replay_allowed': False,
+                        'failure_classification': {
+                            'schema_version': 1, 'category': 'MUTATION_OUTCOME', 'condition': 'UNKNOWN',
+                            'recovery_action': 'RECONCILE_REMOTE_OUTCOME', 'requires_reconciliation': True,
+                            'authorizes_retry': False, 'requires_original_criterion_verification': True}}, reason)
+                    # This is the actual serialized public-job shape Android
+                    # decodes; latest_operation/last_failure are not required.
+                    public = json.loads(json.dumps(public_job(current)))
+                    self.assertEqual(job['id'], public['id'])
+                    self.assertEqual('NEEDS_INPUT', public['state'])
+                    self.assertEqual(reason, public['blocked_reason'])
+                    self.assertNotIn('private', json.dumps(reason).lower())
+                    for _ in range(5):
+                        self.time += 600
+                        self.assertNotIn(job['id'], self.store.due())
+                        self.service.tick(job['id'])
+                    self.assertEqual(1, len(writes))
+                    self.assertEqual([(job['id'], 'COMMIT')], reconciliations)
+                    retained = self.store.get(job['id'])
+                    self.assertEqual(operation, retained['data']['latest_operation'])
+                    self.assertEqual(reason, public_job(retained)['blocked_reason'])
 
     def test_rate_limit_after_physical_write_retains_response_and_never_replays(self):
         original_step = self.backend.step

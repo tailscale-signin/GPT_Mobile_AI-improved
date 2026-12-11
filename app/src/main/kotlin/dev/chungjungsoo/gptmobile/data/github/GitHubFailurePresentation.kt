@@ -10,7 +10,8 @@ internal object GitHubFailurePresentation {
     }
 
     fun explain(code: String, details: JsonObject?, authorityChanged: Boolean, uncertainOutcome: Boolean): Explanation {
-        if (uncertainOutcome) {
+        val gatewayGuidance = ExecutionRecoveryGuidance.gateway(code, details)
+        if (uncertainOutcome || gatewayGuidance?.action == ExecutionRecoveryGuidance.Action.RECONCILE_ORIGINAL) {
             return Explanation(
                 "An operation may already have reached the service, but its result is not confirmed.",
                 "Repeating it could duplicate a change; uncertain writes must not be repeated.",
@@ -36,6 +37,9 @@ internal object GitHubFailurePresentation {
                 "The remaining work needs a renewed time allowance.",
                 "Extend the saved task's time window, then continue from its checkpoint with the completed findings retained."
             )
+        }
+        gatewayGuidance?.let {
+            return Explanation(it.title + ".", "The saved task has not established its requested result.", it.explanation)
         }
         return when (code) {
             "CONTEXT_SUBJECT_INCOMPLETE" -> Explanation(

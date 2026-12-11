@@ -10,6 +10,7 @@ import xml.parsers.expat
 from pathlib import PurePosixPath
 
 from . import EXTRACTOR_VERSION
+from .hierarchy import CODEOWNERS_FILES, parse_codeowners
 
 LANGUAGES = {'.py': 'python', '.kt': 'kotlin', '.kts': 'kotlin', '.java': 'java',
              '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
@@ -31,7 +32,7 @@ def permitted(path):
             not any(part.lower().startswith('.env') or
                     PurePosixPath(part).stem.lower() in {'credentials', 'secrets', 'mcp_config'} and
                     PurePosixPath(part).suffix.lower() in {'.json', '.xml', '.yaml', '.yml', '.toml'} for part in parts) and
-            (PurePosixPath(path).suffix.lower() in SUPPORTED or PurePosixPath(path).name == 'CMakeLists.txt'))
+            (PurePosixPath(path).suffix.lower() in SUPPORTED or PurePosixPath(path).name == 'CMakeLists.txt' or path in CODEOWNERS_FILES))
 
 
 def metadata_fragment(path, warning, size=0):
@@ -156,7 +157,12 @@ def extract(path, text):
 
     extension = PurePosixPath(path).suffix.lower()
     try:
-        if extension == '.py':
+        if path in CODEOWNERS_FILES:
+            result.update(parser='github.codeowners.source', ownership=parse_codeowners(text))
+            if not result['ownership']['complete']:
+                result['status'] = 'partial'
+                result['warnings'].append('Some ownership rules are unsupported; declared owners are incomplete source candidates')
+        elif extension == '.py':
             result['parser'] = 'python.ast'
             try:
                 tree = ast.parse(text)

@@ -1,6 +1,7 @@
 """Bounded compiler/language-server sessions in the isolated live checkout."""
-import json
+import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import selectors
@@ -14,16 +15,23 @@ PUSH_DIAGNOSTICS_TIMEOUT = 12
 SERVERS = {'kotlin': ['kotlin-lsp', '--stdio'], 'python': ['pylsp'], 'typescript': ['typescript-language-server', '--stdio']}
 KINDS = {'definition': ('definitionProvider', 'textDocument/definition'),
          'references': ('referencesProvider', 'textDocument/references'),
+         'implementations': ('implementationProvider', 'textDocument/implementation'),
          'diagnostics': ('diagnosticProvider', 'textDocument/diagnostic'),
          'rename_preview': ('renameProvider', 'textDocument/rename'),
          'callers': ('callHierarchyProvider', 'textDocument/prepareCallHierarchy'),
-         'supertypes': ('typeHierarchyProvider', 'textDocument/prepareTypeHierarchy')}
+         'supertypes': ('typeHierarchyProvider', 'textDocument/prepareTypeHierarchy'),
+         'subtypes': ('typeHierarchyProvider', 'textDocument/prepareTypeHierarchy'),
+         'callees': ('callHierarchyProvider', 'textDocument/prepareCallHierarchy')}
+HIERARCHIES = {'callers': 'callHierarchy/incomingCalls', 'callees': 'callHierarchy/outgoingCalls',
+               'supertypes': 'typeHierarchy/supertypes', 'subtypes': 'typeHierarchy/subtypes'}
+MAX_HIERARCHY_BYTES = 2 * 1024 * 1024
 
 
 class Client:
     def __init__(self, process):
         self.process = process
         self.next_id = 0
+        self.session_identity = os.urandom(16).hex()
         self.diagnostics = {}
         self.document_versions = {}
         self.interrupted = None
@@ -174,6 +182,12 @@ def _location(root, action, servers):
     language, kind = action['language'], action['operation']
     if language not in servers or kind not in KINDS:
         raise ValueError('Choose a supported language and code-intelligence operation')
+    if any(key in action for key in ('hierarchy_cursor', 'hierarchy_limit')) and kind not in HIERARCHIES:
+        raise ValueError('Hierarchy paging applies only to caller, callee and type hierarchy queries')
+    if (type(action.get('hierarchy_limit', 8)) is not int or not 1 <= action.get('hierarchy_limit', 8) <= 8 or
+            'hierarchy_cursor' in action and (not isinstance(action['hierarchy_cursor'], str) or
+                                             not 1 <= len(action['hierarchy_cursor']) <= 512)):
+        raise ValueError('Invalid language-server hierarchy page')
     file = (root / action['path']).resolve(strict=True)
     if not file.is_relative_to(root) or not file.is_file() or file.stat().st_size > 2 * 1024 * 1024:
         raise ValueError('Select a bounded file in the live checkout')
@@ -183,6 +197,59 @@ def _location(root, action, servers):
     text = file.read_text(encoding='utf-8')
     uri = file.as_uri()
     return language, kind, text, uri, line, character
+
+
+def _hierarchy_result(client, action, uri, line, character, prepared):
+    # A server can return multiple seeds at the selected position. Preserve its
+    # actual null/empty distinction and page every seed in the same source/session.
+    kind = action['operation']
+    if prepared is not None and (not isinstance(prepared, list) or any(not isinstance(item, dict) for item in prepared)):
+        raise ValueError('Language server returned an invalid hierarchy preparation')
+    items = [] if prepared is None else prepared
+    payload = [client.session_identity, action.get('workspace_identity'), action.get('source_sha'),
+               action.get('_input_sha256'), kind, uri, line, character, prepared]
+    binding = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    offset = 0
+    if action.get('hierarchy_cursor'):
+        try:
+            token = action['hierarchy_cursor']
+            old_binding, offset = json.loads(base64.b64decode(token + '=' * (-len(token) % 4), altchars=b'-_', validate=True))
+            if old_binding != binding or type(offset) is not int or not 0 < offset < len(items):
+                raise ValueError()
+        except (ValueError, TypeError, json.JSONDecodeError):
+            raise ValueError('Hierarchy continuation changed; restart the selected source query') from None
+    rows, required_bytes = [], 0
+    for item in items[offset:offset + action.get('hierarchy_limit', 8)]:
+        relationships = client.request(HIERARCHIES[kind], {'item': item})
+        if relationships is not None and (not isinstance(relationships, list) or
+                                          any(not isinstance(value, dict) for value in relationships)):
+            raise ValueError('Language server returned invalid hierarchy relationships')
+        row = {'item': item, 'relationships': relationships,
+               'relationship_status': 'NO_SERVER_RESULT' if relationships is None else 'OBSERVED' if relationships else 'OBSERVED_EMPTY'}
+        required = len(json.dumps(row, separators=(',', ':')).encode())
+        if required_bytes + required > MAX_HIERARCHY_BYTES:
+            if not rows:
+                return {'resolution': 'unavailable', 'operation': kind, 'result': [], 'applied': False,
+                        'error': 'HIERARCHY_ITEM_EXCEEDS_BUDGET', 'hierarchy_items_total': len(items),
+                        'hierarchy_collection_id': binding, 'hierarchy_item_offset': offset,
+                        'hierarchy_items_returned': 0, 'hierarchy_items_remaining': len(items) - offset,
+                        'hierarchy_page_complete': False, 'hierarchy_complete': False}
+            break
+        rows.append(row)
+        required_bytes += required
+    following = offset + len(rows)
+    more = following < len(items)
+    cursor = base64.urlsafe_b64encode(json.dumps([binding, following], separators=(',', ':')).encode()).decode().rstrip('=') if more else None
+    return {'resolution': 'language_server', 'operation': kind, 'result': rows, 'applied': False,
+            'hierarchy_status': 'NO_VALID_ITEM' if prepared is None else 'OBSERVED' if items else 'OBSERVED_EMPTY',
+            'hierarchy_collection_id': binding,
+            'hierarchy_items_total': len(items), 'hierarchy_item_offset': offset, 'hierarchy_items_returned': len(rows),
+            'hierarchy_items_remaining': len(items) - following, 'hierarchy_has_more': more, 'hierarchy_next_cursor': cursor,
+            'hierarchy_page_complete': prepared is not None and all(row['relationships'] is not None for row in rows),
+            # This response alone covers the collection only when it starts at
+            # zero and has no omissions. Consumers may assemble matching pages.
+            'hierarchy_complete': prepared is not None and offset == 0 and not more and
+                                  all(row['relationships'] is not None for row in rows)}
 
 
 def _operation(client, capabilities, action, uri, line, character):
@@ -208,9 +275,8 @@ def _operation(client, capabilities, action, uri, line, character):
             raise ValueError('Supply a bounded proposed name')
         params['newName'] = name
     result = client.request(method, params)
-    if kind in {'callers', 'supertypes'}:
-        method = 'callHierarchy/incomingCalls' if kind == 'callers' else 'typeHierarchy/supertypes'
-        result = [{'item': item, 'relationships': client.request(method, {'item': item})} for item in (result or [])[:8]]
+    if kind in HIERARCHIES:
+        return _hierarchy_result(client, action, uri, line, character, result)
     return {'resolution': 'language_server', 'operation': kind, 'result': result, 'applied': False}
 
 
@@ -218,7 +284,7 @@ def _initialize(client, root):
     capabilities = client.request('initialize', {
         'processId': None, 'rootUri': root.as_uri(), 'workspaceFolders': [{'name': root.name, 'uri': root.as_uri()}],
         'capabilities': {'workspace': {'configuration': True}, 'general': {'positionEncodings': ['utf-16']},
-                         'textDocument': {'diagnostic': {}, 'publishDiagnostics': {}, 'callHierarchy': {}, 'typeHierarchy': {}}}})['capabilities']
+                         'textDocument': {'diagnostic': {}, 'publishDiagnostics': {}, 'callHierarchy': {}, 'typeHierarchy': {}, 'implementation': {}}}})['capabilities']
     client.send({'method': 'initialized', 'params': {}})
     return capabilities
 
@@ -234,7 +300,7 @@ def query(root, action, servers=None):
         capabilities = _initialize(client, root)
         client.send({'method': 'textDocument/didOpen', 'params': {'textDocument': {
             'uri': uri, 'version': 1, 'languageId': language, 'text': text}}})
-        return _operation(client, capabilities, action, uri, line, character)
+        return _operation(client, capabilities, dict(action, _input_sha256=hashlib.sha256(text.encode()).hexdigest()), uri, line, character)
     finally:
         proc.kill()
         proc.wait(timeout=5)
@@ -381,7 +447,7 @@ class SessionPool:
                 client.send({'method': 'textDocument/didChange', 'params': {'textDocument': {'uri': uri, 'version': version},
                                                                          'contentChanges': [{'text': text}]}})
                 row['documents'][uri] = (digest, version)
-            result = _operation(client, row['capabilities'], action, uri, line, character)
+            result = _operation(client, row['capabilities'], dict(action, _input_sha256=digest), uri, line, character)
             # Watcher scheduling is not an admission witness. Serialize result
             # publication with pool invalidation and recheck the owned row.
             with self.lock:

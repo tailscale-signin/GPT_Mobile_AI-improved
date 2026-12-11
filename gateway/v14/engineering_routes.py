@@ -210,7 +210,7 @@ def install_engineering_routes(app, service):
                             'principal_id': owner, 'gateway_id': await thread_call(service.store.conversations.gateway_id) if service.store.runtime.GATEWAY_DURABLE_JOBS else None,
                             'code_graph': {'schema_version': 1, 'supported': True, 'configured': connection != 'missing',
                                            'enabled': readiness['graph_ready'], 'incremental': True, 'source_level_only': True,
-                                           'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True,
+                                           'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True, 'hierarchy_pagination': True,
                                            'repository_sync': 1, 'automatic_branch_maintenance': True,
                                            'public_file_providers': sorted(repository_providers.PROVIDERS) if getattr(service, 'public_graph', None) is not None else [],
                                            'public_tree_providers': sorted(name for name, adapter in repository_providers.PROVIDERS.items()
@@ -244,6 +244,7 @@ def install_engineering_routes(app, service):
                     'execution_batch': batch_capability(durable=service.store.runtime.GATEWAY_DURABLE_JOBS),
                     'execution_binding_protocol': 1, 'routing_policy': 'SELECTED_ONLY',
                     'typed_acceptance_protocol': 1,
+                    'acceptance_dependencies_protocol': 1,
                     'acceptance_types': ['SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'],
                     'post_merge_acceptance_requires_host_producer': True,
                     'execution_owner': 'GATEWAY', 'retry_owner': 'GATEWAY', 'admission_preflight_protocol': 1, 'sampling_policy_protocol': 1, 'next_action_policy_protocol': 1}

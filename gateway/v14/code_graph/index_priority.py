@@ -5,7 +5,7 @@ from heapq import heapify, heappop, heappush
 
 ESSENTIAL = frozenset({'readme.md', 'agents.md', 'build.gradle', 'build.gradle.kts', 'settings.gradle.kts',
                        'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'androidmanifest.xml',
-                       'mainactivity.kt', 'cmakelists.txt'})
+                       'mainactivity.kt', 'cmakelists.txt', 'codeowners'})
 
 
 def batch_paths(manifest, fragments, preferred, limit):

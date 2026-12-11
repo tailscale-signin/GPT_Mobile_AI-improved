@@ -48,12 +48,21 @@ internal object GatewayEngineeringPrerequisites {
         "VALIDATION_RUNTIME_UNAVAILABLE" to "PROVISION_VALIDATION_RUNTIME",
         "ENGINEERING_REPOSITORY_ACCESS_REQUIRED" to "REFRESH_REPOSITORY_ACCESS"
     )
+
+    // Accepted-job failures must not become pre-dispatch setup rejections.
+    private val taskActions = mapOf(
+        "ENGINEERING_NO_SUBSTANTIVE_PROGRESS" to "REVIEW_NEXT_STRATEGY",
+        "ENGINEERING_DURABLE_STORAGE_UNAVAILABLE" to "RESTORE_DURABLE_STORAGE"
+    )
     val codes: Set<String> = actions.keys
-    val recoveryActions: Set<String> = actions.values.toSet()
+    val taskCodes: Set<String> = taskActions.keys
+    val recoveryActions: Set<String> = (actions.values + taskActions.values).toSet()
     val stages: Set<String> = setOf("admission", "provider_admission", "repository_admission", "connection_preflight")
     val policyStates: Set<String> = setOf("NOT_CONFIGURED", "MISSING_OR_OVERSIZED", "UNREADABLE", "INVALID_DOCUMENT", "INVALID_ENTRY", "REPOSITORY_UNCONFIGURED", "VALIDATED")
 
-    fun recoveryAction(code: String?): String? = actions[code]
+    fun recoveryAction(code: String?): String? = actions[code] ?: taskActions[code]
+
+    fun taskRecoveryAction(code: String?): String? = taskActions[code]
 
     fun stage(value: String?): String = value?.takeIf { it in stages } ?: "admission"
 

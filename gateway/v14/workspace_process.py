@@ -34,7 +34,7 @@ class Processes:
             self.lsp_pool = self.lsp_factory()
         if self.lsp_pool is None:
             raise ValueError('Language-server sessions are unavailable in this workspace')
-        allowed = {'action', 'process_id', 'language', 'operation', 'path', 'line', 'column', 'new_name', 'workspace_identity', 'source_sha'}
+        allowed = {'action', 'process_id', 'language', 'operation', 'path', 'line', 'column', 'new_name', 'hierarchy_cursor', 'hierarchy_limit', 'workspace_identity', 'source_sha'}
         if set(action) - allowed or len(json.dumps(action).encode()) > 16000:
             raise ValueError('Invalid bounded language-server request')
         identity = hashlib.sha256(json.dumps(action, sort_keys=True).encode()).hexdigest()

@@ -68,14 +68,18 @@ def instruction(job):
         'CLAIMS_V1 returns findings plus claims:[{id,claim,supports:[receipt hashes],refutes:[receipt hashes]}]; retain opposing evidence and unresolved disagreements. '
         'Worker routes remain the selected parent route. Select a worker candidate for normal review. ')
     add({'task_plan', 'task_plan_status', 'task_plan_complete'},
-        'task_plan takes items:[{id,requirement_ids,depends_on,paths,role}] in dependency order and must cover all accepted requirements. '
+        'task_plan takes items:[{id,requirement_ids,depends_on,paths,role}] and must cover all accepted requirements. '
+        'Accepted requirement prerequisites are added automatically. To revise pending packages after new evidence, '
+        'supply expected_plan_revision from task_plan_status and a concise reason; current verified packages are preserved. '
         'task_plan_status reports readiness. task_plan_complete takes id and receipt_sha256:[exact passing check receipts]; prose cannot complete a task. ')
     add({'terminal_open', 'terminal_start', 'code_intelligence'},
         'An opted-in offline terminal uses terminal_open with session_id and optional candidate_check_id; terminal_start takes unique process_id, argv, cwd, env and timeout_seconds. '
         'terminal_poll uses process_id and byte offset; terminal_cancel/terminal_close end retained work. Reuse original IDs to reconcile. '
         'terminal_timeline lists checkouts; terminal_fork creates an isolated pinned-base or candidate checkout; terminal_switch selects a retained session. '
         'code_intelligence uses the open session, process_id, language kotlin/python/typescript, path, one-based line, UTF-16 column, '
-        'operation definition/references/diagnostics/callers/supertypes/rename_preview and optional new_name. Poll for results. Missing servers need lexical fallback. ')
+        'operation definition/references/implementations/diagnostics/callers/callees/supertypes/subtypes/rename_preview and optional new_name. '
+        'Hierarchy operations return exact page counts and hierarchy_next_cursor; continue with hierarchy_cursor under a new process_id in the same source/session. '
+        'Optional hierarchy_limit is 1–8. Null server results remain unknown. Poll for results. Missing servers need lexical fallback. ')
     if default:
         chunks.append('task_context_bundle retrieves current exact source ranges, related tests and reference sections using variant CURRENT/REFERENCE/TASK/SEMANTIC and budget_bytes. '
                       'evidence_query finds retained receipt references using exact filters action/path/check_id/requirement_id/receipt_sha256 and the returned cursor. '

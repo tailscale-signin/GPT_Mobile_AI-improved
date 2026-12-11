@@ -456,6 +456,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val capability = client.capabilities(retainedConfig, forceRefresh = true)
         if (runId != null) check(capability.supportsDurableChat) { "This gateway does not support durable chat admission. Update it before sending this saved turn." }
         capability.requireJobReadiness()
+        capability.requireAcceptanceProtocol(options.acceptance)
         val principal = requireNotNull(capability.principalId)
         val identity = if (capability.conversationSync) history.identity(retainedConfig) else null
         check(identity == null || identity.principalId == principal) { "The authenticated gateway account changed before binding admission." }
@@ -510,7 +511,10 @@ class GatewayEngineeringRepository @Inject constructor(
                     check(taskScope != "implement" || request.acceptance.isNotEmpty()) { "Update the gateway to version 16 or configure explicit acceptance requirements before implementation. No job was submitted." }
                     request
                 }
-            }.also { request -> requireGatewayCommitPermission(objective, taskScope, request.acceptance) },
+            }.also { request ->
+                capability.requireAcceptanceProtocol(request.acceptance)
+                requireGatewayCommitPermission(objective, taskScope, request.acceptance)
+            },
             principalId = principal,
             executionSelection = selection,
             executionAdmission = admission,

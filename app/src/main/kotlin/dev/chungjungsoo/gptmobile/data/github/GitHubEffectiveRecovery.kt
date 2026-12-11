@@ -30,15 +30,17 @@ internal object GitHubEffectiveRecovery {
 
     fun resolve(report: JsonObject): Decision {
         val ledger = report["execution_ledger"] as? JsonObject
-        val original = report["original_failure"] as? JsonObject
+        val original = (report["original_failure"] as? JsonObject) ?: (report["blocked_reason"] as? JsonObject)
         val failure = report["verification_failure"] as? JsonObject
+        val gatewayFailure = (original ?: failure ?: report)["failure_classification"]
+        val gatewayClassification = GitHubCausalFailure.gatewayClassification(gatewayFailure as? JsonObject)
         val recoveryAttempt = (report["latest_recovery_failure"] as? JsonObject)
             ?: failure?.takeIf { it["failure_origin"] == JsonPrimitive("local_recovery") }
             ?: original?.takeIf { it["failure_origin"] == JsonPrimitive("local_recovery") }
         val currentRecoveryCode = report.text("current_failure_code").ifBlank { recoveryAttempt.text("recovery_code").ifBlank { recoveryAttempt.text("code") } }.ifBlank { report.text("failure_code") }
             .takeIf { it in dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.CODES }
         val layers = listOfNotNull(report, ledger, original, failure, recoveryAttempt)
-        val code = original.text("code").ifBlank { report.text("original_failure_code") }.ifBlank { report.text("failure_code") }.ifBlank { report.text("error_code") }.ifBlank { report.text("errorCode") }.ifBlank { report.text("reason_code") }.ifBlank { failure.text("code") }.ifBlank { failure.text("error_code") }
+        val code = original.text("code").ifBlank { original.text("error_code") }.ifBlank { report.text("original_failure_code") }.ifBlank { report.text("failure_code") }.ifBlank { report.text("error_code") }.ifBlank { report.text("errorCode") }.ifBlank { report.text("reason_code") }.ifBlank { failure.text("code") }.ifBlank { failure.text("error_code") }
         val codeCandidates = listOf(
             original.text("code"),
             original.text("error_code"),
@@ -55,6 +57,8 @@ internal object GitHubEffectiveRecovery {
         // Only a current typed cause can select transport recovery; never infer one from prose.
         val transportCode = code.takeIf { it in GitHubTransportRecovery.codes }
             ?: codeCandidates.firstOrNull { it in GitHubTransportRecovery.codes }.takeIf { code == "GITHUB_TASK_INCOMPLETE" }
+        val gatewayTaskAction = GatewayEngineeringPrerequisites.taskRecoveryAction(code)
+            ?: codeCandidates.firstNotNullOfOrNull(GatewayEngineeringPrerequisites::taskRecoveryAction).takeIf { code == "GITHUB_TASK_INCOMPLETE" }
         val blockedExtractionAction = (listOf(report.text("current_failure_code"), report.text("failure_code"), report.text("reason_code"), failure.text("code")) + codeCandidates)
             .firstNotNullOfOrNull(blockedExtractionActions::get)
         val rejectedPlanAction = if (original == null) {
@@ -121,11 +125,13 @@ internal object GitHubEffectiveRecovery {
         return when {
             (ledger?.get("unresolved_remote_outcomes") as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true ||
                 anyTrue("requires_reconciliation") ||
+                (gatewayFailure as? JsonObject)?.get("requires_reconciliation") == JsonPrimitive(true) ||
                 action == "RECONCILE_REMOTE_OUTCOME" ||
-                code in setOf("PROVIDER_WAIT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "GATEWAY_OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED") ->
+                code in GitHubCausalFailure.uncertainOutcomeCodes ->
                 Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write")
             blockedGitHubAdmission ||
                 report["task_outcome"] == JsonPrimitive("CONFIGURATION_INVALIDATED") ||
+                gatewayClassification.text("category") in setOf("AUTHENTICATION", "AUTHORIZATION") ||
                 code in setOf("DISPATCH_POLICY_CHANGED", "PERMISSION_REVOKED", "PERMISSION_DENIED", "AUTH_REQUIRED", "AUTH_FAILED", "AUTH_FAILURE") ||
                 action in setOf("RESTORE_AUTHORIZED_CONFIGURATION", "REFRESH_CHANGED_AUTHORITY") ->
                 Decision(Kind.REFRESH_AUTHORITY, "RESTORE_AUTHORIZED_CONFIGURATION", "Review changed authority")
@@ -141,6 +147,11 @@ internal object GitHubEffectiveRecovery {
             // Durable completion supersedes a retained provider cooldown. Current
             // authority, approval and uncertain-outcome blockers above still win.
             verifiedCompletion -> Decision(Kind.NONE, "NONE", "Completed")
+            // Host failure classifications describe retained work; they cannot
+            // grant a fresh dispatch, time window, model fallback or mutation replay.
+            gatewayTaskAction != null -> inspection(gatewayTaskAction)
+            gatewayFailure != null && gatewayClassification == null -> inspection("REVIEW_RETAINED_EVIDENCE")
+            gatewayClassification != null -> inspection(gatewayClassification.text("recovery_action"))
             // A retained earlier extraction failure cannot renew a current blocked
             // repair or replace its concrete next action with generic verification.
             blockedExtractionAction != null -> inspection(blockedExtractionAction)

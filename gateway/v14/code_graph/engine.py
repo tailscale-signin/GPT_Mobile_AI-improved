@@ -15,6 +15,7 @@ from v14.engineering_crypto import EngineeringCipher
 from . import SCHEMA_VERSION, EXTRACTOR_VERSION
 from .extract import identity
 from . import fragments as fragment_storage
+from .hierarchy import CODEOWNERS_FILES, summarize
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
 MAX_PULL_INVENTORY_BYTES = 16 * 1024 * 1024
@@ -125,7 +126,7 @@ class GraphStore:
                 version = fragment.get('version')
                 if version == EXTRACTOR_VERSION:
                     compatible[path] = fragment
-                elif EXTRACTOR_VERSION == 7 and version in (4, 5, 6):
+                elif EXTRACTOR_VERSION == 8 and version in (4, 5, 6, 7) and path not in CODEOWNERS_FILES:
                     if (version < 6 and path.lower().endswith('.py') and fragment.get('status') == 'failed' and
                             any(warning in {'SyntaxError: source could not be fully parsed',
                                             'IndentationError: source could not be fully parsed',
@@ -133,7 +134,7 @@ class GraphStore:
                         continue
                     compatible[path] = dict(fragment, version=EXTRACTOR_VERSION)
             value['fragments'] = compatible
-            # v7 admits .mts, .cts and .cjs files. Refresh the tree even
+            # v8 admits CODEOWNERS at GitHub-recognized paths. Refresh the tree even
             # when all existing file fragments can be reused.
             if refresh_summary:
                 self._save_summary(db, namespace, value, row[2])
@@ -742,6 +743,11 @@ class Graph:
                 'truncated': truncated, 'confidence': 'SOURCE_CANDIDATES',
                 'required_ci_unchanged': True, 'runtime_verified': False}
 
+    def hierarchy(self):
+        if not hasattr(self, '_hierarchy'):
+            self._hierarchy = summarize(self)
+        return self._hierarchy
+
     def architecture(self):
         dependencies = collections.defaultdict(set)
         for edge in self.edges:
@@ -853,14 +859,32 @@ class Graph:
         architecture = self.architecture()
         lines = ['# Repository architecture', '', self.snapshot['repository'] + ' at `' + self.snapshot['sha'] + '`', '',
                  'Generated from indexed source relationships. This is not runtime or test evidence.', '']
-        for group in architecture['communities'][:20]:
-            lines.extend(['## ' + group['name'].replace('\n', ' '), ''])
-            for path in group['files'][:25]:
-                nodes = [n for n in self.nodes.values() if n['path'] == path and n['kind'] != 'file']
-                first = next((n for n in self.nodes.values() if n['path'] == path), None)
-                if first:
-                    lines.append('- [' + path.replace('[', '').replace(']', '') + '](' + first['url'] + '): ' + ', '.join(n['name'] for n in nodes[:6]))
+        summary = self.hierarchy()
+        directories = [row for row in summary['records'] if row['kind'] == 'directory']
+        files = collections.defaultdict(list)
+        for row in summary['records']:
+            if row['kind'] == 'file':
+                files[row['parent_id']].append(row)
+        rendered = 0
+        for directory in directories[:48]:
+            title = directory['path'].replace('\n', ' ').replace('`', '')
+            depth = min(5, directory['path'].count('/') + (1 if title == '.' else 2))
+            lines.extend(['#' * (depth + 1) + ' ' + title, '',
+                          str(directory['file_count']) + ' eligible files; ' + str(directory['symbol_count']) +
+                          ' indexed declarations. States: ' + ', '.join(str(v) + ' ' + k for k, v in sorted(directory['file_statuses'].items())) + '.', ''])
+            entries = files[directory['id']]
+            for row in entries[:12]:
+                path = row['path'].replace('[', '').replace(']', '').replace('\n', ' ')
+                names = ', '.join(node['name'].replace('\n', ' ') for node in row['symbol_samples'])
+                detail = names or row['status']
+                if row['omitted_symbols']:
+                    detail += '; ' + str(row['omitted_symbols']) + ' more declarations'
+                lines.append('- [' + path + '](' + row['source']['url'] + '): ' + detail)
+                rendered += 1
             lines.append('')
+        omitted_files = summary['totals'].get('file', 0) - rendered
+        if omitted_files:
+            lines.extend([str(omitted_files) + ' file entries omitted from this preview; use the hierarchy action for complete bounded pages.', ''])
         links = [(a, b) for a, targets in architecture['dependencies'].items() for b in targets][:30]
         labels = sorted({p for link in links for p in link})
         lines += ['## Dependency paths', '', '```mermaid', 'flowchart TD']
@@ -870,7 +894,12 @@ class Graph:
         for a, b in links:
             lines.append(f'  n{labels.index(a)} --> n{labels.index(b)}')
         lines += ['```', '']
-        return {'markdown': '\n'.join(lines), 'partial_document': len(architecture['communities']) > 20 or len(labels) >= 30}
+        return {'markdown': '\n'.join(lines),
+                'partial_document': bool(omitted_files or len(directories) > 48 or
+                                         len(links) < sum(len(v) for v in architecture['dependencies'].values()) or
+                                         not summary['coverage']['coverage_complete'] or
+                                         any(row.get('omitted_symbols', 0) for row in summary['records'])),
+                'omitted_file_entries': omitted_files, 'hierarchy_action': 'hierarchy'}
 
 
 def is_test(path):

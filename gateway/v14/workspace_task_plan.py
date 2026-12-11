@@ -7,6 +7,7 @@ import hashlib
 import re
 
 from v14.execution_binding import fingerprint
+from v14.acceptance_dependencies import package_dependencies
 from v14.workspace_process import identifier
 from v14.workspace_workers import ROLES
 
@@ -109,6 +110,7 @@ def status(job, backend=None, *, receipts=None):
             observed.add(item['id'])
         rows.append(dict(item, state=state, ready=state == 'PENDING' and dependencies_observed))
     return {'state': 'CURRENT' if current else 'STALE', 'head_sha': plan['head_sha'],
+            'plan_revision': plan.get('revision', 0), 'replan_count': len(plan.get('revisions', [])),
             'items': rows, 'completed': sum(row['state'] == 'EVIDENCE_OBSERVED' for row in rows),
             'total': len(rows), 'completion_authority': False,
             'coverage': 'Observed mapped behavior cases; final exact-patch and publication gates remain required'}
@@ -272,19 +274,50 @@ def act(job, action, backend=None):
                 raise ValueError('Choose up to sixteen distinct dependency IDs')
             if not requirements:
                 raise ValueError('Every work package must map to at least one accepted requirement')
-            rows.append(dict(id=name, requirement_ids=requirements, depends_on=dependencies, paths=paths,
+            rows.append(dict(id=name, requirement_ids=list(requirements), depends_on=list(dependencies), paths=list(paths),
                              role=role, state='PENDING', receipt_ids=[]))
             seen.add(name)
         if set(accepted) - {key for row in rows for key in row['requirement_ids']}:
             raise ValueError('Every accepted requirement must remain covered by the task plan')
-        rows = dependency_order(rows)
-        plan = dict(head_sha=data['head_sha'], binding=identity(job), settings_binding=settings_binding(job['request']), items=rows)
+        rows = dependency_order(package_dependencies(rows, accepted))
+        plan = dict(head_sha=data['head_sha'], binding=identity(job), settings_binding=settings_binding(job['request']),
+                    items=rows, revision=0)
         previous = data.get('workspace_task_plan')
         if previous:
             shape = lambda item: {key: item[key] for key in ('id', 'requirement_ids', 'depends_on', 'paths', 'role')}
-            if not current_plan(job, previous) or list(map(shape, previous['items'])) != list(map(shape, rows)):
+            if not current_plan(job, previous):
                 raise ValueError('The existing task plan has different scope; start a new revision-bound job')
+            expected = action.get('expected_plan_revision')
+            if 'expected_plan_revision' in action and (type(expected) is not int or expected != previous.get('revision', 0)):
+                raise ValueError('Task plan changed; read its current revision before replanning')
+            if list(map(shape, previous['items'])) != list(map(shape, rows)):
+                reason = action.get('reason')
+                if (type(expected) is not int or expected != previous.get('revision', 0)
+                        or not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 400
+                        or any(ord(char) < 32 for char in reason)):
+                    raise ValueError('Replanning needs the current plan revision and a bounded evidence-based reason')
+                history = previous.get('revisions', [])
+                if len(history) >= 32:
+                    raise ValueError('Task plan revision budget exhausted; retained history was not discarded')
+                effective = status(job, backend)
+                preserved = {row['id']: row for row in effective['items'] if row['state'] == 'EVIDENCE_OBSERVED'}
+                replacements = {row['id']: row for row in rows}
+                if any(key not in replacements or shape(row) != shape(replacements[key]) for key, row in preserved.items()):
+                    raise ValueError('Replanning cannot remove or change a package with current verified evidence')
+                for row in rows:
+                    if row['id'] in preserved:
+                        saved = next(item for item in previous['items'] if item['id'] == row['id'])
+                        row.update(copy.deepcopy(saved))
+                plan['revision'] = previous.get('revision', 0) + 1
+                plan['revisions'] = copy.deepcopy(history) + [{
+                    'revision': plan['revision'], 'reason': reason.strip(),
+                    'previous_shape_sha256': fingerprint(list(map(shape, previous['items']))),
+                    'current_shape_sha256': fingerprint(list(map(shape, rows))),
+                    'preserved_packages': sorted(preserved)}]
+                data['workspace_task_plan'] = plan
         else:
+            if 'expected_plan_revision' in action:
+                raise ValueError('No retained task plan exists to revise')
             data['workspace_task_plan'] = plan
     elif action['action'] == 'task_plan_complete':
         plan = data.get('workspace_task_plan')

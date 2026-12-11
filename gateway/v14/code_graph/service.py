@@ -26,7 +26,7 @@ from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
                      'diff', 'diagnose', 'contracts', 'prs', 'note', 'notes', 'requirements', 'wiki', 'metrics',
-                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory'})
+                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory', 'hierarchy'})
 PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider'}
 
 
@@ -538,7 +538,7 @@ class GraphService:
                     if descriptor or any(path.endswith(('.kt', '.java')) for path in all_paths):
                         result['compiler_impact'] = self.compiler_evidence.impact(
                             namespace, snapshot, paths, selected, depth, request.get('limit', 30), descriptor=descriptor)
-            elif action == 'architecture':
+            elif action in {'architecture', 'hierarchy'}:
                 result = graph_page(graph, namespace, request, {'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head})
             elif action == 'diff':
                 base_sha = request.get('base_sha', '')

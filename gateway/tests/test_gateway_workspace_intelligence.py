@@ -304,6 +304,109 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         receipt = {'check_id': name, 'receipt_sha256': name, 'head_sha': 'a' * 40, 'patch_identity': patch_id}
         self.job['data'].setdefault('workspace_receipts', []).append(receipt)
 
+    def test_plan_derives_accepted_prerequisites_even_if_the_model_omits_them(self):
+        self.job['request']['acceptance'][1]['depends_on'] = ['r1']
+        self.observe_check('proof', ['test.one'])
+        plan = [{'id': 'dependent', 'requirement_ids': ['r2']},
+                {'id': 'first', 'requirement_ids': ['r1']}]
+        original = copy.deepcopy(plan)
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        self.assertEqual(original, plan)
+        self.assertEqual(['first', 'dependent'], [row['id'] for row in result['items']])
+        self.assertEqual(['first'], result['items'][1]['depends_on'])
+        self.assertFalse(result['items'][1]['ready'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': 'first', 'receipt_sha256': ['proof']})
+        restored = json.loads(json.dumps(self.job))
+        self.assertTrue(workspace_task_plan.status(restored)['items'][1]['ready'])
+        self.assertEqual('dependent', workspace_task_plan.next_work(restored)['id'])
+        plan[0]['requirement_ids'].clear()
+        self.assertEqual(['r2'], restored['data']['workspace_task_plan']['items'][1]['requirement_ids'])
+        self.assertEqual(['r2'], self.job['data']['workspace_task_plan']['items'][1]['requirement_ids'])
+
+    def test_collapsed_prerequisites_cannot_create_a_cyclic_work_graph(self):
+        self.job['request']['acceptance'][1]['depends_on'] = ['r1']
+        with self.assertRaisesRegex(ValueError, 'acyclic'):
+            workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+                {'id': 'first', 'requirement_ids': ['r1'], 'depends_on': ['dependent']},
+                {'id': 'dependent', 'requirement_ids': ['r2']}]})
+        self.assertNotIn('workspace_task_plan', self.job['data'])
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'both', 'requirement_ids': ['r1', 'r2']}]})
+        self.assertTrue(result['items'][0]['ready'])
+
+    def test_replan_preserves_current_completed_packages_and_original_authority(self):
+        self.job['request']['acceptance'][1]['depends_on'] = ['r1']
+        self.observe_check('proof', ['test.one'])
+        plan = [{'id': 'first', 'requirement_ids': ['r1']},
+                {'id': 'dependent', 'requirement_ids': ['r2']}]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': 'first', 'receipt_sha256': ['proof']})
+        request = copy.deepcopy(self.job['request'])
+        changed = [plan[0], dict(plan[1], paths=['src/b.py'])]
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': changed,
+            'expected_plan_revision': 0, 'reason': 'Observed the implementation in src/b.py'})
+        self.assertEqual(1, result['plan_revision'])
+        self.assertEqual(1, result['completed'])
+        self.assertEqual(['proof'], result['items'][0]['receipt_ids'])
+        self.assertTrue(result['items'][1]['ready'])
+        restored = json.loads(json.dumps(self.job))
+        self.assertEqual(request, restored['request'])
+        self.assertEqual(1, workspace_task_plan.status(restored)['completed'])
+        history = restored['data']['workspace_task_plan']['revisions']
+        self.assertEqual(['first'], history[0]['preserved_packages'])
+        self.assertNotEqual(history[0]['previous_shape_sha256'], history[0]['current_shape_sha256'])
+        before = copy.deepcopy(restored['data'])
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            workspace_task_plan.act(restored, {'action': 'task_plan', 'items': changed,
+                'expected_plan_revision': 0, 'reason': 'Duplicate stale command'})
+        self.assertEqual(before, restored['data'])
+
+    def test_replan_rejects_removed_verified_packages_and_unapproved_requirement_changes(self):
+        self.observe_check('proof', ['test.one'])
+        plan = [{'id': 'first', 'requirement_ids': ['r1']}, {'id': 'next', 'requirement_ids': ['r2']}]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': 'first', 'receipt_sha256': ['proof']})
+        before = copy.deepcopy(self.job['data'])
+        alternatives = [[{'id': 'merged', 'requirement_ids': ['r1', 'r2']}],
+                        [dict(plan[0], paths=['src/a.py']), plan[1]],
+                        [plan[0], dict(plan[1], requirement_ids=['unapproved'])]]
+        for rows in alternatives:
+            with self.assertRaises(ValueError):
+                workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': rows,
+                    'expected_plan_revision': 0, 'reason': 'Replan'})
+            self.assertEqual(before, self.job['data'])
+
+    def test_replan_requires_revision_reason_and_bounded_history(self):
+        plan = [{'id': 'both', 'requirement_ids': ['r1', 'r2']}]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        changed = [dict(plan[0], paths=['src/a.py'])]
+        for extra in ({}, {'expected_plan_revision': True, 'reason': 'Changed'},
+                      {'expected_plan_revision': 0}, {'expected_plan_revision': 0, 'reason': ' '}):
+            with self.assertRaises(ValueError):
+                workspace_task_plan.act(self.job, dict(action='task_plan', items=changed, **extra))
+        for revision in range(32):
+            changed = [dict(plan[0], paths=['src/a.py' if revision % 2 == 0 else 'src/b.py'])]
+            result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': changed,
+                'expected_plan_revision': revision, 'reason': 'Observed changed source selection'})
+            self.assertEqual(revision + 1, result['plan_revision'])
+        with self.assertRaisesRegex(ValueError, 'budget'):
+            workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan,
+                'expected_plan_revision': 32, 'reason': 'A further revision'})
+        self.assertEqual(32, len(self.job['data']['workspace_task_plan']['revisions']))
+
+    def test_replan_does_not_keep_superseded_completion_evidence(self):
+        self.observe_check('proof', ['test.one'])
+        plan = [{'id': 'first', 'requirement_ids': ['r1']}, {'id': 'next', 'requirement_ids': ['r2']}]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': 'first', 'receipt_sha256': ['proof']})
+        self.job['data']['workspace_checks']['proof']['status'] = 'FAILED'
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan',
+            'items': [dict(plan[0], paths=['src/a.py']), plan[1]],
+            'expected_plan_revision': 0, 'reason': 'The previous candidate failed its repeated check'})
+        self.assertEqual(0, result['completed'])
+        self.assertEqual([], result['items'][0]['receipt_ids'])
+        self.assertEqual('PENDING', result['items'][0]['state'])
+
     def test_next_work_uses_admitted_dependencies_and_current_receipts_without_a_new_check(self):
         plan = [{'id': 'first', 'requirement_ids': ['r1']},
                 {'id': 'dependent', 'requirement_ids': ['r2'], 'depends_on': ['first']}]

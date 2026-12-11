@@ -27,7 +27,7 @@ from v14.graph_context import public_graph_receipt
 from v14.engineering_artifacts import EngineeringArtifacts
 from v14.engineering_backup import ENGINEERING_RETAINED_HISTORY_LIMIT, history_capacity, history_schema
 from v14.engineering_operations import EngineeringOperations
-from v14.engineering_recovery import CONTINUOUS_SESSIONS, SESSION_REPAIRS, SESSION_STEPS, continuous_progress, retry_summary
+from v14.engineering_recovery import CONTINUOUS_SESSIONS, SESSION_REPAIRS, SESSION_STEPS, continuous_progress, retry_summary, record_workspace_progress, progress_summary, classify_failure
 from v14.engineering_defaults import EXECUTION_BUDGET_LIMITS, new_request_defaults, retained_request_defaults, effective_execution_budget
 from v14.engineering_batch_policy import authorize_request, load_policy as load_batch_policy
 from v14.engineering_batch_plan import new_plan, claimed as batch_claimed, transition as batch_transition, control_transition as batch_control, summary as batch_summary
@@ -227,7 +227,7 @@ def validate_request(request):
         raise ValueError('At most 256 explicit acceptance requirements are supported')
     ids = set()
     for requirement in acceptance:
-        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence', 'type', 'phase'}:
+        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence', 'type', 'phase', 'depends_on'}:
             raise ValueError('Acceptance needs id, paths and checks')
         kind = criterion_type(requirement)
         if not isinstance(kind, str) or kind not in CRITERION_TYPES:
@@ -256,6 +256,8 @@ def validate_request(request):
         if any(path.startswith('/') or '\\' in path or any(part in {'', '.', '..', '.git'} for part in path.split('/')) for path in requirement['paths']):
             raise ValueError('Acceptance paths must be repository-relative files')
     if acceptance:
+        from v14.acceptance_dependencies import ordered
+        ordered(acceptance)
         result['acceptance'] = acceptance
     if type(result.get('chat_id', 0)) is not int or result.get('chat_id', 0) < 0:
         raise ValueError('Invalid conversation')
@@ -633,6 +635,8 @@ class EngineeringStore:
         if not previous.get('recovery_of'):
             self.transfer_budget(db, previous, successor, now, previous['deadline'])
         successor['stalls'] = previous['stalls']
+        if data.get('substantive_progress'):
+            successor['data']['substantive_progress'] = deepcopy(data['substantive_progress'])
         if previous.get('execution_session') and resumed['duration_hours'] == 0 and not previous.get('recovery_of'):
             successor['execution_session'] = deepcopy(previous['execution_session'])
         if data.get('user_instructions'):
@@ -1941,7 +1945,16 @@ class EngineeringService:
                     job['data']['changes'] = []
                     phase = 'REVIEW'
                 elif phase == 'IMPLEMENT' and output.get('workspace_continue'):
-                    phase = 'IMPLEMENT'
+                    if record_workspace_progress(job, output):
+                        phase = 'NEEDS_INPUT'
+                        job['approval'] = None
+                        job['message'] = 'Six workspace actions supplied no new observation. The accepted objective and prior evidence are retained; review the next strategy before continuing.'
+                        job['data']['blocked_reason'] = {
+                            'code': 'ENGINEERING_NO_SUBSTANTIVE_PROGRESS', 'retryable': False,
+                            'failed_stage': 'IMPLEMENT', 'recovery_action': 'REVIEW_NEXT_STRATEGY',
+                            'progress': progress_summary(job)}
+                    else:
+                        phase = 'IMPLEMENT'
                 elif phase == 'IMPLEMENT':
                     patch = digest(output.get('changes', []))
                     if not output.get('changes') or patch in job['patches']:
@@ -2041,6 +2054,12 @@ class EngineeringService:
                 # cooldown remains authoritative without inventing a status.
                 recovery_delay = max(recovery_delay, error.retry_after_seconds)
             transient = recovery_delay is not None
+            classification = classify_failure(error, http_status=http_status, transient=transient,
+                rate_limited=rate_limited, model_readiness=model_readiness_wait,
+                backend_readiness=backend_readiness_wait, host_interrupted=host_interrupted,
+                requires_reconciliation=mutation and not before_dispatch)
+            job['data']['last_failure'] = dict(classification, stage=job['state'], revision=job['revision'])
+            output['failure_classification'] = classification
             # Before-dispatch recovery can retry safely. A dispatched mutation
             # must still reconcile, even when its error looks transient.
             deferred_write = before_dispatch and (rate_limited or transient or readiness_wait or host_interrupted)
@@ -2071,6 +2090,17 @@ class EngineeringService:
                 else:
                     phase = 'NEEDS_INPUT'
                     job['message'] = 'A write could not be confirmed. Reconcile its remote outcome before continuing.'
+                    # Publish the current uncertainty through the job contract
+                    # consumed by clients, not only the historical failure or
+                    # physical journal. A stale prerequisite cannot hide it.
+                    code = 'EXECUTION_OPERATION_UNKNOWN_OUTCOME'
+                    job['data']['blocked_reason'] = {
+                        'code': code, 'failed_stage': job['state'],
+                        'recovery_action': 'RECONCILE_REMOTE_OUTCOME',
+                        'requires_reconciliation': True, 'retryable': False,
+                        'resume_allowed': False, 'request_replay_allowed': False}
+                    output.update(error_code=code, retryable=False, requires_reconciliation=True,
+                                  recovery_action='RECONCILE_REMOTE_OUTCOME')
             elif host_interrupted:
                 if previous_wait:
                     job['provider_wait'] = previous_wait
@@ -2129,6 +2159,13 @@ class EngineeringService:
                 phase = 'NEEDS_INPUT'
                 job['message'] = str(error)
                 job['data']['blocked_reason'] = {'code': error.code, 'retryable': False, 'binding_id': job['request'].get('execution_binding_id')}
+            elif classification['category'] == 'DURABLE_STORAGE':
+                phase = 'NEEDS_INPUT'
+                code = 'ENGINEERING_DURABLE_STORAGE_UNAVAILABLE'
+                job['message'] = 'Durable storage needs repair before work can continue. Retained operation receipts and the original acceptance criteria remain required.'
+                job['data']['blocked_reason'] = {'code': code, 'retryable': False,
+                                                'recovery_action': classification['recovery_action']}
+                output.update(error_code=code, retryable=False)
             elif (isinstance(error, (PermissionError, ValueError, TypeError, InterruptedError)) or
                   not transient and http_status is not None and 400 <= http_status < 500):
                 # Definitive authorization/contract failures cannot be repaired by
@@ -2177,6 +2214,8 @@ class EngineeringService:
                     phase = 'NEEDS_INPUT'
                     job['data']['blocked_reason'] = dict(output)
                     job['message'] = 'Connection recovery reached the accepted limits. Confirmed work is retained.'
+            if phase == 'NEEDS_INPUT' and isinstance(job['data'].get('blocked_reason'), dict):
+                job['data']['blocked_reason']['failure_classification'] = classification
         if output and 'error_type' not in output:
             job['connection_retries'] = 0
             job['stalls'] = 0
@@ -2358,6 +2397,7 @@ def public_job(job):
             'provider_retry_at': wait.get('retry_at'),
             'provider_retry_source': active_retry.get('source'), 'provider_retry_attempts': active_retry.get('attempts'),
             'retry': retry_summary(job), 'continuous_progress': continuous_progress(job),
+            'substantive_progress': progress_summary(job),
             'execution_mode': job['request'].get('execution_mode', 'standard'),
             'context_variant': job['request'].get('context_variant', 'TASK'),
             'next_action_policy': job['request'].get('next_action_policy', 'LEGACY'),
@@ -2405,4 +2445,5 @@ def public_job(job):
             'execution_budget_receipt': data.get('execution_budget_receipt'),
             'graph_retrieval': public_graph_receipt(data.get('graph_retrieval')),
             'blocked_reason': data.get('blocked_reason'), 'latest_operation': data.get('latest_operation'),
+            'last_failure': data.get('last_failure'),
             'final_report': data.get('final_report')}

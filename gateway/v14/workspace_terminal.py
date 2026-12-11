@@ -165,7 +165,7 @@ def act(backend, job, action):
         if state is None:
             raise ValueError('Workspace interrupted. The container no longer exists; commands were not replayed.')
         if kind == 'code_intelligence':
-            query = {k: action[k] for k in ('language', 'operation', 'path', 'line', 'column', 'new_name') if k in action}
+            query = {k: action[k] for k in ('language', 'operation', 'path', 'line', 'column', 'new_name', 'hierarchy_cursor', 'hierarchy_limit') if k in action}
             action = dict(query, action='code_intelligence', process_id=workspace_process.identifier(action.get('process_id')),
                           workspace_identity=saved['identity'], source_sha=head)
         if action.get('action') == 'terminal_start':

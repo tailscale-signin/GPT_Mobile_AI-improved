@@ -45,12 +45,19 @@ data class GatewayEngineeringCapabilities(
     @SerialName("execution_budget_limits") val executionBudgetLimits: GatewayEngineeringBudget? = null,
     @SerialName("execution_batch") val executionBatch: GatewayIntegrationBatchCapability? = null,
     @SerialName("next_action_policy_protocol") val nextActionPolicyProtocol: Int = 0,
-    @SerialName("typed_acceptance_protocol") val typedAcceptanceProtocol: Int = 0
+    @SerialName("typed_acceptance_protocol") val typedAcceptanceProtocol: Int = 0,
+    @SerialName("acceptance_dependencies_protocol") val acceptanceDependenciesProtocol: Int = 0
 ) {
     val supportsFullBatch: Boolean get() = executionBatch?.let {
         it.protocolVersion == 1 && it.fullEnabled && "full" in it.modes
     } == true
     val supportsDurableChat: Boolean get() = taskScopeProtocol == 1 && taskScopes.containsAll(listOf("read", "plan", "implement")) && conversationSync && durableDetach
+
+    internal fun requireAcceptanceProtocol(acceptance: List<GatewayEngineeringAcceptance>) {
+        check(acceptance.none { it.dependsOn.isNotEmpty() } || acceptanceDependenciesProtocol == 1) {
+            "Update the selected Gateway to preserve accepted requirement prerequisites before starting this job."
+        }
+    }
 
     /** A valid capability HTTP response is not evidence that a dependent job was admitted. */
     fun requireJobReadiness(savedResultsOnly: Boolean = false) {
@@ -165,7 +172,8 @@ data class GatewayEngineeringChecks(
 data class GatewayEngineeringSettings(@EncodeDefault val durationHours: Int = 24, val repairAttempts: Int = 5, val acceptance: List<GatewayEngineeringAcceptance> = emptyList(), val executionBudget: GatewayEngineeringBudget? = null) {
     init {
         require(durationHours in setOf(0, 3, 6, 12, 24) && repairAttempts in 1..5)
-        require(acceptance.size <= 32 && acceptance.map { it.id }.distinct().size == acceptance.size)
+        require(acceptance.size <= 32)
+        requireGatewayAcceptanceDependencies(acceptance)
     }
 }
 
@@ -176,10 +184,13 @@ data class GatewayEngineeringAcceptance(
     val checks: List<String>,
     val evidence: List<GatewayRequirementEvidence> = emptyList(),
     val type: String = "SOURCE_CHANGE",
-    val phase: String = "PRE_MERGE"
+    val phase: String = "PRE_MERGE",
+    @SerialName("depends_on") val dependsOn: List<String> = emptyList()
 ) {
     init {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
+        require(dependsOn.size <= 32 && dependsOn.distinct().size == dependsOn.size)
+        require(dependsOn.all { it != id && it.matches(Regex("[A-Za-z0-9_-]{1,80}")) })
         require(type in setOf("SOURCE_CHANGE", "BEHAVIOR_VERIFICATION", "REMOTE_ACTION", "DEVICE_QUALIFICATION", "RELEASE_PUBLICATION"))
         require(phase in setOf("PRE_MERGE", "POST_MERGE") && (phase != "POST_MERGE" || type !in setOf("SOURCE_CHANGE", "BEHAVIOR_VERIFICATION")))
         require(paths.size in (if (type == "SOURCE_CHANGE") 1 else 0)..32 && checks.size in 1..32)
@@ -194,6 +205,24 @@ data class GatewayEngineeringAcceptance(
             }
             require(evidence.isNotEmpty() && evidence.all { it.kind == kind })
         }
+    }
+}
+
+internal fun requireGatewayAcceptanceDependencies(requirements: List<GatewayEngineeringAcceptance>) {
+    require(requirements.size <= 256)
+    val byId = requirements.associateBy { it.id }
+    require(byId.size == requirements.size)
+    for (requirement in requirements) {
+        require(requirement.dependsOn.all { it in byId })
+        require(requirement.phase != "PRE_MERGE" || requirement.dependsOn.none { byId.getValue(it).phase == "POST_MERGE" })
+    }
+    val pending = byId.toMutableMap()
+    val observed = mutableSetOf<String>()
+    while (pending.isNotEmpty()) {
+        val ready = pending.filterValues { observed.containsAll(it.dependsOn) }.keys
+        require(ready.isNotEmpty()) { "Acceptance dependencies must be acyclic" }
+        observed.addAll(ready)
+        ready.forEach { pending.remove(it) }
     }
 }
 
@@ -237,7 +266,11 @@ data class GatewayEngineeringRequest(
     @SerialName("context_variant") val contextVariant: GitHubContextVariant? = null,
     @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null,
     @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null
-)
+) {
+    init {
+        requireGatewayAcceptanceDependencies(acceptance)
+    }
+}
 
 /** Exact observed PR identity; it never authorizes a merge or a branch change. */
 @Serializable

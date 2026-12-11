@@ -9,6 +9,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringModelsTest {
+    @Test fun acceptedPrerequisitesSurviveWireRecoveryAndRejectInvalidGraphs() {
+        val first = GatewayEngineeringAcceptance("first", listOf("file"), listOf("tests"))
+        val next = GatewayEngineeringAcceptance("next", listOf("file"), listOf("tests"), dependsOn = listOf("first"))
+        val request = GatewayEngineeringRequest("owner/repo", "feature/job", "main", "Implement both", "local", chatId = 1, requestId = "stable", acceptance = listOf(next, first))
+        val restored = Json.decodeFromString<GatewayEngineeringRequest>(Json.encodeToString(request))
+        assertEquals(listOf("first"), restored.acceptance.first().dependsOn)
+        val legacy = GatewayEngineeringCapabilities("gateway", 1)
+        legacy.requireAcceptanceProtocol(listOf(first))
+        assertTrue(runCatching { legacy.requireAcceptanceProtocol(restored.acceptance) }.isFailure)
+        legacy.copy(acceptanceDependenciesProtocol = 1).requireAcceptanceProtocol(restored.acceptance)
+        assertFalse(Json.encodeToString(first).contains("depends_on"))
+        assertTrue(runCatching { first.copy(dependsOn = listOf("first")) }.isFailure)
+        assertTrue(runCatching { next.copy(dependsOn = listOf("first", "first")) }.isFailure)
+        assertTrue(runCatching { request.copy(acceptance = listOf(next)) }.isFailure)
+        assertTrue(runCatching { request.copy(acceptance = listOf(first.copy(dependsOn = listOf("next")), next)) }.isFailure)
+        val released = GatewayEngineeringAcceptance("released", emptyList(), listOf("tests"), listOf(GatewayRequirementEvidence("artifact", "package.zip")), "RELEASE_PUBLICATION", "POST_MERGE")
+        assertTrue(runCatching { request.copy(acceptance = listOf(first.copy(dependsOn = listOf("released")), released)) }.isFailure)
+        assertEquals(request.acceptance, restored.acceptance)
+    }
+
     @Test fun exactVerificationPreflightSurvivesSerializedAdmissionWithoutInventingAChange() {
         val behavior = GatewayEngineeringAcceptance("verify", emptyList(), listOf("tests"), type = "BEHAVIOR_VERIFICATION")
         val request = GatewayEngineeringRequest("owner/repo", "feature/job", "main", "Verify without committing", "local", chatId = 1, requestId = "original-command", sourceBranch = "feature/job", sourceSha = "a".repeat(40))

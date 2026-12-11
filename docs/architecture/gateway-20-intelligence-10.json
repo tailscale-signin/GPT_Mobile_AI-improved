@@ -1602,7 +1602,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "rate-resume",
-            "ci-source-quota"
+            "ci-source-quota",
+            "github-independent-quota-cooldowns"
           ]
         },
         {
@@ -1615,7 +1616,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "public-file-quota",
-            "public-file-bounded-cooldown"
+            "public-file-bounded-cooldown",
+            "github-independent-quota-cooldowns"
           ]
         },
         {
@@ -6366,6 +6368,16 @@
         "gateway/v14/engineering.py": "aff85b0fc9a050e7e38ef7a72a369ebceb82e9dfe43cfe11248f6d3b952f97fc",
         "gateway/v14/engineering_backend.py": "50dc9cebb1fb9dca1d0fa6c8f3f1dffdcd15b090a4bc33349bfd4fcdec5d09f1"
       }
+    },
+    "github-independent-quota-cooldowns": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_mixed_throttle_keeps_resource_reset_and_credential_wait_across_restart",
+      "scope": "A simulated GitHub response with a resource reset and explicit Retry-After retains both deadlines in SQLite. After restart, the credential-wide wait fences other workloads and expires independently of the exhausted resource.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "1f54f07c3b63f09f7b551cac52f35432bc87b151ac3bc2a01e4b4c11af2a5f7d",
+        "gateway/v14/github_api_governor.py": "0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -6592,7 +6604,8 @@
       "related_host_evidence": [
         "rate-resume",
         "public-quota-resume",
-        "public-quota-http"
+        "public-quota-http",
+        "github-independent-quota-cooldowns"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },

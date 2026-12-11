@@ -173,6 +173,52 @@ class GovernorTests(unittest.TestCase):
             with second.lease('one', resource='search'), first.lease('one'):
                 pass
 
+    def test_mixed_throttle_keeps_resource_reset_and_credential_wait_across_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cooldowns.sqlite3'
+
+            def transaction(fn):
+                db = sqlite3.connect(path)
+                try:
+                    with db:
+                        return fn(db)
+                finally:
+                    db.close()
+
+            wall = 1_800_000_000
+            for seconds in (45, 180):
+                with self.subTest(retry_after=seconds):
+                    token = 'test-credential-' + str(seconds)
+                    elapsed = [0.0]
+                    retained = DurableGitHubCooldowns(transaction)
+                    before = GitHubApiGovernor(clock=lambda: elapsed[0], wall=lambda: wall + elapsed[0], cooldowns=retained)
+                    before.observe(token, 429, {'Retry-After': str(seconds), 'X-RateLimit-Resource': 'search',
+                                               'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': str(wall + 120)})
+                    self.assertEqual({'search': wall + 120, 'account': wall + seconds},
+                                     retained.load(before._identity(token), wall))
+                    elapsed[0] = 15
+                    after = GitHubApiGovernor(clock=lambda: elapsed[0] - 15, wall=lambda: wall + elapsed[0], cooldowns=retained)
+                    with self.assertRaises(GitHubApiRateWait) as search, after.lease(token, resource='search'):
+                        self.fail('The search request must stay parked through both deadlines')
+                    with self.assertRaises(GitHubApiRateWait) as core, after.lease(token, mutating=True):
+                        self.fail('Another resource must honor the explicit credential cooldown')
+                    self.assertEqual(str(max(120, seconds) - 15), search.exception.response.headers['Retry-After'])
+                    self.assertEqual(str(seconds - 15), core.exception.response.headers['Retry-After'])
+                    self.assertFalse(search.exception.dispatched)
+                    self.assertFalse(core.exception.dispatched)
+                    with after.lease('independent-credential', resource='search'):
+                        pass
+                    elapsed[0] = seconds
+                    with after.lease(token):
+                        pass
+                    if seconds < 120:
+                        with self.assertRaises(GitHubApiRateWait) as still_parked, after.lease(token, resource='search'):
+                            self.fail('Credential recovery must not clear the primary quota')
+                        self.assertEqual('75', still_parked.exception.response.headers['Retry-After'])
+                    elapsed[0] = max(120, seconds)
+                    with after.lease(token, resource='search'):
+                        pass
+
     def test_secondary_403_paces_and_auth_403_does_not(self):
         now = [10.0]
         governor = GitHubApiGovernor(clock=lambda: now[0], wall=lambda: 1_800_000_000)

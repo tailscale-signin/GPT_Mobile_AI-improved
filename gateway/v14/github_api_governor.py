@@ -93,13 +93,13 @@ class DurableGitHubCooldowns:
                                    'WHERE credential_hash=? AND retry_at>?', (key, now)).fetchall())
         return self.transaction(read)
 
-    def save(self, key, resource, retry_at, now):
+    def save(self, key, deadlines, now):
         def write(db):
             self.schema(db)
             db.execute('DELETE FROM engineering_github_cooldowns WHERE retry_at<=?', (now,))
-            db.execute('INSERT INTO engineering_github_cooldowns VALUES(?,?,?) '
-                       'ON CONFLICT(credential_hash,resource) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)',
-                       (key, resource, retry_at))
+            db.executemany('INSERT INTO engineering_github_cooldowns VALUES(?,?,?) '
+                           'ON CONFLICT(credential_hash,resource) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)',
+                           ((key, resource, retry_at) for resource, retry_at in deadlines.items()))
         self.transaction(write)
 
 
@@ -264,18 +264,27 @@ class GitHubApiGovernor:
                 record.update(core_remaining=int(remaining), core_reset_at=now + reset - wall_now)
             resource = headers.get('x-ratelimit-resource')
             primary_exhausted = remaining == '0' and reset is not None and reset > wall_now
+            waits = {}
             if primary_exhausted and resource in ('core', 'search', 'graphql', 'code_search', 'integration_manifest'):
-                self._defer(key, record, resource, max(reset - wall_now, cooldown or 0), now, wall_now)
+                # A throttled response can carry an explicit wait as well as
+                # quota metadata. Honor that wait across this credential without
+                # turning the resource reset into a credential-wide deadline.
+                explicit_wait = self._retry_after(headers, wall_now) if cooldown is not None else None
+                waits[resource] = max(reset - wall_now, (cooldown or 0) if explicit_wait is None else 0)
+                if explicit_wait is not None:
+                    waits['account'] = max(1.0, explicit_wait)
             elif cooldown is not None:
-                self._defer(key, record, 'account', cooldown, now, wall_now)
+                waits['account'] = cooldown
+            self._defer(key, record, waits, now, wall_now)
             self.condition.notify_all()
 
-    def _defer(self, key, record, resource, seconds, now, wall_now):
-        retry_at = now + seconds
-        if retry_at > record['cooldowns'].get(resource, 0):
-            record['cooldowns'][resource] = retry_at
-            if self.cooldowns is not None:
-                self.cooldowns.save(key, resource, wall_now + seconds, wall_now)
+    def _defer(self, key, record, waits, now, wall_now):
+        cooldowns = record['cooldowns']
+        extended = {resource: seconds for resource, seconds in waits.items()
+                    if now + seconds > cooldowns.get(resource, 0)}
+        cooldowns.update({resource: now + seconds for resource, seconds in extended.items()})
+        if extended and self.cooldowns is not None:
+            self.cooldowns.save(key, {resource: wall_now + seconds for resource, seconds in extended.items()}, wall_now)
 
 
 GLOBAL_GITHUB_GOVERNOR = GitHubApiGovernor()

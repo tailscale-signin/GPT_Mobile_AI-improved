@@ -3694,8 +3694,11 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "graph-incremental-serialization"
+          ],
+          "implementation_scope": "Resumed graph index batches serialize changed fragments and the encrypted manifest and summary. The general-purpose snapshot save also supports arbitrary in-place edits."
         },
         {
           "id": "AD04",
@@ -4978,7 +4981,7 @@
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
       }
     },
@@ -4989,7 +4992,7 @@
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
     "webhook": {
@@ -5153,11 +5156,11 @@
       "case": "test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key",
       "scope": "A snapshot loads its two private fragments with a single streaming join and independent root and fragment-batch key access.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
+        "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
-        "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435"
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e"
       }
     },
     "graph-2048": {
@@ -5167,9 +5170,9 @@
       "scope": "The production graph service indexes 2,048 synthetic Python sources over two requests, restarts between them, reports complete coverage, and rereads zero warm source blobs. Public archive transport is a fixture.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
-        "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
       }
     },
@@ -5179,8 +5182,8 @@
       "case": "test_measured_headroom_admits_separate_fragments_but_preserves_per_record_limit",
       "scope": "Separate encrypted fragments can expand the aggregate logical budget only with observed RAM headroom. Per-record and stored-revision bounds remain enforced.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
-        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
+        "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
+        "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
       }
     },
@@ -5204,8 +5207,8 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
         "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
-        "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd"
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f"
       }
     },
     "public-file-provider": {
@@ -5268,8 +5271,8 @@
       "scope": "A restarted graph service reuses its completed summary. Missing fragments, new sync requests, retry requests, and changed checkpoint generations cannot reuse that result.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
     "python-flow": {
@@ -5280,8 +5283,8 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
         "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
-        "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     },
     "queue-required": {
@@ -5439,7 +5442,7 @@
       "sha256": {
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
       }
     },
@@ -5451,7 +5454,7 @@
       "sha256": {
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
       }
     },
@@ -5463,7 +5466,7 @@
       "sha256": {
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
       }
     },
@@ -5475,7 +5478,7 @@
       "sha256": {
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
-        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
       }
     },
@@ -5507,6 +5510,18 @@
       "sha256": {
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt": "cf737835cff08190c5d6e4e3912a9c88c73f1c11bb6e1c942bf44488b77ce24c",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111"
+      }
+    },
+    "graph-incremental-serialization": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_fragments.py",
+      "case": "test_resumed_batch_serializes_only_new_files_and_checks_retained_payloads",
+      "scope": "The normal graph index resumes a 24-file checkpoint with six remaining files. Only the six new fragments are serialized. Ciphertext for retained rows stays identical and an explicit edit through the general store still survives reload.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
+        "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
+        "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
+        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
     }
   },

@@ -75,7 +75,7 @@ class GraphStore:
             return snapshot['manifest'].get(path)
         return self.store.tx(read)
 
-    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False):
+    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False, retained=None):
         def read(db):
             self.schema(db)
             selectors = ((' AND sha=?', sha) if sha else (' AND sha<>?', exclude_sha) if exclude_sha else ('', None))
@@ -85,14 +85,14 @@ class GraphStore:
                 return None
             value = self._decode_root(db, namespace, row[0], row[1])
             if value.get('storage_version') == 2:
-                value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES)
+                value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES, retained)
             if value.get('schema_version') != SCHEMA_VERSION:
                 raise ValueError('Unsupported graph schema; rebuild required')
             # A parser change invalidates old fragments even at the same commit.
             # Version 5 adds a previously excluded file family. Existing v4
             # source parsers are unchanged, so preserve those exact fragments.
             value['fragments'] = {
-                path: dict(fragment, version=EXTRACTOR_VERSION)
+                path: fragment if fragment.get('version') == EXTRACTOR_VERSION else dict(fragment, version=EXTRACTOR_VERSION)
                 for path, fragment in value['fragments'].items()
                 if fragment.get('version') == EXTRACTOR_VERSION or
                 EXTRACTOR_VERSION == 5 and fragment.get('version') == 4
@@ -154,10 +154,10 @@ class GraphStore:
             return None
         return self.store.tx(read)
 
-    def save(self, namespace, snapshot):
+    def save(self, namespace, snapshot, *, retained=None):
         def write(db):
             self.schema(db)
-            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES)
+            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES, retained)
             payload = EngineeringCipher.encrypt(db, 'graph:' + namespace + ':' + snapshot['sha'], compressed)
             updated = time.time()
             db.execute('INSERT OR REPLACE INTO code_graph_snapshots VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))

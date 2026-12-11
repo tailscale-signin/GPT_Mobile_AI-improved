@@ -48,6 +48,28 @@ class FragmentStorageTests(unittest.TestCase):
         self.assertEqual(1, sum('SELECT r.digest,f.byte_length,f.payload' in q for q in statements))
         self.assertEqual(2, key.call_count)  # root and fragment batch
 
+    def test_resumed_batch_serializes_only_new_files_and_checks_retained_payloads(self):
+        self.head = 'b' * 40
+        self.request['commit_sha'] = self.head
+        self.files = {f'file{i}.py': f'def function_{i}(): return {i}\n' for i in range(30)}
+        first = self.call('index')
+        self.assertEqual(24, first['processed_files'])
+        self.assertTrue(first['has_more'])
+        before = self.rows()
+        with patch.object(fragments, 'compact_fragment', wraps=fragments.compact_fragment) as compact:
+            final = self.call('index', index_cursor=first['index_cursor'])
+        self.assertFalse(final['has_more'])
+        self.assertEqual(30, final['processed_files'])
+        self.assertEqual(6, compact.call_count)
+        self.assertEqual(6, self.service.store.last_storage_write['inserted_fragments'])
+        after = self.rows()
+        self.assertTrue(all(after[key] == value for key, value in before.items()))
+        changed = self.service.store.load(self.namespace, self.head)
+        changed['fragments']['file0.py']['warnings'].append('new diagnostic')
+        self.service.store.save(self.namespace, changed)
+        self.assertEqual(1, self.service.store.last_storage_write['inserted_fragments'])
+        self.assertEqual(changed, self.service.store.load(self.namespace, self.head))
+
     def test_unchanged_fragments_are_not_reencrypted_and_changed_revision_reuses_them(self):
         before = self.rows()
         store = self.service.store

@@ -197,8 +197,8 @@ class GraphService:
                 frontier.append([prefix, tree_sha, limit])
                 break
 
-    def snapshot(self, namespace, request, root):
-        previous = self.store.load(namespace, request['commit_sha'])
+    def snapshot(self, namespace, request, root, *, retained=None):
+        previous = self.store.load(namespace, request['commit_sha'], retained=retained)
         if previous and previous.get('manifest_extractor') == EXTRACTOR_VERSION:
             return self.reuse_fragments(namespace, previous)
         tree = self.backend.api(root + '/git/trees/' + request['commit_sha'] + '?recursive=1')
@@ -239,7 +239,10 @@ class GraphService:
         return raw
 
     def index(self, namespace, request, root):
-        snapshot = self.snapshot(namespace, request, root)
+        # Index batches replace whole fragments. Only this path may reuse the
+        # descriptors of authenticated, unchanged objects from the same read.
+        retained = {}
+        snapshot = self.snapshot(namespace, request, root, retained=retained)
         snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
         if request.get('retry_failed') is True and not request.get('index_cursor'):
             snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
@@ -349,7 +352,7 @@ class GraphService:
             receipt = request['sync_index_request_id']
             prior = [item for item in snapshot.get('sync_index_receipts', []) if item != receipt]
             snapshot['sync_index_receipts'] = (prior + [receipt])[-64:]
-        self.store.save(namespace, snapshot)
+        self.store.save(namespace, snapshot, retained=retained)
         if rate_wait is not None:
             # Successful siblings are durable; throttled files remain pending,
             # never failed parser entries that require a manual retry/reset.

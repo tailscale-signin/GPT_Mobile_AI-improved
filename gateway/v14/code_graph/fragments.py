@@ -64,7 +64,7 @@ def expanded_budget(maximum, files, required):
     return limit
 
 
-def save(db, namespace, snapshot, maximum):
+def save(db, namespace, snapshot, maximum, retained=None):
     """Insert only new immutable fragments; caller commits root and summary too."""
     schema(db)
     existing = {key: (size, stored) for key, size, stored in db.execute(
@@ -79,19 +79,27 @@ def save(db, namespace, snapshot, maximum):
     for path, fragment in snapshot['fragments'].items():
         if path not in snapshot['manifest']:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
-        compact_fragment(fragment)
-        raw = encoded(fragment).encode()
-        total += len(raw) + len(encoded(path).encode()) + 2
-        if len(raw) > maximum:
+        blob = snapshot['manifest'][path]['sha']
+        authenticated = retained.get(path) if retained else None
+        if (authenticated is not None and authenticated[0] is fragment and authenticated[1] == blob
+                and authenticated[2]['digest'] in existing):
+            descriptor = authenticated[2]
+        else:
+            compact_fragment(fragment)
+            raw = encoded(fragment).encode()
+            sha256 = hashlib.sha256(raw).hexdigest()
+            key = identity('graph-fragment-v2', path, blob, fragment.get('version'), sha256)
+            descriptor = {'digest': key, 'sha256': sha256, 'bytes': len(raw)}
+        key, length = descriptor['digest'], descriptor['bytes']
+        descriptors[path] = descriptor
+        total += length + len(encoded(path).encode()) + 2
+        if length > maximum:
             raise IndexFailure('INDEX_STORAGE_CAPACITY')
         if total > limit:
             limit = expanded_budget(maximum, len(snapshot['manifest']), total)
-        sha256 = hashlib.sha256(raw).hexdigest()
-        key = identity('graph-fragment-v2', path, snapshot['manifest'][path]['sha'], fragment.get('version'), sha256)
-        descriptors[path] = {'digest': key, 'sha256': sha256, 'bytes': len(raw)}
         if key in existing:
             size, stored = existing[key]
-            if size != len(raw):
+            if size != length:
                 raise IndexFailure('INDEX_STORAGE_INTEGRITY')
             stored_bytes += stored
             continue
@@ -119,7 +127,7 @@ def save(db, namespace, snapshot, maximum):
                               'root_bytes': len(raw_root), 'logical_bytes': total, 'encrypted_fragment_bytes': stored_bytes}
 
 
-def load(db, namespace, revision, root, maximum):
+def load(db, namespace, revision, root, maximum, retained=None):
     metadata, descriptors = root.get('snapshot'), root.get('fragment_refs')
     if (root.get('storage_version') != 2 or not isinstance(metadata, dict) or metadata.get('sha') != revision
             or not isinstance(descriptors, dict) or not isinstance(metadata.get('manifest'), dict)):
@@ -163,6 +171,8 @@ def load(db, namespace, revision, root, maximum):
                 identity('graph-fragment-v2', path, metadata['manifest'][path]['sha'], fragment.get('version'), descriptor['sha256']) != key):
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
         fragments[path] = fragment
+        if retained is not None:
+            retained[path] = (fragment, metadata['manifest'][path]['sha'], descriptor)
     if paths:
         raise IndexFailure('INDEX_STORAGE_INTEGRITY')
     # Keep the root's source order independent of the SQLite query plan.

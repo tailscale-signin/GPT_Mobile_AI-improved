@@ -5,7 +5,11 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedDeliveryPhase
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyEstimate
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistory
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +18,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskProgressPresentationTest {
+    @Test fun deeperFollowUpRequiresAnExactCompletedOrdinaryAnswer() {
+        val user = MessageV2(id = 11, chatId = 7, content = "Explain a concept", platformType = null)
+        val answer = MessageV2(id = 12, chatId = 7, content = "A short explanation", platformType = "profile", linkedMessageId = 11, currentRunId = "run", ownershipFence = 3)
+        val run = AgentRun("run", 7, 11, 12, "profile", "OPENAI", "model", status = AgentRunStatus.COMPLETED, completedAt = 10L, ownershipFence = 3)
+        fun target(reply: MessageV2 = answer, attempt: AgentRun = run) =
+            deeperFollowUpTarget(7, user, listOf(reply), mapOf("run" to attempt), emptyMap())
+        assertEquals(DeeperFollowUpTarget(user, answer, run), target())
+        assertTrue(DEEPER_FOLLOW_UP_DRAFT.contains("previous answer"))
+        assertTrue(DEEPER_FOLLOW_UP_DRAFT.contains("Do not repeat previous actions"))
+        assertFalse(DEEPER_FOLLOW_UP_DRAFT.contains(user.content))
+        for (status in AgentRunStatus.terminal - AgentRunStatus.COMPLETED + AgentRunStatus.RUNNING + AgentRunStatus.WAITING_REMOTE_JOB + AgentRunStatus.QUEUED) {
+            assertNull(target(attempt = run.copy(status = status)))
+        }
+        val invalidRuns = listOf(
+            run.copy(chatId = 8),
+            run.copy(userMessageId = 99),
+            run.copy(assistantMessageId = 99),
+            run.copy(profileUid = "other"),
+            run.copy(ownershipFence = 4),
+            run.copy(completedAt = null),
+            run.copy(terminalError = "Incomplete"),
+            run.copy(gatewayJobId = "remote"),
+            run.copy(synthesisSnapshot = "{}")
+        )
+        for (invalid in invalidRuns) {
+            assertNull(target(attempt = invalid))
+        }
+        val invalidReplies = listOf(
+            answer.copy(chatId = 8),
+            answer.copy(linkedMessageId = 99),
+            answer.copy(content = ""),
+            answer.copy(currentRunId = "other"),
+            answer.copy(ownershipFence = 4),
+            answer.copy(activeRevisionIndex = 0),
+            answer.copy(timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.TOOL))),
+            answer.copy(timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER)))
+        )
+        for (invalid in invalidReplies) {
+            assertNull(target(reply = invalid))
+        }
+        assertNull(deeperFollowUpTarget(7, user, listOf(answer, answer.copy(id = 13)), mapOf("run" to run), emptyMap()))
+        assertNull(deeperFollowUpTarget(7, user.copy(id = 99), listOf(answer), mapOf("run" to run), emptyMap()))
+        assertNull(deeperFollowUpTarget(7, user, listOf(answer), emptyMap(), emptyMap()))
+        assertFalse(target() == target(reply = answer.copy(content = "A changed answer")))
+    }
+
     private fun qualifiedHistory() = IntelligenceLatencyHistory(clockMillis = { 10L }).apply {
         repeat(5) { record("cohort", 2000L) }
     }

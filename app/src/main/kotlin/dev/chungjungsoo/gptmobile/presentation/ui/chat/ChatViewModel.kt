@@ -2132,14 +2132,57 @@ class ChatViewModel @Inject constructor(
         owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner,
         effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
     ) {
+        if (!composerIntelligenceOwnerMatches(owner)) return
+        setConversationIntelligenceEffort(effort)
+    }
+
+    private fun composerIntelligenceOwnerMatches(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner): Boolean {
         val room = _chatRoom.value
         val current = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
             room.id,
             _combinedConversationIdentity.value,
             room.isTemporary
         )
-        if (!owner.canApply(current, _voiceRoomReady.value && _roomLoadError.value == null, _sendPreparation.value.isNotEmpty())) return
-        setConversationIntelligenceEffort(effort)
+        return owner.canApply(current, _voiceRoomReady.value && _roomLoadError.value == null, _sendPreparation.value.isNotEmpty())
+    }
+
+    /** Draft only: never retry a run or automatically dispatch an action from a previous answer. */
+    internal fun draftDeeperFollowUp(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, expected: DeeperFollowUpTarget) {
+        val room = _chatRoom.value
+        val tools = _chatToolConfig.value
+        if (!composerIntelligenceOwnerMatches(owner) ||
+            room.isTemporary ||
+            room.privacyModeLocked ||
+            room.conversationMode != ConversationMode.STANDARD ||
+            tools.intelligenceEffort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT ||
+            tools.github != null ||
+            tools.combined != null ||
+            tools.research?.researchToggle == true ||
+            tools.voiceResponsePolicy != null ||
+            isGenerationBusy() ||
+            gitHubApprovalPending ||
+            _queuedPromptCount.value != 0 ||
+            nextMessageProfileUid.value != null ||
+            _activePlatformUids.value.singleOrNull() != expected.run.profileUid ||
+            expected.run.profileUid in _disabledPlatformUids.value ||
+            question.text.isNotBlank() ||
+            _selectedAttachments.value.isNotEmpty()
+        ) {
+            return
+        }
+        val runs = _agentRunsById.value
+        if (runs.values.any { it.chatId == room.id && (it.status !in AgentRunStatus.terminal || it.status == AgentRunStatus.WAITING_FOR_APPROVAL) }) return
+        val grouped = _groupedMessages.value
+        val current = deeperFollowUpTarget(
+            room.id,
+            grouped.userMessages.lastOrNull(),
+            grouped.assistantMessages.lastOrNull().orEmpty(),
+            runs,
+            _toolEventsByRun.value
+        )
+        if (current != expected) return
+        setConversationIntelligenceEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP)
+        question.edit { append(DEEPER_FOLLOW_UP_DRAFT) }
     }
 
     /** Affects future admissions only; already queued work retains its accepted configuration. */
@@ -5349,6 +5392,48 @@ internal fun historyThroughUser(grouped: ChatViewModel.GroupedMessages, userId: 
     val index = grouped.userMessages.indexOfFirst { it.id == userId && it.platformType == null }
     require(userId > 0 && index >= 0) { "The original saved user message is unavailable. Reopen the conversation before retrying." }
     return groupedMessagesThroughTurn(grouped, index)
+}
+
+/** Exact current transcript and committed run; this is not a durable evidence or retry authority. */
+internal data class DeeperFollowUpTarget(val user: MessageV2, val answer: MessageV2, val run: AgentRun)
+
+internal const val DEEPER_FOLLOW_UP_DRAFT = "Expand on your previous answer to my last question. Reuse the information already established in this conversation, distinguish evidence from assumptions, and address important gaps. Do not repeat previous actions or make external changes."
+
+internal fun deeperFollowUpTarget(
+    chatId: Int,
+    user: MessageV2?,
+    replies: List<MessageV2>,
+    runs: Map<String, AgentRun>,
+    toolEvents: Map<String, List<ToolEvent>>
+): DeeperFollowUpTarget? {
+    if (chatId <= 0 || user == null || user.id <= 0 || user.chatId != chatId ||
+        user.platformType != null || user.content.isBlank() || user.attachments.isNotEmpty() ||
+        user.timeline.any { it.recovery != null || it.voiceResponsePolicy != null }
+    ) {
+        return null
+    }
+    val answer = replies.singleOrNull() ?: return null
+    val run = answer.currentRunId?.let(runs::get) ?: return null
+    if (answer.id <= 0 || answer.chatId != chatId || answer.linkedMessageId != user.id ||
+        answer.platformType != run.profileUid || answer.content.isBlank() ||
+        answer.attachments.isNotEmpty() || answer.revisions.isNotEmpty() ||
+        answer.activeRevisionIndex != dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST ||
+        answer.combinedManifest != null || answer.combinedSources.isNotEmpty() ||
+        run.chatId != chatId || run.userMessageId != user.id || run.assistantMessageId != answer.id ||
+        run.runId != answer.currentRunId || run.ownershipFence != answer.ownershipFence ||
+        run.status != AgentRunStatus.COMPLETED || run.completedAt == null || run.terminalError != null ||
+        run.gatewayJobId != null || run.synthesisKey != null || run.synthesisSnapshot != null ||
+        toolEvents[run.runId].orEmpty().isNotEmpty() ||
+        answer.timeline.any {
+            it.type in setOf(AssistantTimelineItemType.TOOL, AssistantTimelineItemType.LEGACY_ORDER) ||
+                it.toolSequence != null || it.delegationInvocationId != null || it.recovery != null ||
+                it.recoveryBlock != null || it.runError != null || it.taskVerificationFailure != null ||
+                it.recalledFacts.isNotEmpty() || it.personalData.isNotEmpty() || it.gatewayRoute != null
+        }
+    ) {
+        return null
+    }
+    return DeeperFollowUpTarget(user, answer, run)
 }
 
 internal fun groupedMessagesThroughTurn(

@@ -355,10 +355,12 @@ class IntelligenceLatencyHistoryTest {
             val original = requireNotNull(history.forecast(admission))
             org.junit.Assert.assertTrue(history.revalidatePrivacy(admission) { true })
             org.junit.Assert.assertSame(original, history.forecast(admission))
-            org.junit.Assert.assertFalse(history.revalidatePrivacy(admission) {
-                if (unreadable) error("Policy unavailable")
-                false
-            })
+            org.junit.Assert.assertFalse(
+                history.revalidatePrivacy(admission) {
+                    if (unreadable) error("Policy unavailable")
+                    false
+                }
+            )
             assertNull(original.currentEstimate())
             org.junit.Assert.assertFalse(WriterLatencyHint(original).compactInstantLookup())
             assertNull(history.forecast(admission))

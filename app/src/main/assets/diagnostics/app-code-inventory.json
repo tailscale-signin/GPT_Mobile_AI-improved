@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1ac820acd2728b35e761d6bc2e747e75d6bb40f7d035d385230ce54092d01524",
+  "source_digest": "3beed481782b980ac7b5d3da7d013649dd62bc320314fc33c8d86e38e4d88c8e",
   "file_count": 3722,
-  "indexed_line_count": 652852,
+  "indexed_line_count": 652946,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 695,
-      "indexed_line_count": 120185
+      "indexed_line_count": 120279
     },
     {
       "id": "accessibility_and_localization",
@@ -18029,8 +18029,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5575160690775f9c0432b152fe326cafbbc5ca154143d44ab8a34b05ea8e5503",
-      "indexed_lines": 3591
+      "sha256": "ffdf7e29a1c76a3b4ec4e5af9fa5e26e1ce6118872c2b308e22b30bdfc1aa75c",
+      "indexed_lines": 3600
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScrollInput.kt",
@@ -18085,8 +18085,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fe16966fca1e0ffa3011b2d1f5ef18ac3266bf325c38d3c07b8b9f8aa1b083b4",
-      "indexed_lines": 5533
+      "sha256": "82b438daae1a4e35d458ed82b5ef1c6e7d90f315dce38e47365b0fa89efc9730",
+      "indexed_lines": 5618
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -18652,7 +18652,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "86b554cb3903f6bb8b7bc690968f24f5a1c01327798db1a4384182746f59b4ce",
+      "sha256": "39e85e2c12a2066c8d6908a2843c2320a1ccad7a6a358ba330ddda9b196cdc21",
       "indexed_lines": 187
     },
     {

@@ -1455,16 +1455,30 @@ private fun ChatScreenContent(
                         chatRoom.isTemporary
                     )
                     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
-                    val lastInstantQuestion = groupedMessages.userMessages.lastOrNull()?.takeIf {
+                    val deeperTarget = if (effortEnabled &&
+                        isIdle &&
+                        !chatRoom.isTemporary &&
+                        !chatRoom.privacyModeLocked &&
+                        chatRoom.conversationMode == ConversationMode.STANDARD &&
                         chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
-                            chatToolConfig.github == null &&
-                            chatToolConfig.combined == null &&
-                            chatToolConfig.research?.researchToggle != true &&
-                            chatViewModel.question.text.isBlank() &&
-                            selectedAttachments.isEmpty() &&
-                            it.attachments.isEmpty() &&
-                            it.content.isNotBlank() &&
-                            groupedMessages.assistantMessages.lastOrNull().orEmpty().any { answer -> answer.content.isNotBlank() }
+                        chatToolConfig.github == null &&
+                        chatToolConfig.combined == null &&
+                        chatToolConfig.research?.researchToggle != true &&
+                        chatToolConfig.voiceResponsePolicy == null &&
+                        queuedPromptCount == 0 &&
+                        nextMessageProfileUid == null &&
+                        chatViewModel.question.text.isBlank() &&
+                        selectedAttachments.isEmpty()
+                    ) {
+                        deeperFollowUpTarget(
+                            chatRoom.id,
+                            groupedMessages.userMessages.lastOrNull(),
+                            groupedMessages.assistantMessages.lastOrNull().orEmpty(),
+                            agentRunsById,
+                            toolEventsByRun
+                        )?.takeIf { activePlatformUids.singleOrNull() == it.run.profileUid }
+                    } else {
+                        null
                     }
                     // A room transition or send admission closes the previous room's editor.
                     key(effortOwner, effortEnabled) {
@@ -1473,13 +1487,8 @@ private fun ChatScreenContent(
                             onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                             enabled = effortEnabled,
-                            onDeepenLastAnswer = lastInstantQuestion?.let { previous ->
-                                {
-                                    if (chatViewModel.question.text.isBlank() && chatViewModel.selectedAttachments.value.isEmpty()) {
-                                        chatViewModel.applyComposerIntelligenceEffort(effortOwner, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP)
-                                        chatViewModel.question.edit { append(previous.content) }
-                                    }
-                                }
+                            onDeepenLastAnswer = deeperTarget?.let { target ->
+                                { chatViewModel.draftDeeperFollowUp(effortOwner, target) }
                             }
                         )
                     }

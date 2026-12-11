@@ -68,7 +68,7 @@ internal fun IntelligenceEffortChip(
                     TextButton(onClick = {
                         onDeepenLastAnswer()
                         open = false
-                    }) { Text("Deepen last answer") }
+                    }) { Text("Draft deeper follow-up (Deep)") }
                 }
                 if (effort == null) Text("This conversation retains its existing profile settings until you apply a level.", style = MaterialTheme.typography.bodySmall)
                 Text(

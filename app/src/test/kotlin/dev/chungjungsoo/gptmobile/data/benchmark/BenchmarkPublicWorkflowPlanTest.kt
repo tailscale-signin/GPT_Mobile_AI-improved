@@ -67,16 +67,26 @@ class BenchmarkPublicWorkflowPlanTest {
 
     @Test fun reconciliationPlansVerificationOnlyForTheObservedAcceptedJob() {
         val dispatch = event("a", "dispatch", "DISPATCH_OUTCOME_UNKNOWN; job_id=owned")
-        val uncertain = dispatch.copy(results = listOf(dispatch.results.single().copy(
-            isError = true,
-            errorCode = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN"
-        )))
+        val uncertain = dispatch.copy(
+            results = listOf(
+                dispatch.results.single().copy(
+                    isError = true,
+                    errorCode = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN"
+                )
+            )
+        )
         fun result(requested: String, body: String, previous: AgentToolExchange = uncertain): BenchmarkPublicWorkflowPlan? {
             val reconcile = event("b", "reconcile", body)
             val call = reconcile.calls.single()
-            val scoped = reconcile.copy(calls = listOf(call.copy(arguments = JsonObject(
-                call.arguments + ("job_id" to JsonPrimitive(requested))
-            ))))
+            val scoped = reconcile.copy(
+                calls = listOf(
+                    call.copy(
+                        arguments = JsonObject(
+                            call.arguments + ("job_id" to JsonPrimitive(requested))
+                        )
+                    )
+                )
+            )
             return benchmarkPublicWorkflowPlan(tool, listOf(previous, scoped))
         }
         assertEquals("reconcile", benchmarkPublicWorkflowPlan(tool, listOf(uncertain))?.preferredAction)

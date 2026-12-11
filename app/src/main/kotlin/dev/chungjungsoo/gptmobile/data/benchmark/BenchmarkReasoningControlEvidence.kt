@@ -105,7 +105,8 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
  * that reasoning was disabled. Unknown/multi-attempt rounds do not enter the denominator.
  */
 internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
-    if (terminalReceived != true ||
+    if (round < 0 ||
+        terminalReceived != true ||
         reasoningControlsTruncated ||
         providerTimingTruncated ||
         reasoningTokenSource != "provider_reported" ||
@@ -116,10 +117,12 @@ internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
     val control = reasoningControls.singleOrNull() ?: return null
     if (!control.disableRequested ||
         !control.transmitsDisable ||
-        control.physicalAttemptIdHash == null ||
-        control.invocationIdHash == null ||
-        control.requestIdHash == null ||
-        control.generationIdHash == null
+        control.providerSupport != "UNVERIFIED" ||
+        control.transmittedControl.isNullOrBlank() ||
+        control.serializedControls.isEmpty() ||
+        listOf(control.physicalAttemptIdHash, control.invocationIdHash, control.requestIdHash, control.generationIdHash).any {
+            it?.matches(Regex("[a-f0-9]{64}")) != true
+        }
     ) {
         return null
     }
@@ -128,7 +131,11 @@ internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
             timing.requestIdHash?.let { it != control.requestIdHash } == true ||
             timing.generationIdHash?.let { it != control.generationIdHash } == true
     }
-    if (conflictingTransport) return null
+    val statuses = providerTimingObservations.mapNotNull { it.httpStatus }.toSet()
+    if (conflictingTransport || statuses.size > 1 || statuses.any { it !in 200..299 }) return null
     val count = reasoningTokens?.takeIf { it >= 0 } ?: return null
+    // An unknown output count can be absent; a final total cannot contradict
+    // its reasoning subset or be marked estimated.
+    if (outputTokens < 0 || (outputTokenConfidence == "final_reported" && (estimatedOutput || count > outputTokens))) return null
     return count > 0
 }

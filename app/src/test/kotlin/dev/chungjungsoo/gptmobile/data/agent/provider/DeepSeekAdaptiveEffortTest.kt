@@ -8,7 +8,9 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
 import dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoning
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +61,44 @@ class DeepSeekAdaptiveEffortTest {
         assertEquals("reasoning_effort=none", receipt.transmittedControl)
         assertEquals(JsonPrimitive("PRO"), receipt.evidence()["requested_intelligence_effort"])
         assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+    }
+
+    @Test fun nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings() {
+        val original = request.copy(
+            reasoningEffort = "high",
+            reasoning = OpenRouterReasoning(enabled = true, effort = "high"),
+            chatTemplateKwargs = JsonObject(
+                mapOf("enable_thinking" to JsonPrimitive(true), "thinking" to JsonPrimitive(true), "unrelated" to JsonPrimitive("keep"))
+            ),
+            toolChoice = "required"
+        )
+        val expected = original.copy(
+            reasoningEffort = "none",
+            reasoning = null,
+            chatTemplateKwargs = JsonObject(mapOf("unrelated" to JsonPrimitive("keep")))
+        )
+        val disabled = listOf(
+            DeepSeekAdaptiveEffort.apply(original, endpoint, true, pro.copy(reasoningModeOverride = ReasoningMode.OFF, maximizeReasoning = true)),
+            DeepSeekAdaptiveEffort.apply(original, endpoint, true, pro.copy(allowReasoning = false)),
+            DeepSeekAdaptiveEffort.apply(original, endpoint, false, pro)
+        )
+        for (result in disabled) {
+            assertEquals(expected, result)
+            val receipt = ReasoningControlReceipt.fromPayload(
+                Json.encodeToString(ChatCompletionRequest.serializer(), result),
+                ProviderRequestConfig(endpoint, null, reasoningMode = ReasoningMode.OFF)
+            )
+            assertTrue(receipt.disableRequested)
+            assertTrue(receipt.transmitsDisable)
+            assertEquals("reasoning_effort=none", receipt.transmittedControl)
+            assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+        }
+        val onlyThinking = original.copy(chatTemplateKwargs = JsonObject(mapOf("thinking" to JsonPrimitive(true))))
+        assertEquals(null, DeepSeekAdaptiveEffort.apply(onlyThinking, endpoint, true, pro.copy(allowReasoning = false)).chatTemplateKwargs)
+        assertSame(original, DeepSeekAdaptiveEffort.apply(original, "https://proxy.example", true, pro.copy(allowReasoning = false)))
+        val unknownModel = original.copy(model = "custom-deepseek")
+        assertSame(unknownModel, DeepSeekAdaptiveEffort.apply(unknownModel, endpoint, true, pro.copy(allowReasoning = false)))
+        assertSame(original, DeepSeekAdaptiveEffort.apply(original, endpoint, true, pro))
     }
 
     @Test fun unknownRoutesAndModelsAreNeverAdjusted() {

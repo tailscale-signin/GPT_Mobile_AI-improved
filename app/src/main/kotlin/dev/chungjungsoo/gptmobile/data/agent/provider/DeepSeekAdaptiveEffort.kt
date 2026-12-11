@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.dto.openai.common.Role
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import java.net.URI
+import kotlinx.serialization.json.JsonObject
 
 /** Native DeepSeek Chat Completions only; never infer capability from a proxy model name. */
 internal object DeepSeekAdaptiveEffort {
@@ -21,6 +22,16 @@ internal object DeepSeekAdaptiveEffort {
                 it.fragment == null
         } == true
 
+    /** Native Off owns the reasoning controls; unrelated template options remain untouched. */
+    private fun disabledRequest(request: ChatCompletionRequest): ChatCompletionRequest {
+        val remainingTemplateOptions = request.chatTemplateKwargs?.filterKeys { it !in setOf("enable_thinking", "thinking") }
+        return request.copy(
+            reasoningEffort = "none",
+            reasoning = null,
+            chatTemplateKwargs = remainingTemplateOptions?.takeIf { it.isNotEmpty() }?.let(::JsonObject)
+        )
+    }
+
     fun apply(
         request: ChatCompletionRequest,
         apiUrl: String,
@@ -30,13 +41,13 @@ internal object DeepSeekAdaptiveEffort {
         if (!supports(apiUrl, request.model)) return request
         // The native endpoint defaults to thinking enabled. Merely omitting effort is not Off.
         if (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF) {
-            return request.copy(reasoningEffort = "none")
+            return disabledRequest(request)
         }
         if (!profileReasoning &&
             !constraints.maximizeReasoning &&
             constraints.reasoningModeOverride != ReasoningMode.ON
         ) {
-            return request.copy(reasoningEffort = "none")
+            return disabledRequest(request)
         }
         // This adapter does not yet retain DeepSeek's complete reasoning_content tool replay.
         // Do not introduce a positive effort override into such a round.

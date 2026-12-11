@@ -147,6 +147,40 @@ class BenchmarkReasoningEvidenceTest {
         assertEquals("UNVERIFIED", control.effectiveReasoning)
     }
 
+    @Test fun contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy() {
+        val control = evidence()
+        val timing = BenchmarkProviderTimingReceipt(control.invocationIdHash, control.requestIdHash, control.generationIdHash, 10, 11, 12, 200)
+        val round = BenchmarkRoundMetrics(
+            0, 100, 80, false, "stop", true,
+            outputTokenConfidence = "final_reported",
+            reasoningTokens = 70,
+            reasoningTokenSource = "provider_reported",
+            reasoningTokenConfidence = "final_reported",
+            reasoningControls = listOf(control),
+            providerTimingObservations = listOf(timing)
+        )
+        assertEquals(true, round.reportedReasoningDespiteDisable())
+        assertEquals(false, round.copy(reasoningTokens = 0).reportedReasoningDespiteDisable())
+        assertEquals(true, round.copy(providerTimingObservations = listOf(timing, timing)).reportedReasoningDespiteDisable())
+        assertEquals(true, round.copy(outputTokens = 0, outputTokenConfidence = "unknown").reportedReasoningDespiteDisable())
+        for (status in listOf(0, 302, 401, 429, 500)) {
+            assertNull(round.copy(providerTimingObservations = listOf(timing.copy(httpStatus = status))).reportedReasoningDespiteDisable())
+        }
+        val invalid = listOf(
+            round.copy(round = -1),
+            round.copy(outputTokens = -1),
+            round.copy(outputTokens = 69),
+            round.copy(estimatedOutput = true),
+            round.copy(providerTimingObservations = listOf(timing, timing.copy(httpStatus = 201))),
+            round.copy(reasoningControls = listOf(control.copy(physicalAttemptIdHash = "not-a-hash"))),
+            round.copy(reasoningControls = listOf(control.copy(providerSupport = "CONFLICTING"))),
+            round.copy(reasoningControls = listOf(control.copy(transmittedControl = null))),
+            round.copy(reasoningControls = listOf(control.copy(serializedControls = buildJsonObject {})))
+        )
+        invalid.forEach { assertNull(it.reportedReasoningDespiteDisable()) }
+        assertEquals("UNVERIFIED", control.effectiveReasoning)
+    }
+
     @Test fun absentReceiptOrOwnershipNeverInventsObservedControlsOrAcceptance() {
         assertNull(benchmarkReasoningControlEvidence(ProviderEvent.Usage(reasoningTokens = 768)))
         val missing = ReasoningControlReceipt.fromPayload("{}", false, ReasoningMode.OFF)

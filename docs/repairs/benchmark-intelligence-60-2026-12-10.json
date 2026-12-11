@@ -14,11 +14,15 @@
         22,
         73
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 2,
@@ -30,11 +34,15 @@
         73,
         74
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 3,
@@ -43,11 +51,15 @@
         21,
         24
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 4,
@@ -56,11 +68,15 @@
         24,
         73
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 5,
@@ -70,11 +86,15 @@
         27,
         28
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 6,
@@ -84,11 +104,15 @@
         23,
         28
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 7,
@@ -99,11 +123,15 @@
         43,
         73
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 8,
@@ -459,14 +487,16 @@
       ],
       "status": "CODE_PENDING_QUALIFICATION",
       "productionSources": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 33,
@@ -653,14 +683,16 @@
       "status": "CODE_PENDING_QUALIFICATION",
       "productionSources": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 46,
@@ -813,14 +845,16 @@
       "status": "CODE_PENDING_QUALIFICATION",
       "productionSources": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
     },
     {
       "id": 56,

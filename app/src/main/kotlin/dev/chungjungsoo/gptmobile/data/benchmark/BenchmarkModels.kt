@@ -390,7 +390,9 @@ data class BenchmarkRun(
     val bookkeeping: BenchmarkBookkeepingSummary? = null,
     /** Original full run remains immutable; these cases are diagnostic only. */
     val targetedRetestOfRunId: String? = null,
-    val installedApkSetSha256: String? = null
+    val installedApkSetSha256: String? = null,
+    /** Shared input identity before either benchmark policy changes request settings. */
+    val matchedProfileKey: String? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

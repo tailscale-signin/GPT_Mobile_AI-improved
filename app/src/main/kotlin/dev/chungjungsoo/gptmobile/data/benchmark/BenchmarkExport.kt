@@ -34,7 +34,7 @@ internal val benchmarkExportJson = Json {
     encodeDefaults = true
 }
 
-internal val benchmarkExportMetadata = setOf("format", "schemaVersion", "storageSchemaVersion", "detail", "exportedAt", "snapshotState", "measurementPolicy", "measurementPolicies", "scoringPolicy", "units", "perRunMetrics", "perRunScores", "scoringNotes", "scoreSelection", "policyDomains", "coverage", "nativeSegmentMeasurements", "runtimeEvidenceScope", "performanceComparisonMatrix", "intelligenceFixtureScope", "auditModelQualificationEvidence", "engineeringComparisons", "engineeringExperimentEffort", "contextComparisons", "unifiedProfileScores", "normalization")
+internal val benchmarkExportMetadata = setOf("format", "schemaVersion", "storageSchemaVersion", "detail", "exportedAt", "snapshotState", "measurementPolicy", "measurementPolicies", "scoringPolicy", "units", "perRunMetrics", "matchedExecutionModes", "perRunScores", "scoringNotes", "scoreSelection", "policyDomains", "coverage", "nativeSegmentMeasurements", "runtimeEvidenceScope", "performanceComparisonMatrix", "intelligenceFixtureScope", "auditModelQualificationEvidence", "engineeringComparisons", "engineeringExperimentEffort", "contextComparisons", "unifiedProfileScores", "normalization")
 
 /** Compatibility helper for retained JSON callers; app exports use the streaming store API. */
 internal fun benchmarkExport(raw: String, detailed: Boolean): String {
@@ -294,6 +294,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
         put("engineeringComparisons", benchmarkExportRecords(benchmarkEngineeringComparisons(runs).asSequence().map { json.encodeToJsonElement(BenchmarkEngineeringComparison.serializer(), it) }))
         put("contextComparisons", benchmarkExportRecords(benchmarkContextComparisons(runs).asSequence().map { json.encodeToJsonElement(BenchmarkContextComparison.serializer(), it) }))
         put("engineeringExperimentEffort", benchmarkExportRecords(batches.asSequence().mapNotNull { benchmarkEngineeringExperimentEffort(it, runs) }.map { json.encodeToJsonElement(BenchmarkEngineeringExperimentEffort.serializer(), it) }))
+        val matchedRuns = mutableListOf<BenchmarkModeTrial>()
         put(
             "perRunMetrics",
             benchmarkExportRecords {
@@ -306,11 +307,16 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                             put("metrics", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(BenchmarkMetricResult.serializer()), benchmarkMetricResults(listOf(run))))
                             val outcomes = benchmarkOutcomeSummary(run)
                             put("outcomes", json.encodeToJsonElement(BenchmarkOutcomeSummary.serializer(), outcomes))
-                            benchmarkAcceptanceTargets(run, outcomes)?.let { put("acceptanceTargets", it) }
+                            val acceptance = benchmarkAcceptanceTargets(run, outcomes)
+                            acceptance?.let { put("acceptanceTargets", it) }
+                            val effort = benchmarkTaskEfficiency(run)
+                            if (acceptance?.get("evidenceBound") == JsonPrimitive(true)) {
+                                benchmarkModeTrial(run, effort)?.let(matchedRuns::add)
+                            }
                             put("bookkeeping", run.bookkeeping?.let { json.encodeToJsonElement(BenchmarkBookkeepingSummary.serializer(), it) } ?: JsonNull)
                             put("intelligence", json.encodeToJsonElement(BenchmarkIntelligenceSummary.serializer(), benchmarkIntelligenceSummary(run)))
                             put("diagnosticScenarios", json.encodeToJsonElement(BenchmarkDiagnosticScenarioSummary.serializer(), benchmarkDiagnosticScenarioSummary(run)))
-                            put("taskEfficiency", json.encodeToJsonElement(BenchmarkTaskEfficiency.serializer(), benchmarkTaskEfficiency(run)))
+                            put("taskEfficiency", json.encodeToJsonElement(BenchmarkTaskEfficiency.serializer(), effort))
                             put("performance", json.encodeToJsonElement(BenchmarkPerformanceSummary.serializer(), benchmarkPerformanceSummary(run, runs)))
                             put("cleanupMemoryTrend", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(BenchmarkCleanupMemoryTrend.serializer()), benchmarkCleanupMemoryTrend(run)))
                             put("portableScoreboardIneligibility", benchmarkScoreboardIneligibility(run)?.let(::JsonPrimitive) ?: JsonNull)
@@ -333,6 +339,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                 }
             }
         )
+        put("matchedExecutionModes", benchmarkMatchedModes(matchedRuns))
         put("normalization", normalized.descriptor())
         if (detailed) {
             put("scoringNotes", "Scores use eligible comparable runs; missing dimensions remain unknown. Token estimates and native measurements are distinct. Raw per-trial evidence is retained in runs.")

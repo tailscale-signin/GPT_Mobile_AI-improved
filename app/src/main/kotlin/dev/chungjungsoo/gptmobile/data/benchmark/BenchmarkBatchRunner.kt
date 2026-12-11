@@ -1100,6 +1100,11 @@ class BenchmarkBatchRunner @Inject constructor(
             item.runId, profile.uid, profile.name, profile.compatibleType.name, profile.model, item.configKey,
             profile.compatibleType == ClientType.LITERT_LM, batch.mode, startedAt, finished = false,
             suiteVersion = batch.suiteVersion, measurementVersion = batch.measurementVersion, scoringVersion = batch.scoringVersion,
+            matchedProfileKey = if (batch.suiteVersion >= 17 && batch.mode == BenchmarkMode.STANDARD) {
+                benchmarkConfigKey(profile, batch.localEnvironment, BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1)
+            } else {
+                null
+            },
             installedApkSetSha256 = if (batch.suiteVersion >= 17) environmentCollector.capture().apkSetSha256 else null,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
             fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(batch.suiteVersion),

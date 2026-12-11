@@ -4,6 +4,8 @@
 
 Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.
 
+Engineering job status now reports time spent waiting for an eligible worker and time spent executing each phase. A recovered lease records only the work performed by its new owner.
+
 ## Gateway regression qualification
 
 - Make the signed MCP held-session catalogue expiry regression use explicitly aged evidence instead of relying on monotonic clock resolution between adjacent calls; preserve positive dispatch and revoked-configuration assertions. No production authentication or freshness policy is relaxed.

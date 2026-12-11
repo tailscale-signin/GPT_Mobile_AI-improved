@@ -790,7 +790,8 @@ class EngineeringStore:
             maintenance = bool(job and job['state'] in {'NEEDS_INPUT', 'MERGE_READY'} and WorkspaceCommands.maintenance_pending(db, job_id))
             if not job or job['state'] in PAUSED and not maintenance or job.get('provider_wait') and row[3] > self.now():
                 return None
-            job['started_at'] = job.get('started_at') or self.now()
+            claimed_at = self.now()
+            job['started_at'] = job.get('started_at') or claimed_at
             self.conversations.consume_instructions(db, job)
             batch_claimed(job)
             db.execute('UPDATE engineering_jobs SET lease=?,data=? WHERE id=? AND lease IS NULL', (lease, json.dumps(job), job_id))
@@ -803,10 +804,34 @@ class EngineeringStore:
             job['_legacy_dispatch_receipt'] = receipt is not None and receipt[0] == 'DISPATCHING'
             job['_execution_lease'] = lease
             job['_owner_epoch'] = epoch
+            if not maintenance and job['state'] in PHASES:
+                # A recovered receipt includes unknown time under the old lease.
+                # An immediate wake (zero) has no wall-clock eligibility instant.
+                due_at = row[3]
+                job['_queue_wait_ms'] = (int((claimed_at - due_at) * 1000)
+                                         if not recovering and 0 < due_at <= claimed_at else None)
             return job, lease, recovering
-        return self.tx(claim)
+        claimed = self.tx(claim)
+        if claimed and '_queue_wait_ms' in claimed[0]:
+            claimed[0]['_phase_start_ns'] = time.monotonic_ns()
+        return claimed
 
     def complete(self, job, lease, phase, output, delay=0):
+        if '_phase_start_ns' in job:
+            # Measure phase work up to checkpoint entry. The checkpoint and any
+            # retry fallback commit these observations under the same lease CAS.
+            state = job['state']
+            timings = dict(job.get('phase_timings', {}))
+            totals = dict(timings.get(state, {}))
+            totals['executions'] = totals.get('executions', 0) + 1
+            elapsed = (time.monotonic_ns() - job['_phase_start_ns']) // 1_000_000
+            totals['execution_ms'] = totals.get('execution_ms', 0) + elapsed
+            queue_wait = job['_queue_wait_ms']
+            if queue_wait is not None:
+                totals['queue_observations'] = totals.get('queue_observations', 0) + 1
+                totals['queue_wait_ms'] = totals.get('queue_wait_ms', 0) + queue_wait
+            timings[state] = totals
+            job = dict(job, phase_timings=timings)
         try:
             return self._complete(job, lease, phase, output, delay)
         except ExecutionBindingError as error:
@@ -826,6 +851,8 @@ class EngineeringStore:
                 return None
             saved = self.decode(row)
             saved.update(_execution_lease=lease, _owner_epoch=job.get('_owner_epoch'), approval=None)
+            if 'phase_timings' in job:
+                saved['phase_timings'] = job['phase_timings']
             saved.pop('provider_wait', None)
             previous_operation = saved['data'].get('latest_operation') or {}
             requires_reconciliation = job['state'] in MUTATIONS or previous_operation.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
@@ -2192,6 +2219,7 @@ def public_job(job):
             'command_id': job.get('command_id', job['request']['request_id']), 'accepted_at': job.get('accepted_at', job['created_at']),
             'server_now': time.time(), 'detach_safe': bool(job.get('detach_safe')), 'task_scope': accepted_scope(job['request']),
             'started_at': job.get('started_at'), 'queued_at': job.get('queued_at'), 'title': job.get('title'),
+            'phase_timings': job.get('phase_timings', {}),
             'provider_retry_at': wait.get('retry_at'),
             'provider_retry_source': active_retry.get('source'), 'provider_retry_attempts': active_retry.get('attempts'),
             'retry': retry_summary(job), 'continuous_progress': continuous_progress(job),

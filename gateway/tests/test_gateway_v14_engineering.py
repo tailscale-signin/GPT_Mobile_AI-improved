@@ -260,6 +260,45 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertNotIn('readiness', saved['data'])
         self.assertEqual(['inspect'], self.backend.calls)
 
+    def test_phase_timing_separates_eligible_queue_delay_and_measured_execution(self):
+        created = self.store.create('owner', self.request)
+        self.assertEqual({}, public_job(created)['phase_timings'])
+        job_id = created['id']
+        self.time += 2.5
+        with patch('v14.engineering.time.monotonic_ns',
+                   side_effect=[1_000_000_000, 1_075_000_000, 4_000_000_000, 4_015_000_000]):
+            first, lease, _ = self.store.claim(job_id)
+            self.assertTrue(self.store.complete(first, lease, 'READ', {}, delay=120))
+            self.time += 123
+            second, lease, _ = self.store.claim(job_id)
+            self.assertTrue(self.store.complete(second, lease, 'READ', {}))
+        result = public_job(self.store.get(job_id))['phase_timings']
+        self.assertEqual({'PLAN': {'executions': 1, 'execution_ms': 75, 'queue_observations': 1, 'queue_wait_ms': 2500},
+                          'READ': {'executions': 1, 'execution_ms': 15, 'queue_observations': 1, 'queue_wait_ms': 3000}},
+                         result)
+
+    def test_reclaimed_phase_only_counts_new_owner_and_omits_unknown_queue_wait(self):
+        job_id = self.store.create('owner', self.request)['id']
+        with patch('v14.engineering.time.monotonic_ns',
+                   side_effect=[1_000_000_000, 9_000_000_000, 9_009_000_000, 9_030_000_000,
+                                12_000_000_000, 12_012_000_000]):
+            old, old_lease, _ = self.store.claim(job_id)
+            self.time += 300
+            self.store.recover()
+            active, lease, recovering = self.store.claim(job_id)
+            self.assertTrue(recovering)
+            self.assertFalse(self.store.complete(old, old_lease, 'READ', {}))
+            self.assertTrue(self.store.complete(active, lease, 'PLAN', {}))
+            self.assertEqual({'PLAN': {'executions': 1, 'execution_ms': 30}},
+                             public_job(self.store.get(job_id))['phase_timings'])
+            # Jobs can wake early or the host clock can move backwards.
+            self.time -= 10
+            early, lease, _ = self.store.claim(job_id)
+            self.assertTrue(self.store.complete(early, lease, 'READ', {}))
+        self.assertEqual({'PLAN': {'executions': 2, 'execution_ms': 42}},
+                         public_job(self.store.get(job_id))['phase_timings'])
+        self.assertNotIn('_phase_start_ns', self.store.get(job_id))
+
     def test_unchanged_verification_reaches_ci_when_the_selected_model_is_down(self):
         from v14.engineering_backend import GitHubEngineeringBackend
         from v14.engineering_validation import patch_identity

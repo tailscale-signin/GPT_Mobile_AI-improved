@@ -135,16 +135,30 @@ def _isolate_context(backend, local, saved):
     data['workspace_checks'] = checks
 
 
+def _parent_cancelled(backend, job):
+    cancellation = getattr(backend, 'cancellation', None)
+    return callable(cancellation) and cancellation(job).is_set()
+
+
 def advance(backend, job, action):
     parent = job['data']
     name, saved = admit(job, action)
     if saved['state'] != 'ACTIVE':
         return projection(name, saved)
+    lease = saved.get('write_lease')
+    if _parent_cancelled(backend, job):
+        # A worker cancelled before admission to inference must not spend a
+        # model call. Retire only this child and release its reserved resource
+        # lease so a sibling can proceed; the parent job remains untouched.
+        saved['state'] = 'CANCELLED'
+        if lease:
+            lease['state'] = 'RELEASED'
+        save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
+        return projection(name, saved)
     dependencies = saved.get('depends_on', [])
     if any(parent['workspace_workers'][key]['state'] != 'COMPLETED' for key in dependencies):
         return dict(projection(name, saved), waiting_for=[key for key in dependencies
                     if parent['workspace_workers'][key]['state'] != 'COMPLETED'])
-    lease = saved.get('write_lease')
     if lease:
         blocked = [key for key in lease['waits_for'] if parent['workspace_workers'][key]['state'] not in RETIRED_STATES]
         if blocked:
@@ -198,8 +212,7 @@ def advance(backend, job, action):
     save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
     try:
         result = backend.model(local, 'workspace specialist', evidence)
-        cancellation = getattr(backend, 'cancellation', None)
-        if (callable(cancellation) and cancellation(job).is_set()) or saved.get('binding') != binding(job):
+        if _parent_cancelled(backend, job) or saved.get('binding') != binding(job):
             saved['state'] = 'CANCELLED'
             raise InterruptedError('Worker parent objective or cancellation changed before accepting output')
         if '_execution_lease' in job:

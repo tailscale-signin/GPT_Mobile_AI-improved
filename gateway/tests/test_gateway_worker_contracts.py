@@ -76,6 +76,21 @@ class WorkerContractTests(TestCase):
             workspace_workers.advance(self.backend, self.job, self.declaration('revised'))
         self.assertNotIn('findings', self.job['data']['workspace_workers']['revised'])
 
+    def test_cancelled_child_before_dispatch_retires_only_its_own_lease(self):
+        cancelled = threading.Event()
+        cancelled.set()
+        self.backend.cancellation = lambda _: cancelled
+        self.backend.model.return_value = {'findings': 'Must not be dispatched'}
+
+        result = workspace_workers.advance(self.backend, self.job, self.declaration('cancelled'))
+
+        self.assertEqual('CANCELLED', result['state'])
+        self.assertEqual('RELEASED', result['write_lease']['state'])
+        self.assertEqual(0, result['calls'])
+        self.backend.model.assert_not_called()
+        self.assertEqual('owner/repo', self.job['request']['repository'])
+        self.assertNotIn('state', self.job)
+
     def test_worker_contract_is_fixed_and_missing_inputs_reject_before_model(self):
         ref = self.read_receipt()
         self.backend.model.return_value = {'workspace_action': {'action': 'paths', 'head_sha': self.job['data']['head_sha']}}

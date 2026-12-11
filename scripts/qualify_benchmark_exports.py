@@ -119,6 +119,13 @@ def verify_observed_ratio(target, threshold, count, denominator):
     return ratio_met(target, threshold)
 
 
+def fixture_content_bound(fixture, sample):
+    """Require the actual sample's fixture identity, not just its workload label."""
+    digest = fixture.get("contentHash")
+    return (isinstance(digest, str) and re.fullmatch("[a-f0-9]{64}", digest) is not None
+            and sample.get("fixtureContentHash") == digest)
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -146,6 +153,7 @@ def inspect_run(run, targets):
     # A retained summary cannot bind a sample scored for a different workload or
     # validator. These are the same explicit identity fields checked by the app.
     valid = valid and all(
+        fixture_content_bound(f, by_id[f["id"]]) and
         all(isinstance(f.get(field), str) and f[field].strip() and
             by_id[f["id"]].get(field) == f[field] for field in ("workload", "validatorVersion"))
         for f in fixtures)
@@ -256,7 +264,7 @@ def sample_qualification_projection(sample):
 
     Exclude export-local storage references and unrelated presentation data.
     """
-    fields = ("testId", "workload", "validatorVersion", "category", "warmup", "outcome",
+    fields = ("testId", "workload", "validatorVersion", "fixtureContentHash", "category", "warmup", "outcome",
               "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
               "dispositionOnly", "timingEligible", "failureCategory")
     projection = {field: sample.get(field) for field in fields}

@@ -31,8 +31,10 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         for fixture in fixtures:
             fixture.setdefault("workload", "synthetic")
             fixture["validatorVersion"] = "benchmark-validator-v5"
+            fixture["contentHash"] = hashlib.sha256(fixture["id"].encode()).hexdigest()
         samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
                     "workload": f["workload"], "validatorVersion": f["validatorVersion"],
+                    "fixtureContentHash": f["contentHash"],
                     "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
                     "requestDispatched": True, "terminalReceived": True, "dispositionOnly": False,
                     "rounds": [{"reportedModelIds": ["test-model"]}],
@@ -314,6 +316,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                         self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                         self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_sample_requires_matching_fixture_content_identity(self):
+        for owner, field in (("caseManifest", "contentHash"), ("samples", "fixtureContentHash")):
+            for value in (None, "", " ", True, 123, "g" * 64, "a" * 63, "f" * 64):
+                with self.subTest(owner=owner, value=value):
+                    changed = copy.deepcopy(self.three)
+                    changed[1]["runs"][0][owner][0][field] = value
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+        changed = copy.deepcopy(self.three)
+        run = changed[1]["runs"][0]
+        run["caseManifest"][0].pop("contentHash")
+        run["samples"][0].pop("fixtureContentHash")
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_completed_export_cannot_change_sample_fixture_identity(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][0]["fixtureContentHash"] = "f" * 64
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
 
     def test_engineering_targets_require_sample_evidence(self):
         changes = (

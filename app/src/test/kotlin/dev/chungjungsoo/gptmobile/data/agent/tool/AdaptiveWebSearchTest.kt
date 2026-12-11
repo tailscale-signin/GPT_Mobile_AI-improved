@@ -105,6 +105,22 @@ class AdaptiveWebSearchTest {
         assertTrue(sufficient("Current iPhone price", "apple.com", "The current iPhone price for this model in Canada is CAD 999."))
     }
 
+    @Test fun contradictoryStatusInSnippetsPreventsEarlyEvidenceSufficiency() {
+        val task = "Is Hulk Hogan dead?"
+        val official = source("wwe.com")
+        val contradiction = source("apnews.com", "A statement from the family", "Hulk Hogan is still alive, according to a statement from his family.")
+        val internalContradiction = source("wwe.com", snippet = "Hulk Hogan is still alive, according to a statement from his family.")
+        val unrelated = source("apnews.com", "Another wrestler", "Another wrestler is still alive, according to a statement from his family.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(official)))
+        for (sources in listOf(listOf(official, contradiction), listOf(contradiction, official), listOf(internalContradiction))) {
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, sources))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, sources))
+        }
+        assertFalse(AuthoritativeSearchEvidence.conflicts(task, listOf(official, unrelated)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(official, unrelated)))
+    }
+
     @Test fun cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus() {
         val task = "Is Hulk Hogan dead?"
         val official = source("wwe.com")

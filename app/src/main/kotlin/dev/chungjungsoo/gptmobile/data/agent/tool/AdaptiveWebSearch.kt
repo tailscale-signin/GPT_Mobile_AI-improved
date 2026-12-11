@@ -198,7 +198,8 @@ internal object AuthoritativeSearchEvidence {
     fun conflicts(query: String, sources: List<JsonObject>): Boolean {
         if (!lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT))) return false
         val name = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in excludedWords }.toSet()
-        val relevant = sources.map { text(it, "title") }.filter { title -> name.isNotEmpty() && name.all { title.contains(it, ignoreCase = true) } }
+        val relevant = sources.flatMap { listOf(text(it, "title"), text(it, "snippet")) }
+            .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
         return relevant.any { affirmativeLife.containsMatchIn(it) } && relevant.any { affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it) }
     }
 

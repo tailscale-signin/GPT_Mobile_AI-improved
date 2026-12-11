@@ -6,6 +6,8 @@
 
 ## Adaptive Intelligence (partial implementation)
 
+- Stop optional Local Assist record and passage chunk traversal once the accepted effort window or physical attempt allowance is exhausted. Preserve validated evidence and exact unprocessed identifiers in bounded receipts; do not change acquisition, permissions, hard caps, or mandatory work. Actual JVM/Android qualification remains outstanding.
+
 - Protect a complete first Combined writer input/output allocation before reserving input for a later pass under a tight accepted total-token ceiling. Preserve the accepted output guidance, mandatory work, existing hard caps and frozen plan semantics; hosted integration and all fifteen Adaptive Intelligence acceptance items remain unqualified.
 
 - Disclose the thirteen exact reviewed Adaptive Intelligence source, test and ledger paths; restrict optional Claude adaptive effort to native HTTPS Messages API bases with default/TLS port and no encoded/custom path, userinfo, query or fragment. Existing explicit controls, schemas and hard caps retain precedence; regression source does not establish live-provider behavior.

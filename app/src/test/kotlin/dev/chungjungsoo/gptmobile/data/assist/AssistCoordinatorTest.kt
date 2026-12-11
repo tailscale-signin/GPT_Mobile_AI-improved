@@ -280,6 +280,42 @@ class AssistCoordinatorTest {
         assertTrue(result.assistMetadata.isNotEmpty())
     }
 
+    @Test
+    fun exhaustedOptionalChunkTraversalRetainsAcceptedEvidenceAndExactSkippedIds() = runBlocking {
+        for (expireWindow in listOf(false, true)) {
+            var open = true
+            var cap = 4
+            var dispatched = 0
+            val states = mutableListOf<AssistTaskState>()
+            val assist = AssistCoordinator(
+                "goal",
+                { true },
+                {
+                    dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                    dispatched++
+                    if (expireWindow) open = false else cap = 1
+                    "[0]"
+                },
+                {},
+                policy = LocalAssistPolicy(maxAttempts = 4),
+                contextTokens = { 2048 },
+                status = { states += it },
+                optionalAdmissionOpen = { open },
+                optionalAttemptCeiling = { cap }
+            )
+            val result = assist.bind(tool()).execute("chunked", JsonObject(emptyMap()))
+            val reason = if (expireWindow) "OPTIONAL_EFFORT_WINDOW_EXPIRED" else "PHYSICAL_ATTEMPT_ALLOWANCE"
+            val skipped = states.filter { it.taskType == "SELECT_RECORDS" && it.reason == reason }
+            assertEquals(1, dispatched)
+            assertEquals(ToolResultContent.Json(payload), result.content)
+            assertEquals(JsonArray(listOf(records[0])), result.assistMetadata.single()["assistSelectedRecords"])
+            assertEquals(1, skipped.size)
+            assertEquals((1..8).map { "record:$it" }, skipped.single().unprocessedSpanIds)
+            assertTrue(skipped.single().examinedSpanIds.isEmpty())
+            assertEquals(1, skipped.single().physicalAttempts)
+        }
+    }
+
     @Test fun explicitProbeUsesProductionSelectionAndKeepsSyntheticOriginals() = runBlocking {
         val probe = AssistTestFixture.tool()
         val original = probe.execute("probe", JsonObject(emptyMap()))

@@ -5034,7 +5034,11 @@
     "scripts/validation/qualify_gateway_github_request_evidence.py",
     "docs/architecture/qualification/fixtures/december-11-ci-attempt.json",
     "docs/architecture/qualification/gateway-20-december-11-ci-attempt.json",
-    "gateway/tests/test_gateway_v14_upgrade.py"
+    "gateway/tests/test_gateway_v14_upgrade.py",
+    "docs/architecture/qualification/gateway-20-context-173597d7.json",
+    "docs/architecture/qualification/gateway-20-paging-173597d7.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

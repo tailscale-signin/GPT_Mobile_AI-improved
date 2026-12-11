@@ -5148,7 +5148,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "generation-release-missing-scenarios",
-            "generation-release-source-binding"
+            "generation-release-source-binding",
+            "release-policy-fenced-evidence-addition"
           ]
         }
       ]
@@ -6867,6 +6868,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt": "6f9b4627c67ee7bd470f88b408ad771faf6ba2853f0992181a1af3967c307324",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "1b0c7382cf76b6075cb6e5449564167fd0c76d84107f4a26c082a0580ebe255a"
       }
+    },
+    "release-policy-fenced-evidence-addition": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_generation.py",
+      "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
+      "scope": "Permit the exact verified receipt paths to enter the scoped release inventory after a run. Reject a widened non-evidence path and reject runtime changes.",
+      "sha256": {
+        "scripts/tests/test_gateway_generation.py": "f433af933cf357dab59bcc0819c21c85a7779a910abef47a5e8f0f296ecaf89b",
+        "scripts/check_gateway_generation.py": "ed7688758e26cead40c3830e320ece37c803a59ebd1131378f02430a12e535db"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -7286,13 +7297,21 @@
           "sha256": "a2f82da1c94528c3a8b47398c3bb1556cc764c10bae34dcac7caec844fab7ca3",
           "qualifier": "scripts/validation/qualify_gateway_context_http.py",
           "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
+        },
+        {
+          "revision": "3d5382687282742af0412436cccd59cea2112dff",
+          "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+          "path": "docs/architecture/qualification/gateway-20-context-suite18.json",
+          "sha256": "ce082b92b05f88148f29d3c9891c26e0eefc2e9185379860dd0e3cfded3f8bf4",
+          "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+          "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
         }
       ],
       "end_to_end_receipt": {
-        "revision": "3d5382687282742af0412436cccd59cea2112dff",
+        "revision": "173597d7060ccff91724a729ffb4241ad618caf3",
         "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
-        "path": "docs/architecture/qualification/gateway-20-context-suite18.json",
-        "sha256": "ce082b92b05f88148f29d3c9891c26e0eefc2e9185379860dd0e3cfded3f8bf4",
+        "path": "docs/architecture/qualification/gateway-20-context-173597d7.json",
+        "sha256": "35c45499d7660c3dfb104210483a428722094a4f7f2a42b88068643bd8b061a3",
         "qualifier": "scripts/validation/qualify_gateway_context_http.py",
         "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
       }
@@ -7311,10 +7330,10 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
+        "revision": "173597d7060ccff91724a729ffb4241ad618caf3",
         "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
-        "revision": "5fefcdd3cd086c93adc10261996d43d59f4f99f6",
-        "path": "docs/architecture/qualification/gateway-20-output-paging-retry.json",
-        "sha256": "01322c98928125001850cdec08fdfbd86f4aa353c1a01f84421e2b8342eb7d86",
+        "path": "docs/architecture/qualification/gateway-20-paging-173597d7.json",
+        "sha256": "4ce65828c3cf8d3540377d70e70e2f661c257ec56fb85975faae19e9c243e7bc",
         "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
         "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
       },
@@ -7324,6 +7343,14 @@
           "revision": "9fa071920a2387c4982ab0b5cd6e155bb708beb8",
           "path": "docs/architecture/qualification/gateway-20-output-paging.json",
           "sha256": "e9ec9ca699ff3dc4796d38b8337d54cdb391b069655468d23e67e5701ba6ea7f",
+          "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+          "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
+        },
+        {
+          "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+          "revision": "5fefcdd3cd086c93adc10261996d43d59f4f99f6",
+          "path": "docs/architecture/qualification/gateway-20-output-paging-retry.json",
+          "sha256": "01322c98928125001850cdec08fdfbd86f4aa353c1a01f84421e2b8342eb7d86",
           "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
           "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
         }

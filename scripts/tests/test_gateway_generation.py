@@ -31,18 +31,30 @@ class QualificationReceiptTests(unittest.TestCase):
                 return subprocess.check_output(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                                                 *args], cwd=root, text=True).strip()
             git('init', '-q')
+            receipt_path = 'docs/architecture/qualification/result.json'
+            scope = {'qualification': 'scoped', 'allowedPaths': ['runtime.py']}
+            (root / 'release-scope.json').write_text(json.dumps(scope))
             (root / 'runtime.py').write_text('value = 1')
             git('add', '.')
             git('commit', '-qm', 'candidate')
             revision = git('rev-parse', 'HEAD')
-            (root / 'docs').mkdir()
-            (root / 'docs/result.json').write_text('{}')
+            (root / receipt_path).parent.mkdir(parents=True)
+            (root / receipt_path).write_text('{}')
+            scope['allowedPaths'].append(receipt_path)
+            (root / 'release-scope.json').write_text(json.dumps(scope))
             git('add', '.')
             git('commit', '-qm', 'record result')
-            document = {'mandatory_scenarios': [{'end_to_end_status': 'PASSED', 'end_to_end_receipt': {'revision': revision}}]}
+            document = {'mandatory_scenarios': [{'end_to_end_status': 'PASSED', 'end_to_end_receipt': {'revision': revision, 'path': receipt_path}}]}
             # Ledger shape and receipt integrity have separate validation cases.
             with patch('scripts.check_gateway_generation.validate'):
                 require_release_qualification(document, root)
+                scope['allowedPaths'].append('unreviewed.py')
+                (root / 'release-scope.json').write_text(json.dumps(scope))
+                git('commit', '-qam', 'widen publication scope')
+                with self.assertRaisesRegex(ValueError, 'source differs'):
+                    require_release_qualification(document, root)
+                scope['allowedPaths'].pop()
+                (root / 'release-scope.json').write_text(json.dumps(scope))
                 (root / 'runtime.py').write_text('value = 2')
                 git('commit', '-qam', 'later code')
                 with self.assertRaisesRegex(ValueError, 'source differs'):

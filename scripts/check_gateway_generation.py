@@ -198,6 +198,17 @@ def validate(document, root):
     return len(ready), len(current), len(evidence) - len(current)
 
 
+def only_recorded_receipts_added(root, revision, recorded):
+    # Release-scope tracks allowed file paths. Recording an actual qualification
+    # can append its JSON file without changing any publication policy.
+    def scope(ref):
+        return json.loads(subprocess.check_output(['git', 'show', ref + ':release-scope.json'], cwd=root))
+    before, after = scope(revision), scope('HEAD')
+    old, new = before.pop('allowedPaths'), after.pop('allowedPaths')
+    return (before == after and isinstance(old, list) and isinstance(new, list)
+            and new[:len(old)] == old and all(path in recorded for path in new[len(old):]))
+
+
 def require_release_qualification(document, root):
     """Bind all mandatory outcomes to the candidate before publishing Gateway 20."""
     validate(document, root)
@@ -207,13 +218,26 @@ def require_release_qualification(document, root):
         raise ValueError('Gateway generation qualification outstanding: ' + ', '.join(outstanding))
     # Receipts and the ledger are committed after a run. Compare the source
     # tree while allowing those evidence-only commits to follow the candidate.
+    recorded = {receipt['path'] for row in scenarios
+                for receipt in [row['end_to_end_receipt'], *row.get('previous_end_to_end_attempts', ())]
+                if isinstance(receipt.get('path'), str)
+                and re.fullmatch(r'docs/architecture/qualification/[A-Za-z0-9_./-]+\.json', receipt['path'])}
+    receipt_paths = {path.encode('ascii') for path in recorded}
     for revision in {row['end_to_end_receipt']['revision'] for row in scenarios}:
         if not re.fullmatch(r'[a-f0-9]{40}', revision):
             raise ValueError('Qualification needs a full source commit')
-        result = subprocess.run(['git', 'diff', '--quiet', revision, 'HEAD', '--', '.',
-                                 ':(exclude)docs/**'], cwd=root)
-        if result.returncode != 0:
-            raise ValueError(f'Qualification source differs or is unavailable at {revision}')
+        result = subprocess.run(['git', 'diff', '--name-only', '--no-renames', '-z', revision, 'HEAD', '--', '.',
+                                 ':(exclude)docs/architecture/gateway-20-intelligence-10.json'], cwd=root, capture_output=True)
+        changes = set(result.stdout.split(b'\0')) - receipt_paths - {b''}
+        if result.returncode == 0 and not changes:
+            continue
+        if result.returncode == 0 and changes == {b'release-scope.json'}:
+            try:
+                if only_recorded_receipts_added(root, revision, recorded):
+                    continue
+            except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+        raise ValueError(f'Qualification source differs or is unavailable at {revision}')
 
 
 if __name__ == '__main__':

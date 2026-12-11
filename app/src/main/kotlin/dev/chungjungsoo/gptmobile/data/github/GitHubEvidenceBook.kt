@@ -257,15 +257,17 @@ internal class GitHubEvidenceBook(
             epoch = maxOf(epoch, savedEpoch)
             val original = restoredOriginal(id, saved)
             if (original == null) overflow = true
-            retain(id, revalidate(original ?: saved))
+            retain(id, revalidate(original ?: saved, originalAvailable = original != null))
         }
     }
 
-    private fun revalidate(saved: JsonObject): JsonObject {
+    private fun revalidate(saved: JsonObject, originalAvailable: Boolean = true): JsonObject {
         val name = (saved["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val arguments = saved["arguments"] as? JsonObject
         val contract = currentToolContracts[name]
         val exclusion = when {
+            // Preserve incident and attempted-write metadata, never proof of a missing original.
+            !originalAvailable -> "ORIGINAL_RECEIPT_UNAVAILABLE"
             name !in trustedTools -> "TOOL_NOT_AUTHORIZED_IN_CURRENT_CATALOG"
             saved["repository_role"] == JsonPrimitive("READ_SOURCE") &&
                 (saved["repository"] as? JsonPrimitive)?.contentOrNull?.lowercase(java.util.Locale.ROOT) !in readSources -> "READ_SOURCE_NOT_IN_CURRENT_TASK"
@@ -302,7 +304,7 @@ internal class GitHubEvidenceBook(
             epoch = maxOf(epoch, savedEpoch)
             val original = restoredOriginal(id, existing)
             if (original == null) overflow = true
-            retain(id, revalidate(original ?: existing))
+            retain(id, revalidate(original ?: existing, originalAvailable = original != null))
             return@withLock
         }
         val content = when (val body = result.retainedContent ?: result.content) {

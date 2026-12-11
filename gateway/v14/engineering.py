@@ -41,6 +41,31 @@ ENGINEERING_HISTORY_LIMIT = 4096
 SHA = re.compile(r'^[0-9a-f]{40}$')
 
 
+def resumes_objective(request):
+    return re.fullmatch(r'(?:please\s+)?(?:continue|resume|keep going)(?:\s+please)?[.!]?',
+                        request['objective'].strip(), re.I) is not None
+
+
+def original_task(previous, request):
+    """Recover intent without transferring a wider task scope or an approval."""
+    original = previous['request']
+    if previous['state'] == 'MERGE_READY':
+        raise ConversationConflict('Review the current PR and explicitly approve or request changes.')
+    if (accepted_scope(original) != accepted_scope(request)
+            or any(original.get(k) != request.get(k) for k in (
+                'repository', 'branch', 'base', 'execution_binding_id', 'review_scope_paths', 'draft_repair'))
+            or request.get('acceptance') and request['acceptance'] != original.get('acceptance', [])
+            or request.get('adopt_pr') and request['adopt_pr'] != original.get('adopt_pr')):
+        raise ConversationConflict('The saved task scope changed. Refresh its objective and acceptance requirements.')
+    resumed = dict(request, objective=original['objective'], acceptance=original.get('acceptance', []))
+    for key in ('adopt_pr', 'sampling_policy', 'memory_mode', 'specialist_roles', 'batch_preferences'):
+        if key in request and request[key] != original.get(key):
+            raise ConversationConflict('The saved execution settings changed. Submit the revised task explicitly.')
+        if key in original:
+            resumed[key] = original[key]
+    return resumed
+
+
 class EngineeringControlRejected(ValueError):
     """A control failed its transactional precheck before changing the job."""
 
@@ -270,8 +295,10 @@ class EngineeringStore:
         db.row_factory = sqlite3.Row
         try:
             row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone()
-            if row and row[0] == '1':
+            if row and row[0] == '2':
                 return
+            if row and row[0] != '1':
+                raise sqlite3.DatabaseError('Unsupported engineering store schema')
         except sqlite3.OperationalError as error:
             if 'no such table' not in str(error):
                 raise
@@ -292,13 +319,14 @@ class EngineeringStore:
         db.execute('CREATE TABLE IF NOT EXISTS engineering_model_attempts ('
                    'id TEXT PRIMARY KEY, job_id TEXT NOT NULL, binding_id TEXT NOT NULL, revision INTEGER NOT NULL, '
                    'state TEXT NOT NULL, dispatched INTEGER NOT NULL, reserved_tokens INTEGER NOT NULL, payload TEXT NOT NULL)')
+        db.execute('CREATE INDEX IF NOT EXISTS engineering_attempts_by_job ON engineering_model_attempts(job_id,dispatched)')
         db.execute('CREATE TABLE IF NOT EXISTS engineering_admission_settings ('
                    'principal TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL)')
         EngineeringArtifacts.schema(db)
         self.conversations.schema(db, force=True)
         from v14.workspace_commands import WorkspaceCommands
         WorkspaceCommands.schema(db)
-        db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','2') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
 
     def read(self, operation):
         """Read a consistent retained snapshot without taking the writer lock."""
@@ -314,7 +342,7 @@ class EngineeringStore:
                     db.execute('BEGIN')
                     exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
                     row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone() if exists else None
-                    if row and row[0] == '1':
+                    if row and row[0] == '2':
                         return self._invoke(db, operation)
             finally:
                 db.close()
@@ -508,6 +536,8 @@ class EngineeringStore:
                 previous = self.decode(prior)
                 if previous is None or prior[3] is not None or previous['state'] not in {'MERGE_READY', 'NEEDS_INPUT'}:
                     raise ConversationConflict('The preceding job is still active; wait for its safe checkpoint')
+                if resumes_objective(request):
+                    self.resume_paused_objective(db, previous, job, now)
                 if previous.get('recovery_of'):
                     self.replace_paused_recovery(db, previous, job, now)
                 previous.update(approval=None, updated_at=now, finished_at=now, superseded_by=job['id'],
@@ -541,12 +571,12 @@ class EngineeringStore:
                 head = previous.get('data', {}).get('head_sha')
                 if isinstance(head, str) and SHA.fullmatch(head):
                     job['continuation_head_sha'] = head
-            history = db.execute('SELECT role,substr(content,1,8192),revision FROM gateway_messages WHERE conversation_id=? AND turn_id<>? ORDER BY created_at DESC,rowid DESC LIMIT 12', (receipt['conversation_id'], receipt['command_id'])).fetchall()
+            history = [] if 'resumed_task' in job else db.execute('SELECT role,substr(content,1,8192),revision FROM gateway_messages WHERE conversation_id=? AND turn_id<>? ORDER BY created_at DESC,rowid DESC LIMIT 12', (receipt['conversation_id'], receipt['command_id'])).fetchall()
             if history:
                 job['conversation_context'] = {'messages': [{'role': row[0], 'content': row[1], 'revision': row[2]} for row in reversed(history)],
                                                'bounded_history': True, 'history_complete': False}
             job.update({key: receipt[key] for key in ('conversation_id', 'command_id', 'gateway_id', 'principal_id', 'accepted_at', 'detach_safe')})
-            job.update(title=short_title(request['objective']), queued_at=now, started_at=None)
+            job.update(title=short_title(job['request']['objective']), queued_at=now, started_at=None)
             db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,0,?,NULL,?)',
                        (job['id'], principal, request['request_id'], request_hash, 'PLAN', now, json.dumps(job)))
             if recovery_of is not None:
@@ -557,6 +587,73 @@ class EngineeringStore:
         if recovery_of is not None:
             self.recovery_for(recovery_of)
         return created
+
+    @staticmethod
+    def transfer_budget(db, previous, successor, now, deadline):
+        request = successor['request']
+        accepted = effective_execution_budget(previous['request'])
+        requested = effective_execution_budget(request)
+        calls, tokens = db.execute(
+            'SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1',
+            (previous['id'],)).fetchone()
+        accepted['model_calls'] -= calls
+        accepted['model_tokens'] -= tokens
+        remaining = {key: min(value, requested[key]) for key, value in accepted.items()}
+        deadline = min(successor['deadline'], previous['deadline'], deadline)
+        if not previous.get('recovery_of'):
+            for key in ('verification_calls', 'final_calls', 'final_seconds'):
+                remaining[key] = max(accepted[key], requested[key])
+        if (remaining['model_calls'] <= remaining['verification_calls'] + remaining['final_calls']
+                or remaining['model_tokens'] < 1024 or deadline <= now + remaining['final_seconds']):
+            raise ConversationConflict('The recovery has insufficient time or model budget for another instruction.')
+        successor.pop('execution_session', None)
+        successor.update(deadline=deadline, steps=previous['steps'], repairs=deepcopy(previous['repairs']),
+                         submitted_execution_budget=request['execution_budget'],
+                         submitted_repair_attempts=request['repair_attempts'])
+        successor['request'] = dict(request, execution_budget=remaining,
+                                    repair_attempts=min(request['repair_attempts'], previous['request']['repair_attempts']))
+
+    def resume_paused_objective(self, db, previous, successor, now):
+        resumed = original_task(previous, successor['request'])
+        authorize_request(resumed, durable=self.runtime.GATEWAY_DURABLE_JOBS)
+        data = previous['data']
+        from v14.engineering_operations import EngineeringOperations
+        EngineeringOperations.schema(db)
+        confirmed = {row['operation_id'] for row in data.get('mutation_reconciliations', [])
+                     if row.get('job_id') == previous['id'] and row.get('remote_state_verified') is True}
+        unresolved = db.execute("SELECT id FROM engineering_operations WHERE job_id=? AND state IN ('DISPATCHED','UNKNOWN_OUTCOME')",
+                                (previous['id'],))
+        latest = data.get('latest_operation') or {}
+        if (data.get('merge_sha') or any(row[0] not in confirmed for row in unresolved)
+                or latest.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'} and latest.get('operation_id') not in confirmed
+                or data.get('execution_integrity') in {'CONTRADICTED', 'UNAVAILABLE'}):
+            raise ConversationConflict('Reconcile the saved operation and execution identity before continuing.')
+        successor['submitted_sampling_policy'] = 'sampling_policy' in successor['request']
+        successor['request'] = resumed
+        if not previous.get('recovery_of'):
+            self.transfer_budget(db, previous, successor, now, previous['deadline'])
+        successor['stalls'] = previous['stalls']
+        if previous.get('execution_session') and resumed['duration_hours'] == 0 and not previous.get('recovery_of'):
+            successor['execution_session'] = deepcopy(previous['execution_session'])
+        if data.get('user_instructions'):
+            successor['data']['user_instructions'] = deepcopy(data['user_instructions'])
+        head = data.get('head_sha')
+        verification = data.get('completion_verification') or {}
+        ids = [item['id'] for item in resumed['acceptance']]
+        verified = set()
+        prior_hint = previous.get('resumed_task', {})
+        if isinstance(head, str) and SHA.fullmatch(head):
+            if verification.get('head_sha') == head and verification.get('schema') == 'github.completion.v2':
+                verified = set(verification.get('verified_requirements', []))
+            elif not verification and prior_hint.get('head_sha') == head:
+                verified = set(ids) - set(prior_hint['remaining_requirements'])
+        # Prior results guide work selection only. The new job must pass the
+        # complete acceptance gate with its own receipts on the current head.
+        successor['resumed_task'] = {
+            'original_job_id': previous.get('resumed_task', {}).get('original_job_id', previous['id']),
+            'head_sha': head, 'remaining_requirements': [key for key in ids if key not in verified]}
+        if not previous.get('recovery_of') and resumed.get('execution_mode') == 'full':
+            successor['data']['integration_batch'] = new_plan(successor, load_batch_policy())
 
     def replace_paused_recovery(self, db, previous, successor, now):
         """Transfer a recovery reservation in the conversation admission transaction."""
@@ -578,27 +675,9 @@ class EngineeringStore:
         retained = self._recovery_in_transaction(db, parent)
         if retained is None or retained['id'] != previous['id']:
             raise ConversationConflict('The retained recovery changed. Refresh the original task before sending.')
-        accepted = effective_execution_budget(previous['request'])
-        requested = effective_execution_budget(request)
-        calls, tokens = db.execute(
-            'SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1',
-            (previous['id'],)).fetchone()
-        accepted['model_calls'] -= calls
-        accepted['model_tokens'] -= tokens
-        remaining = {key: min(value, requested[key]) for key, value in accepted.items()}
-        deadline = min(successor['deadline'], previous['deadline'], parent['deadline'])
-        if (remaining['model_calls'] <= remaining['verification_calls'] + remaining['final_calls']
-                or remaining['model_tokens'] < 1024 or deadline <= now + remaining['final_seconds']):
-            raise ConversationConflict('The recovery has insufficient time or model budget for another instruction.')
-        successor.pop('execution_session', None)
-        successor.update(
-            recovery_of=parent_id, recovery_depth=previous['recovery_depth'],
-            recovery_objective=previous['recovery_objective'], deadline=deadline,
-            steps=previous['steps'], repairs=deepcopy(previous['repairs']),
-            submitted_execution_budget=request['execution_budget'],
-            submitted_repair_attempts=request['repair_attempts'])
-        successor['request'] = dict(request, execution_budget=remaining,
-                                    repair_attempts=min(request['repair_attempts'], previous['request']['repair_attempts']))
+        self.transfer_budget(db, previous, successor, now, parent['deadline'])
+        successor.update(recovery_of=parent_id, recovery_depth=previous['recovery_depth'],
+                         recovery_objective=previous['recovery_objective'])
         successor['data']['ci'] = deepcopy(parent['data'].get('post_merge_recovery_origin', {}))
         if request.get('execution_mode') == 'full':
             successor['data']['integration_batch'] = new_plan(successor, load_batch_policy())
@@ -609,7 +688,7 @@ class EngineeringStore:
         if changed != 1:
             raise ConversationConflict('The retained recovery changed. Refresh the original task before sending.')
         parent_data['post_merge_recovery_job_id'] = successor['id']
-        parent_data['recovery_budget_reservation'] = deepcopy(remaining)
+        parent_data['recovery_budget_reservation'] = deepcopy(successor['request']['execution_budget'])
         post_merge = parent_data['post_merge']
         for key in ('recovery_state', 'recovery_pr', 'recovery_action'):
             post_merge.pop(key, None)
@@ -742,11 +821,8 @@ class EngineeringStore:
             existing = self.decode(row[:3]) if row else None
             normalized = None
             if existing:
-                accepted = existing['request']
-                if 'submitted_execution_budget' in existing:
-                    accepted = dict(accepted, execution_budget=existing['submitted_execution_budget'],
-                                    repair_attempts=existing['submitted_repair_attempts'])
-                normalized = validate_request(retained_request_defaults(request, accepted))
+                from v14.engineering_defaults import submitted_defaults
+                normalized = validate_request(retained_request_defaults(request, submitted_defaults(existing)))
             if row and row[3] != digest(normalized):
                 raise ValueError('Request identity was reused with different settings')
             return existing
@@ -1027,10 +1103,23 @@ class EngineeringStore:
         raw, _ = canonical_json(record, maximum_bytes=128 * 1024)
         def save(db):
             row = db.execute('SELECT state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (job['id'], job['principal'])).fetchone()
-            old = db.execute('SELECT dispatched FROM engineering_model_attempts WHERE id=? AND job_id=?', (record['attempt_id'], job['id'])).fetchone()
+            old = db.execute('SELECT dispatched,job_id,binding_id,reserved_tokens,state FROM engineering_model_attempts WHERE id=?',
+                             (record['attempt_id'],)).fetchone()
+            # The physical call remains charged. A provider's explicit rate
+            # rejection releases only an outstanding generation reservation.
+            refused = (old and old[4] == 'DISPATCHED' and record['state'] == 'FAILED'
+                       and record.get('dispatched') is True and record.get('reserved_tokens') == 0
+                       and record.get('error_code') == 'PROVIDER_RATE_LIMITED'
+                       and record.get('http_status') in (403, 429)
+                       and record.get('failure_details', {}).get('dispatch_state') == 'backend_rejected')
+            if (not row or record['binding_id'] != job['request'].get('execution_binding_id')
+                    or type(record.get('reserved_tokens', 0)) is not int or record.get('reserved_tokens', 0) < 0
+                    or old and (old[1] != job['id'] or old[2] != record['binding_id']
+                                or old[0] and old[3] != record.get('reserved_tokens', 0) and not refused)):
+                raise ExecutionBindingError('EXECUTION_ATTEMPT_CHANGED', 'The saved model attempt identity or reservation changed.')
             if record['state'] == 'DISPATCHED':
                 epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
-                if not row or tuple(row) != (job['state'], job['revision'], job.get('_execution_lease')) or row[2] is None or not epoch or epoch[0] != job.get('_owner_epoch'):
+                if tuple(row) != (job['state'], job['revision'], job.get('_execution_lease')) or row[2] is None or not epoch or epoch[0] != job.get('_owner_epoch'):
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The execution owner changed before model dispatch.')
                 calls, tokens = db.execute('SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1', (job['id'],)).fetchone()
                 accepted = effective_execution_budget(job['request'])
@@ -1061,6 +1150,21 @@ class EngineeringStore:
             db.execute('UPDATE engineering_jobs SET data=? WHERE id=? AND lease=?', (json.dumps(stored), job['id'], job['_execution_lease']))
         self.tx(save)
         job['data']['specialists'] = json.loads(raw)
+
+    def model_usage(self, job):
+        """Summarize retained physical attempts without loading prompts, result bodies or full receipts."""
+        from v14.usage import engineering_usage
+        def read(db):
+            rows = db.execute(
+                "SELECT a.reserved_tokens,json_extract(a.payload,'$.identity_status'),"
+                "json_extract(a.payload,'$.observed_model_id'),json_extract(a.payload,'$.usage_origin'),"
+                "CASE WHEN json_type(a.payload,'$.usage')='object' THEN json_extract(a.payload,'$.usage') END,"
+                "json_extract(a.payload,'$.role') "
+                "FROM engineering_model_attempts a JOIN engineering_jobs j ON j.id=a.job_id "
+                "WHERE a.job_id=? AND a.dispatched=1 AND a.binding_id=? AND j.principal=?",
+                (job['id'], job['request'].get('execution_binding_id'), job['principal']))
+            return engineering_usage(rows)
+        return self.read(read)
 
     def model_attempts(self, job_id, after=None, limit=100):
         limit = max(1, min(100, limit))
@@ -1314,6 +1418,7 @@ class EngineeringService:
 
     def job_response(self, job):
         result = public_job(job)
+        result['model_usage'] = self.store.model_usage(job)
         result.update(server_now=self.store.now(), server_time_ms=int(self.store.now() * 1000))
         if job.get('conversation_id'):
             snapshot = self.store.conversations.snapshot(job['principal'], job['conversation_id'])
@@ -1343,6 +1448,8 @@ class EngineeringService:
         if value.get('conversation_id'):
             conversation = self.store.conversations.snapshot(principal, value['conversation_id'])
             previous = self.store.get(conversation.get('active_job_id'), principal) if conversation and conversation.get('active_job_id') else None
+            if previous and previous['state'] in {'NEEDS_INPUT', 'MERGE_READY'} and resumes_objective(value):
+                value = original_task(previous, value)
             head = previous.get('data', {}).get('head_sha') if previous else None
             if previous and previous['request']['branch'] == value['branch'] and isinstance(head, str) and SHA.fullmatch(head):
                 value = dict(value, source_branch=value['branch'], source_sha=head)
@@ -2220,6 +2327,7 @@ def public_job(job):
             'server_now': time.time(), 'detach_safe': bool(job.get('detach_safe')), 'task_scope': accepted_scope(job['request']),
             'started_at': job.get('started_at'), 'queued_at': job.get('queued_at'), 'title': job.get('title'),
             'phase_timings': job.get('phase_timings', {}),
+            **({'resumed_task': job['resumed_task']} if 'resumed_task' in job else {}),
             'provider_retry_at': wait.get('retry_at'),
             'provider_retry_source': active_retry.get('source'), 'provider_retry_attempts': active_retry.get('attempts'),
             'retry': retry_summary(job), 'continuous_progress': continuous_progress(job),

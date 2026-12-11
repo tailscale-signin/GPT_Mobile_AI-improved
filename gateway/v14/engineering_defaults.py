@@ -15,6 +15,16 @@ def new_request_defaults(request, next_action_policy='ACTIVE'):
                 execution_budget=dict(DEFAULT_EXECUTION_BUDGET, **request.get('execution_budget', {})))
 
 
+def submitted_defaults(job):
+    """A resumed job consumes its remaining allowance, retries identify the original submission."""
+    accepted = dict(job['request'])
+    if 'submitted_execution_budget' in job:
+        accepted.update(execution_budget=job['submitted_execution_budget'], repair_attempts=job['submitted_repair_attempts'])
+    if job.get('submitted_sampling_policy') is False:
+        accepted.pop('sampling_policy', None)
+    return accepted
+
+
 def retained_request_defaults(request, accepted):
     """An omitted value on a retry means the original allowance, never today's default."""
     result = dict(request)

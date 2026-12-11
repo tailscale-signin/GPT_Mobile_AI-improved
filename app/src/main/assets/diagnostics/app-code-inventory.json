@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "dd8317992ae8ab3c184cad676d0e9ed4790e4de67f028d70889c601427f9fe77",
+  "source_digest": "78e7b26aeb1a0bd0fc06bb4425301c338408ae6fcaccf61668d6d53cd04b0444",
   "file_count": 3727,
-  "indexed_line_count": 653643,
+  "indexed_line_count": 653889,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 324,
-      "indexed_line_count": 117857
+      "indexed_line_count": 118103
     },
     {
       "id": "authentication_service",
@@ -24308,8 +24308,8 @@
       "path": "gateway/desktop/schedule_panel.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9d3299c84b6d863ae7e34029ef9dceec7b07c9f1b215ca1167f8e94814d2bf2b",
-      "indexed_lines": 166
+      "sha256": "f2376a9aae288d4871008e2dd1f836b9ef146d6fe329984d989e3b3a695d9607",
+      "indexed_lines": 188
     },
     {
       "path": "gateway/desktop/smoke_windows.py",
@@ -24392,7 +24392,7 @@
       "path": "gateway/desktop/workspace_actions.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c323c9dd9e1254ee949ed1cf55584c26aa8f274006f8a4207feec9ab6592f713",
+      "sha256": "298a1214b326dc37b4821dbd016894273dc868bc9ad1b95c6d7abf9f81342437",
       "indexed_lines": 285
     },
     {
@@ -24854,7 +24854,7 @@
       "path": "gateway/v14/conversations.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f35abcf2066974002e05915c8ba32b4c115298b5c5e95c4708261ffde1302dc7",
+      "sha256": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
       "indexed_lines": 862
     },
     {
@@ -24910,8 +24910,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ee2f6aff492f080c08c2dcf6625ace0576ec7634c458a8c9523c45b1de4974e6",
-      "indexed_lines": 2273
+      "sha256": "afb155301d3643eabeb858efaa1c7fc7f660b7e871b7119233c0c886ed4bc13e",
+      "indexed_lines": 2381
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -24938,8 +24938,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "94dc08aef678ed47438907d2c161807943ea82902cb3695bfc72922d40aa30b5",
-      "indexed_lines": 1821
+      "sha256": "7545062bdefb85acafd9bf57cdca6b48157cd2ed08c618c424240f1e71fa7274",
+      "indexed_lines": 1827
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -25001,8 +25001,8 @@
       "path": "gateway/v14/engineering_defaults.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "dc54b8bed4f889a57239fd11775d3a71ac9365b3388ce1f6261b2938e0d5da80",
-      "indexed_lines": 38
+      "sha256": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+      "indexed_lines": 48
     },
     {
       "path": "gateway/v14/engineering_diagnostics.py",
@@ -25253,8 +25253,8 @@
       "path": "gateway/v14/inference_execution.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9a06c54164971a3eeb7a83845b75a861a0c6a07a067ca4dd943a0c387525b1d5",
-      "indexed_lines": 347
+      "sha256": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa",
+      "indexed_lines": 378
     },
     {
       "path": "gateway/v14/inference_resources.py",
@@ -25344,8 +25344,8 @@
       "path": "gateway/v14/operator_schedule.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ad4a1f96799fea0b2b7da7c933a9e26100817743e8a36950dd8eb8b5472ba08f",
-      "indexed_lines": 322
+      "sha256": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
+      "indexed_lines": 358
     },
     {
       "path": "gateway/v14/package.py",
@@ -25505,8 +25505,8 @@
       "path": "gateway/v14/usage.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "78ed6358fe1ea50c045d41438aeb57d40ea1e6c2f84fd0f66d01b1204ae316c7",
-      "indexed_lines": 115
+      "sha256": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb",
+      "indexed_lines": 148
     },
     {
       "path": "gateway/v14/validation_host.py",

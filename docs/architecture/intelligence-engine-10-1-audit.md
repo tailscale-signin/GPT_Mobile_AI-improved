@@ -68,3 +68,11 @@ Protected continuation reads now stream the source hash and redacted representat
 At `67908f28ba65505a906bcedeafd5606be7531a2b`, the canonical fast host gate passed 1,388 tests with seven conditional skips. It revalidated the 400-requirement ledger, 159 current-or-historical host evidence cases and all 18 mandatory scenario records without promoting any unobserved scenario.
 
 A focused Gradle request for `ToolArgumentRepairBudgetTest`, `RequestByteBudgetTest` and `GitHubInvestigationProgressTest` did not execute because this worker has no configured Android SDK. The failure occurred while configuring `:local-gguf-runtime`, before test execution. The source-bound regressions above therefore remain pending current-head Android/JVM execution; they are not recorded as a new pass from this worker.
+
+## Paused engineering work and inference accounting
+
+For I23–I25 and I39, the Gateway forecasts each JSON request after model and cache settings are applied. It compares that forecast with the prepared HTTP body when available. The receipt separates requested, serialized, transmitted and provider-reported controls. Job totals use coherent prompt and completion counts from verified responses. A missing or inconsistent count leaves the overall total unknown. Reservations still count toward admission.
+
+For I31, I36, I37 and I39, a bare continuation of a paused engineering job restores the task contract and user instructions. The successor inherits the remaining allowances and original deadline. Earlier verification guides the next action only on the same revision. Publication still requires fresh evidence. An unresolved write, a changed contract, an exhausted allowance or a pending merge decision keeps the checkpoint intact.
+
+Gateway host tests exercise repeated continuations, receipt replay and database migration. They do not establish Android process recovery, a live provider quota forecast or a reduction against the 387,945-token investigation.

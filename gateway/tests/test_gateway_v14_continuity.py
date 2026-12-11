@@ -210,6 +210,101 @@ class ConversationTests(unittest.TestCase):
         self.assertTrue(fresh['history_complete'])
         self.assertEqual([], self.backend.calls)
 
+    def pause_for_continuation(self, **data):
+        job = self.create(execution_budget={'model_calls': 8, 'model_tokens': 32000})
+        claimed, lease, _ = self.store.claim(job['id'])
+        self.store.record_model_attempt(claimed, {'attempt_id': 'dispatched', 'state': 'DISPATCHED',
+            'binding_id': job['request']['execution_binding_id'], 'dispatched': True, 'reserved_tokens': 2100})
+        claimed['steps'] = 7
+        claimed['repairs'] = {'prior': 1}
+        claimed['data'].update(head_sha='b' * 40, user_instructions=[{'command_id': 'keep', 'content': 'Read only.'}], **data)
+        self.assertTrue(self.store.complete(claimed, lease, 'NEEDS_INPUT', {}))
+        cid = job['conversation_id']
+        current = self.store.conversations.snapshot('owner', cid)
+        return job, dict(self.request, task_scope='read', profile_name='Accepted profile', request_id='followup',
+                         conversation_id=cid, expected_revision=current['revision'], objective='Please continue.')
+
+    def test_bare_continue_retains_objective_spend_and_unfinished_work_after_restart(self):
+        job, request = self.pause_for_continuation(completion_verification={
+            'schema': 'github.completion.v2', 'head_sha': 'b' * 40, 'verified_requirements': ['build-fix']})
+        self.time += 300
+        request.pop('acceptance')
+        resumed = self.service.admit('owner', request)
+        self.assertEqual(job['request']['objective'], resumed['request']['objective'])
+        self.assertEqual(job['request']['acceptance'], resumed['request']['acceptance'])
+        self.assertEqual(7, resumed['request']['execution_budget']['model_calls'])
+        self.assertEqual(29900, resumed['request']['execution_budget']['model_tokens'])
+        self.assertEqual(job['deadline'], resumed['deadline'])
+        self.assertEqual((7, {'prior': 1}), (resumed['steps'], resumed['repairs']))
+        self.assertEqual('Read only.', resumed['data']['user_instructions'][0]['content'])
+        self.assertNotIn('conversation_context', resumed)
+        self.assertEqual([], resumed['resumed_task']['remaining_requirements'])
+        self.assertEqual(job['id'], resumed['resumed_task']['original_job_id'])
+        self.assertNotIn('completion_verification', resumed['data'])
+        self.assertIsNone(resumed['approval'])
+        reopened = EngineeringStore(self.runtime, lambda: self.time)
+        self.assertEqual(resumed['id'], reopened.existing_request('owner', request)['id'])
+        self.assertEqual(resumed['id'], self.service.admit('owner', request)['id'])
+        self.assertEqual([], self.backend.calls)
+
+    def test_repeated_continuation_keeps_only_same_head_hints_and_charges_each_dispatch(self):
+        root, request = self.pause_for_continuation(completion_verification={
+            'schema': 'github.completion.v2', 'head_sha': 'b' * 40, 'verified_requirements': ['build-fix']})
+        for step in range(2):
+            current = self.store.create('owner', request)
+            self.assertEqual(root['id'], current['resumed_task']['original_job_id'])
+            self.assertEqual([], current['resumed_task']['remaining_requirements'])
+            self.assertEqual(29900 - step * 500, current['request']['execution_budget']['model_tokens'])
+            self.assertEqual(7 - step, current['request']['execution_budget']['model_calls'])
+            claimed, lease, _ = self.store.claim(current['id'])
+            self.store.record_model_attempt(claimed, {'attempt_id': 'step' + str(step), 'state': 'DISPATCHED',
+                'binding_id': current['request']['execution_binding_id'], 'dispatched': True, 'reserved_tokens': 500})
+            claimed['data']['head_sha'] = ('b' if step == 0 else 'c') * 40
+            self.assertTrue(self.store.complete(claimed, lease, 'NEEDS_INPUT', {}))
+            request.update(request_id='resume' + str(step), objective='Keep going',
+                           expected_revision=self.store.conversations.snapshot('owner', root['conversation_id'])['revision'])
+        final = self.store.create('owner', request)
+        self.assertEqual(28900, final['request']['execution_budget']['model_tokens'])
+        self.assertEqual(['build-fix'], final['resumed_task']['remaining_requirements'])
+
+    def test_bare_continue_never_confers_approval(self):
+        job = self.create()
+        claimed, lease, _ = self.store.claim(job['id'])
+        self.assertTrue(self.store.complete(claimed, lease, 'MERGE_READY', {}))
+        cid = job['conversation_id']
+        snapshot = self.store.conversations.snapshot('owner', cid)
+        with self.assertRaisesRegex(ConversationConflict, 'explicitly approve'):
+            self.store.create('owner', dict(self.request, task_scope='read', profile_name='Accepted profile',
+                request_id='next', conversation_id=cid, expected_revision=snapshot['revision'], objective='Continue'))
+        self.assertEqual('MERGE_READY', self.store.get(job['id'])['state'])
+        self.assertEqual([], self.backend.calls)
+
+    def test_bare_continue_rejects_scope_changes_and_exhaustion_without_retiring_the_checkpoint(self):
+        job, request = self.pause_for_continuation()
+        for change in ({'task_scope': 'implement'}, {'execution_budget': {'model_calls': 3}},
+                       {'sampling_policy': {'version': 1, 'mode': 'ADAPTIVE', 'creativity': .8}},
+                       {'acceptance': [dict(self.request['acceptance'][0], id='other')]}):
+            with self.subTest(change=change), self.assertRaises(ConversationConflict):
+                self.store.create('owner', dict(request, **change))
+            self.assertEqual('NEEDS_INPUT', self.store.get(job['id'])['state'])
+        self.time = job['deadline']
+        with self.assertRaises(ConversationConflict):
+            self.store.create('owner', request)
+        self.assertEqual('NEEDS_INPUT', self.store.get(job['id'])['state'])
+
+    def test_bare_continue_keeps_an_unknown_write_parked(self):
+        job, request = self.pause_for_continuation(latest_operation={'state': 'UNKNOWN_OUTCOME'})
+        with self.assertRaisesRegex(ConversationConflict, 'Reconcile'):
+            self.store.create('owner', request)
+        self.assertEqual('NEEDS_INPUT', self.store.get(job['id'])['state'])
+        self.assertEqual([], self.backend.calls)
+
+    def test_bare_continue_resets_stale_verification_hints(self):
+        _, request = self.pause_for_continuation(completion_verification={
+            'schema': 'github.completion.v2', 'head_sha': 'c' * 40, 'verified_requirements': ['build-fix']})
+        resumed = self.store.create('owner', request)
+        self.assertEqual(['build-fix'], resumed['resumed_task']['remaining_requirements'])
+
     def test_explicit_paused_followup_retires_approval_and_preserves_confirmed_head_and_context(self):
         job = self.create()
         claimed, lease, _ = self.store.claim(job['id'])

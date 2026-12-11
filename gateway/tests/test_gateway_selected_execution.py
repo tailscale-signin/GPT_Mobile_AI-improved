@@ -88,6 +88,8 @@ class SelectedExecutionTests(unittest.TestCase):
                     fixture.disconnect_once = False
                     self.close_connection = True
                     return
+                if getattr(fixture, 'rate_limit', False):
+                    return self.reply({'error': {'message': 'Too many requests'}}, 429)
                 if fixture.template_failure:
                     return self.reply({'error': {'code': 500, 'type': 'server_error',
                                                 'message': 'Jinja Exception: System message must be at the beginning.'}}, 500)
@@ -289,6 +291,74 @@ class SelectedExecutionTests(unittest.TestCase):
         with self.assertRaises(ExecutionBindingError):
             self.store.save_adaptive_planning(changed, {'binding': 'wrong-owner'})
         self.assertEqual(value, self.store.get(self.job['id'], 'owner')['data']['adaptive_planning'])
+
+    def test_job_usage_matches_physical_bytes_and_reported_counts_after_restart(self):
+        self.backend.model(self.job, 'planner', {'query': 'ação ☂'})
+        received = self.calls[0]
+        receipt = self.store.model_attempts(self.job['id'])[0]
+        size = int(received['headers']['Content-Length'])
+        self.assertEqual(size, receipt['request_body']['forecast_bytes'])
+        self.assertEqual(size, receipt['request_body']['observed_bytes'])
+        self.assertTrue(receipt['request_body']['matches_forecast'])
+        controls = receipt['generation_settings']
+        self.assertEqual(controls['requested']['temperature'], 0.1)
+        self.assertEqual(received['body']['max_tokens'], controls['transmitted']['max_tokens'])
+        self.assertIsNone(controls['provider_reported'])
+        self.store.complete(self.job, self.job['_execution_lease'], 'READ', {})
+        store, _, service = self.service_for(self.runtime_for('boot-two'))
+        actual = service.job_response(store.get(self.job['id'], 'owner'))['model_usage']
+        self.assertEqual({'A': 1}, actual['verified_models'])
+        self.assertEqual({'planner': 1}, actual['verified_roles'])
+        self.assertEqual((300, 10, 310), tuple(actual[k] for k in
+                         ('measured_input_tokens', 'measured_output_tokens', 'total_tokens')))
+        self.assertEqual(receipt['reserved_tokens'], actual['reserved_tokens'])
+        self.assertNotIn('query', json.dumps(actual))
+
+    def test_job_usage_migrates_retained_attempts_and_rejects_a_future_store(self):
+        self.backend.model(self.job, 'planner', {})
+        def downgrade(db):
+            db.execute("UPDATE gateway_installation SET value='1' WHERE key='engineering_store_schema'")
+            db.execute('DROP INDEX engineering_attempts_by_job')
+        self.store.tx(downgrade)
+        store, _, _ = self.service_for(self.runtime_for('boot-two'))
+        self.assertEqual(310, store.model_usage(self.job)['total_tokens'])
+        self.assertTrue(store.read(lambda db: db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name='engineering_attempts_by_job'").fetchone()))
+        self.assertEqual(0, store.model_usage(dict(self.job, principal='different'))['dispatches'])
+        store.tx(lambda db: db.execute("UPDATE gateway_installation SET value='999' WHERE key='engineering_store_schema'"))
+        with self.assertRaisesRegex(sqlite3.DatabaseError, 'Unsupported'):
+            store.model_usage(self.job)
+
+    def test_rate_rejection_releases_only_the_generation_reservation(self):
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError):
+            self.backend.model(self.job, 'planner', {})
+        receipt, = self.store.model_attempts(self.job['id'])
+        self.assertEqual('PROVIDER_RATE_LIMITED', receipt['error_code'])
+        self.assertEqual('FAILED', receipt['state'])
+        usage = self.store.model_usage(self.job)
+        self.assertEqual(1, usage['dispatches'])
+        self.assertEqual(0, usage['reserved_tokens'])
+        self.assertIsNone(usage['total_tokens'])
+
+    def test_job_usage_keeps_unknown_responses_out_of_measured_totals(self):
+        self.backend.model(self.job, 'planner', {})
+        record = dict(attempt_id='timeout', binding_id=self.binding['binding_id'], state='DISPATCHED',
+                      dispatched=True, reserved_tokens=300, role='planner')
+        self.store.record_model_attempt(self.job, record)
+        self.store.record_model_attempt(self.job, dict(record, state='FAILED'))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.record_model_attempt(self.job, dict(record, state='FAILED', reserved_tokens=0))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported'))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported', state='COMPLETED',
+            identity_status='VERIFIED', observed_model_id='A', usage_origin='PROVIDER_REPORTED',
+            usage={'prompt_tokens': 87, 'completion_tokens': 22, 'total_tokens': 9}))
+        usage = self.service.job_response(self.job)['model_usage']
+        self.assertEqual(3, usage['dispatches'])
+        self.assertEqual(2, usage['verified_responses'])
+        self.assertEqual(2, usage['unmeasured_dispatches'])
+        self.assertEqual(300, usage['measured_input_tokens'])
+        self.assertIsNone(usage['total_tokens'])
 
     def test_actual_outbound_requests_keep_A_for_all_roles_repair_and_restart(self):
         with patch.dict(os.environ, {'GATEWAY_ENGINEERING_REVIEW_MODEL': 'B'}):

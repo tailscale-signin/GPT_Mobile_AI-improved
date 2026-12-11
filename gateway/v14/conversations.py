@@ -607,7 +607,7 @@ class Conversations:
             raise ValueError('Invalid command rejection')
         if kind == 'engineering':
             from v14.engineering import validate_request, digest
-            from v14.engineering_defaults import new_request_defaults, retained_request_defaults
+            from v14.engineering_defaults import new_request_defaults, retained_request_defaults, submitted_defaults
         def save(db):
             normalized = validate_request(new_request_defaults(request, self.engineering_next_action_policy(db, principal, request))) if kind == 'engineering' else generation_command_request(request)
             request_hash = fingerprint(normalized)
@@ -619,7 +619,7 @@ class Conversations:
                     # Accepted jobs can contain host-expanded acceptance. Compare
                     # the frozen original request digest, including its defaults.
                     job = db.execute('SELECT data,request_digest FROM engineering_jobs WHERE principal=? AND id=?', (principal, receipt['job_id'])).fetchone()
-                    matches = job is not None and job[1] == digest(validate_request(retained_request_defaults(request, json.loads(job[0])['request'])))
+                    matches = job is not None and job[1] == digest(validate_request(retained_request_defaults(request, submitted_defaults(json.loads(job[0])))))
                 if not matches or receipt['job_kind'] != kind:
                     raise CommandIdentityConflict('Command identity was reused with different content or binding')
                 return dict(receipt, server_now=self.now())

@@ -6,9 +6,13 @@ call may contain two physical requests; each receives its own fenced receipt.
 from __future__ import annotations
 
 import copy
+import hashlib
+import math
 import os
 import time
 import uuid
+
+from requests.models import complexjson
 
 from v14.adaptive_sampling import resolve_policy, generation_parameters
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
@@ -175,6 +179,18 @@ class BoundModelInvocation:
             self.budget_receipt = budget_receipt(payload, budget, self.binding, self.capability,
                 parent=self.budget_receipt, stage=self.role)
             self.job['data']['execution_budget_receipt'] = self.budget_receipt
+            # Match requests' JSON writer after normalization and cache selection.
+            wire = complexjson.dumps(payload, allow_nan=False).encode('utf-8')
+            self.current['request_body'] = {'forecast_bytes': len(wire), 'sha256': hashlib.sha256(wire).hexdigest()}
+            controls = ('temperature', 'top_k', 'top_p', 'repeat_penalty', 'max_tokens', 'seed')
+            serialized = {key: payload[key] for key in controls if key in payload}
+            reasoning = (payload.get('chat_template_kwargs') or {}).get('enable_thinking')
+            if type(reasoning) is bool:
+                serialized['reasoning'] = reasoning
+            self.current['generation_settings'] = {
+                'requested': {key: value for key, value in self.binding['generation_parameters'].items()
+                              if key in (*controls, 'reasoning')},
+                'serialized': serialized, 'transmitted': None, 'provider_reported': None}
             self.current.update(execution_budget_receipt=self.budget_receipt, budget=budget, capability_revision=self.capability['capability_revision'],
                                 state='DISPATCHED', dispatched=True,
                                 reserved_tokens=budget['input_tokens'] + budget['output_tokens'])
@@ -221,15 +237,30 @@ class BoundModelInvocation:
         self.current.update(observed_model_id=observed if isinstance(observed, str) and len(observed) <= 256 else None,
                             http_status=getattr(response, 'status_code', None),
                             state='COMPLETED', completed_at_ms=int(time.time() * 1000))
+        body = getattr(getattr(response, 'request', None), 'body', None)
+        if isinstance(body, bytes):
+            wire = self.current['request_body']
+            wire.update(observed_bytes=len(body), matches_forecast=hashlib.sha256(body).hexdigest() == wire['sha256'])
+            if wire['matches_forecast']:
+                self.current['generation_settings']['transmitted'] = self.current['generation_settings']['serialized']
+        reported = data.get('generation_settings') if isinstance(data, dict) else None
+        if isinstance(reported, dict):
+            values = {k: reported[k] for k in self.current['generation_settings']['serialized']
+                      if k in reported and (type(reported[k]) is bool or
+                          type(reported[k]) is int and reported[k].bit_length() <= 64 or
+                          type(reported[k]) is float and math.isfinite(reported[k]))}
+            self.current['generation_settings']['provider_reported'] = values or None
         allowed = {self.binding['requested_model_id']}
         aliases = self.binding.get('approved_alias_mapping') or {}
         if aliases.get(self.binding['requested_model_id']) and self.binding['requested_model_id'] in (self.capability.get('model_aliases') or []):
             allowed.add(aliases[self.binding['requested_model_id']])
-        self.current['identity_status'] = 'VERIFIED' if observed in allowed else 'UNAVAILABLE' if not observed else 'CONTRADICTED'
+        self.current['identity_status'] = 'VERIFIED' if isinstance(observed, str) and observed in allowed else 'UNAVAILABLE' if not observed else 'CONTRADICTED'
         usage = data.get('usage') if isinstance(data, dict) else None
         if isinstance(usage, dict):
             self.current['usage'] = {key: value for key, value in usage.items() if key in {'prompt_tokens', 'completion_tokens', 'total_tokens'} and type(value) is int and 0 <= value <= 16777216}
-            self.current['usage_origin'] = 'PROVIDER_REPORTED'
+            counts = self.current['usage']
+            invalid_total = 'total_tokens' in usage and 'total_tokens' not in counts
+            self.current['usage_origin'] = 'PROVIDER_REPORTED' if counts and not invalid_total else 'UNAVAILABLE'
         self.observed_count += 1
         if self.current['identity_status'] != 'VERIFIED':
             self.job['data']['execution_integrity'] = self.current['identity_status']

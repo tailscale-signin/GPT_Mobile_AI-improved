@@ -747,14 +747,20 @@ class GitHubEngineeringBackend:
                                              hashlib.sha256(credential.encode()).hexdigest())
             if self.token() != credential:
                 raise PermissionError('GitHub credential changed before model source delivery')
+        remaining = job['data'].get('completion_verification', {}).get('remaining_requirements')
+        requirements = job['request'].get('acceptance', [])
+        resumed = job.get('resumed_task')
+        if remaining is None and resumed and not scoped_worker and resumed.get('head_sha') == job['data'].get('head_sha'):
+            remaining = resumed['remaining_requirements']
+            system += ' Prior progress is a scheduling hint. Work on remaining_requirements first. Revalidate all acceptance evidence before publication.'
         payload = {'model': job['request']['model'], 'stream': False, 'cache_prompt': False,
                    'response_format': {'type': 'json_object'},
                    'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': json.dumps({
                        'repository_context': source_context,
                        'external_content_review': trust,
-                       'head_sha': job['data'].get('head_sha'), 'objective': job['request']['objective'], 'acceptance_requirements': job['request'].get('acceptance', [])[:4],
+                       'head_sha': job['data'].get('head_sha'), 'objective': job['request']['objective'], 'acceptance_requirements': requirements[:4],
                        'acceptance_window': {'total': len(job['request'].get('acceptance', [])), 'next_offset': 4 if len(job['request'].get('acceptance', [])) > 4 else None},
-                       'remaining_requirements': job['data'].get('completion_verification', {}).get('remaining_requirements', []),
+                       'remaining_requirements': remaining or [],
                        'repository_instructions': active_rules, 'user_instructions': job['data'].get('user_instructions', []), 'evidence': evidence, 'historical_memory': historical,
                        'conversation_context': None if scoped_worker else job.get('conversation_context'), 'task_tools': discovery, 'delegated_agents': delegated,
                        **({'task_context': task_context} if task_context is not None and task_context['variant'] != 'CURRENT' else {}),

@@ -505,7 +505,8 @@
     "Generate Gateway progress wire types and cross-platform replay tests, and reconcile Android cursors when the running Gateway changes generation.",
     "Render release notes from the verified Git candidate, reconcile their digest before and after publication, preserve scoped qualification disclosures, and reject incomplete Gateway 20 implementation at the generation release gate.",
     "Export the Gateway architecture dependency registry and identify affected requirements and test suites from both sides of staged and PR changes.",
-    "Preserve and expose bounded schedule transition history across desktop and Gateway restarts, including separate cancellation requests and worker outcomes."
+    "Preserve and expose bounded schedule transition history across desktop and Gateway restarts, including separate cancellation requests and worker outcomes.",
+    "Resume paused Gateway engineering work with the original acceptance criteria and remaining budget. Report provider measurements separately from reservations and verify the serialized size of each physical request."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5061,7 +5062,9 @@
     "scripts/tests/test_render_release_notes.py",
     "scripts/gateway_architecture_registry.py",
     "scripts/tests/test_gateway_architecture_registry.py",
-    "gateway/desktop/schedule_panel.py"
+    "gateway/desktop/schedule_panel.py",
+    "gateway/tests/test_gateway_v14_continuity.py",
+    "gateway/v14/usage.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -34,7 +34,9 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
                     "workload": f["workload"], "validatorVersion": f["validatorVersion"],
                     "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
-                    "requestDispatched": True, "terminalReceived": True, "dispositionOnly": False} for f in fixtures]
+                    "requestDispatched": True, "terminalReceived": True, "dispositionOnly": False,
+                    "rounds": [{"reportedModelIds": ["test-model"]}],
+                    "settingsReceipt": {"observed": {"fields": {"servingProvider": "test-route"}}}} for f in fixtures]
         for sample, fixture in zip(samples, fixtures):
             if "intelligenceQuestions" in fixture:
                 sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
@@ -51,7 +53,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 )]
         samples[-1]["timingEligible"] = True
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
-                   profileUid="p", suiteVersion=17, finished=True, caseManifest=fixtures, samples=samples,
+                   profileUid="p", suiteVersion=17, finished=True, local=False, caseManifest=fixtures, samples=samples,
                    setupMode="FULL_QUALIFICATION", readiness={"ready": True}, fixtureManifestHash="c" * 64,
                    matchedProfileKey="d" * 64, fixtureRotationSeed=5)
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
@@ -98,6 +100,46 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         manifest = reordered[2]["runs"][0]["caseManifest"]
         manifest[0] = dict(reversed(list(manifest[0].items())))
         self.assertEqual("MET", self.qualify(reordered)["benchmarkTargetStatus"])
+
+    def test_single_profile_requires_same_observed_serving_subject(self):
+        for field in ("route", "model", "unknown", "diagnostic"):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(self.three)
+                run = changed[0 if field == "diagnostic" else 2]["runs"][0]
+                for sample in run["samples"]:
+                    if field in ("route", "diagnostic"):
+                        sample["settingsReceipt"]["observed"]["fields"]["servingProvider"] = "other-route"
+                    elif field == "model":
+                        sample["rounds"][0]["reportedModelIds"] = ["other-model"]
+                    else:
+                        sample.pop("settingsReceipt")
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+                self.assertEqual(field == "diagnostic", result["hasMatchedStandardModes"])
+        self.assertTrue(self.qualify(self.three)["hasConsistentObservedSubject"])
+
+    def test_single_profile_rejects_conflicting_completed_subject(self):
+        changed = copy.deepcopy(self.three[1])
+        for sample in changed["runs"][0]["samples"]:
+            sample["settingsReceipt"]["observed"]["fields"]["servingProvider"] = "other-route"
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed])
+
+    def test_single_local_profile_requires_same_observed_runtime(self):
+        reports = self.matrix_exports()[3:]
+        def qualify(items):
+            return qualification.qualify(items, self.sha, self.apk, "local")
+        self.assertEqual("MET", qualify(reports)["benchmarkTargetStatus"])
+        for field, value in (("runtimeRevision", "other-build"), ("actualBackend", "gpu"),
+                             ("artifactDigest", "f" * 64)):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(reports)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    sample["runtimeExecutions"][0]["engineLoad"][field] = value
+                result = qualify(changed)
+                self.assertFalse(result["hasMatchedStandardModes"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
 
     def test_duplicate_completed_export_cannot_change_manifest(self):
         changed = copy.deepcopy(self.three[1])
@@ -296,8 +338,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         changed = copy.deepcopy(self.three)
         sample = changed[1]["runs"][0]["samples"][0]
         hashed = hashlib.sha256(sample["physicalRequestIds"][0].encode()).hexdigest()
-        sample["rounds"] = [{"reasoningControls": [{"physicalAttemptIdHash": hashed}],
-                             "providerTimingObservations": [{"physicalAttemptIdHash": hashed}]}]
+        sample["rounds"][0].update(reasoningControls=[{"physicalAttemptIdHash": hashed}],
+                                   providerTimingObservations=[{"physicalAttemptIdHash": hashed}])
         self.assertEqual("MET", self.qualify(changed + changed)["benchmarkTargetStatus"])
         conflicting = copy.deepcopy(changed[1])
         conflicting["runs"][0]["samples"][0]["logicalRequestId"] = "changed-logical"
@@ -315,6 +357,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 for sample in run["samples"]:
                     sample["terminalReceived"] = True
                     if uid == "local":
+                        sample.pop("rounds")
+                        sample.pop("settingsReceipt")
                         sample["runtimeExecutions"] = [dict(nativeEntered=True, nativeReturned=True, physicalAttemptId=sample["attemptId"],
                             engineLoad=dict(artifactDigest="e" * 64, actualBackend="cpu", runtimeRevision="gguf-test"))]
                     else:

@@ -286,8 +286,12 @@ def qualify(exports, revision, apk, profile):
             settings = run.get("matchedProfileKey")
             fixture = run.get("fixtureManifestHash")
             seed = run.get("fixtureRotationSeed")
+            subject, _ = matrix_sample_evidence(run)
+            if subject is None:
+                checks["observedSubject"] = None
             row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings,
-                   "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed}
+                   "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed,
+                   "observedSubject": subject}
             # Normalized exports can assign different storage references to identical evidence.
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
@@ -312,16 +316,19 @@ def qualify(exports, revision, apk, profile):
     paired = {}
     for row in rows.values():
         key = matched_standard_key(row)
-        if key is not None:
-            paired.setdefault(key, set()).add(row["policy"])
+        if key is not None and row["observedSubject"] is not None:
+            paired.setdefault((key, row["observedSubject"]), set()).add(row["policy"])
     matched = any(policies == {NATIVE, ASSISTED} for policies in paired.values())
     diagnostic = any(r["mode"] == "DIAGNOSTIC" for r in rows.values())
+    subjects = {row["observedSubject"] for row in rows.values()}
+    consistent_subject = len(subjects) == 1 and None not in subjects
     dispositions = [value for row in rows.values() for value in row["checks"].values()]
     status = ("MISSED" if False in dispositions else
-              "INCOMPLETE" if not (matched and diagnostic and dispositions) or None in dispositions else "MET")
+              "INCOMPLETE" if not (matched and diagnostic and consistent_subject and dispositions)
+              or None in dispositions else "MET")
     return {"sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "hasDiagnostic": diagnostic,
-            "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
+            "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
 
 

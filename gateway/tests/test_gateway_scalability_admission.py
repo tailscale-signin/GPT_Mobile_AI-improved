@@ -82,6 +82,39 @@ class ScalabilityAdmissionTests(unittest.TestCase):
                 lane.executor.shutdown()
         asyncio.run(run())
 
+    def test_recovery_journal_retains_capacity_when_regular_controls_are_saturated(self):
+        async def run():
+            state = ServiceState(1)
+            release = threading.Event()
+            entered = [threading.Event() for _ in range(2)]
+            def block(event):
+                event.set()
+                release.wait(5)
+            job_id = 'unowned-job'
+            row = dict(job_id=job_id, principal='previous-owner')
+            reads = []
+            def owns(job, principal):
+                reads.append((job, principal, threading.current_thread().name))
+                return False
+            runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True,
+                gateway_conversations=SimpleNamespace(pending_generation=lambda: [row]),
+                device_store=SimpleNamespace(owns=owns))
+            requests = [asyncio.create_task(control_call(block, event)) for event in entered]
+            try:
+                for event in entered:
+                    self.assertTrue(await asyncio.to_thread(event.wait, 2))
+                await asyncio.wait_for(state.recover_queued(runtime), 1)
+                self.assertEqual([(job_id, 'previous-owner')], [(job, owner) for job, owner, _ in reads])
+                self.assertTrue(reads[0][2].startswith('gateway-recovery-control'))
+                self.assertFalse(state.recovery_tasks)
+                self.assertFalse(state.physical_calls)
+            finally:
+                release.set()
+                await asyncio.gather(*requests)
+                state.recovery_controls.executor.shutdown()
+                state.recovery_lane.executor.shutdown()
+        asyncio.run(run())
+
     def test_cancelled_recovery_task_retains_duplicate_fence_until_physical_completion(self):
         async def run():
             state = ServiceState(1)

@@ -1,5 +1,6 @@
 """Exact catalog-bound dispatch; display labels and alias prefixes are not owners."""
 import collections
+from contextlib import contextmanager
 import copy
 import hashlib
 import json
@@ -37,36 +38,13 @@ def install_exact_routing(runtime):
         if callable(check):
             check()
 
-    def compile_catalog(force_refresh=False):
-        definitions = original_catalog(force_refresh)
-        check_scope()
-        names = [item['function'].get('name') for item in definitions
-                 if isinstance(item, dict) and isinstance(item.get('function'), dict)
-                 and isinstance(item['function'].get('name'), str)]
-        counts = collections.Counter(names)
-        valid = []
-        servers = runtime.load_mcp_config()
-        config_revision = revision(servers)
-        next_admitted = {}
+    @contextmanager
+    def contract_batch():
+        # Delay admission of new entries until the entire scan has had a
+        # chance to reuse retained schemas, even when the catalog exceeds capacity.
         with state_lock:
-            # Finish reading the old cache before rotating entries. A full scan of
-            # a catalog just over capacity still hits its previously retained schemas.
             pending = collections.OrderedDict()
-            for item in definitions:
-                if not isinstance(item, dict) or not isinstance(item.get('function'), dict):
-                    continue
-                fn = item['function']
-                name = fn.get('name')
-                if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', name) or counts[name] != 1:
-                    continue
-                meta = runtime.mcp_tool_metadata.get(name, {})
-                if meta.get('server') not in servers or not isinstance(meta.get('tool'), str) or name != meta['server'] + '_' + meta['tool']:
-                    continue
-                schema = meta.get('inputSchema', fn.get('parameters', {}))
-                if not isinstance(schema, dict):
-                    continue
-                # Compilation depends only on the schema. Bind each admitted alias
-                # to its live source, metadata and configuration revision below.
+            def lookup(schema):
                 key = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(',', ':')).encode()).digest()
                 if key in compiled:
                     result = compiled[key]
@@ -87,7 +65,49 @@ def install_exact_routing(runtime):
                     if len(pending) == _COMPILED_SCHEMA_LIMIT:
                         pending.popitem(last=False)
                     pending[key] = result
-                execution, presentation, rejection = result
+                return result
+            try:
+                yield lookup
+            finally:
+                for key, result in pending.items():
+                    if len(compiled) == _COMPILED_SCHEMA_LIMIT:
+                        compiled.popitem(last=False)
+                    compiled[key] = result
+
+    def validate_discovered(schemas):
+        with contract_batch() as lookup:
+            for schema in schemas:
+                _, _, rejection = lookup(schema)
+                if rejection:
+                    raise SchemaValidationError(rejection)
+    runtime.gateway_validate_discovered_schemas = validate_discovered
+
+    def compile_catalog(force_refresh=False):
+        definitions = original_catalog(force_refresh)
+        check_scope()
+        names = [item['function'].get('name') for item in definitions
+                 if isinstance(item, dict) and isinstance(item.get('function'), dict)
+                 and isinstance(item['function'].get('name'), str)]
+        counts = collections.Counter(names)
+        valid = []
+        servers = runtime.load_mcp_config()
+        config_revision = revision(servers)
+        next_admitted = {}
+        with contract_batch() as lookup:
+            for item in definitions:
+                if not isinstance(item, dict) or not isinstance(item.get('function'), dict):
+                    continue
+                fn = item['function']
+                name = fn.get('name')
+                if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', name) or counts[name] != 1:
+                    continue
+                meta = runtime.mcp_tool_metadata.get(name, {})
+                if meta.get('server') not in servers or not isinstance(meta.get('tool'), str) or name != meta['server'] + '_' + meta['tool']:
+                    continue
+                schema = meta.get('inputSchema', fn.get('parameters', {}))
+                if not isinstance(schema, dict):
+                    continue
+                execution, presentation, rejection = lookup(schema)
                 if rejection:
                     runtime.gateway_schema_rejections[name] = {'revision':config_revision,'reason':rejection}
                     continue
@@ -97,10 +117,6 @@ def install_exact_routing(runtime):
             valid = select_equivalent(valid,runtime.mcp_tool_metadata)
             if revision(runtime.load_mcp_config()) != config_revision:
                 raise CatalogBindingError('Connection revision changed during catalogue compilation')
-            for key, result in pending.items():
-                if len(compiled) == _COMPILED_SCHEMA_LIMIT:
-                    compiled.popitem(last=False)
-                compiled[key] = result
         with runtime.mcp_cache_lock:
             scoped = getattr(getattr(runtime, 'gateway_catalogue', None), 'has_discovery_scope', None)
             if not callable(scoped) or not scoped():

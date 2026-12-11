@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8a7ac11859d7b4d282e57dfc1d97a35526a460746db0bdd565b1686c949fb057",
+  "source_digest": "69073cfefec60df6486623a009b6a784330a70f770de965668e68fbce0360a07",
   "file_count": 3724,
-  "indexed_line_count": 653419,
+  "indexed_line_count": 653462,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 438,
-      "indexed_line_count": 85000
+      "indexed_line_count": 85008
     },
     {
       "id": "research",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117720
+      "indexed_line_count": 117755
     },
     {
       "id": "authentication_service",
@@ -9860,8 +9860,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f5a3ac533bc7edc892814541b7d59d2ca933eefec24d17c1b85fc4e37ea62c44",
-      "indexed_lines": 259
+      "sha256": "b581863c1e4f4fb6603a8e0f6ecca45fdda25e49b59cb8fcc3168871f71d1171",
+      "indexed_lines": 267
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
@@ -24679,8 +24679,8 @@
       "path": "gateway/v14/catalog.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c3fa9f1ed5115e917650daa7bf27a26730a5ab8419a57782dfe9ee0fb61fcd89",
-      "indexed_lines": 426
+      "sha256": "77a4b90826367c84ccb6f5c7307b512ce1d7403f710a960a805c6c0650ff6c16",
+      "indexed_lines": 438
     },
     {
       "path": "gateway/v14/code_graph/__init__.py",
@@ -25169,8 +25169,8 @@
       "path": "gateway/v14/execution_lanes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "77d8a7b7046f9c9553c322dc00489015fd9411f953cb791ddaebd82d301a6e88",
-      "indexed_lines": 71
+      "sha256": "27906647b9003ccf38a2d463a5c8ff38e8e7b8b66597e589999d35b2289ba83e",
+      "indexed_lines": 74
     },
     {
       "path": "gateway/v14/generation_outcomes.py",
@@ -25442,8 +25442,8 @@
       "path": "gateway/v14/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0fd5ebce4131f37fd096b566cb9bbefe9e3b51fe96bbc27868d7ccfc94efe712",
-      "indexed_lines": 445
+      "sha256": "1553f338e52e000c45f30771dba4acfd8d7053c10e9de56166443f69c8ac9537",
+      "indexed_lines": 449
     },
     {
       "path": "gateway/v14/signed_mcp_manifest.py",
@@ -25477,8 +25477,8 @@
       "path": "gateway/v14/tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "28eca2d12008abbcc65bae6e25c43ee022e2117d0abbbeab24959735e6deb25e",
-      "indexed_lines": 168
+      "sha256": "9bb8a6a1cc9493cf5420f7515f3572f96bbdea509d9632ea93a97aead326ebed",
+      "indexed_lines": 184
     },
     {
       "path": "gateway/v14/usage.py",

@@ -261,6 +261,33 @@ class GitHubRequestSchedulerStressTest {
         assertEquals(0, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
     }
 
+    @Test fun backgroundGetsAnAdmissionAfterBoundedBypassesWhileForegroundStaysActive() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 2, maxPriorityBypasses = 2)
+        val longRequest = CompletableDeferred<Unit>()
+        val occupied = CompletableDeferred<Unit>()
+        val longCaller = async { scheduler.execute { longRequest.await() } }
+        val initial = async { scheduler.execute { occupied.await() } }
+        runCurrent()
+
+        val order = mutableListOf<String>()
+        val background = async { scheduler.execute(priority = -1) { order.add("background") } }
+        val foreground = (1..4).map { index ->
+            async { scheduler.execute { order.add("foreground-$index") } }
+        }
+        runCurrent()
+        occupied.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("foreground-1", "foreground-2", "background", "foreground-3", "foreground-4"), order)
+        assertFalse(longCaller.isCompleted)
+
+        longRequest.complete(Unit)
+        longCaller.await()
+        initial.await()
+        background.await()
+        foreground.awaitAll()
+        assertEquals(0, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+    }
+
     @Test fun cancelledReservedCapacityWaitDoesNotDispatchOrLeakAQueueSlot() = runTest {
         val scheduler = GitHubRequestScheduler(concurrency = 2, maxQueued = 1, reservedInteractiveSlots = 8)
         val held = CompletableDeferred<Unit>()

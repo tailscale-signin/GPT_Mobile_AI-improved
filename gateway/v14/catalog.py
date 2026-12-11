@@ -363,22 +363,30 @@ class CatalogCache:
                 if tool in exclude or include and tool not in include: continue
                 full=name+'_'+tool;schema=row.get('inputSchema')
                 if not isinstance(schema,dict): raise ValueError('MCP input schema must be an object')
-                validate_schema(schema)  # Readiness cannot claim an unvalidated catalogue.
                 metadata[full]={'server':name,'tool':tool,'inputSchema':schema,'annotations':row.get('annotations')}
                 definitions.append({'type':'function','function':{'name':full,'description':str(row.get('description','')),'parameters':schema}})
             if len({d['function']['name'] for d in definitions})!=len(definitions): raise ValueError('Duplicate catalogue tool')
+            schemas = (meta['inputSchema'] for meta in metadata.values())
+            validate_batch = getattr(self.runtime, 'gateway_validate_discovered_schemas', None)
+            if callable(validate_batch):
+                validate_batch(schemas)
+            else:
+                for schema in schemas:
+                    validate_schema(schema)
             with self.lock:
                 current=self.runtime.load_mcp_config().get(name)
                 if cancel.is_set() or current is None or self.key(name,current)!=key: return
-                old = self.cache.get(key)
-                same_contract = old is not None and old[2] == metadata
-                previous = self.health.get(key, {}) if same_contract else {}
+                previous = self.health.get(key, {})
+                observed = metadata.get(name + '_' + str(previous.get('executionTool')))
+                if (previous.get('authorized') is False or previous.get('catalogRejected') or observed is None
+                        or previous.get('executionContract') != self._contract_digest(observed)):
+                    previous = {}
                 self.cache[key]=(time.monotonic(),definitions,metadata)
                 self.health[key]={'authorized':True,'schemaKnown':True,'connectionHealthy':True,
                                   'executionAvailable': previous.get('executionAvailable'),
                                   'executionVerified': previous.get('executionVerified'),
                                   'executionObservedAt': previous.get('executionObservedAt'),
-                                  'executionTool': previous.get('executionTool'), 'retryAt':0,
+                                  'executionTool': previous.get('executionTool'), 'executionContract': previous.get('executionContract'), 'retryAt':0,
                                   'consecutiveFailures': 0, 'lastDiscoverySuccessAtMs': int(time.time() * 1000)}
         except Exception as error:
             with self.lock:
@@ -397,6 +405,10 @@ class CatalogCache:
                 if self.flights.get(key,(None,None))[0] is event: self.flights.pop(key,None)
             event.set()
 
+    @staticmethod
+    def _contract_digest(metadata):
+        return hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+
     def execution_contract(self, name, config, tool):
         """Bind execution observations to the exact advertised tool before I/O."""
         key = self.key(name, config)
@@ -409,7 +421,7 @@ class CatalogCache:
             metadata = cached[2].get(name + '_' + str(tool))
             if metadata is None:
                 return None
-            return hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+            return self._contract_digest(metadata)
 
     def observe_execution(self, name, config, tool, succeeded, *, contract=None):
         key = self.key(name, config)
@@ -420,7 +432,7 @@ class CatalogCache:
                 return
             self.health.setdefault(key, {}).update(executionAvailable=bool(succeeded), executionVerified=bool(succeeded),
                                                     executionObservedAt=int(time.time() * 1000),
-                                                    executionTool=str(tool or '')[:128])
+                                                    executionTool=str(tool or '')[:128], executionContract=contract)
 
 def install_catalog_cache(runtime):
     cache=CatalogCache(runtime);runtime.gateway_catalogue=cache;runtime.get_all_mcp_tools=cache.get

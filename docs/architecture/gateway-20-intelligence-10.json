@@ -810,8 +810,10 @@
           "depends_on": [
             "A05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "eligible-background-bypass-bound"
+          ]
         },
         {
           "id": "D07",
@@ -820,8 +822,10 @@
           "depends_on": [
             "A05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "recovery-control-reservation"
+          ]
         },
         {
           "id": "D08",
@@ -885,8 +889,10 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "catalog-compilation-and-local-invalidation"
+          ]
         },
         {
           "id": "E03",
@@ -917,8 +923,10 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "catalog-compilation-and-local-invalidation"
+          ]
         },
         {
           "id": "E06",
@@ -6787,6 +6795,42 @@
       "sha256": {
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPageTest.kt": "b8c3dacf4bd7bc36120dba3c42b984f897fbf06bc0d5fdb81bf145a24bef0f54",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt": "ba252b1a3c43e4bb376222ea1b1fa7ce8368ede53615a84565760a5de7e56b4d"
+      }
+    },
+    "eligible-background-bypass-bound": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt",
+      "case": "backgroundGetsAnAdmissionAfterBoundedBypassesWhileForegroundStaysActive",
+      "scope": "Isolated JVM coroutine test exercises the production scheduler, retry scope and circuit. Background dispatch occurs after two foreground bypasses while a separate interactive request stays active. Android persistence and HTTP are outside the fixture.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "b564f81353a84105cb631ba39b88f46343933ef3a5295c07b34720c78c5a6f30",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "3866d0734b97c62945718f845a857bbb033c2bcd3b602af5702dbd1709ad7fce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "b581863c1e4f4fb6603a8e0f6ecca45fdda25e49b59cb8fcc3168871f71d1171",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt": "d836f7b2e3c861cd9c6141cc4c96745837d3138335a61f0fad853c6cdd5bda55"
+      }
+    },
+    "recovery-control-reservation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_scalability_admission.py",
+      "case": "test_recovery_journal_retains_capacity_when_regular_controls_are_saturated",
+      "scope": "With both ordinary control workers occupied, production recovery scans the journal and checks ownership on its reserved worker. It admits no work for a previous owner.",
+      "sha256": {
+        "gateway/tests/test_gateway_scalability_admission.py": "21d9c870e6250832d08abef2abf027f4f95a9ac4ee089c12c8151a4199ef53e1",
+        "gateway/v14/execution_lanes.py": "27906647b9003ccf38a2d463a5c8ff38e8e7b8b66597e589999d35b2289ba83e",
+        "gateway/v14/service.py": "1553f338e52e000c45f30771dba4acfd8d7053c10e9de56166443f69c8ac9537",
+        "gateway/v14/state_lock.py": "f73cc04b169f5867d293473c3fc4d22e50e4ab104d93c3eb44bd004e8f569840"
+      }
+    },
+    "catalog-compilation-and-local-invalidation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_upgrade.py",
+      "case": "test_discovery_and_dispatch_reuse_contracts_and_refresh_only_changed_tools",
+      "scope": "Discovery, presentation and dispatch admission reuse compiled schemas. Refreshing a different advertised tool leaves the observed tool valid. A changed observed contract invalidates its prior execution receipt.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_upgrade.py": "a75c68d56a2883122238d38db4ab114b916a5ce2a26d71e427201b2542d9ff0c",
+        "gateway/v14/catalog.py": "77a4b90826367c84ccb6f5c7307b512ce1d7403f710a960a805c6c0650ff6c16",
+        "gateway/v14/contracts.py": "58746b489c51a1bb705284c3806fd095ced97ec7a1f4ae39178bf5e8b305e11f",
+        "gateway/v14/tools.py": "9bb8a6a1cc9493cf5420f7515f3572f96bbdea509d9632ea93a97aead326ebed"
       }
     }
   },

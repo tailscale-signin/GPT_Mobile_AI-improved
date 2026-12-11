@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi.responses import JSONResponse
 from v14.deadlines import DeadlineExceeded, request_deadline
 from v14.state_lock import PhysicalStateCall, StateDirectoryLock, current_state_owner, state_to_thread
-from v14.execution_lanes import ExecutionLane, control_call, controls
+from v14.execution_lanes import ExecutionLane, controls
 
 
 _ownership_scope = contextvars.ContextVar('gateway_state_ownership_scope', default=None)
@@ -30,6 +30,7 @@ class ServiceState:
         self.recovery_tasks = set()
         self.recovering_jobs = set()
         self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
+        self.recovery_controls = ExecutionLane(1, 'gateway-recovery-control')
         self.draining = False
         self.workers = {}
         self.active_requests = 0
@@ -60,7 +61,7 @@ class ServiceState:
                 return True
         finally:
             self.lock.release()
-        if not controls.idle() or not self.recovery_lane.idle():
+        if not controls.idle() or not self.recovery_lane.idle() or not self.recovery_controls.idle():
             return True
         engineering = getattr(runtime, 'gateway_engineering', None)
         preparation = getattr(runtime, 'gateway_model_preparation', None)
@@ -256,13 +257,16 @@ class ServiceState:
         journal = getattr(runtime, 'gateway_conversations', None)
         if not journal or not runtime.GATEWAY_DURABLE_JOBS:
             return
-        rows = await control_call(journal.pending_generation)
+        # A saturated HTTP control pool must not delay journal recovery. Keep
+        # both SQLite reads off the event loop and fence the physical call.
+        def owned_rows():
+            return [row for row in journal.pending_generation()
+                    if runtime.device_store.owns(row['job_id'], row['principal'])]
+        rows = await self.recovery_controls.call_state(self, owned_rows)
         from gateway_security import current_device
         from v14.conversations import admission_context
         for row in rows:
             job_id = row['job_id']
-            if not runtime.device_store.owns(job_id, row['principal']):
-                continue
             payload = json.loads(row['payload_json'])
             payload['_gateway_job_id'] = job_id
             cancel, hard = threading.Event(), threading.Event()

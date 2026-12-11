@@ -500,7 +500,8 @@
     "Repair malformed PR inventory read recovery with separate header discovery and exact revision pins; preserve immutable resolved-revision progress identities across observation eviction; report the pinned REST coverage ceiling and next authorized source route for oversized PR inventories. Add targeted regression cases and regenerate source and feature manifests; full hosted verification remains required.",
     "Preserve implementation-oriented next-step guidance and progress, selected criterion, bounded source hydration candidates, and search/CI continuation selectors in compact resume prompts. Retain strict verification-only and read-only boundaries, and distinguish multiple unresolved ranges of one immutable file. Add focused recovery regressions and refresh exact source identity manifests; hosted and device qualification remain pending.",
     "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates.",
-    "Add scoped child cancellation, recovery from reordered events, evidence-aware work selection, relative JavaScript and TypeScript import resolution, and mandatory Gateway 20 release qualification. Include the reviewed reasoning, benchmark, inference and qualification paths from the draft in the scoped change inventory."
+    "Add scoped child cancellation, recovery from reordered events, evidence-aware work selection, relative JavaScript and TypeScript import resolution, and mandatory Gateway 20 release qualification. Include the reviewed reasoning, benchmark, inference and qualification paths from the draft in the scoped change inventory.",
+    "Reserve recovery journal capacity during load, bound background GitHub request wait by eligible grants, and reuse compiled tool contracts across discovery and execution. Include current CI-attempt qualification in the scoped paths."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5030,7 +5031,10 @@
     "gateway/tests/test_gateway_v14_evidence.py",
     "gateway/v14/inference_budget.py",
     "scripts/publish_gateway_windows.sh",
-    "scripts/validation/qualify_gateway_github_request_evidence.py"
+    "scripts/validation/qualify_gateway_github_request_evidence.py",
+    "docs/architecture/qualification/fixtures/december-11-ci-attempt.json",
+    "docs/architecture/qualification/gateway-20-december-11-ci-attempt.json",
+    "gateway/tests/test_gateway_v14_upgrade.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

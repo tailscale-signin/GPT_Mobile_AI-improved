@@ -59,13 +59,16 @@ class ExecutionLane:
             _on_submitted()
         return await asyncio.shield(future)
 
+    async def call_state(self, state, function, *args, **kwargs):
+        work = PhysicalStateCall(state, function, *args, **kwargs)
+        try:
+            return await self.call(work)
+        finally:
+            work.abandon()
+
 
 controls = ExecutionLane(2, 'gateway-control')
 
 
 async def control_call(function, *args, **kwargs):
-    work = PhysicalStateCall(current_state_owner.get(), function, *args, **kwargs)
-    try:
-        return await controls.call(work)
-    finally:
-        work.abandon()
+    return await controls.call_state(current_state_owner.get(), function, *args, **kwargs)

@@ -46,6 +46,7 @@ class GitHubRequestScheduler(
     private data class SharedReadKey(val scope: String, val identity: String)
     private val inFlight = mutableMapOf<SharedReadKey, CompletableDeferred<Any?>>()
     private var active = 0
+    private var activeBackground = 0
     private var waitingJoins = 0
     private var rejected = 0L
     private var peakQueued = 0
@@ -117,7 +118,7 @@ class GitHubRequestScheduler(
                     throw failure
                 }
             } finally {
-                release()
+                release(priority)
             }
         } catch (failure: Throwable) {
             shared?.completeExceptionally(failure)
@@ -130,7 +131,7 @@ class GitHubRequestScheduler(
     private suspend fun acquire(priority: Int) {
         val waiter = synchronized(lock) {
             if (canStart(priority)) {
-                active++
+                grant(priority)
                 null
             } else {
                 if (queue.size >= maxQueued) {
@@ -150,27 +151,34 @@ class GitHubRequestScheduler(
                 } != true
             ) {
                 val granted = synchronized(lock) { !queue.remove(waiter) }
-                if (granted) release()
+                if (granted) release(priority)
                 queueRejections.incrementAndGet()
                 throw AdmissionRejected("GITHUB_WAITING_CAPACITY: request queue deadline expired. No request was dispatched; retry after current requests complete.")
             }
         } catch (cancelled: CancellationException) {
             val granted = synchronized(lock) { !queue.remove(waiter) }
-            if (granted) release()
+            if (granted) release(priority)
             throw cancelled
         }
     }
 
-    private fun release() {
+    // Both counts are updated under lock even when a dispatched waiter is cancelled.
+    private fun grant(priority: Int) {
+        active++
+        if (priority < 0) activeBackground++
+    }
+
+    private fun release(priority: Int) {
         synchronized(lock) {
             active--
+            if (priority < 0) activeBackground--
             // Keep visible requests responsive without starving admitted background work.
             val eligible = queue.filter { canStart(it.priority) }
             val next = eligible.firstOrNull { it.bypasses >= maxPriorityBypasses }
                 ?: eligible.minWithOrNull(compareByDescending<Waiter> { it.priority }.thenBy { it.sequence })
             if (next != null) {
                 queue.remove(next)
-                active++
+                grant(next.priority)
                 queue.forEach { if (it.bypasses < maxPriorityBypasses) it.bypasses++ }
                 next.ready.complete(Unit)
             }
@@ -179,7 +187,7 @@ class GitHubRequestScheduler(
 
     /** Background indexing cannot consume the final interactive slot on multi-slot schedulers. */
     private fun canStart(priority: Int): Boolean =
-        active < concurrency && (priority >= 0 || active < concurrency - effectiveInteractiveReservation)
+        active < concurrency && (priority >= 0 || activeBackground < concurrency - effectiveInteractiveReservation)
 
     fun recordRequest() {
         physical.incrementAndGet()

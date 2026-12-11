@@ -19,8 +19,14 @@ class GitHubRequestScheduler(
     private val reservedInteractiveSlots: Int = 1
 ) {
     init {
-        require(concurrency > 0 && maxQueued >= 0 && maxJoined >= 0 && maxPriorityBypasses >= 0 &&
-            reservedInteractiveSlots >= 0 && queueTimeoutMillis > 0)
+        require(
+            concurrency > 0 &&
+                maxQueued >= 0 &&
+                maxJoined >= 0 &&
+                maxPriorityBypasses >= 0 &&
+                reservedInteractiveSlots >= 0 &&
+                queueTimeoutMillis > 0
+        )
     }
 
     /** This particular HTTP request never entered its dispatch block. Earlier receipts still apply. */

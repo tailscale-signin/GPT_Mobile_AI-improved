@@ -6189,7 +6189,15 @@
         "git-files",
         "pull-inventory-resume"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
+      "end_to_end_receipt": {
+        "revision": "7c6578f190af8cf4ff57b40c80f81e67652bba9d",
+        "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
+        "path": "docs/architecture/qualification/gateway-20-pr-inventory-http.json",
+        "sha256": "b58f4ec8010257259ec282830f6ef676a539cc6f31fe3072e8117117071dfed1",
+        "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
+        "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
+      },
       "live_integration_receipt": {
         "path": "docs/architecture/qualification/gateway-20-pr-inventory.json",
         "sha256": "d67e72a5b5e767bf0fd0cd75c741239211f566260b2148d14fff4bebfa581b3e",

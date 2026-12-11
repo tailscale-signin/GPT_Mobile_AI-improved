@@ -262,6 +262,51 @@ class AssistCoordinatorTest {
         assertEquals(3, prepared)
     }
 
+    @Test
+    fun readinessSuspensionCannotStartOptionalPlanningAfterAdmissionCloses() = runBlocking {
+        for (reason in listOf("PERMISSION_REVOKED", "OPTIONAL_EFFORT_WINDOW_EXPIRED", "PHYSICAL_ATTEMPT_ALLOWANCE")) {
+            var enabled = true
+            var open = true
+            var cap = 4
+            var contextReads = 0
+            var generated = 0
+            val states = mutableListOf<AssistTaskState>()
+            val assist = AssistCoordinator(
+                "goal",
+                {
+                    when (reason) {
+                        "PERMISSION_REVOKED" -> enabled = false
+                        "OPTIONAL_EFFORT_WINDOW_EXPIRED" -> open = false
+                        else -> cap = 0
+                    }
+                    true
+                },
+                {
+                    generated++
+                    "[0]"
+                },
+                {},
+                policy = LocalAssistPolicy(maxAttempts = 4),
+                stillEnabled = { enabled },
+                contextTokens = {
+                    contextReads++
+                    2048
+                },
+                status = { states += it },
+                optionalAdmissionOpen = { open },
+                optionalAttemptCeiling = { cap }
+            )
+            val result = assist.bind(tool()).execute("prepared", JsonObject(emptyMap()))
+            assertEquals(ToolResultContent.Json(payload), result.content)
+            assertTrue(result.assistMetadata.isEmpty())
+            assertEquals(0, contextReads)
+            assertEquals(0, generated)
+            assertEquals(0, states.last().physicalAttempts)
+            assertEquals(AssistExecution.SKIPPED, states.last().execution)
+            assertEquals(reason, states.last().reason)
+        }
+    }
+
     @Test fun admittedPhysicalAttemptMayFinishWithoutArtificialDelayOrDiscard() = runBlocking {
         var open = true
         val assist = AssistCoordinator(

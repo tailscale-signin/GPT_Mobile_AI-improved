@@ -181,18 +181,21 @@ internal class AssistCoordinator(
         }
         var key = if (turnId.isBlank()) null else researchHash("$turnId|$authority|$fingerprint|$policy|$goal|$snapshot")
         val cached = key?.let { synchronized(results) { results[it] } }
-        if (cached != null && allowed() && warmEligible() && runtimeFingerprint() == fingerprint) {
+        if (cached != null && allowed() && warmEligible() && allowed() && runtimeFingerprint() == fingerprint) {
             publishStatus(task.copy(admission = AssistAdmission.ELIGIBLE, execution = AssistExecution.COMPLETED, delivery = AssistDelivery.VALIDATED, reason = "SHARED_ARTIFACT_REUSED", reused = true))
             return result.copy(assistMetadata = cached)
         }
-        if (!optionalAdmissionOpen()) {
-            publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
-            return result
+        suspend fun preparationStillAdmitted(): Boolean {
+            val reason = when {
+                !allowed() -> "PERMISSION_REVOKED"
+                !optionalAdmissionOpen() -> "OPTIONAL_EFFORT_WINDOW_EXPIRED"
+                !attemptAvailable() -> "PHYSICAL_ATTEMPT_ALLOWANCE"
+                else -> return true
+            }
+            publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = reason))
+            return false
         }
-        if (!attemptAvailable()) {
-            publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "PHYSICAL_ATTEMPT_ALLOWANCE"))
-            return result
-        }
+        if (!preparationStillAdmitted()) return result
         publishStatus(task.copy(execution = AssistExecution.PREPARING, reason = "CHECKING_RUNTIME_READINESS"))
         if (!warmEligible()) {
             val observed = AssistReadinessResolver.state.value.takeIf { it.profileUid == policy.profileUid }
@@ -200,6 +203,9 @@ internal class AssistCoordinator(
             publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = AssistReadinessResolver.state.value.reason))
             return result
         }
+        // Readiness may suspend for a cold load. Do not plan or serialize new optional
+        // work if the accepted allowance or permission changed during preparation.
+        if (!preparationStillAdmitted()) return result
         // Preparation can load or change an admitted engine. Pin identity AFTER it finishes.
         fingerprint = runtimeFingerprint()
         val readiness = AssistReadinessResolver.state.value.takeIf { it.profileUid == policy.profileUid }

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4fd01f583da2bfc34195bb586ec6eea0d27e711289d83eee51fc46e290b09015",
+  "source_digest": "d47496d7548acd65870f6788df391dd9d0fe35e454ac66bb3810106ea33ab1b3",
   "file_count": 3718,
-  "indexed_line_count": 651005,
+  "indexed_line_count": 651041,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 183,
-      "indexed_line_count": 32465
+      "indexed_line_count": 32485
     },
     {
       "id": "auth_and_security",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117165
+      "indexed_line_count": 117181
     },
     {
       "id": "authentication_service",
@@ -2825,7 +2825,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "feb62945d6d44058b1905e88f5cbf276c92a5407f5b76261c052c149c8ce9645",
+      "sha256": "30013a5c3c11030bf794ffaeded563212fede71dfc51fff4a85f34a25779d821",
       "indexed_lines": 107
     },
     {
@@ -5079,8 +5079,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "b722e185940399da41e5af7d915bd0dc2ac18004b5e3036624d0ae87478f94d4",
-      "indexed_lines": 457
+      "sha256": "673fa97d16d28516172dd56b04889c8658f0971cb2e07c3fc0c461ce2e30f598",
+      "indexed_lines": 477
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
@@ -24910,8 +24910,8 @@
       "path": "gateway/v14/engineering_check_inventory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c3872a6865dd5e732a1d9411fae586183733113158821f3da7315b26ee0f16be",
-      "indexed_lines": 287
+      "sha256": "b586491db46f7486a3d848cf5749223260d0a8de3db8316a08874f5a6884196b",
+      "indexed_lines": 303
     },
     {
       "path": "gateway/v14/engineering_checkpoints.py",

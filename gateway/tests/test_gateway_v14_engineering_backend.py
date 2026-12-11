@@ -553,9 +553,38 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(11, result['check_inventory']['graphql_pages'])
         self.assertEqual(129, len(result['checks']))
         self.assertEqual('Required verification', result['checks'][-1]['name'])
+        receipt = result['check_inventory']['completeness']
+        self.assertEqual('COMPLETE', receipt['status'])
+        self.assertEqual(('owner/repo', 7, result['head_sha'], result['base_sha']),
+                         tuple(receipt[key] for key in ('repository', 'pr', 'head_sha', 'base_sha')))
+        self.assertEqual((1001, 1001, 11), tuple(receipt[key] for key in ('expected_count', 'observed_count', 'pages')))
+        self.assertRegex(receipt['contexts_sha256'], r'^[0-9a-f]{64}$')
+        self.pages[-2][-1] = dict(self.pages[-2][-1], name='changed-outside-the-preview')
+        changed = self.backend.inspect(self.job)
+        self.assertEqual(result['checks'], changed['checks'])
+        self.assertNotEqual(receipt['contexts_sha256'], changed['check_inventory']['completeness']['contexts_sha256'])
         self.pages[-1] = [dict(self.check, conclusion='FAILURE')]
         self.backend.failure_logs = Mock(return_value=[])
         self.assertEqual('FAILED', self.backend.inspect(self.job)['ci_verdict'])
+
+    def test_empty_check_inventory_differs_from_unavailable_rollup(self):
+        self.pages = [[]]
+        empty = self.backend.inspect(self.job)['check_inventory']['completeness']
+        self.assertEqual('COMPLETE', empty['status'])
+        self.assertEqual((0, 0, 1), tuple(empty[key] for key in ('expected_count', 'observed_count', 'pages')))
+        api = self.api
+
+        def missing(path, *args, **kwargs):
+            value = api(path, *args, **kwargs)
+            if path == '/graphql':
+                value['data']['repository']['pullRequest']['commits']['nodes'][0]['commit']['statusCheckRollup'] = None
+            return value
+
+        self.backend.api = missing
+        unknown = self.backend.inspect(self.job)['check_inventory']['completeness']
+        self.assertEqual('ROLLUP_UNAVAILABLE', unknown['status'])
+        self.assertIsNone(unknown['expected_count'])
+        self.assertIsNone(unknown['contexts_sha256'])
 
     def test_rules_and_classic_producers_must_each_have_matching_success(self):
         name = self.check['name']

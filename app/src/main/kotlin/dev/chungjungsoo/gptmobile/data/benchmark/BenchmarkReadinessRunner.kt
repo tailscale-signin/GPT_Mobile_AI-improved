@@ -312,14 +312,19 @@ internal class BenchmarkReadinessRunner(
                     result.passed &&
                     !local &&
                     policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
-                    (!budget.feasible || result.sample?.let { sample ->
-                        sample.requestDispatched == false ||
-                            sample.requestAdmitted == false ||
-                            sample.outputBudgetPolicy?.let { it != budget.policy } == true ||
-                            sample.effectiveRequestOutputTokens?.let { it != budget.outputTokens } == true ||
-                            (sample.effectiveRequestOutputTokens == null &&
-                                sample.requestedOutputTokens?.let { it != budget.outputTokens } == true)
-                    } == true)
+                    (
+                        !budget.feasible ||
+                            result.sample?.let { sample ->
+                                sample.requestDispatched == false ||
+                                    sample.requestAdmitted == false ||
+                                    sample.outputBudgetPolicy?.let { it != budget.policy } == true ||
+                                    sample.effectiveRequestOutputTokens?.let { it != budget.outputTokens } == true ||
+                                    (
+                                        sample.effectiveRequestOutputTokens == null &&
+                                            sample.requestedOutputTokens?.let { it != budget.outputTokens } == true
+                                        )
+                            } == true
+                        )
                 val qualified = result.passed && !insufficient && !ambiguousTransport && !inconsistentBudget
                 check(
                     BENCHMARK_VISIBLE_READINESS,

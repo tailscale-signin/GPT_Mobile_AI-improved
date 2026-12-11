@@ -1,4 +1,6 @@
 """Collect exact-head CI evidence across GraphQL pages and applicable branch rules."""
+import hashlib
+import json
 from urllib.parse import quote
 
 import requests
@@ -179,6 +181,7 @@ def collect(backend, job):
     selected = {name for criterion in job['request'].get('acceptance', []) for name in criterion.get('checks', [])}
     checks, named_checks, failed, blocked = [], {}, set(), []
     failed_details = []
+    inventory_digest = hashlib.sha256()
     pending = False
     blocked_count = pages = 0
     while True:
@@ -229,6 +232,10 @@ def collect(backend, job):
             flag = check.get('isRequired')
             status = check.get('conclusion') if kind == 'CheckRun' else check.get('state')
             completed = check.get('status') == 'COMPLETED' if kind == 'CheckRun' else status != 'PENDING'
+            # Hash every evaluated context in cursor order, including contexts
+            # outside the retained preview. Never retain raw provider rows.
+            record = (key, kind, name, app, flag, check.get('status'), status)
+            inventory_digest.update(json.dumps(record, separators=(',', ':')).encode('utf-8') + b'\n')
             branch_policy.observe(name, app, flag, completed, status or check.get('status'))
             row = {'name': name, 'status': status or check.get('status'), 'required': flag}
             if len(checks) < PREVIEW_ROWS:
@@ -277,8 +284,17 @@ def collect(backend, job):
     queue = queue_receipt(pr, queue_rule)
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
+    completeness = {
+        'schema': 'gateway.ci-context-inventory.v1',
+        'status': 'COMPLETE' if expected is not None else 'ROLLUP_UNAVAILABLE',
+        'repository': job['request']['repository'], 'pr': job['data']['pr'],
+        'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'],
+        'expected_count': expected, 'observed_count': len(seen), 'pages': pages if expected is not None else 0,
+        'contexts_sha256': inventory_digest.hexdigest() if expected is not None else None,
+    }
     return pr, {
         'checks': checks, 'required_check_policy': branch_policy.receipt(), 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': revalidated,
+        'completeness': completeness,
         'projected_count': len(checks), 'policy_observed': required is not None,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),

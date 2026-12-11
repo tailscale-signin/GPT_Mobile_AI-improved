@@ -123,6 +123,33 @@ class GitHubInvestigationProgressTest {
         assertNotNull(progress.observe(exchange(19)))
     }
 
+    @Test fun ordinaryReadDoesNotRegainProgressAfterLongInvestigation() {
+        val progress = GitHubInvestigationProgress()
+        val first = exchange(0)
+        assertNull(progress.observe(first))
+        repeat(300) { assertNull(progress.observe(exchange(it + 1))) }
+        repeat(3) { assertNull(progress.observe(first)) }
+        assertNotNull("An old read must not acquire new progress when the old window would have evicted it", progress.observe(first))
+        assertNull(progress.observe(exchange(301)))
+    }
+
+    @Test fun restoredLongHistoryDoesNotRecreditOldRead() {
+        val progress = GitHubInvestigationProgress()
+        val history = (0..300).map { exchange(it) }
+        progress.restore(history)
+        repeat(3) { assertNull(progress.observe(history.first())) }
+        assertNotNull(progress.observe(history.first()))
+    }
+
+    @Test fun observationCapacityDoesNotRenewProgressOrSilentlyDiscardOldIdentities() {
+        val progress = GitHubInvestigationProgress()
+        repeat(4096) { assertNull(progress.observe(exchange(it))) }
+        repeat(3) { assertNull(progress.observe(exchange(4096 + it))) }
+        val reason = requireNotNull(progress.observe(exchange(4099)))
+        assertTrue(reason.contains("observation inventory is full"))
+        assertNotNull(progress.observe(exchange(0)))
+    }
+
     @Test fun distinctNativeSavedPagesAdvanceWhileIdenticalPageReplayStillStalls() {
         val pages = (0 until 6).map { index ->
             val fixture = GitHubSavedPageCapacityTest.Fixture("source-$index")
@@ -324,6 +351,16 @@ class GitHubInvestigationProgressTest {
         repeat(10) { assertNull(progress.observe(search(it, "src/Repair.kt", it + 1))) }
         repeat(3) { assertNull(progress.observe(search(10 + it, "src/Repair.kt", 10))) }
         assertNotNull(progress.observe(search(13, "src/Repair.kt", 10)))
+    }
+
+    @Test fun oldSearchMatchDoesNotRegainProgressAfterLongSourceTraversal() {
+        val progress = GitHubInvestigationProgress()
+        val first = search(0, "src/Repair.kt", 1)
+        assertNull(progress.observe(first))
+        repeat(300) { assertNull(progress.observe(search(it + 1, "src/Repair.kt", it + 2))) }
+        repeat(3) { assertNull(progress.observe(first)) }
+        assertNotNull(progress.observe(first))
+        assertNull(progress.observe(search(301, "src/Repair.kt", 302)))
     }
 
     @Test fun exhaustiveSearchConsumesOnlyExactIssuedFrontiersWithoutResettingSourceStaleness() {

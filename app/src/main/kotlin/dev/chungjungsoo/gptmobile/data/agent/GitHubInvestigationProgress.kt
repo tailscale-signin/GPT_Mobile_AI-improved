@@ -17,7 +17,18 @@ import kotlinx.serialization.json.intOrNull
 
 /** Bounded working state; bulk receipts remain in the durable task/evidence stores. */
 internal class GitHubInvestigationProgress(private val acceptedTask: String = "") {
-    private val observed = linkedSetOf<String>()
+    // Compact task-local identities must not be evicted and credited again during a long investigation.
+    // At capacity, conservatively stop granting ordinary novelty; exact independent progress still applies.
+    private val observed = hashSetOf<String>()
+    private var observationLimitReached = false
+
+    private fun recordObservation(key: String): Boolean {
+        if (observed.size >= MAX_OBSERVATIONS) {
+            observationLimitReached = true
+            return false
+        }
+        return observed.add(GitHubEvidenceBook.digest(key))
+    }
 
     // Keep immutable revision identities separate from the evictable observation window.
     private val resolvedRevisions = hashSetOf<String>()
@@ -97,13 +108,12 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
                 for (row in (data["items"] as JsonArray).filterIsInstance<JsonObject>()) {
                     val path = (row["path"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: continue
                     val key = "search-source|$scope|$path|${row["sha"]}"
-                    if (observed.add(key)) acquired = true
+                    if (recordObservation(key)) acquired = true
                     for (match in (row["matches"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
                         val line = (match["line"] as? JsonPrimitive)?.contentOrNull ?: continue
-                        if (observed.add("$key|$line|${match["text"]}")) acquired = true
+                        if (recordObservation("$key|$line|${match["text"]}")) acquired = true
                     }
                 }
-                while (observed.size > 256) observed.remove(observed.first())
                 continue
             }
             val source = ((result.executionReceipt?.get("saved_view_source_sha256") ?: result.executionReceipt?.get("source_result_sha256")) as? JsonPrimitive)?.contentOrNull
@@ -123,14 +133,14 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             } else {
                 toolRepeatKey(call)
             }
-            if (observed.add(key)) acquired = true
-            while (observed.size > 256) observed.remove(observed.first())
+            if (recordObservation(key)) acquired = true
         }
         staleRounds = if (acquired) 0 else staleRounds + 1
         recentPageFailures.addLast(exchange.results.any { it.errorCode in pageFailures })
         while (recentPageFailures.size > 8) recentPageFailures.removeFirst()
         return when {
             recentPageFailures.count { it } >= 4 -> "Repeated saved-page failures prevented further progress. Report the retained findings, exact failures and remaining source-recovery actions."
+            staleRounds >= 4 && !requiredCoverageAdvanced && observationLimitReached -> "The bounded investigation observation inventory is full and no independently verified source progress was observed in four rounds. Retain the evidence and report the remaining scope; do not treat replayed reads as new findings."
             staleRounds >= 4 && !requiredCoverageAdvanced -> "Four rounds added no new source or result evidence. Retain the exact search frontier; replan the next task-relevant source read or report the concrete remaining blocker. Cursor movement alone is not source inspection."
             else -> null
         }
@@ -286,4 +296,8 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
 
     private val pageFailures = setOf("SAVED_VIEW_UNAVAILABLE", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED", "OUTPUT_LIMIT")
     private val revision = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
+
+    private companion object {
+        const val MAX_OBSERVATIONS = 4096
+    }
 }

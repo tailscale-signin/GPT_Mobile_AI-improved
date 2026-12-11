@@ -57,6 +57,36 @@ class AppAssistedSearchTest {
         assertFalse(AppAssistedSearch.requested(listOf(MessageV2(content = "tell me", platformType = null))))
     }
 
+    @Test fun instantSearchShortcutOnlyNarrowsFreshSimplePublicLookups() {
+        fun messages(vararg text: String) = text.map { MessageV2(content = it, platformType = null) }
+        listOf(
+            "Is Orion Example dead?",
+            "Did Orion Example die?",
+            "Current weather in Toronto",
+            "Latest news in Toronto"
+        ).forEach { text ->
+            assertTrue(text, AppAssistedSearch.requested(messages(text)))
+            assertTrue(text, AppAssistedSearch.instantCandidate(messages(text)))
+        }
+        listOf(
+            "Search online for Orion and create a report",
+            "Search online for Orion; email me the answer",
+            "Current weather in Toronto. Save it",
+            "Current weather in Toronto and send an email",
+            "Latest news in Toronto with citations",
+            "Latest news in Toronto and compare the sources",
+            "Is Orion Example dead? Verify with sources",
+            "Search online for Orion",
+            "Latest news in Toronto, without browsing"
+        ).forEach { text ->
+            assertFalse(text, AppAssistedSearch.instantCandidate(messages(text)))
+        }
+        assertTrue(AppAssistedSearch.requested(messages("Search online for Orion; email me the answer")))
+        assertTrue(AppAssistedSearch.requested(messages("Is Orion Example dead?", "tell me")))
+        assertFalse(AppAssistedSearch.instantCandidate(messages("Is Orion Example dead?", "tell me")))
+        assertFalse(AppAssistedSearch.instantCandidate(messages("Please save this to my notes", "Current weather in Toronto")))
+    }
+
     @Test fun excerptFindsRelevantEvidenceBeyondPageNavigation() {
         val page = "Navigation menu and advertisements. ".repeat(100) + "Hulk Hogan died on July 24, 2025." + " Other unrelated content.".repeat(100)
         val excerpt = AppAssistedSearch.pageExcerpt("Is Hulk Hogan dead?", page)

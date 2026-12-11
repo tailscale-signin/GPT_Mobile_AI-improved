@@ -102,12 +102,22 @@ internal object AppAssistedSearch {
     // A local model cannot know current life/status changes from its training snapshot.
     private val changingStatus = Regex("(?i)\\b(?:(?:is|was) .{2,100} (?:dead|alive|still alive)|(?:has|did) .{2,100} (?:died|die|passed away))\\b")
     private val followUp = Regex("(?i)^(?:please )?(?:tell me|go on|continue|answer (?:it|me)|what did you find|so what(?:'s| is) the answer)[.!?]*$")
-    private val additionalAction = Regex("(?i)\\b(?:and|then|also)\\s+(?:please\\s+)?(?:email|send|post|schedule|book|buy|save|export|upload|download|attach|remember|delete|edit|implement|merge|publish|open)\\b")
+    // The Instant shortcut hides non-web tools and skips a normal preparation path.
+    // Admit only a fresh, narrowly shaped public lookup, not a general search instruction.
+    private val simpleStatusLookup = Regex("(?i)^(?:(?:is|was) [\\p{L}\\p{M}\\p{N} '’-]{2,100} (?:dead|alive|still alive)|(?:has|did) [\\p{L}\\p{M}\\p{N} '’-]{2,100} (?:died|die|passed away))\\??$")
+    private val simpleCurrentLookup = Regex("(?i)^(?:latest|current|breaking|recent|today'?s?) (?:news|headlines|updates|weather|prices?|scores?)(?: (?:in|for|of) [\\p{L}\\p{M}\\p{N} '’-]{1,80})?\\??$")
+    private val compoundLookup = Regex("(?i)\\b(?:and|then|also|plus|after|before|but|while|with|without|using|compare|verify|cite|read|check|email|send|post|schedule|book|buy|save|export|upload|download|attach|remember|delete|edit|implement|merge|publish|open|create|update|write|list|include|explain)\\b")
 
-    fun instantCandidate(messages: List<MessageV2>): Boolean =
-        requested(messages) &&
-            messages.lastOrNull()?.attachments.isNullOrEmpty() &&
-            !additionalAction.containsMatchIn(question(messages))
+    fun instantCandidate(messages: List<MessageV2>): Boolean {
+        // A follow-up can inherit attachments, acceptance criteria or pending actions.
+        // Its ordinary authorized route remains available at the selected effort.
+        val message = messages.singleOrNull() ?: return false
+        if (message.attachments.isNotEmpty()) return false
+        val current = message.content.trim()
+        return requested(current) &&
+            !compoundLookup.containsMatchIn(current) &&
+            (simpleStatusLookup.matches(current) || simpleCurrentLookup.matches(current))
+    }
 
     fun requested(messages: List<MessageV2>): Boolean {
         val current = messages.lastOrNull()?.content.orEmpty().trim()

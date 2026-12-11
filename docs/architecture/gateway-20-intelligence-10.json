@@ -6016,7 +6016,12 @@
         "Q10"
       ],
       "related_host_evidence": [],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "NOT_QUALIFIED",
+      "live_integration_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-inference-interruption-observation.json",
+        "sha256": "b47bebf25964d99c9bf54b295f59775ebdebccdd002ad649f6275d089cef0455",
+        "scope": "Read-only access to an interrupted chat job and a previously completed result while its real selected inference process is down. Continued execution of a pending deterministic stage within the original engineering task remains unverified."
+      }
     },
     {
       "scenario": "Index thousands of source files",

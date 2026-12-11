@@ -5782,7 +5782,15 @@
       "related_host_evidence": [
         "index-resume"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "PASSED",
+      "end_to_end_receipt": {
+        "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+        "revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
+        "path": "docs/architecture/qualification/gateway-20-disconnect.json",
+        "sha256": "182bfbb5920e2c9f217ddaba75d6cc8cc146b72d892a216e5e95a9239ff88276",
+        "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+        "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
+      }
     },
     {
       "scenario": "Terminate Android during work",

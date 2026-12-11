@@ -67,7 +67,7 @@ data class ReasoningControlReceipt(
             val enabled = reasoning.booleanSetting("enabled")
             val template = root?.get("chat_template_kwargs") as? JsonObject
             val templateControls = listOf("enable_thinking", "thinking").mapNotNull { key -> template.booleanSetting(key)?.let { key to it } }
-            val efforts = setOf("none", "minimal", "low", "medium", "high", "xhigh")
+            val efforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
             val effort = root.enumSetting("reasoning_effort", efforts)
             val responseEffort = reasoning.enumSetting("effort", efforts)
             val anthropic = root?.get("thinking") as? JsonObject

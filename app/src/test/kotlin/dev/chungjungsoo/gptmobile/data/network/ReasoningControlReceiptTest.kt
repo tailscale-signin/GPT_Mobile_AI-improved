@@ -151,6 +151,28 @@ class ReasoningControlReceiptTest {
         }
     }
 
+    @Test fun documentedMaximumEffortsRemainObservableAndCannotHideConflicts() {
+        for (effort in listOf("max", "ultra")) {
+            for ((payload, control) in listOf(
+                """{"reasoning_effort":"$effort"}""" to "reasoning_effort=$effort",
+                """{"reasoning":{"effort":"$effort"}}""" to "reasoning.effort=$effort"
+            )) {
+                val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+                assertEquals(control, receipt.transmittedControl)
+                assertEquals("EFFORT_ONLY", receipt.providerSupport)
+                assertFalse(receipt.transmitsDisable)
+                assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+            }
+            val conflict = ReasoningControlReceipt.fromPayload(
+                """{"thinking":{"type":"disabled"},"reasoning_effort":"$effort"}""",
+                allowReasoning = false
+            )
+            assertEquals("CONFLICTING", conflict.providerSupport)
+            assertFalse(conflict.transmitsDisable)
+            assertEquals(2, conflict.serializedControls.orEmpty().size)
+        }
+    }
+
     @Test fun visibilityAndOutputStyleDoNotTurnARealDisableIntoAConflict() {
         val cases = listOf(
             """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0,"includeThoughts":true}}}""",

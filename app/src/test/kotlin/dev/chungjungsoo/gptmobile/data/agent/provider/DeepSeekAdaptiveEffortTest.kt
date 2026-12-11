@@ -67,6 +67,9 @@ class DeepSeekAdaptiveEffortTest {
             "https://api.deepseek.com.evil.example",
             "https://api.deepseek.com:8443",
             "https://api.deepseek.com/anthropic",
+            "https://api.deepseek.com/%2F",
+            "https://api.deepseek.com%2F",
+            "https://api.deepseek.com/#fragment",
             "https://api.deepseek.com?proxy=true",
             "https://proxy.example"
         )) {
@@ -77,11 +80,44 @@ class DeepSeekAdaptiveEffortTest {
         assertSame(unknown, DeepSeekAdaptiveEffort.apply(unknown, endpoint, true, pro))
     }
 
+    @Test fun explicitOnUsesNativeDefaultIndependentlyOfSliderWithoutExpandingCaps() {
+        for (effort in IntelligenceEffort.entries) {
+            val on = pro.copy(intelligenceEffort = effort, reasoningModeOverride = ReasoningMode.ON)
+            for (profileReasoning in listOf(false, true)) {
+                for (original in listOf(request, request.copy(reasoningEffort = "none"))) {
+                    val updated = DeepSeekAdaptiveEffort.apply(original, endpoint, profileReasoning, on)
+                    assertEquals(original.copy(reasoningEffort = "high"), updated)
+                    val receipt = ReasoningControlReceipt.fromPayload(
+                        Json.encodeToString(ChatCompletionRequest.serializer(), updated),
+                        ProviderRequestConfig(endpoint, null, reasoningMode = ReasoningMode.ON, requestedIntelligenceEffort = effort)
+                    )
+                    assertFalse(receipt.disableRequested)
+                    assertEquals("reasoning_effort=high", receipt.transmittedControl)
+                    assertEquals(JsonPrimitive(effort.name), receipt.evidence()["requested_intelligence_effort"])
+                    assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                }
+            }
+            assertEquals("none", DeepSeekAdaptiveEffort.apply(request, endpoint, true, on.copy(allowReasoning = false)).reasoningEffort)
+            assertEquals("none", DeepSeekAdaptiveEffort.apply(request, endpoint, true, on.copy(reasoningModeOverride = ReasoningMode.OFF)).reasoningEffort)
+            val unchanged = listOf(
+                request.copy(reasoningEffort = "max"),
+                request.copy(toolChoice = "required"),
+                request.copy(messages = listOf(ChatMessage(Role.TOOL, toolCallId = "call-1")))
+            )
+            for (original in unchanged) {
+                assertSame(original, DeepSeekAdaptiveEffort.apply(original, endpoint, true, on))
+            }
+            assertSame(request, DeepSeekAdaptiveEffort.apply(request, endpoint, true, on.copy(requestRole = "title")))
+            assertSame(request, DeepSeekAdaptiveEffort.apply(request, endpoint, true, on.copy(sourceTranslation = true, allowTools = false)))
+            assertSame(request, DeepSeekAdaptiveEffort.apply(request, endpoint, true, on.copy(maximizeReasoning = true)))
+            assertSame(request, DeepSeekAdaptiveEffort.apply(request, "https://proxy.example", true, on))
+        }
+    }
+
     @Test fun existingEngineeringAndToolReplayControlsAreNotReplaced() {
         for (constraints in listOf(
             pro.copy(maximizeReasoning = true),
             pro.copy(gitHubEffort = GitHubReasoningEffort.MAXIMUM),
-            pro.copy(reasoningModeOverride = ReasoningMode.ON),
             pro.copy(requestRole = "title"),
             pro.copy(sourceTranslation = true, allowTools = false)
         )) {

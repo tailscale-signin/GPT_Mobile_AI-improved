@@ -16,7 +16,7 @@ internal object DeepSeekAdaptiveEffort {
                 it.host.equals("api.deepseek.com", true) &&
                 it.userInfo == null &&
                 it.port in setOf(-1, 443) &&
-                it.path in setOf("", "/") &&
+                it.rawPath in setOf("", "/") &&
                 it.query == null &&
                 it.fragment == null
         } == true
@@ -45,9 +45,21 @@ internal object DeepSeekAdaptiveEffort {
             request.messages.any { it.role == Role.TOOL || !it.toolCalls.isNullOrEmpty() || it.toolCallId != null } ||
             request.reasoning != null ||
             request.chatTemplateKwargs != null ||
-            request.reasoningEffort != null ||
             constraints.maximizeReasoning ||
-            constraints.gitHubEffort != null ||
+            constraints.gitHubEffort != null
+        ) {
+            return request
+        }
+        // Explicit On uses the documented native default, independently of the
+        // slider. Preserve existing positive controls and other role ownership.
+        if (constraints.reasoningModeOverride == ReasoningMode.ON &&
+            !constraints.sourceTranslation &&
+            constraints.requestRole in setOf(null, "primary", "synthesis") &&
+            request.reasoningEffort in setOf(null, "none")
+        ) {
+            return request.copy(reasoningEffort = "high")
+        }
+        if (request.reasoningEffort != null ||
             constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
             constraints.preferredIntelligenceEffort() == null
         ) {

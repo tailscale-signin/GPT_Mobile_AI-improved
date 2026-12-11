@@ -7,6 +7,9 @@ on:
       - 'scripts/await_release_checks.py'
       - 'scripts/validation/qualify_release_ci_freshness.py'
       - '.github/workflows/gateway-release-freshness-qualification.yml'
+concurrency:
+  group: gateway-release-freshness-${{ github.sha }}
+  cancel-in-progress: false
 permissions:
   contents: read
   actions: read

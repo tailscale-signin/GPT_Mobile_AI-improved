@@ -172,6 +172,14 @@ def qualify(exports, revision, apk, profile):
                 continue
             key = run["id"]
             checks = inspect_run(run, metrics.get(key, {}))
+            # The app's evidenceBound flag requires successful readiness and actual
+            # terminal, non-disposition passing samples. Recheck those exported
+            # facts here instead of accepting a stale summary as qualification.
+            if ((run.get("readiness") or {}).get("ready") is not True
+                    or any(sample.get("outcome") == "PASSED" and
+                           (sample.get("terminalReceived") is not True or sample.get("dispositionOnly"))
+                           for sample in run.get("samples", []))):
+                checks["terminalEvidence"] = None
             settings = run.get("matchedProfileKey")
             fixture = run.get("fixtureManifestHash")
             seed = run.get("fixtureRotationSeed")

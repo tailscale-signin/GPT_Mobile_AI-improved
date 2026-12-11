@@ -29,7 +29,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                              "intelligenceQuestions": [{"id": f"q{i}"}]} for i in range(48))
             fixtures.extend({"id": f"basic{i}", "category": "text"} for i in range(14))
         samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
-                    "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]]} for f in fixtures]
+                    "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
+                    "terminalReceived": True, "dispositionOnly": False} for f in fixtures]
         for sample, fixture in zip(samples, fixtures):
             if "intelligenceQuestions" in fixture:
                 sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
@@ -37,7 +38,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         samples[-1]["timingEligible"] = True
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
                    profileUid="p", suiteVersion=17, finished=True, caseManifest=fixtures, samples=samples,
-                   setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64, matchedProfileKey="d" * 64, fixtureRotationSeed=5)
+                   setupMode="FULL_QUALIFICATION", readiness={"ready": True}, fixtureManifestHash="c" * 64,
+                   matchedProfileKey="d" * 64, fixtureRotationSeed=5)
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
                        evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
         for name, limit in qualification.TARGETS.items():
@@ -83,6 +85,21 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         targets["strictSuccess"].update(count=24, met=True)
         targets["qualifiedSpeed"].update(count=0, met=False)
         self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_stale_acceptance_summary_cannot_replace_readiness_or_terminal_evidence(self):
+        for field, value in (("readiness", None), ("readiness", {}), ("readiness", {"ready": False}),
+                             ("terminalReceived", None), ("terminalReceived", False), ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                run = changed[1]["runs"][0]
+                if field == "readiness":
+                    run[field] = value
+                else:
+                    run["samples"][0][field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
     def test_single_profile_requires_independent_sample_ownership(self):
         for field in ("attemptId", "physicalRequestIds"):

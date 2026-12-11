@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5eda5241054aae3b812de9f7bc8da9f0db8a9e47e51452168fdb6ef28185337b",
+  "source_digest": "f99f9565cf8f0cc18af5228e4fc58733ddab34d668da963d9ccb5550ea1be52a",
   "file_count": 3718,
-  "indexed_line_count": 651293,
+  "indexed_line_count": 651325,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 318,
-      "indexed_line_count": 61095
+      "indexed_line_count": 61121
     },
     {
       "id": "agent_tools",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117297
+      "indexed_line_count": 117303
     },
     {
       "id": "authentication_service",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "623c0b480b59f529e47bcf32541289732afc9239fb22d7a697080b25af63793f",
-      "indexed_lines": 1982
+      "sha256": "02b1de7f27e36493fa275485f45409eba9c0e9643ead57cdc8e06e6e3aa54bd5",
+      "indexed_lines": 1989
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt",
@@ -1992,8 +1992,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3b8150cf45430f180324fb702326767fca85b8500b93ba1440a5077e0b1f8598",
-      "indexed_lines": 193
+      "sha256": "fee69bddc877e6ceb22053e9f26fb0b0f764a2a5ce0a5800b3fb30cef76537f8",
+      "indexed_lines": 212
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -24882,8 +24882,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5c1b2329b3068f9b9e8417c5573769f6db14b8d901a1eb024b39b806df6f8c54",
-      "indexed_lines": 1722
+      "sha256": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba",
+      "indexed_lines": 1728
     },
     {
       "path": "gateway/v14/engineering_backup.py",

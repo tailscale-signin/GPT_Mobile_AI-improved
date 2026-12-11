@@ -55,6 +55,36 @@ class EngineeringCredentialTests(unittest.TestCase):
         self.backend.ref.return_value = 'c' * 40
         self.assertIsNone(self.backend.reconcile_ci_head(job, observed))
 
+    def test_reconciliation_respects_review_paths_and_directory_boundaries(self):
+        old, new = 'a' * 40, 'b' * 40
+        job = {'id': 'job', 'request': {'repository': 'owner/repo', 'branch': 'work',
+                                       'review_scope_paths': ['docs/review/', 'src/contract.py']},
+               'data': {'head_sha': old, 'pr': 7, 'changed_paths': ['app.py']}}
+        observed = {'head_sha': new, 'state': 'OPEN', 'pr': 7}
+        comparison = {'status': 'ahead', 'merge_base_commit': {'sha': old}}
+        self.backend.identity = Mock()
+        self.backend.ref = Mock(return_value=new)
+        self.backend.api = Mock()
+        for row in (
+                {'filename': 'docs/review/nested/new.md', 'status': 'added'},
+                {'filename': 'docs/review', 'status': 'added'},
+                {'filename': 'src', 'status': 'added'},
+                {'filename': 'src/contract.py', 'status': 'modified'},
+                {'filename': 'docs/review/moved.md', 'previous_filename': 'docs/moved.md', 'status': 'renamed'},
+                {'filename': 'docs/moved.md', 'previous_filename': 'docs/review/moved.md', 'status': 'renamed'}):
+            with self.subTest(row=row):
+                self.backend.api.return_value = dict(comparison, files=[row])
+                self.assertIsNone(self.backend.reconcile_ci_head(job, observed))
+        self.backend.ref.assert_not_called()
+        self.backend.api.return_value = dict(comparison, files=[
+            {'filename': 'docs/reviewer/notes.md', 'status': 'added'},
+            {'filename': 'src/contract_test.py', 'status': 'modified'}])
+        adopted = self.backend.reconcile_ci_head(job, observed)
+        self.assertEqual(new, adopted['head_sha'])
+        self.assertEqual(2, adopted['changed_paths'])
+        self.assertFalse(adopted['remote_mutation'])
+        self.backend.ref.assert_called_once_with(job, 'work')
+
     def test_adopted_validation_uses_the_published_tree_without_reapplying_patch(self):
         head, tree = 'a' * 40, 'b' * 40
         job = {'id': 'job', 'request': {'repository': 'owner/repo'}, 'data': {

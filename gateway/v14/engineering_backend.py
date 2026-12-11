@@ -17,6 +17,7 @@ import os
 import re
 import threading
 import time
+from pathlib import PurePosixPath
 from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
@@ -1399,6 +1400,7 @@ class GitHubEngineeringBackend:
             return None
         protected = set(data.get('changed_paths') or ()) | set(data.get('files') or {})
         protected.update(change['path'] for change in data.get('changes', []) if isinstance(change, dict) and isinstance(change.get('path'), str))
+        protected.update(path.rstrip('/') for path in request.get('review_scope_paths', ()))
         for criterion in request.get('acceptance', []):
             protected.update(criterion.get('paths', []))
         if not protected:
@@ -1421,7 +1423,11 @@ class GitHubEngineeringBackend:
             for name in names:
                 changed.add(safe_path(name))
         # Repository/CI instructions may change the interpretation of an otherwise disjoint patch.
-        if (protected.intersection(changed) or any(path.split('/')[-1] == 'AGENTS.md' or path.startswith('.github/') for path in changed)
+        # Compare both directions because Git can replace a directory with a file.
+        protected_parents = {str(parent) for path in protected for parent in PurePosixPath(path).parents}
+        changed_parents = {str(parent) for path in changed for parent in PurePosixPath(path).parents}
+        if (protected.intersection(changed | changed_parents) or changed.intersection(protected_parents)
+                or any(path.split('/')[-1] == 'AGENTS.md' or path.startswith('.github/') for path in changed)
                 or self.ref(job, request['branch']) != new):
             return None
         self.identity(job)

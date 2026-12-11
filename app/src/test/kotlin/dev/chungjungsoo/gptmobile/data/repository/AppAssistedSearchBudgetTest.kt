@@ -253,6 +253,66 @@ class AppAssistedSearchBudgetTest {
         }
     }
 
+    @Test fun exhaustedProReviewDoesNotStartOptionalPageReadsOrDiscardRetainedSources() = runBlocking {
+        for (budget in listOf("output", "calls", "combined")) {
+            for (reviewError in listOf(false, true)) {
+                var searches = 0
+                val search = object : AgentTool {
+                    override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        searches++
+                        val initial = searches == 1
+                        val source = if (initial) {
+                            """{"results":[{"title":"First","url":"https://example.org/first","snippet":"Original retained snippet."}]}"""
+                        } else {
+                            """{"results":[{"title":"Second","url":"https://example.net/second","snippet":"Review retained snippet."}]}"""
+                        }
+                        return AgentToolResult(
+                            callId,
+                            ToolResultContent.Json(Json.parseToJsonElement(source)),
+                            isError = !initial && reviewError,
+                            outputBudgetExhausted = !initial && budget == "output",
+                            toolCallBudgetExhausted = !initial && budget == "calls",
+                            combinedWorkBudgetExhausted = !initial && budget == "combined"
+                        )
+                    }
+                }
+                val reader = mockk<AgentTool>()
+                val trace = mockk<ToolTraceSession>()
+                val started = mockk<ToolEvent>(relaxed = true)
+                coEvery { trace.start(any()) } returns started
+                coEvery { trace.finish(any(), any()) } returns null
+                val policy = requireNotNull(
+                    dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
+                        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                    )
+                )
+                val events = mutableListOf<ApiState>()
+                val evidence = requireNotNull(
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search online and verify with sources", platformType = null)),
+                        listOf(
+                            ResolvedAgentTool(search, null, "Search", "web_search", "web_search"),
+                            ResolvedAgentTool(reader, null, "Reader", "read_url", "read_url")
+                        ),
+                        trace,
+                        "pro-review",
+                        3500,
+                        events::add,
+                        policy
+                    )
+                )
+                assertEquals(2, searches)
+                io.mockk.coVerify(exactly = 0) { reader.execute(any(), any()) }
+                assertTrue(evidence.contains("Original retained snippet."))
+                assertEquals(!reviewError, evidence.contains("Review retained snippet."))
+                assertTrue(evidence.contains("Report unverified claims and unresolved conflicts"))
+                assertTrue(events.any { it is ApiState.Notice && it.toString().contains("Verification reached this turn's tool budget") })
+                assertFalse(events.any { it is ApiState.Error || it is ApiState.Done })
+            }
+        }
+    }
+
     @Test fun exhaustedAggregateKeepsSnippetsWithoutStartingOptionalPageReads() = runBlocking {
         val search = object : AgentTool {
             override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})

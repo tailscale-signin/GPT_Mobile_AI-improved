@@ -303,13 +303,13 @@ internal object AppAssistedSearch {
         ) {
             verifyProSources(task, validSources, arguments, search, trace, runId, policy, emit)
         } else {
-            emptyList()
+            ProReview(emptyList())
         }
         val ranked = if (policy != null) AuthoritativeSearchEvidence.prioritize(task, validSources) else validSources
-        val usable = if (review.isEmpty()) {
+        val usable = if (review.sources.isEmpty()) {
             ranked
         } else {
-            (ranked.take(1) + AuthoritativeSearchEvidence.prioritize(task, review).take(3) + ranked + review).distinctBy { it["url"] }
+            (ranked.take(1) + AuthoritativeSearchEvidence.prioritize(task, review.sources).take(3) + ranked + review.sources).distinctBy { it["url"] }
         }
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
@@ -360,6 +360,11 @@ internal object AppAssistedSearch {
             emit(ApiState.Notice("This turn's tool budget is exhausted. Search snippets are retained; optional page enrichment was not started.", true))
             return compactEvidence(task, usable, maxCharacters)
         }
+        if (review.budgetExhausted) {
+            emit(ApiState.Notice("Verification reached this turn's tool budget. Search snippets are retained; optional page enrichment was not started.", true))
+            val guidance = "Verification reached the tool budget. Report unverified claims and unresolved conflicts.\n"
+            return guidance + compactEvidence(task, usable, maxCharacters - guidance.length)
+        }
         // Title-only results caused the local writer to ask the user to read the pages.
         // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
         if (policy != null && !AuthoritativeSearchEvidence.verificationRequested(task) && AuthoritativeSearchEvidence.sufficient(task, usable)) {
@@ -408,13 +413,15 @@ internal object AppAssistedSearch {
                 }
             }
         }
-        val guidance = if (review.isNotEmpty() || AuthoritativeSearchEvidence.conflicts(task, usable)) {
+        val guidance = if (review.sources.isNotEmpty() || AuthoritativeSearchEvidence.conflicts(task, usable)) {
             "Compare the publishers, dates, exact claims and any contrary evidence. Cite independent support only where the sources establish it. Report unresolved conflicts.\n"
         } else {
             ""
         }
         return guidance + compactEvidence(task, enriched, maxCharacters - guidance.length)
     }
+
+    private data class ProReview(val sources: List<JsonObject>, val budgetExhausted: Boolean = false)
 
     private suspend fun verifyProSources(
         task: String,
@@ -425,9 +432,9 @@ internal object AppAssistedSearch {
         runId: String,
         policy: AdaptiveWebSearch,
         emit: suspend (ApiState) -> Unit
-    ): List<JsonObject> {
+    ): ProReview {
         val lead = AuthoritativeSearchEvidence.prioritize(task, initial).first()
-        val leadHost = runCatching { java.net.URI((lead["url"] as JsonPrimitive).content).host.removePrefix("www.") }.getOrNull() ?: return emptyList()
+        val leadHost = runCatching { java.net.URI((lead["url"] as JsonPrimitive).content).host.removePrefix("www.") }.getOrNull() ?: return ProReview(emptyList())
         val additional = mutableListOf<JsonObject>()
         // First seek another publisher. An unresolved disagreement gets one targeted primary-source lookup.
         for (round in 1..2) {
@@ -448,17 +455,13 @@ internal object AppAssistedSearch {
                 AgentToolResult(call.callId, ToolResultContent.Text("Verification source unavailable."), true)
             }
             trace.finish(call, result)?.let { emit(it) }
-            if (result.isError) break
-            additional += searchSources(result)
-            if (result.outputBudgetExhausted ||
-                result.toolCallBudgetExhausted ||
-                result.combinedWorkBudgetExhausted ||
-                !AuthoritativeSearchEvidence.conflicts(task, initial + additional)
-            ) {
-                break
+            if (!result.isError) additional += searchSources(result)
+            if (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) {
+                return ProReview(additional, budgetExhausted = true)
             }
+            if (result.isError || !AuthoritativeSearchEvidence.conflicts(task, initial + additional)) break
         }
-        return additional
+        return ProReview(additional)
     }
 
     internal fun pageExcerpt(task: String, text: String): String {

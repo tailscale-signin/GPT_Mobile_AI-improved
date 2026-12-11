@@ -385,6 +385,32 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun invalidCommittedDurationsInvalidateOnlyTheOriginalCohort() {
+        for (duration in listOf(-1L, 0L, 86_400_001L, Long.MAX_VALUE)) {
+            val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+            repeat(3) {
+                history.record("A", 200L)
+                history.record("B", 300L)
+            }
+            val invalid = history.begin("A")
+            val otherActive = requireNotNull(history.forecast(history.begin("A")))
+            val independent = requireNotNull(history.forecast(history.begin("B")))
+            history.recordCommittedOutcome(invalid, AgentRunStatus.COMPLETED, true, duration)
+            assertNull(otherActive.currentEstimate())
+            assertNull(history.estimate("A"))
+            assertEquals(IntelligenceLatencyEstimate(300L, 300L, 3), independent.currentEstimate())
+            repeat(3) { history.record("A", 400L) }
+            history.recordCommittedOutcome(invalid, AgentRunStatus.COMPLETED, true, duration)
+            assertEquals(IntelligenceLatencyEstimate(400L, 400L, 3), history.estimate("A"))
+        }
+        for (duration in listOf(1L, 86_400_000L)) {
+            val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+            repeat(3) { history.recordCommittedOutcome(history.begin("A"), AgentRunStatus.COMPLETED, true, duration) }
+            assertEquals(IntelligenceLatencyEstimate(duration, duration, 3), history.estimate("A"))
+        }
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

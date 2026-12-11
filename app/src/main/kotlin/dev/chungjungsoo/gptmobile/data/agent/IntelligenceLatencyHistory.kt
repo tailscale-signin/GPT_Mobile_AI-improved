@@ -142,7 +142,12 @@ internal class IntelligenceLatencyHistory(
     @Synchronized
     fun recordCommittedOutcome(admission: Admission, status: String, usefulCompletion: Boolean, durationMillis: Long) {
         when (status) {
-            AgentRunStatus.COMPLETED -> if (usefulCompletion) record(admission, durationMillis) else discard(admission)
+            AgentRunStatus.COMPLETED -> if (usefulCompletion && durationMillis in 1L..86_400_000L) {
+                record(admission, durationMillis)
+            } else {
+                // A committed completion without a valid timing sample is not evidence that the old bounds still apply.
+                discard(admission)
+            }
             AgentRunStatus.FAILED, AgentRunStatus.BLOCKED, AgentRunStatus.PARTIAL,
             AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.INTERRUPTED -> discard(admission)
             else -> abandon(admission)

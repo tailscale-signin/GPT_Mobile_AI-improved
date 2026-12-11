@@ -172,6 +172,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertFalse(result["hasMatchedStandardModes"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
 
+    def test_completed_export_cannot_change_per_case_semantic_observations(self):
+        changed = copy.deepcopy(self.three[1])
+        sample = changed["runs"][0]["samples"][0]
+        answer = next(iter(sample["intelligenceSemantics"]["answerObservations"].values()))
+        answer["semanticValueMatch"] = False
+        # The unchanged aggregate thresholds do not disclose this changed observation.
+        self.assertEqual("MET", self.qualify([self.three[0], changed, self.three[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
+
+    def test_completed_export_cannot_reassign_call_relevance_at_equal_totals(self):
+        reports = copy.deepcopy(self.three)
+        report = reports[1]
+        samples = [s for s in report["runs"][0]["samples"]
+                   if s["workload"] == "github_engineering_fixture_v1"]
+        samples[0]["fixtureCallReceipts"][0]["relevantProgress"] = False
+        report["perRunMetrics"][0]["acceptanceTargets"]["relevantSuccessfulCalls"].update(count=6, met=False)
+        changed = copy.deepcopy(report)
+        calls = [s["fixtureCallReceipts"][0] for s in changed["runs"][0]["samples"]
+                 if s["workload"] == "github_engineering_fixture_v1"]
+        calls[0]["relevantProgress"], calls[1]["relevantProgress"] = True, False
+        self.assertEqual("MISSED", self.qualify(reports)["benchmarkTargetStatus"])
+        self.assertEqual("MISSED", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
+    def test_completed_export_ignores_unrelated_storage_metadata(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][0]["storageReference"] = "different-local-reference"
+        self.assertEqual("MET", self.qualify(self.three + [changed])["benchmarkTargetStatus"])
+
     def test_duplicate_completed_export_cannot_change_manifest(self):
         changed = copy.deepcopy(self.three[1])
         changed["runs"][0]["caseManifest"][0]["description"] = "changed"

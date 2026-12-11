@@ -251,6 +251,45 @@ def run_execution_identities(run):
     return tuple(sample_execution_identities(sample) for sample in [*run.get("samples", []), *probes])
 
 
+def sample_qualification_projection(sample):
+    """Bind per-case observations, not just the aggregate threshold outcomes.
+
+    Exclude export-local storage references and unrelated presentation data.
+    """
+    fields = ("testId", "workload", "validatorVersion", "category", "warmup", "outcome",
+              "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
+              "dispositionOnly", "timingEligible", "failureCategory")
+    projection = {field: sample.get(field) for field in fields}
+    projection["failureCode"] = (sample.get("failure") or {}).get("code")
+    for group, keys in (
+            ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant")),
+            ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",
+                                "attemptedCalls", "successfulCalls"))):
+        receipt = sample.get(group) or {}
+        projection[group] = {key: receipt.get(key) for key in keys}
+    evidence = sample.get("intelligenceSemantics") or {}
+    projection["intelligenceSemantics"] = {
+        "status": evidence.get("status"), "fixtureVersion": evidence.get("fixtureVersion"),
+        "answerObservations": {
+            key: {field: value.get(field) for field in ("semanticValueMatch", "reason")}
+            for key, value in (evidence.get("answerObservations") or {}).items()
+        },
+    }
+    # Call-ID/ordinal and relevance attribution must not change in a completed
+    # snapshot, even if the summed successful-call count remains the same.
+    call_fields = ("callIdHash", "ordinal", "round", "disposition",
+                   "dispatched", "schemaValid", "relevantProgress")
+    projection["calls"] = [{field: call.get(field) for field in call_fields}
+                           for call in sample.get("fixtureCallReceipts") or []]
+    return projection
+
+
+def observed_qualification_digest(run):
+    projection = [sample_qualification_projection(sample) for sample in run.get("samples", [])]
+    encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
 def qualify(exports, revision, apk, profile):
     immutable_sha(revision)
     if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
@@ -296,12 +335,13 @@ def qualify(exports, revision, apk, profile):
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
                          for s in run.get("samples", [])]
-            signature = (signature, metrics.get(key, {}), run_execution_identities(run))
+            signature = (signature, metrics.get(key, {}), run_execution_identities(run),
+                         observed_qualification_digest(run))
             if key in rows and (rows[key] != row or immutable[key] != signature):
                 raise ValueError(f"Conflicting completed observations for {key}")
             rows[key], immutable[key] = row, signature
     owners = {}
-    for key, (samples, _, identities) in immutable.items():
+    for key, (samples, _, identities, _) in immutable.items():
         for _, attempt, outcome, _, physical in samples:
             if outcome == "PASSED" and (not isinstance(attempt, str) or not attempt.strip() or not physical
                                         or any(not isinstance(value, str) or not value.strip() for value in physical)):

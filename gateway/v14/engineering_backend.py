@@ -12,6 +12,7 @@ import datetime
 import difflib
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -34,6 +35,9 @@ from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
 
 from v14.engineering_check_inventory import collect as collect_checks
 from v14 import github_collection, engineering_ci_failure
+
+
+logger = logging.getLogger(__name__)
 
 
 def blob_sha(text):
@@ -352,7 +356,13 @@ class GitHubEngineeringBackend:
             raise ValueError('An external dispatch fence requires a scoped GitHub mutation')
         bound_actor = expected_actor if expected_actor is not None else job_actor if mutating else None
         operation = None
+        dispatched_at = None
+        observed_status = None
+        response_recorded = False
+
         def recorded(value, status, success):
+            nonlocal response_recorded
+            response_recorded = True
             if text and isinstance(value, str) and path.endswith('/logs'):
                 value = engineering_ci_failure.log_excerpt(value)
             if job:
@@ -418,6 +428,7 @@ class GitHubEngineeringBackend:
                 dispatched_at = time.monotonic()
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
+                    observed_status = response.status_code
                     self.github_governor.observe(token, response.status_code, response.headers)
                     if text and response.status_code == 302:
                         location = response.headers.get('Location', '')
@@ -463,6 +474,18 @@ class GitHubEngineeringBackend:
         except Exception as error:
             if operation:
                 self.operations.failed(job, operation, error)
+            if (job and dispatched_at is not None and not response_recorded
+                    and isinstance(error, (requests.Timeout, requests.ConnectionError,
+                                           requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError))):
+                received_at = time.monotonic()
+                code = 'GITHUB_TRANSPORT_TIMEOUT' if isinstance(error, requests.Timeout) else 'GITHUB_TRANSPORT_INTERRUPTED'
+                # Report observed headers, if any, without retaining a raw exception
+                # that might contain a signed storage URL or connection details.
+                try:
+                    recorded({'transport_error': code}, observed_status, False)
+                except Exception:
+                    # Preserve the original error for retry and mutation reconciliation.
+                    logger.warning('Unable to retain GitHub transport failure evidence')
             raise
 
     @staticmethod

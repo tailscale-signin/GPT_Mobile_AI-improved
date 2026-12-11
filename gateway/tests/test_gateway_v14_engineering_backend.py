@@ -484,9 +484,52 @@ class EngineeringBackendTests(unittest.TestCase):
             self.assertGreaterEqual(observed[key], 0)
         self.assertEqual(self.job['id'], observed['job_id'])
 
+    def test_dispatched_transport_failures_keep_job_timing_and_observed_http_status(self):
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='fixture-token')
+        backend.record_evidence = Mock(return_value='receipt-id')
+        path = '/repos/owner/repo'
+        for status, failure, code in (
+            (None, requests.Timeout('signed-url-private-fixture'), 'GITHUB_TRANSPORT_TIMEOUT'),
+            (200, requests.exceptions.ChunkedEncodingError('signed-url-private-fixture'), 'GITHUB_TRANSPORT_INTERRUPTED'),
+        ):
+            with self.subTest(status=status), patch('v14.engineering_backend.requests.request') as request:
+                backend.record_evidence.reset_mock()
+                if status is None:
+                    request.side_effect = failure
+                else:
+                    response = request.return_value.__enter__.return_value
+                    response.status_code = status
+                    response.headers = {}
+                    response.iter_content.side_effect = failure
+                with self.assertRaises(type(failure)) as error:
+                    backend.api(path, job=self.job)
+                self.assertIs(failure, error.exception)
+                request.assert_called_once()
+                backend.record_evidence.assert_called_once()
+                received_job, receipt = backend.record_evidence.call_args.args
+                self.assertIs(self.job, received_job)
+                self.assertEqual((self.job['id'], self.job['revision'], path, status, False),
+                                 tuple(receipt[key] for key in ('job_id', 'revision', 'path', 'status', 'success')))
+                self.assertEqual({'transport_error': code}, receipt['result'])
+                self.assertNotIn('signed-url-private-fixture', json.dumps(receipt))
+                for key in ('queue_wait_ms', 'preparation_ms', 'dispatch_preparation_ms', 'transport_and_decode_ms'):
+                    self.assertGreaterEqual(receipt[key], 0)
+
+    def test_transport_evidence_storage_failure_preserves_the_original_network_error(self):
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='fixture-token')
+        backend.record_evidence = Mock(side_effect=ValueError('Job evidence capacity reached'))
+        failure = requests.Timeout('unavailable')
+        with patch('v14.engineering_backend.requests.request', side_effect=failure), \
+                self.assertLogs('v14.engineering_backend', level='WARNING'), self.assertRaises(requests.Timeout) as error:
+            backend.api('/repos/owner/repo', job=self.job)
+        self.assertIs(failure, error.exception)
+
     def test_api_waiter_cannot_dispatch_after_its_job_deadline(self):
         backend = GitHubEngineeringBackend(SimpleNamespace(LLAMA_BASE='http://localhost:8080'))
         backend.token = lambda: 'queue-deadline-fixture'
+        backend.record_evidence = Mock()
         waiting = threading.Event()
         backend.github_governor = GitHubApiGovernor(clock=lambda: (waiting.set(), time.monotonic())[1])
         now = [1000.0]
@@ -505,6 +548,7 @@ class EngineeringBackendTests(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 future.result(timeout=2)
             request.assert_not_called()
+            backend.record_evidence.assert_not_called()
 
     def setUp(self):
         self.runtime = SimpleNamespace(LLAMA_BASE='http://localhost:8080')

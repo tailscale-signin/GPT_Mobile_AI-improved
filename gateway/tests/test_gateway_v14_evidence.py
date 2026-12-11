@@ -5,8 +5,12 @@ import sys
 import tempfile
 import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.evidence import EvidenceLedger, completion_gate, verify
@@ -37,6 +41,55 @@ class EvidenceTests(unittest.TestCase):
             for statement in ('UPDATE engineering_evidence SET payload=\'{}\'', 'DELETE FROM engineering_evidence'):
                 with self.assertRaises(sqlite3.IntegrityError):
                     store.tx(lambda db: db.execute(statement))
+
+    def test_real_truncated_github_response_retains_elapsed_time_in_reopened_job_ledger(self):
+        from v14.engineering_backend import GitHubEngineeringBackend
+
+        class TruncatedResponse(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', '30')
+                self.end_headers()
+                self.wfile.write(b'{')
+
+        request = requests.request
+        job = {'id': 'truncated-read', 'state': 'VERIFY', 'revision': 4,
+               'request': {'repository': 'owner/repo'}, 'data': {'head_sha': 'a' * 40}}
+        with tempfile.TemporaryDirectory() as folder, HTTPServer(('127.0.0.1', 0), TruncatedResponse) as server:
+            db_path = Path(folder) / 'jobs.db'
+            runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                      durable_job_lock=threading.RLock(), _durable_connect=lambda: sqlite3.connect(db_path))
+            ledger = EvidenceLedger(EngineeringStore(runtime))
+            backend = GitHubEngineeringBackend(runtime)
+            backend.token = lambda: 'host-fixture-token'
+            backend.record_evidence = lambda job, row: ledger.append(job, 'github_api', row)
+            local = 'http://127.0.0.1:' + str(server.server_port)
+
+            def loopback(method, url, **options):
+                self.assertEqual('https://api.github.com/repos/owner/repo', url)
+                return request(method, local, **dict(options, headers={}, timeout=5))
+
+            listener = threading.Thread(target=server.serve_forever, daemon=True)
+            listener.start()
+            try:
+                with patch('v14.engineering_backend.requests.request', side_effect=loopback), \
+                        self.assertRaises(requests.exceptions.ChunkedEncodingError):
+                    backend.api('/repos/owner/repo', job=job)
+            finally:
+                server.shutdown()
+                listener.join(timeout=5)
+            reopened = EvidenceLedger(EngineeringStore(runtime))
+            receipt, = reopened.page(job['id'])['receipts']
+            result = reopened.read(job['id'], receipt['receipt_id'])['payload']
+            self.assertEqual((job['id'], job['revision'], 200, False),
+                             tuple(result[key] for key in ('job_id', 'revision', 'status', 'success')))
+            self.assertEqual({'transport_error': 'GITHUB_TRANSPORT_INTERRUPTED'}, result['result'])
+            self.assertGreaterEqual(result['transport_and_decode_ms'], 0)
+            self.assertIsNone(reopened.read('different-job', receipt['receipt_id']))
 
     def test_missing_skipped_wrong_head_or_unimplemented_requirement_never_passes(self):
         job = {'request': {'acceptance': [{'id': 'fix', 'paths': ['Fix.kt'], 'checks': ['regression']}]},

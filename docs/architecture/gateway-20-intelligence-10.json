@@ -2161,7 +2161,7 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "context-intervening-goals"
           ],
@@ -6229,7 +6229,25 @@
       "related_host_evidence": [
         "context-intervening-goals"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "PASSED",
+      "previous_end_to_end_attempts": [
+        {
+          "revision": "ae7cbf9ac02e54c877b2b5d9bdc087dec9c5ef13",
+          "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+          "path": "docs/architecture/qualification/gateway-20-context-before.json",
+          "sha256": "6de1eb15ea93a20a63aa46add17f6a054d5ae50c622dc0b6c9ac14c82e090106",
+          "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+          "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
+        }
+      ],
+      "end_to_end_receipt": {
+        "revision": "f746ec17f74ea19be19509b02c1831f31903796e",
+        "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+        "path": "docs/architecture/qualification/gateway-20-context.json",
+        "sha256": "a2f82da1c94528c3a8b47398c3bb1556cc764c10bae34dcac7caec844fab7ca3",
+        "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+        "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
+      }
     },
     {
       "scenario": "Handle oversized tool output",

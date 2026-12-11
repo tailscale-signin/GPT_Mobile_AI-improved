@@ -2901,8 +2901,11 @@
           "depends_on": [
             "S05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "generated-app-inventory-sync",
+            "generated-feature-reference-sync"
+          ]
         },
         {
           "id": "U09",
@@ -5247,6 +5250,26 @@
     }
   },
   "host_evidence": {
+    "generated-app-inventory-sync": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_app_audit_inventory.py",
+      "case": "test_committed_inventory_matches_current_source",
+      "scope": "The production app-audit generator recomputes the complete current source inventory and requires both committed Android projections to match exactly.",
+      "sha256": {
+        "scripts/generate_app_audit_inventory.py": "576c56fddcef5c4083c7038947e564d03cc824bb2654e2ce9f4c6f93be75b4cf",
+        "scripts/tests/test_app_audit_inventory.py": "fd07df71e76b4149b6e7b35d9101562515479c2434de60fae88936151d4119bc"
+      }
+    },
+    "generated-feature-reference-sync": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_repository_reference.py",
+      "case": "test_changed_source_invalidates_generated_reference_without_changing_feature_names",
+      "scope": "Changing a referenced source invalidates the generated feature map, and regeneration updates its exact blob identity while preserving the reviewed feature definition.",
+      "sha256": {
+        "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
+        "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
+      }
+    },
     "file-resume": {
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_artifact_resume.py",

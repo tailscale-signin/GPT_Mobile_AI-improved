@@ -84,6 +84,26 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         targets["qualifiedSpeed"].update(count=0, met=False)
         self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_single_profile_requires_independent_sample_ownership(self):
+        for field in ("attemptId", "physicalRequestIds"):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(self.three)
+                samples = changed[1]["runs"][0]["samples"]
+                samples[1][field] = copy.deepcopy(samples[0][field])
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
+        for field, value in (("attemptId", ""), ("attemptId", None), ("physicalRequestIds", []),
+                             ("physicalRequestIds", [" "]), ("physicalRequestIds", [None]), ("physicalRequestIds", "x")):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                changed[1]["runs"][0]["samples"][0][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three)
+        sample = changed[1]["runs"][0]["samples"][0]
+        sample["physicalRequestIds"] *= 2
+        self.assertEqual("MET", self.qualify(changed)["benchmarkTargetStatus"])
+
     def matrix_exports(self):
         matrix = []
         for uid in ["remote","local"]:

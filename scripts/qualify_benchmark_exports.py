@@ -142,20 +142,25 @@ def qualify(exports, revision, apk, profile):
             row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings, "fixture": fixture, "seed": seed}
             # Normalized exports can assign different storage references to identical evidence.
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
-                          tuple(s.get("physicalRequestIds") or [])) for s in run.get("samples", [])]
+                          tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
+                         for s in run.get("samples", [])]
             signature = (signature, metrics.get(key, {}))
             if key in rows and (rows[key] != row or immutable[key] != signature):
                 raise ValueError(f"Conflicting completed observations for {key}")
             rows[key], immutable[key] = row, signature
     owners = {}
     for key, (samples, _) in immutable.items():
-        for _, attempt, _, _, physical in samples:
-            for kind, value in [("attempt", attempt), *(("request", value) for value in set(physical))]:
-                if not value:
+        for index, (_, attempt, outcome, _, physical) in enumerate(samples):
+            owner = (key, index)
+            if outcome == "PASSED" and (not isinstance(attempt, str) or not attempt.strip() or not physical
+                                        or any(not isinstance(value, str) or not value.strip() for value in physical)):
+                rows[key]["checks"]["independentExecution"] = None
+            for kind, value in [("attempt", attempt), *(("request", value) for value in physical)]:
+                if not isinstance(value, str) or not value.strip():
                     continue
-                previous = owners.setdefault((kind, value), key)
-                if previous != key:
-                    rows[previous]["checks"]["independentExecution"] = None
+                previous = owners.setdefault((kind, value), owner)
+                if previous != owner:
+                    rows[previous[0]]["checks"]["independentExecution"] = None
                     rows[key]["checks"]["independentExecution"] = None
     paired = {}
     for row in rows.values():

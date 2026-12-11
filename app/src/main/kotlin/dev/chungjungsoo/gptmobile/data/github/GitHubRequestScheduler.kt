@@ -15,10 +15,12 @@ class GitHubRequestScheduler(
     private val maxQueued: Int = 64,
     private val maxJoined: Int = 64,
     private val maxPriorityBypasses: Int = 8,
-    private val queueTimeoutMillis: Long = 30_000
+    private val queueTimeoutMillis: Long = 30_000,
+    private val reservedInteractiveSlots: Int = 1
 ) {
     init {
-        require(concurrency > 0 && maxQueued >= 0 && maxJoined >= 0 && maxPriorityBypasses >= 0 && queueTimeoutMillis > 0)
+        require(concurrency > 0 && maxQueued >= 0 && maxJoined >= 0 && maxPriorityBypasses >= 0 &&
+            reservedInteractiveSlots >= 0 && queueTimeoutMillis > 0)
     }
 
     /** This particular HTTP request never entered its dispatch block. Earlier receipts still apply. */
@@ -42,6 +44,7 @@ class GitHubRequestScheduler(
     private var rejected = 0L
     private var peakQueued = 0
     private var sequence = 0L
+    private val effectiveInteractiveReservation = minOf(reservedInteractiveSlots, (concurrency - 1).coerceAtLeast(0))
     private val physical = AtomicLong()
     private val bytes = AtomicLong()
     private val joined = AtomicLong()
@@ -120,7 +123,7 @@ class GitHubRequestScheduler(
 
     private suspend fun acquire(priority: Int) {
         val waiter = synchronized(lock) {
-            if (active < concurrency) {
+            if (canStart(priority)) {
                 active++
                 null
             } else {
@@ -154,18 +157,23 @@ class GitHubRequestScheduler(
 
     private fun release() {
         synchronized(lock) {
+            active--
             // Keep visible requests responsive without starving admitted background work.
-            val next = queue.firstOrNull { it.bypasses >= maxPriorityBypasses }
-                ?: queue.minWithOrNull(compareByDescending<Waiter> { it.priority }.thenBy { it.sequence })
-            if (next == null) {
-                active--
-            } else {
+            val eligible = queue.filter { canStart(it.priority) }
+            val next = eligible.firstOrNull { it.bypasses >= maxPriorityBypasses }
+                ?: eligible.minWithOrNull(compareByDescending<Waiter> { it.priority }.thenBy { it.sequence })
+            if (next != null) {
                 queue.remove(next)
+                active++
                 queue.forEach { if (it.bypasses < maxPriorityBypasses) it.bypasses++ }
                 next.ready.complete(Unit)
             }
         }
     }
+
+    /** Background indexing cannot consume the final interactive slot on multi-slot schedulers. */
+    private fun canStart(priority: Int): Boolean =
+        active < concurrency && (priority >= 0 || active < concurrency - effectiveInteractiveReservation)
 
     fun recordRequest() {
         physical.incrementAndGet()
@@ -220,6 +228,7 @@ class GitHubRequestScheduler(
             put("singleflight_joins", joined.get())
             put("cache_hits", cacheHits.get())
             put("active_requests", active)
+            put("reserved_interactive_slots", effectiveInteractiveReservation)
             put("queued_requests", queue.size)
             put("queue_rejections", queueRejections.get())
             put("queue_timeout_ms", queueTimeoutMillis)

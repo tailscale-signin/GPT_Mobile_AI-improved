@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1c1f8ee9e3db955d86d0eacecf8af6669565a9496e39c84dd47ec2acdf56bda2",
+  "source_digest": "f7bfed8c825f4bfdab0502b6609e9fd05acd81ced8080fc3ffa3b6c9931e321a",
   "file_count": 3708,
-  "indexed_line_count": 648916,
+  "indexed_line_count": 648928,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 77,
-      "indexed_line_count": 11043
+      "indexed_line_count": 11055
     },
     {
       "id": "models_and_profiles",
@@ -2783,8 +2783,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "8129a38c6833022c2509ac51bec224b72b891ca264e2caec302e1c8b07c9623b",
-      "indexed_lines": 65
+      "sha256": "8a053accfe6badc3a261fb6f7f2a6beeb0791421643421135e616a308640375b",
+      "indexed_lines": 77
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/FreePromptToolSession.kt",
@@ -12695,7 +12695,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "0b4b688411ba50be92f9535fa5fd9b999cce3ef08f3545d2769434d705b1956a",
+      "sha256": "5778293a6b758c6ef29fb9834558373b696358b3d2bd13bfcf6fc88f752bec9e",
       "indexed_lines": 119
     },
     {

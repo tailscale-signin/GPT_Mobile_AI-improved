@@ -483,9 +483,12 @@
           "criterion": "Nest child jobs under an existing parent with scoped cancellation.",
           "component": "worker",
           "depends_on": [],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "parent-epoch"
+            "parent-epoch",
+            "named-worker-retirement",
+            "named-worker-cancellation-fence",
+            "cancelled-worker-dependency"
           ]
         },
         {
@@ -712,8 +715,10 @@
           "depends_on": [
             "B03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "new-evidence-ready-work"
+          ]
         },
         {
           "id": "C09",
@@ -1017,8 +1022,10 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "reordered-event-reconciliation"
+          ]
         },
         {
           "id": "F06",
@@ -1166,8 +1173,10 @@
           "depends_on": [
             "F01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "reordered-event-reconciliation"
+          ]
         },
         {
           "id": "G10",
@@ -1974,7 +1983,9 @@
             "M01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "relative-web-import-bindings"
+          ]
         },
         {
           "id": "N05",
@@ -2004,7 +2015,9 @@
             "M01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "relative-web-import-bindings"
+          ]
         },
         {
           "id": "N08",
@@ -2091,8 +2104,11 @@
           "depends_on": [
             "N02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "relative-web-import-bindings",
+            "node-module-source-kinds"
+          ]
         },
         {
           "id": "O06",
@@ -5114,8 +5130,11 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "generation-release-missing-scenarios",
+            "generation-release-source-binding"
+          ]
         }
       ]
     }
@@ -6648,6 +6667,104 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt": "c6a05ad9d761e6bf2465b82f514e6d774a1a6fa8c4e423d67dd964b896c17d03",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006"
+      }
+    },
+    "named-worker-retirement": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_worker_contracts.py",
+      "case": "test_named_cancellation_releases_only_selected_worker_and_survives_resume",
+      "scope": "Cancel one named child of a saved workspace job, preserve sibling work and retain the outcome across resume.",
+      "sha256": {
+        "gateway/tests/test_gateway_worker_contracts.py": "543fbe8cccd0f456c04f39f7593ec3b53f8c21163eb938ef1b89a622d5b7ba44",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/v14/workspace_workers.py": "922bfb7f22343892a9cf6127900bf788d9f36ba0e398334e8ad7df17a1011ea2"
+      }
+    },
+    "named-worker-cancellation-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_worker_contracts.py",
+      "case": "test_named_cancellation_refuses_unknown_or_inflight_worker",
+      "scope": "Refuse retirement of unknown workers and workers whose dispatched action may still be in flight.",
+      "sha256": {
+        "gateway/tests/test_gateway_worker_contracts.py": "543fbe8cccd0f456c04f39f7593ec3b53f8c21163eb938ef1b89a622d5b7ba44",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/v14/workspace_workers.py": "922bfb7f22343892a9cf6127900bf788d9f36ba0e398334e8ad7df17a1011ea2"
+      }
+    },
+    "cancelled-worker-dependency": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_worker_contracts.py",
+      "case": "test_cancelled_prerequisite_retires_dependent_leases_across_a_reversed_wave",
+      "scope": "Propagate a cancelled prerequisite across a reversed dependency wave and retire the dependent leases.",
+      "sha256": {
+        "gateway/tests/test_gateway_worker_contracts.py": "543fbe8cccd0f456c04f39f7593ec3b53f8c21163eb938ef1b89a622d5b7ba44",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/v14/workspace_workers.py": "922bfb7f22343892a9cf6127900bf788d9f36ba0e398334e8ad7df17a1011ea2"
+      }
+    },
+    "reordered-event-reconciliation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_journal_scalability.py",
+      "case": "test_sse_reconciles_reordered_history_without_replaying_acknowledged_events",
+      "scope": "The HTTP event endpoint returns the authoritative snapshot after reordered durable events instead of replaying an invalid continuation from an acknowledged cursor.",
+      "sha256": {
+        "gateway/gateway_v13.py": "ad1e02390754d2ebe9683ea3f226c2e27fc09d119467c8b409be0c460614c91c",
+        "gateway/tests/test_gateway_journal_scalability.py": "35b5519ec1468dce9b83ca99c3d71a5276d86eb3f01a694384418f78c94e0b52",
+        "gateway/v14/events.py": "6f3d9c60ec68224a0b0864947bd399697dafa5e5560c624fb3fa6cd05dfc25a3"
+      }
+    },
+    "new-evidence-ready-work": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_next_ready_work_prioritizes_new_behavior_evidence_on_the_selected_patch",
+      "scope": "Order ready work using missing behavior observations specific to the selected patch and expose outstanding cases in the plan.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "a54ff069ecb83be705a1209542ab3414567c12511e34b62af16a0f7c8203cf5f",
+        "gateway/v14/workspace_task_plan.py": "b52e5b2eecff36af60b1fcd898d6340fc5dc273d1dc8f3e8a3c48489f35725c7"
+      }
+    },
+    "relative-web-import-bindings": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_code_graph.py",
+      "case": "test_relative_web_imports_use_only_declared_names_in_the_exact_directory",
+      "scope": "Resolve named, aliased and namespace imports from the importing directory and exclude unrelated symbols with the same name.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/v14/code_graph/__init__.py": "899dd9bcb79396dd87df8c94a8ca2a3a502ed7db3e698439f412bc544d08313a",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
+        "gateway/v14/code_graph/extract.py": "e1b267e83d03db41ec5c8ce382ad1d1a62c70423d349ceb63ce2fa62e7e8cbed"
+      }
+    },
+    "node-module-source-kinds": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_code_graph.py",
+      "case": "test_explicit_node_module_kinds_retain_the_parser_and_import_target",
+      "scope": "Index CommonJS and typed Node module source forms and resolve explicit runtime module suffixes to the corresponding typed source.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/v14/code_graph/__init__.py": "899dd9bcb79396dd87df8c94a8ca2a3a502ed7db3e698439f412bc544d08313a",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
+        "gateway/v14/code_graph/extract.py": "e1b267e83d03db41ec5c8ce382ad1d1a62c70423d349ceb63ce2fa62e7e8cbed"
+      }
+    },
+    "generation-release-missing-scenarios": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_generation.py",
+      "case": "test_unqualified_scenario_blocks_release_before_comparing_revisions",
+      "scope": "Block publication when any mandatory end-to-end scenario lacks a passing qualification.",
+      "sha256": {
+        "scripts/check_gateway_generation.py": "f84d2c2f1aedf2104361dfb0817bfb9183885a1ad8791f6057e7f4da7c56befd",
+        "scripts/tests/test_gateway_generation.py": "78a2999bde51f85c57c3cdb707bfacd59477ef48f0b2c9ae6805b5b4d1ddb24a"
+      }
+    },
+    "generation-release-source-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_generation.py",
+      "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
+      "scope": "Compare qualified revisions with the release candidate and reject a later runtime change.",
+      "sha256": {
+        "scripts/check_gateway_generation.py": "f84d2c2f1aedf2104361dfb0817bfb9183885a1ad8791f6057e7f4da7c56befd",
+        "scripts/tests/test_gateway_generation.py": "78a2999bde51f85c57c3cdb707bfacd59477ef48f0b2c9ae6805b5b4d1ddb24a"
       }
     }
   },

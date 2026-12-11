@@ -123,6 +123,11 @@ private fun GatewayWorkerBoard(board: GatewayAgentWorkspace, binding: GatewayEng
             worker.workspaceText("objective")?.let { Text(it) }
             listOf("head_sha", "source_sha", "candidate_check_id", "test_status", "blocked_reason", "findings").forEach { key -> worker.workspaceText(key)?.let { Text("${key.replace('_', ' ')} · $it", style = MaterialTheme.typography.bodySmall) } }
             GatewayWorkspaceReceipt("Worker tools and evidence", worker.toString())
+            if (board.canRun("worker_cancel") && worker.workspaceText("state") == "ACTIVE" && id.isNotBlank()) {
+                TextButton(enabled = enabled, onClick = {
+                    model.workspaceCommand(binding, "worker_cancel", buildJsonObject { put("worker_id", id) })
+                }) { Text("Cancel worker") }
+            }
             if (board.canRun("worker_wave") && worker.workspaceText("state") == "ACTIVE") {
                 TextButton(enabled = enabled, onClick = {
                     model.workspaceCommand(binding, "worker_wave", buildJsonObject { put("workers", JsonArray(listOf(buildJsonObject { put("worker_id", id) }))) })

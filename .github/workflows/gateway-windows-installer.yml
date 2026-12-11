@@ -132,6 +132,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Require exact-source release checks
         run: python3 scripts/await_release_checks.py --sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" --timeout 6900 --require-main-push "Gateway Windows installer"
       - name: Retrieve Windows packages from this run

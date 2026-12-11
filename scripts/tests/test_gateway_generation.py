@@ -1,14 +1,52 @@
 import copy
 import json
 import unittest
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
-from scripts.check_gateway_generation import LEDGER, ROOT, validate
+from scripts.check_gateway_generation import LEDGER, ROOT, require_release_qualification, validate
 
 
 class QualificationReceiptTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ledger = json.loads(LEDGER.read_text())
+
+    def test_unqualified_scenario_blocks_release_before_comparing_revisions(self):
+        with patch('scripts.check_gateway_generation.subprocess.run') as compare:
+            with self.assertRaisesRegex(ValueError, 'Terminate Android during work'):
+                document = copy.deepcopy(self.ledger)
+                row = next(r for r in document['mandatory_scenarios'] if r['scenario'] == 'Terminate Android during work')
+                row.pop('end_to_end_receipt', None)
+                row['end_to_end_status'] = 'NOT_QUALIFIED'
+                require_release_qualification(document, ROOT)
+            compare.assert_not_called()
+
+    def test_release_accepts_evidence_commit_but_rejects_changed_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                                                *args], cwd=root, text=True).strip()
+            git('init', '-q')
+            (root / 'runtime.py').write_text('value = 1')
+            git('add', '.')
+            git('commit', '-qm', 'candidate')
+            revision = git('rev-parse', 'HEAD')
+            (root / 'docs').mkdir()
+            (root / 'docs/result.json').write_text('{}')
+            git('add', '.')
+            git('commit', '-qm', 'record result')
+            document = {'mandatory_scenarios': [{'end_to_end_status': 'PASSED', 'end_to_end_receipt': {'revision': revision}}]}
+            # Ledger shape and receipt integrity have separate validation cases.
+            with patch('scripts.check_gateway_generation.validate'):
+                require_release_qualification(document, root)
+                (root / 'runtime.py').write_text('value = 2')
+                git('commit', '-qam', 'later code')
+                with self.assertRaisesRegex(ValueError, 'source differs'):
+                    require_release_qualification(document, root)
 
     def test_integration_and_historical_receipts_remain_bound_to_their_observations(self):
         for name, field, key, value in [

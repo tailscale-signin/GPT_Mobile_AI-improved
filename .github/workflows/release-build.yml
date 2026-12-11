@@ -72,6 +72,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+      - name: Verify Gateway 20 scenario qualification before release
+        if: github.event_name != 'pull_request'
+        run: |
+          version=$(PYTHONPATH=gateway python3 -c 'from v14 import VERSION; print(VERSION)')
+          if [[ "$version" == 20.* ]]; then
+            python3 scripts/check_gateway_generation.py --require-release-qualification
+          fi
       - name: Verify issue-reporting destination capability
         run: python3 scripts/check_issue_reporting_configuration.py --probe-service
       - name: Validate Unified Reliability evidence consistency
@@ -490,6 +497,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Retrieve the installed and tested package from the verified main run
         run: gh run download "$WINDOWS_RUN" --repo "$GITHUB_REPOSITORY" --name Gateway-Windows-x64 --dir dist/windows
       - name: Verify package identity and publish the Windows assets

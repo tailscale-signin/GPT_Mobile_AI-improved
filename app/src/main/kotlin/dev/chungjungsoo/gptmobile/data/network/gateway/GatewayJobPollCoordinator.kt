@@ -41,6 +41,7 @@ internal class GatewayJobPollCoordinator(
         var resultReadDeferred = false
         var progressRevision: Int? = null
         var replaySequence = 0
+        var replayCursorReset = false
         var streamRetryAt = Long.MIN_VALUE
         var streamFailures = 0
         var generation: String? = null
@@ -207,7 +208,14 @@ internal class GatewayJobPollCoordinator(
                 entry.progressAt = null
             }
             val sequence = progress.sequence?.takeIf { it >= 0 }
-            if (sequence != null) entry.replaySequence = maxOf(entry.replaySequence, sequence)
+            if (sequence != null) {
+                if (progress.replayGap == true || progress.generationChanged == true) {
+                    entry.replayCursorReset = true
+                    entry.replaySequence = sequence
+                } else {
+                    entry.replaySequence = maxOf(entry.replaySequence, sequence)
+                }
+            }
             val event = progress.event?.lowercase()
             val meaningful = event != null && event in PROGRESS_EVENTS
             if (meaningful && sequence != null && (entry.progressRevision == null || sequence > requireNotNull(entry.progressRevision))) {
@@ -219,7 +227,8 @@ internal class GatewayJobPollCoordinator(
         }
         forEachRouteEntry(identity, jobId) { entry ->
             val saved = entry.observation?.result
-            if (progress.generationChanged == true ||
+            if (progress.replayGap == true ||
+                progress.generationChanged == true ||
                 progress.resultAvailable == true &&
                 saved?.resultAvailable != true ||
                 progress.status != null &&
@@ -289,7 +298,8 @@ internal class GatewayJobPollCoordinator(
 
     fun cursor(identity: String, jobId: String, afterSequence: Int): Pair<Int, String?> = synchronized(lock) {
         val entry = entries["$identity|$jobId"]
-        maxOf(afterSequence.coerceAtLeast(0), entry?.replaySequence ?: 0) to entry?.generation
+        val sequence = if (entry?.replayCursorReset == true) entry.replaySequence else maxOf(afterSequence.coerceAtLeast(0), entry?.replaySequence ?: 0)
+        sequence to entry?.generation
     }
 
     fun snapshot(identity: String, jobId: String, runtime: String): GatewayJobObservation = synchronized(lock) {
@@ -341,6 +351,7 @@ internal class GatewayJobPollCoordinator(
     private fun clearProgress(entry: Entry) {
         entry.progressRevision = null
         entry.replaySequence = 0
+        entry.replayCursorReset = false
         entry.streamRetryAt = Long.MIN_VALUE
         entry.streamFailures = 0
         entry.resultReadDeferred = false

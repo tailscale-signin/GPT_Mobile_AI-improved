@@ -21,7 +21,7 @@ ROLES = {
 }
 READ_ONLY_ROLES = {'investigator', 'retrieval', 'planner', 'reviewer'}
 EDIT_ROLES = {'editor', 'implementation worker'}
-RETIRED_STATES = {'COMPLETED', 'BUDGET_REACHED', 'ACTION_FAILED', 'CANCELLED'}
+RETIRED_STATES = {'COMPLETED', 'BUDGET_REACHED', 'ACTION_FAILED', 'CANCELLED', 'DEPENDENCY_FAILED'}
 
 
 def binding(job):
@@ -140,6 +140,38 @@ def _parent_cancelled(backend, job):
     return callable(cancellation) and cancellation(job).is_set()
 
 
+def retire(backend, job, name, state, **details):
+    workers = job['data']['workspace_workers']
+    saved = workers[name]
+    retired = dict(saved, state=state, **details)
+    if saved.get('write_lease'):
+        retired['write_lease'] = dict(saved['write_lease'], state='RELEASED')
+    save_checkpoint(backend, job, 'workspace_workers', retired, member=name)
+    workers[name] = retired
+    return projection(name, retired)
+
+
+def failed_dependencies(workers, name):
+    return [key for key in workers[name].get('depends_on', [])
+            if workers[key]['state'] in RETIRED_STATES and workers[key]['state'] != 'COMPLETED']
+
+
+def cancel(backend, job, worker_id):
+    """Retire a worker between calls. An unresolved call keeps its write lease."""
+    name = identifier(worker_id)
+    workers = job['data'].get('workspace_workers', {})
+    saved = workers.get(name)
+    if saved is None:
+        raise ValueError('Select an existing worker of this job')
+    if saved.get('binding') != binding(job):
+        raise ValueError('Worker no longer matches the admitted parent job')
+    if saved['state'] in RETIRED_STATES:
+        return projection(name, saved)
+    if saved['state'] != 'ACTIVE':
+        raise ValueError('Reconcile the pending worker call before releasing its lease')
+    return retire(backend, job, name, 'CANCELLED')
+
+
 def advance(backend, job, action):
     parent = job['data']
     name, saved = admit(job, action)
@@ -147,14 +179,10 @@ def advance(backend, job, action):
         return projection(name, saved)
     lease = saved.get('write_lease')
     if _parent_cancelled(backend, job):
-        # A worker cancelled before admission to inference must not spend a
-        # model call. Retire only this child and release its reserved resource
-        # lease so a sibling can proceed; the parent job remains untouched.
-        saved['state'] = 'CANCELLED'
-        if lease:
-            lease['state'] = 'RELEASED'
-        save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
-        return projection(name, saved)
+        return retire(backend, job, name, 'CANCELLED')
+    workers = parent['workspace_workers']
+    if failed := failed_dependencies(workers, name):
+        return retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed)
     dependencies = saved.get('depends_on', [])
     if any(parent['workspace_workers'][key]['state'] != 'COMPLETED' for key in dependencies):
         return dict(projection(name, saved), waiting_for=[key for key in dependencies
@@ -295,6 +323,15 @@ def wave(backend, job, action):
     workers = job['data']['workspace_workers']
     save_checkpoint(backend, job, 'workspace_workers', workers)
     previous_calls = {name: workers[name]['calls'] for name in names}
+    # Dependency IDs must already exist at admission. Visit predecessors before
+    # their children, including when the caller supplies IDs in reverse order.
+    # JSON checkpoints can reorder mapping keys, so use the dependency edges.
+    while True:
+        blocked = [name for name in names if workers[name]['state'] == 'ACTIVE' and failed_dependencies(workers, name)]
+        if not blocked:
+            break
+        for name in blocked:
+            retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed_dependencies(workers, name))
     ready = [name for name in names if workers[name]['state'] == 'ACTIVE' and
              all(workers[key]['state'] == 'COMPLETED' for key in workers[name].get('depends_on', []))]
     parallel = [name for name in ready if workers[name]['role'] in READ_ONLY_ROLES]

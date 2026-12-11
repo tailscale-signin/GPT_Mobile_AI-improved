@@ -91,6 +91,46 @@ class WorkerContractTests(TestCase):
         self.assertEqual('owner/repo', self.job['request']['repository'])
         self.assertNotIn('state', self.job)
 
+    def test_named_cancellation_releases_only_selected_worker_and_survives_resume(self):
+        workspace_workers.admit(self.job, self.declaration('left'))
+        workspace_workers.admit(self.job, self.declaration('right', 'src/b.py'))
+        right = copy.deepcopy(self.job['data']['workspace_workers']['right'])
+        action = dict(action='worker_cancel', worker_id='left', head_sha=self.job['data']['head_sha'])
+        result = act(self.backend, self.job, action)
+        self.assertEqual(('CANCELLED', 'RELEASED', 0), (result['state'], result['write_lease']['state'], result['calls']))
+        self.job = copy.deepcopy(self.job)
+        self.assertEqual(result, act(self.backend, self.job, action))
+        self.assertEqual('CANCELLED', workspace_workers.advance(self.backend, self.job, {'worker_id': 'left'})['state'])
+        self.assertEqual(right, self.job['data']['workspace_workers']['right'])
+        self.backend.model.assert_not_called()
+        self.assertEqual('COMPLETED', workspace_workers.advance(self.backend, self.job, {'worker_id': 'right'})['state'])
+
+    def test_cancelled_prerequisite_retires_dependent_leases_across_a_reversed_wave(self):
+        workspace_workers.admit(self.job, self.declaration('root'))
+        workspace_workers.admit(self.job, self.declaration('child', depends_on=['root']))
+        workspace_workers.admit(self.job, self.declaration('leaf', depends_on=['child']))
+        workspace_workers.cancel(self.backend, self.job, 'root')
+        self.job = copy.deepcopy(self.job)
+        result = workspace_workers.wave(self.backend, self.job, {'workers': [{'worker_id': 'leaf'}, {'worker_id': 'child'}]})
+        for row in result['workers']:
+            self.assertEqual('DEPENDENCY_FAILED', row['state'])
+            self.assertEqual('RELEASED', row['write_lease']['state'])
+        self.assertFalse(result['next_wave_required'])
+        self.backend.model.assert_not_called()
+
+    def test_named_cancellation_refuses_unknown_or_inflight_worker(self):
+        action = dict(action='worker_cancel', worker_id='selected', head_sha=self.job['data']['head_sha'])
+        with self.assertRaisesRegex(ValueError, 'existing worker'):
+            act(self.backend, self.job, action)
+        _, worker = workspace_workers.admit(self.job, self.declaration('selected'))
+        for state in ('CALL_PENDING', 'RECONCILIATION_REQUIRED'):
+            worker['state'] = state
+            before = copy.deepcopy(worker)
+            with self.assertRaisesRegex(ValueError, 'Reconcile'):
+                act(self.backend, self.job, action)
+            self.assertEqual(before, worker)
+        self.backend.model.assert_not_called()
+
     def test_worker_contract_is_fixed_and_missing_inputs_reject_before_model(self):
         ref = self.read_receipt()
         self.backend.model.return_value = {'workspace_action': {'action': 'paths', 'head_sha': self.job['data']['head_sha']}}

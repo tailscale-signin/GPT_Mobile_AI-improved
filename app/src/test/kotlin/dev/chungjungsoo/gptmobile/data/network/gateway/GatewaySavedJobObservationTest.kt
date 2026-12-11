@@ -128,6 +128,15 @@ class GatewaySavedJobObservationTest {
         }
     }
 
+    @Test fun missingReplaySequenceReadsTheOriginalSavedResult() = runBlocking {
+        Fixture("gap").use { fixture ->
+            fixture.events = """data: {"job_id":"saved","sequence":10,"generation":"first","event":"tool_completed"}""" + "\n\n"
+            assertEquals("completed", fixture.api.observeSavedJobResult("saved", 8, fixture.config)?.status)
+            assertEquals(listOf("capabilities", "events", "result"), fixture.routes)
+            assertNull(fixture.api.jobObservation("saved", fixture.config).progressRevision)
+        }
+    }
+
     @Test fun terminalEnvelopeAtTheLastProgressCursorIsStillDelivered() = runBlocking {
         Fixture("terminal-cursor").use { fixture ->
             fixture.events = """

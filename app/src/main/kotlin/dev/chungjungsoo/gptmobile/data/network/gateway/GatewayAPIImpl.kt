@@ -260,8 +260,14 @@ class GatewayAPIImpl internal constructor(
                     // event and may legitimately carry that same cursor.
                     val terminalEnvelope = progress.event == "job_terminal" &&
                         progress.status?.lowercase() in setOf("completed", "failed", "cancelled", "canceled", "interrupted")
-                    if (sequence != null && sequence <= lastSequence && progress.generationChanged != true && !(terminalEnvelope && sequence == lastSequence)) continue
-                    if (sequence != null) lastSequence = if (progress.generationChanged == true) sequence else maxOf(lastSequence, sequence)
+                    val reconciliation = progress.replayGap == true || progress.generationChanged == true
+                    if (sequence != null && !reconciliation) {
+                        if (sequence.toLong() > lastSequence.toLong() + 1) {
+                            throw GatewayEventReplayException("Gateway event replay skipped an unacknowledged sequence.")
+                        }
+                        if (sequence <= lastSequence && !(terminalEnvelope && sequence == lastSequence)) continue
+                    }
+                    if (sequence != null) lastSequence = sequence
                     jobPolls.observeProgress(identity, jobId, progress)
                     emit(progress)
                 }

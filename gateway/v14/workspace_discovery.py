@@ -13,7 +13,7 @@ def tools(job):
         return {'profile': profile['profile'], 'actions': selected, 'missing_tools': missing,
                 'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
     from v14.workspace_workers import ROLES
-    actions = set().union(*ROLES.values()) | {'candidates', 'tool_profile', 'worker', 'worker_wave', 'worker_status',
+    actions = set().union(*ROLES.values()) | {'candidates', 'tool_profile', 'worker', 'worker_wave', 'worker_status', 'worker_cancel',
         'task_plan', 'task_plan_status', 'task_plan_complete', 'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'integration_status',
         'integration_call', 'next_edit', 'next_edit_validate', 'terminal_open', 'terminal_start', 'terminal_poll',
         'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence',
@@ -61,6 +61,7 @@ def instruction(job):
         'Finalize an unchanged tested candidate with {"candidate_check_id":"exact retained check ID","summary":"..."}. ')
     add({'worker', 'worker_wave'},
         'worker takes worker_id, objective, role planner/retrieval/editor/reviewer, observed paths, depends_on and budget (2–12 calls). '
+        'worker_cancel takes an existing worker_id and retires it between calls. '
         'Repeat the same worker_id to continue its immutable scope. worker_wave takes workers:[worker arguments] and runs dependency-ready read-only workers concurrently; '
         'edit/check operations retain serialized shared budgets. Overlapping writable paths wait for their earlier worker lease; an unknown outcome retains its lease. '
         'evidence_inputs accepts original receipt hashes. output_schema FINDINGS_V1 or CLAIMS_V1 and stopping_condition FINDINGS_OR_BUDGET or CITED_FINDINGS_OR_BUDGET are fixed at admission. '

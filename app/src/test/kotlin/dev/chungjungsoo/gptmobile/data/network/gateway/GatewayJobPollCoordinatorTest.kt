@@ -56,6 +56,15 @@ class GatewayJobPollCoordinatorTest {
         observer.cancelAndJoin()
     }
 
+    @Test fun generationSnapshotReplacesAnOlderSavedResumePosition() = runTest {
+        val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
+        coordinator.read("route", "saved", { "runtime" }) { pending }
+        coordinator.observeProgress("route", "saved", GatewayProgress(sequence = 4, generation = "new", replayGap = true))
+        assertEquals(4 to "new", coordinator.cursor("route", "saved", 100))
+        coordinator.observeProgress("route", "saved", GatewayProgress(sequence = 5, generation = "new"))
+        assertEquals(5 to "new", coordinator.cursor("route", "saved", 100))
+    }
+
     @Test fun newRuntimeClearsOldProgressAndReplayAttemptButRetainsRetryAfter() = runTest {
         val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
         coordinator.read("route", "saved", { "first" }) { received ->

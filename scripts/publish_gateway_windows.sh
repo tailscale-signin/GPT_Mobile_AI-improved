@@ -4,6 +4,9 @@ set -euo pipefail
 
 [[ "$GITHUB_REF" == refs/heads/main && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 canonical=$(PYTHONPATH=gateway python3 -c 'from v14 import VERSION; print(VERSION)')
+if [[ "$canonical" == 20.* ]]; then
+    python3 scripts/check_gateway_generation.py --require-release-qualification
+fi
 version=$canonical
 payload=dist/windows
 if [[ "${1:-}" == --v17-transition ]]; then

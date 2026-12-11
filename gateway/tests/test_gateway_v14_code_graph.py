@@ -156,6 +156,28 @@ class ExtractionTests(unittest.TestCase):
                                 'app.js': 'import {send} from "./client"; function run() { return send(); }'}))
         self.assertEqual('FOUND', graph.path('run', 'send')['status'])
 
+    def test_relative_web_imports_use_only_declared_names_in_the_exact_directory(self):
+        for path in ('app.js', 'app.ts', 'app.tsx'):
+            files = {path: 'import {send as deliver} from "./client.js"; function run() { deliver(); hidden(); }',
+                     'other/client.js': 'export function send() {}'}
+            missing = Graph(snapshot(files))
+            self.assertEqual('NO_PATH_IN_INDEX', missing.path('run', 'send')['status'])
+            files['client.js'] = 'export function send() {} export function hidden() {}'
+            graph = Graph(snapshot(files))
+            targets = [graph.nodes[edge['target']] for edge in graph.edges if edge['relation'] == 'calls']
+            self.assertEqual([('client.js', 'send')], [(target['path'], target['name']) for target in targets])
+
+    def test_explicit_node_module_kinds_retain_the_parser_and_import_target(self):
+        fragment = extract('src/common.cjs', 'function send() { return 7; } module.exports = { send };')
+        self.assertEqual('indexed', fragment['status'])
+        self.assertIn('send', [node['name'] for node in fragment['nodes'] if node['kind'] == 'function'])
+        for extension, runtime_extension in [('cts', 'cjs'), ('mts', 'mjs')]:
+            with self.subTest(extension=extension):
+                graph = Graph(snapshot({'src/main.' + extension:
+                    'import {send} from "./util.' + runtime_extension + '"; function run() { send(); }',
+                    'src/util.' + extension: 'export function send() { return 7; }'}))
+                self.assertEqual('FOUND', graph.path('run', 'send')['status'])
+
     def test_missing_import_cannot_resolve_to_unrelated_same_name(self):
         graph = Graph(snapshot({'other.py': 'def send(): pass\n', 'app.py': 'from missing import send\ndef run(): send()\n'}))
         self.assertEqual('NO_PATH_IN_INDEX', graph.path('run', 'send')['status'])

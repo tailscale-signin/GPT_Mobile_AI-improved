@@ -499,7 +499,8 @@
     "Invalidate stale exact-head GitHub check inventories after trusted pagination drift; preserve historical receipts, bounded live recovery and negative authority controls. Record action-based dispositions for the complete open issue cohort without claiming historical/device or hosted verification.",
     "Repair malformed PR inventory read recovery with separate header discovery and exact revision pins; preserve immutable resolved-revision progress identities across observation eviction; report the pinned REST coverage ceiling and next authorized source route for oversized PR inventories. Add targeted regression cases and regenerate source and feature manifests; full hosted verification remains required.",
     "Preserve implementation-oriented next-step guidance and progress, selected criterion, bounded source hydration candidates, and search/CI continuation selectors in compact resume prompts. Retain strict verification-only and read-only boundaries, and distinguish multiple unresolved ranges of one immutable file. Add focused recovery regressions and refresh exact source identity manifests; hosted and device qualification remain pending.",
-    "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates."
+    "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates.",
+    "Add scoped child cancellation, recovery from reordered events, evidence-aware work selection, relative JavaScript and TypeScript import resolution, and mandatory Gateway 20 release qualification. Include the reviewed reasoning, benchmark, inference and qualification paths from the draft in the scoped change inventory."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5009,7 +5010,27 @@
     "scripts/validation/qualify_release_signer.py",
     "scripts/verify_release_identity.py",
     "scripts/check_release_scope.py",
-    "scripts/tests/test_release_scope.py"
+    "scripts/tests/test_release_scope.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConcepts.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspace.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspacePanel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorToolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoningTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConceptsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt",
+    "docs/architecture/intelligence-engine-10-1-audit.md",
+    "docs/architecture/qualification/gateway-20-context-suite18.json",
+    "docs/architecture/qualification/gateway-20-github-request-timing.json",
+    "docs/architecture/qualification/gateway-20-pr-inventory-http-suite18.json",
+    "gateway/desktop/native/MainWindow.AgentWorkspace.cs",
+    "gateway/tests/test_gateway_v14_evidence.py",
+    "gateway/v14/inference_budget.py",
+    "scripts/publish_gateway_windows.sh",
+    "scripts/validation/qualify_gateway_github_request_evidence.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

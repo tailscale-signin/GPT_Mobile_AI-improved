@@ -340,6 +340,20 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         with patch.object(workspace_task_plan, 'receipt_map', side_effect=AssertionError('unnecessary receipt read')):
             self.assertIsNone(workspace_task_plan.next_work(self.job, self.backend))
 
+    def test_next_ready_work_prioritizes_new_behavior_evidence_on_the_selected_patch(self):
+        from v14.engineering_validation import patch_identity
+        self.job['data']['changes'] = [{'path': 'src/a.py', 'content': 'a = 42'}]
+        candidate = patch_identity(self.job['data']['head_sha'], self.job['data']['changes'])
+        self.job['request']['acceptance'][0]['evidence'].append({'kind': 'behavior_test', 'name': 'test.three'})
+        self.job['request']['acceptance'][1]['evidence'].append({'kind': 'behavior_test', 'name': 'test.four'})
+        self.observe_check('current', ['test.one'], patch_id=candidate)
+        self.observe_check('previous', ['test.two', 'test.four'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'a-first', 'requirement_ids': ['r1']}, {'id': 'z-next', 'requirement_ids': ['r2']}]})
+        choice = workspace_task_plan.next_work(self.job)
+        self.assertEqual(('z-next', 2), (choice['id'], choice['unobserved_case_count']))
+        self.assertFalse(choice['completion_authority'])
+
     def test_scheduler_prioritizes_transitive_outstanding_dependencies(self):
         self.observe_check('unrelated', [])
         workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [

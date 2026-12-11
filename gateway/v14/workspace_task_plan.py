@@ -198,6 +198,12 @@ def next_work(job, backend=None):
         from v14.engineering_validation import patch_identity
         patch = patch_identity(data['head_sha'], data['changes'])
         observations = {patch: observations.get(patch, [])}
+    # Estimate new evidence only against the selected candidate. Partial cases
+    # observed on a different patch cannot reduce the remaining work.
+    observed_cases = set()
+    if data.get('changes'):
+        for _, cases in observations.get(patch, ()):
+            observed_cases.update(cases)
     children = {item['id']: set() for item in plan['items']}
     for item in plan['items']:
         if item['state'] != 'EVIDENCE_OBSERVED':
@@ -218,6 +224,7 @@ def next_work(job, backend=None):
     decisions = []
     for item in ready:
         expected = required_cases(accepted, item)
+        unseen = expected - observed_cases
         shortest = None
         for evidence in observations.values():
             references = covering_receipts(expected, evidence)
@@ -231,8 +238,9 @@ def next_work(job, backend=None):
             decision.update(reason='RETAINED_BEHAVIOR_EVIDENCE', action='task_plan_complete', receipt_sha256=shortest)
         else:
             decision.update(reason='READY_DEPENDENCIES', role=item['role'], paths=item['paths'][:4],
-                            evidence_cases=sorted(expected)[:8])
-        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]),
+                            evidence_cases=(sorted(unseen) + sorted(expected & observed_cases))[:8],
+                            unobserved_case_count=len(unseen))
+        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]), -len(unseen),
                     -len(item['requirement_ids']), len(item['paths']), item['id'])
         decisions.append((priority, decision))
     return min(decisions, key=lambda candidate: candidate[0])[1]

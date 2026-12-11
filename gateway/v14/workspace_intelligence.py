@@ -3,10 +3,10 @@ import copy
 
 from v14.execution_binding import canonical, fingerprint
 from v14.workspace_checkpoint import save
-from v14.workspace_workers import ROLES, projection, wave
+from v14.workspace_workers import ROLES, cancel, projection, wave
 from v14.workspace_worker_contracts import disagreements
 
-ACTIONS = frozenset({'worker_wave', 'worker_status', 'task_plan', 'task_plan_status', 'task_plan_complete',
+ACTIONS = frozenset({'worker_wave', 'worker_status', 'worker_cancel', 'task_plan', 'task_plan_status', 'task_plan_complete',
                      'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'tool_profile', 'integration_status', 'integration_call',
                      'next_edit', 'next_edit_validate'})
 PROFILES = {'plan': 'planner', 'edit': 'editor', 'review': 'reviewer', 'test': 'test worker', 'retrieve': 'retrieval'}
@@ -181,6 +181,8 @@ def act(backend, job, action):
         raise ValueError('Select a workspace intelligence action at the exact current source revision')
     if kind == 'worker_wave':
         return wave(backend, job, action)
+    if kind == 'worker_cancel':
+        return cancel(backend, job, action.get('worker_id'))
     if kind == 'worker_status':
         return {'workers': [projection(key, value) for key, value in job['data'].get('workspace_workers', {}).items()],
                 'disagreements': disagreements(job['data']),

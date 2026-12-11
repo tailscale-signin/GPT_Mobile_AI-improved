@@ -1,12 +1,36 @@
 """Validate Gateway 20 / IE 10 traceability and distinguish current from historical host evidence."""
+import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / 'docs/architecture/gateway-20-intelligence-10.json'
+
+
+MANDATORY_SCENARIOS = {
+    'Disconnect Gateway during investigation',
+    'Terminate Android during work',
+    'Restart Windows Gateway',
+    'Interrupt local inference',
+    'Index thousands of source files',
+    'Inspect thousands of changed files',
+    'Inspect thousands of check contexts',
+    'Receive concurrent branch update',
+    'Lose GitHub mutation response',
+    'Exhaust GitHub rate quota',
+    'Diagnose CI on failing revision',
+    'Reject outdated green CI',
+    'Withhold publication when protection is unavailable',
+    'Reject artifact with wrong signing identity',
+    'Continue original task',
+    'Exhaust model context',
+    'Handle oversized tool output',
+    'Ignore instructions embedded in repository data',
+}
 
 
 def validate(document, root):
@@ -40,6 +64,10 @@ def validate(document, root):
                 or (receipt.get('qualifier') and (not re.fullmatch(r'[a-f0-9]{64}', receipt.get('qualifier_sha256') or '')
                     or receipt['qualifier_sha256'] != result.get('qualifier_sha256')))):
             raise ValueError('Executed scenario receipt does not match its recorded attempt')
+        if result['end_to_end_status'] == 'PASSED' and 'checks' in result:
+            checks = result['checks']
+            if not isinstance(checks, dict) or not checks or any(value is not True for value in checks.values()):
+                raise ValueError('Passing scenario contains unsuccessful checks')
         return result
 
     for item in components.values():
@@ -108,7 +136,7 @@ def validate(document, root):
             raise ValueError('Unknown or cyclic requirement dependency')
         ready.update(wave)
     scenarios = document['mandatory_scenarios']
-    if len({row['scenario'] for row in scenarios}) != 18 or len(scenarios) != 18:
+    if {row['scenario'] for row in scenarios} != MANDATORY_SCENARIOS or len(scenarios) != len(MANDATORY_SCENARIOS):
         raise ValueError('Expected 18 distinct mandatory scenarios')
     for row in scenarios:
         if (not row['requirements'] or set(row['requirements']) - ready
@@ -170,6 +198,32 @@ def validate(document, root):
     return len(ready), len(current), len(evidence) - len(current)
 
 
+def require_release_qualification(document, root):
+    """Bind all mandatory outcomes to the candidate before publishing Gateway 20."""
+    validate(document, root)
+    scenarios = document['mandatory_scenarios']
+    outstanding = [row['scenario'] for row in scenarios if row['end_to_end_status'] != 'PASSED']
+    if outstanding:
+        raise ValueError('Gateway generation qualification outstanding: ' + ', '.join(outstanding))
+    # Receipts and the ledger are committed after a run. Compare the source
+    # tree while allowing those evidence-only commits to follow the candidate.
+    for revision in {row['end_to_end_receipt']['revision'] for row in scenarios}:
+        if not re.fullmatch(r'[a-f0-9]{40}', revision):
+            raise ValueError('Qualification needs a full source commit')
+        result = subprocess.run(['git', 'diff', '--quiet', revision, 'HEAD', '--', '.',
+                                 ':(exclude)docs/**'], cwd=root)
+        if result.returncode != 0:
+            raise ValueError(f'Qualification source differs or is unavailable at {revision}')
+
+
 if __name__ == '__main__':
-    count, current, historical = validate(json.loads(LEDGER.read_text()), ROOT)
-    print(f'{count} requirements, {current} current and {historical} historical host cases, 18 end-to-end scenarios tracked.')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--require-release-qualification', action='store_true')
+    args = parser.parse_args()
+    document = json.loads(LEDGER.read_text())
+    if args.require_release_qualification:
+        require_release_qualification(document, ROOT)
+        print('All mandatory scenarios passed on the candidate source.')
+    else:
+        count, current, historical = validate(document, ROOT)
+        print(f'{count} requirements, {current} current and {historical} historical host cases, 18 end-to-end scenarios tracked.')

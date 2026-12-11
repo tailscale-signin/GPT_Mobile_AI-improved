@@ -125,16 +125,16 @@ class GraphStore:
                 version = fragment.get('version')
                 if version == EXTRACTOR_VERSION:
                     compatible[path] = fragment
-                elif EXTRACTOR_VERSION == 6 and version in (4, 5):
-                    if (path.lower().endswith('.py') and fragment.get('status') == 'failed' and
+                elif EXTRACTOR_VERSION == 7 and version in (4, 5, 6):
+                    if (version < 6 and path.lower().endswith('.py') and fragment.get('status') == 'failed' and
                             any(warning in {'SyntaxError: source could not be fully parsed',
                                             'IndentationError: source could not be fully parsed',
                                             'TabError: source could not be fully parsed'} for warning in fragment.get('warnings', []))):
                         continue
                     compatible[path] = dict(fragment, version=EXTRACTOR_VERSION)
             value['fragments'] = compatible
-            if EXTRACTOR_VERSION == 6 and value.get('manifest_extractor') == 5:
-                value['manifest_extractor'] = EXTRACTOR_VERSION
+            # v7 admits .mts, .cts and .cjs files. Refresh the tree even
+            # when all existing file fragments can be reused.
             if refresh_summary:
                 self._save_summary(db, namespace, value, row[2])
             return value
@@ -463,10 +463,7 @@ class Graph:
                         parent = target.rpartition('/')[0]
                         targets = {p for p in file_nodes if p.rsplit('.', 1)[0] in {parent, parent + '/__init__'}}
                 elif name.startswith('./') or name.startswith('../'):
-                    target = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
-                    if target.rsplit('.', 1)[-1] in {'js', 'mjs', 'jsx', 'ts', 'tsx', 'py'}:
-                        target = target.rsplit('.', 1)[0]
-                    targets = modules.get(target.replace('/', '.'), set()) | modules.get((target + '/index').replace('/', '.'), set())
+                    targets = {candidate for candidate in relative_module_paths(path, name) if candidate in file_nodes}
                 else:
                     targets = ({n['path'] for n in declarations.get(name, [])} or
                                (packages.get(name[:-2], set()) if name.endswith('.*') else set()) or
@@ -553,7 +550,8 @@ class Graph:
                             snapshot['fragments'][n['path']].get('package') == fragment['package'] and '.' not in n['qualified']) or
                             any(n['path'] in import_targets[(path, i['name'])] and
                                 (i.get('alias') == target_name and i.get('symbol') in {n['name'], 'default'} or
-                                 i.get('wildcard') or import_matches(path, i['name'], n['path'], n['name'])) for i in fragment['imports'])]
+                                 i.get('wildcard') or fragment.get('language') not in {'javascript', 'typescript', 'tsx'}
+                                 and import_matches(path, i['name'], n['path'], n['name'])) for i in fragment['imports'])]
                 if len(candidates) == 1:
                     self.edges.append({'source': ref['source'], 'target': candidates[0]['id'], 'relation': ref['relation'],
                                        'confidence': 'INFERRED', 'path': path, 'line': ref['line'], 'method': 'unique_static_candidate'})
@@ -809,7 +807,7 @@ class Graph:
 
     def diagnose(self, log):
         locations = [(match.group(1).replace('\\', '/'), int(match.group(2))) for pattern in
-                     (r'([\w./\\-]+\.(?:py|kt|kts|java|jsx?|tsx?)):(\d+)', r'File "([^"]+)", line (\d+)')
+                     (r'([\w./\\-]+\.(?:py|kt|kts|java|jsx?|tsx?|[cm][jt]s)):(\d+)', r'File "([^"]+)", line (\d+)')
                      for match in list(re.finditer(pattern, log))[:100]]
         rows = []
         for node in self.nodes.values():
@@ -887,6 +885,21 @@ def python_import_target(source_path, imported):
     return '/'.join(package[:len(package) - levels + 1] + imported.lstrip('.').split('.'))
 
 
+def relative_module_paths(source_path, imported):
+    target = posixpath.normpath(posixpath.join(posixpath.dirname(source_path), imported))
+    if target == '..' or target.startswith(('../', '/')):
+        return ()
+    extensions = ('.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts')
+    if target.endswith(extensions):
+        if source_path.endswith(('.ts', '.tsx', '.mts', '.cts')) and target.endswith(('.mjs', '.cjs')):
+            return (target, target[:-2] + 'ts')
+        if source_path.endswith(('.ts', '.tsx', '.mts', '.cts')) and target.endswith(('.js', '.jsx')):
+            stem = target.rsplit('.', 1)[0]
+            return (target, stem + '.ts', stem + '.tsx')
+        return (target,)
+    return tuple(base + extension for base in (target, target + '/index') for extension in extensions)
+
+
 def import_matches(source_path, imported, target_path, symbol=None):
     module = target_path.rsplit('.', 1)[0]
     if imported.startswith('.') and not imported.startswith(('./', '../')):
@@ -896,10 +909,7 @@ def import_matches(source_path, imported, target_path, symbol=None):
         parent, _, name = target.rpartition('/')
         return module in {target, target + '/__init__'} or module in {parent, parent + '/__init__'} and (symbol is None or name == symbol)
     if imported.startswith('./') or imported.startswith('../'):
-        target = posixpath.normpath(posixpath.join(posixpath.dirname(source_path), imported))
-        if target.rsplit('.', 1)[-1] in {'js', 'mjs', 'jsx', 'ts', 'tsx', 'py'}:
-            target = target.rsplit('.', 1)[0]
-        return module == target or module == target + '/index'
+        return target_path in relative_module_paths(source_path, imported)
     dotted = module.replace('/', '.')
     if dotted == imported or dotted.endswith('.' + imported):
         return True

@@ -103,6 +103,24 @@ class JournalScalabilityTests(unittest.TestCase):
             self.assertNotIn('scalability', self.runtime.gateway_event_notifications.subscribers)
         asyncio.run(scenario())
 
+    def test_sse_reconciles_reordered_history_without_replaying_acknowledged_events(self):
+        self.register()
+        for seq in range(1, 4):
+            self.runtime.update_gateway_job('scalability', {'sequence': seq, 'event': 'tool_started', 'message': str(seq)})
+        job = self.runtime.job_registry['scalability']
+        events = list(job['_events'])
+        job['_committed_event_index'] = EventCursorIndex(256, [events[0], events[2], events[1]])
+        self.runtime.finish_gateway_job('scalability', 200, {'choices': [{'message': {'content': 'done'}}]})
+        with self.client() as client:
+            url = '/gateway/jobs/scalability/events'
+            first = client.get(url, headers={'Last-Event-ID': '1'})
+            self.assertEqual(200, first.status_code)
+            self.assertIn('event: gateway_snapshot', first.text)
+            self.assertNotIn('event: gateway_progress', first.text)
+            acknowledged = client.get(url, headers={'Last-Event-ID': '3'})
+            self.assertIn('event: gateway_terminal', acknowledged.text)
+            self.assertNotIn('event: gateway_progress', acknowledged.text)
+
     def test_http_capacity_rejects_before_stream_headers_and_abandoned_response_releases(self):
         self.register()
         notifications = self.runtime.gateway_event_notifications

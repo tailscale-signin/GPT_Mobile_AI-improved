@@ -20,7 +20,7 @@ def replay_snapshot(job_id: str, job: dict, events: list[dict], cursor: int, pro
         raise ValueError('Invalid replay page high-water mark')
     generation = str(job.get('generation') or job_id)
     generation_changed = expected_generation is not None and expected_generation != generation
-    inconsistent = malformed or len(distinct) != len(sequences) or latest > through or cursor > last or job.get('_replay_inconsistent', False)
+    inconsistent = malformed or sequences != distinct or latest > through or cursor > last or job.get('_replay_inconsistent', False)
     missing, missing_count, expected = [], 0, cursor + 1
     for sequence in distinct:
         if not cursor < sequence <= through:
@@ -62,7 +62,7 @@ class EventCursorIndex:
     def __init__(self, capacity, events=()):
         self.capacity = max(1, int(capacity))
         self.sequences, self.values = [], []
-        self.duplicates = set()
+        self.inconsistent_sequences = set()
         self.malformed = False
         for event in events:
             self.append(event)
@@ -76,15 +76,18 @@ class EventCursorIndex:
         at = bisect.bisect_left(self.sequences, sequence)
         if at < len(self.sequences) and self.sequences[at] == sequence:
             self.values[at] = dict(event)
-            self.duplicates.add(sequence)
+            self.inconsistent_sequences.add(sequence)
         else:
+            if at < len(self.sequences):
+                # Sorted reads must retain the evidence that this event arrived late.
+                self.inconsistent_sequences.add(sequence)
             self.sequences.insert(at, sequence)
             self.values.insert(at, dict(event))
         excess = len(self.sequences) - self.capacity
         if excess > 0:
             del self.sequences[:excess]
             del self.values[:excess]
-            self.duplicates.intersection_update(self.sequences)
+            self.inconsistent_sequences.intersection_update(self.sequences)
 
     def after(self, cursor, limit=256):
         import bisect

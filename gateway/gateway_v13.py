@@ -2188,7 +2188,7 @@ def get_job_events_after(job_id, sequence):
         if more:
             public['_replay_through_sequence'] = events[-1]['sequence']
         public['_replay_has_more'] = more
-        public['_replay_inconsistent'] = index.malformed or any(sequence < value <= public.get('_replay_through_sequence', public['last_sequence']) for value in index.duplicates)
+        public['_replay_inconsistent'] = index.malformed or any(sequence < value <= public.get('_replay_through_sequence', public['last_sequence']) for value in index.inconsistent_sequences)
         return public, events
 
 
@@ -18463,6 +18463,8 @@ async def gateway_job_events(
                 snapshot_builder = globals().get("gateway_replay_snapshot")
                 if snapshot_builder is not None:
                     snapshot = snapshot_builder(job_id, job, events, cursor, GATEWAY_PROGRESS_PROTOCOL, stream_generation)
+                    if stream_generation is None:
+                        stream_generation = job.get('generation') or job_id
                     if snapshot is not None:
                         cursor = int(snapshot["sequence"])
                         stream_generation = snapshot.get('generation')

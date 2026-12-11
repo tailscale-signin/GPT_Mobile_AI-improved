@@ -12,7 +12,8 @@ from pathlib import PurePosixPath
 from . import EXTRACTOR_VERSION
 
 LANGUAGES = {'.py': 'python', '.kt': 'kotlin', '.kts': 'kotlin', '.java': 'java',
-             '.js': 'javascript', '.mjs': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'tsx'}
+             '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
+             '.ts': 'typescript', '.mts': 'typescript', '.cts': 'typescript', '.tsx': 'tsx'}
 SUPPORTED = frozenset(LANGUAGES) | {'.cs', '.xaml', '.json', '.md', '.mdx', '.xml', '.yaml', '.yml', '.toml', '.c', '.cc', '.cpp', '.cxx', '.h', '.hpp', '.cmake'}
 MAX_FILE_BYTES = 256 * 1024
 MAX_SOURCE_BYTES = 2 * 1024 * 1024

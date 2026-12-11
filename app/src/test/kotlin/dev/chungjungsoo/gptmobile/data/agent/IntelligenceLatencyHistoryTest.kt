@@ -231,6 +231,33 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun busyCohortCannotExtendAnEarlierAdmissionsLifetime() {
+        var now = 0L
+        val history = IntelligenceLatencyHistory({ now }, lifetimeMillis = 100L, minimumSamples = 3)
+        val staleSuccess = history.begin("A")
+        val staleFailure = history.begin("A")
+        now = 50L
+        repeat(3) { history.record("A", 200L) }
+        now = 99L
+        val current = history.begin("A")
+        val historical = IntelligenceLatencyEstimate(200L, 200L, 3)
+        assertEquals(historical, history.estimate(staleSuccess))
+        assertEquals(historical, history.estimate(current))
+        now = 100L
+        history.record(staleSuccess, 900L)
+        history.discard(staleFailure)
+        assertNull(history.estimate(staleSuccess))
+        assertNull(history.forecast(staleFailure))
+        assertEquals(historical, history.estimate(current))
+        assertEquals(historical, history.estimate("A"))
+        history.record(current, 300L)
+        assertEquals(IntelligenceLatencyEstimate(200L, 300L, 4), history.estimate("A"))
+        val currentFailure = history.begin("A")
+        history.discard(currentFailure)
+        assertNull(history.estimate("A"))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

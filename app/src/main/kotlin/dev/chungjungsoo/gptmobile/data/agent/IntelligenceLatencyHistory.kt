@@ -52,7 +52,11 @@ internal class IntelligenceLatencyHistory(
     private data class Observation(val observedAtMillis: Long, val durationMillis: Long)
 
     /** Opaque process-local cohort admission; never retained in a conversation or serialized. */
-    internal class Admission internal constructor(internal val key: String, internal val identity: Any) {
+    internal class Admission internal constructor(
+        internal val key: String,
+        internal val identity: Any,
+        internal val admittedAtMillis: Long
+    ) {
         // Accessed only while the owning history is synchronized.
         internal var settled = false
     }
@@ -73,7 +77,7 @@ internal class IntelligenceLatencyHistory(
         cohort.lastActivityMillis = now
         cohorts[key] = cohort
         trimCohorts()
-        return Admission(key, cohort.identity)
+        return Admission(key, cohort.identity, now)
     }
 
     /** Immediate observation; executions spanning time must retain their original admission. */
@@ -106,21 +110,33 @@ internal class IntelligenceLatencyHistory(
         prune(now)
         val cohort = cohorts[admission.key] ?: return null
         // An old or duplicate terminal receipt cannot count as a new observation or invalidate fresh evidence.
-        if (cohort.identity !== admission.identity || admission.settled) return null
+        if (cohort.identity !== admission.identity || admission.settled || !admissionIsFresh(admission, now)) return null
         admission.settled = true
         return cohort
     }
 
+    // Activity from another run may refresh a cohort, but never the age of this admission.
+    private fun admissionIsFresh(admission: Admission, now: Long): Boolean =
+        now >= admission.admittedAtMillis && now - admission.admittedAtMillis < lifetimeMillis
+
     @Synchronized
     fun estimate(admission: Admission): IntelligenceLatencyEstimate? {
-        if (cohorts[admission.key]?.identity !== admission.identity) return null
-        return estimate(admission.key)
+        val now = clockMillis()
+        prune(now)
+        val cohort = cohorts[admission.key] ?: return null
+        if (cohort.identity !== admission.identity || !admissionIsFresh(admission, now)) return null
+        return estimateCohort(cohort)
     }
 
     @Synchronized
     fun estimate(key: String): IntelligenceLatencyEstimate? {
         prune(clockMillis())
-        val observations = cohorts[key]?.observations ?: return null
+        val cohort = cohorts[key] ?: return null
+        return estimateCohort(cohort)
+    }
+
+    private fun estimateCohort(cohort: Cohort): IntelligenceLatencyEstimate? {
+        val observations = cohort.observations
         if (observations.size < minimumSamples) return null
         val minimum = observations.minOf { it.durationMillis }
         val maximum = observations.maxOf { it.durationMillis }

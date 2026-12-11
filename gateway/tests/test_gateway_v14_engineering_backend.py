@@ -328,6 +328,7 @@ class EngineeringCredentialTests(unittest.TestCase):
             response = request.return_value.__enter__.return_value
             response.status_code = 200
             response.iter_content.return_value = [b'[]']
+            response.headers = {}
             self.assertEqual([], reader.paged('/repos/owner/repo/pulls?state=open', maximum=100))
             self.assertIn('per_page=100&page=1', request.call_args.args[1])
             self.assertEqual('Bearer first-read-secret', request.call_args.kwargs['headers']['Authorization'])
@@ -471,7 +472,7 @@ class EngineeringBackendTests(unittest.TestCase):
         self.requests = []
         self.backend.api = self.api
 
-    def api(self, path, method='GET', body=None, job=None, text=False):
+    def api(self, path, method='GET', body=None, job=None, text=False, *, page_info=None):
         self.requests.append((path, method, body))
         if path == '/repos/owner/repo':
             return {'permissions': {'pull': True, 'push': True}}
@@ -634,7 +635,18 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertTrue(result['checks_failed'])
         self.assertFalse(result['checks_passed'])
         self.assertEqual('compiler error', result['failure_logs'][0]['excerpt'])
-        self.backend.failure_logs.assert_called_once_with(self.job)
+        self.backend.failure_logs.assert_called_once_with(self.job, [])
+
+    def test_lost_diagnostic_log_access_preserves_verified_failed_check(self):
+        self.pages = [[dict(self.check, conclusion='FAILURE')]]
+        response = requests.Response()
+        response.status_code = 404
+        self.backend.failure_logs = Mock(side_effect=requests.HTTPError(response=response))
+        result = self.backend.inspect(self.job)
+        self.assertTrue(result['checks_failed'])
+        self.assertFalse(result['checks_passed'])
+        self.assertEqual([], result['failure_logs'])
+        self.assertEqual(404, result['failure_log_http_status'])
 
     def test_branch_race_prevents_ref_write_and_unapproved_patch_cannot_publish(self):
         self.job['state'] = 'COMMIT'

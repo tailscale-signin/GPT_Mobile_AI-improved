@@ -11,7 +11,7 @@ HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String)
  baseRef { name target { oid } branchProtectionRule { id requiresStatusChecks requiredStatusChecks { context app { databaseId } } } }
  commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:100,after:$after) {
  totalCount pageInfo { hasNextPage endCursor } nodes { __typename
- ... on CheckRun { id name status conclusion checkSuite { app { databaseId } } isRequired(pullRequestNumber:$number) }
+ ... on CheckRun { id detailsUrl name status conclusion checkSuite { app { databaseId } } isRequired(pullRequestNumber:$number) }
  ... on StatusContext { id context state isRequired(pullRequestNumber:$number) }
  } } } } } }
  } } }'''
@@ -95,6 +95,7 @@ def collect(backend, job):
     seen, cursors, matched = set(), set(), set()
     selected = {name for criterion in job['request'].get('acceptance', []) for name in criterion.get('checks', [])}
     checks, named_checks, failed, blocked = [], {}, set(), []
+    failed_details = []
     pending = False
     blocked_count = pages = 0
     while True:
@@ -153,6 +154,8 @@ def collect(backend, job):
                 matched.update(((name, None), (name, app)))
             if status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}:
                 failed.add(name)
+                if check.get('detailsUrl') and len(failed_details) < PREVIEW_ROWS:
+                    failed_details.append({'name': name, 'detailsUrl': check['detailsUrl']})
             elif status in {'STARTUP_FAILURE', 'ACTION_REQUIRED'} or (
                     completed and flag is not False and status != 'SUCCESS'):
                 blocked_count += 1
@@ -185,4 +188,4 @@ def collect(backend, job):
         'unsatisfied_count': len(missing),
         'unsatisfied_requirements': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]],
         'checks_passed': bool(seen) and required is not None and not (missing or blocked_count or failed or pending),
-        'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed)}
+        'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed), 'failed_details': failed_details}

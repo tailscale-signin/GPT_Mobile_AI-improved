@@ -29,6 +29,25 @@ class FragmentStorageTests(unittest.TestCase):
     def rows(self):
         return self.storage.tx(lambda db: dict(db.execute('SELECT digest,payload FROM code_graph_fragments WHERE scope=?', (self.namespace,))))
 
+    def test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key(self):
+        store = self.service.store
+        expected = store.load(self.namespace, self.head)
+        statements = []
+        transact = self.storage.tx
+        def trace(read):
+            def observe(db):
+                db.set_trace_callback(statements.append)
+                try:
+                    return read(db)
+                finally:
+                    db.set_trace_callback(None)
+            return transact(observe)
+        with patch.object(self.storage, 'tx', side_effect=trace), patch.object(EngineeringCipher, 'key', wraps=EngineeringCipher.key) as key:
+            result = store.load(self.namespace, self.head)
+        self.assertEqual(expected, result)
+        self.assertEqual(1, sum('SELECT r.digest,f.byte_length,f.payload' in q for q in statements))
+        self.assertEqual(2, key.call_count)  # root and fragment batch
+
     def test_unchanged_fragments_are_not_reencrypted_and_changed_revision_reuses_them(self):
         before = self.rows()
         store = self.service.store

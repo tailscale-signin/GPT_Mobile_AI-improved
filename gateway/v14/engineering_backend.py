@@ -30,6 +30,7 @@ from v14.graph_context import graph_receipt, stage_selection
 from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
 
 from v14.engineering_check_inventory import collect as collect_checks
+from v14 import github_collection, engineering_ci_failure
 
 
 def blob_sha(text):
@@ -164,14 +165,15 @@ class ReadOnlyGraphGitHub:
         except ValueError:
             return False
 
-    def api(self, path, method='GET', body=None, job=None, text=False):
+    def api(self, path, method='GET', body=None, job=None, text=False, *, page_info=None):
         if method not in {'GET', 'HEAD'} or body is not None or job is not None:
             raise PermissionError('Repository graph access cannot dispatch GitHub mutations or engineering jobs')
         # Leave observed capacity for interactive status, CI and repository work.
         # Identity/status reads still work while large source batches are deferred.
         source_read = '/git/blobs/' in path or '/git/trees/' in path
         return self.backend.api(path, method=method, text=text, read_only=True,
-                                capacity_reserve=self.SOURCE_REQUEST_RESERVE if source_read else 0)
+                                capacity_reserve=self.SOURCE_REQUEST_RESERVE if source_read else 0,
+                                **({'page_info': page_info} if page_info is not None else {}))
 
     def download_graph_artifact(self, repository, artifact_id, maximum):
         from v14.engineering_release_checks import download_github_artifact
@@ -332,7 +334,7 @@ class GitHubEngineeringBackend:
         return '/repos/' + quote(owner, safe='') + '/' + quote(repo, safe='')
 
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
-            expected_actor=None, before_dispatch=None, expected_credential_digest=None):
+            expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None):
         if read_only and (method not in {'GET', 'HEAD'} or body is not None):
             raise PermissionError('Read-only GitHub access cannot dispatch a mutation')
         started = time.monotonic()
@@ -348,6 +350,8 @@ class GitHubEngineeringBackend:
         bound_actor = expected_actor if expected_actor is not None else job_actor if mutating else None
         operation = None
         def recorded(value, status, success):
+            if text and isinstance(value, str) and path.endswith('/logs'):
+                value = engineering_ci_failure.log_excerpt(value)
             if job:
                 receipt = self.record_evidence(job, {'source': 'github_api', 'method': method, 'path': path, 'status': status,
                     'success': success, 'trusted': True, 'repository': job['request']['repository'],
@@ -426,7 +430,10 @@ class GitHubEngineeringBackend:
                             received_at = time.monotonic()
                             return recorded(value, download.status_code, True)
                     if response.status_code >= 400:
-                        failure = {'http_status': response.status_code, 'error': self.read_response(response, True)}
+                        message = self.read_response(response, True)
+                        if text and path.endswith('/logs'):
+                            message = engineering_ci_failure.log_excerpt(message)
+                        failure = {'http_status': response.status_code, 'error': message}
                         received_at = time.monotonic()
                         if operation:
                             self.operations.finish(job, operation, failure, response.status_code)
@@ -443,6 +450,8 @@ class GitHubEngineeringBackend:
                         raise
                     if not 200 <= response.status_code < 300:
                         raise ValueError('Unexpected GitHub response status')
+                    if page_info is not None:
+                        page_info['link'] = response.headers.get('Link')
                     value = None if response.status_code == 204 and not text else self.read_response(response, text)
                     received_at = time.monotonic()
                     if operation:
@@ -479,8 +488,7 @@ class GitHubEngineeringBackend:
             return None
         root = self.root({'request': request})
         owner = request['repository'].split('/')[0]
-        # A full page is incomplete and rejected by paged(), even if only one
-        # row looks eligible. Never select a PR from a partial inventory.
+        # Only a complete, bounded inventory can select an existing PR.
         rows = self.paged(root + '/pulls?state=open&head=' + quote(owner + ':' + request['branch'], safe='')
                           + '&base=' + quote(request['base'], safe=''), maximum=100)
         if len(rows) != 1 or not isinstance(rows[0], dict) or type(rows[0].get('number')) is not int or rows[0]['number'] < 1:
@@ -542,16 +550,7 @@ class GitHubEngineeringBackend:
             raise
 
     def paged(self, path, key=None, job=None, maximum=1000):
-        result = []
-        for page in range(1, maximum // 100 + 1):
-            rows = self.api(path + ('&' if '?' in path else '?') + f'per_page=100&page={page}', job=job)
-            rows = rows[key] if key else rows
-            if not isinstance(rows, list):
-                raise ValueError('Invalid GitHub collection')
-            result.extend(rows)
-            if len(rows) < 100:
-                return result
-        raise ValueError('GitHub collection incomplete at pagination bound')
+        return github_collection.collect(self.api, path, key, job, maximum)
 
     def model(self, job, role, evidence):
         policy = resolve_policy(job['request'], role)
@@ -1420,6 +1419,7 @@ class GitHubEngineeringBackend:
         self.identity(job)
         pr, inventory = collect_checks(self, job)
         failed_checks = inventory.pop('failed_names')
+        failed_details = inventory.pop('failed_details')
         blocked_checks = inventory.pop('blocked')
         passed = inventory['checks_passed']
         unknown_policy = not inventory['policy_observed']
@@ -1452,25 +1452,18 @@ class GitHubEngineeringBackend:
                         message=f"Changed-file coverage is incomplete at this revision: {coverage['observed_unique']} of {coverage['expected']} distinct files. Check the approved repository mirror.")
         if failed_checks:
             result['failure_fingerprint'] = digest(failed_checks)
-            result['failure_logs'] = self.failure_logs(job)
+            result['failure_logs'] = []
+            if result['head_sha'] == job['data'].get('head_sha'):
+                try:
+                    result['failure_logs'] = self.failure_logs(job, failed_details)
+                except requests.HTTPError as error:
+                    if not engineering_ci_failure.evidence_unavailable(error):
+                        raise
+                    result['failure_log_http_status'] = error.response.status_code
         return result
 
-    def failure_logs(self, job):
-        root = self.root(job)
-        runs = self.paged(root + '/actions/runs?head_sha=' + job['data']['head_sha'], 'workflow_runs', job)
-        logs = []
-        for run in runs:
-            if run['head_sha'] != job['data']['head_sha'] or run.get('conclusion') not in {'failure', 'timed_out', 'cancelled', 'action_required'}:
-                continue
-            for entry in self.paged(root + '/actions/runs/' + str(run['id']) + '/jobs?filter=latest', 'jobs', job):
-                if entry.get('conclusion') in {'failure', 'timed_out', 'cancelled', 'action_required'}:
-                    log = self.api(root + '/actions/jobs/' + str(entry['id']) + '/logs', job=job, text=True)
-                    log = re.sub(r'(?i)(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)', '[redacted]', log)
-                    # Keep tail evidence where build tools normally print the failure.
-                    logs.append({'run_id': run['id'], 'job_id': entry['id'], 'name': entry['name'], 'excerpt': log[-12000:]})
-                    if len(logs) >= 5:
-                        return logs
-        return logs
+    def failure_logs(self, job, checks=()):
+        return engineering_ci_failure.collect(self, job, checks)
 
     @staticmethod
     def merge_pr_identity(job, pr):

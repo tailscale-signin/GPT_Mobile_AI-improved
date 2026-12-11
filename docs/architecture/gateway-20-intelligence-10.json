@@ -365,6 +365,14 @@
     "artifacts": {
       "source": "gateway/v14/engineering_artifacts.py",
       "test_suite": "gateway/tests/test_gateway_artifact_resume.py"
+    },
+    "rest-collection": {
+      "source": "gateway/v14/github_collection.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_rest_evidence.py"
+    },
+    "ci-diagnosis": {
+      "source": "gateway/v14/engineering_ci_failure.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_rest_evidence.py"
     }
   },
   "areas": {
@@ -433,7 +441,9 @@
           "component": "kernel",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-2048"
+          ]
         },
         {
           "id": "A09",
@@ -1208,7 +1218,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "index-resume"
+            "index-resume",
+            "graph-2048"
           ]
         },
         {
@@ -1330,7 +1341,9 @@
             "A03"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "ci-log-unavailable"
+          ]
         },
         {
           "id": "J03",
@@ -1530,22 +1543,28 @@
         {
           "id": "L01",
           "criterion": "Use a common pagination contract across collection types.",
-          "component": "pager",
+          "component": "rest-collection",
           "depends_on": [
             "K01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "rest-terminal",
+            "rest-link"
+          ]
         },
         {
           "id": "L02",
           "criterion": "Follow authoritative continuation links within the authorized origin.",
-          "component": "pager",
+          "component": "rest-collection",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "rest-link",
+            "rest-integrity"
+          ]
         },
         {
           "id": "L03",
@@ -1568,7 +1587,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "duplicates"
+            "duplicates",
+            "rest-integrity"
           ]
         },
         {
@@ -1593,19 +1613,23 @@
           "status": "PARTIAL",
           "evidence": [
             "scale",
-            "duplicates"
+            "duplicates",
+            "rest-terminal",
+            "rest-integrity"
           ]
         },
         {
           "id": "L07",
           "criterion": "Distinguish an empty collection from an incomplete one.",
-          "component": "checks",
+          "component": "rest-collection",
           "depends_on": [
             "K01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "duplicates"
+            "duplicates",
+            "rest-terminal",
+            "rest-integrity"
           ]
         },
         {
@@ -1616,7 +1640,9 @@
             "K01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "rest-link"
+          ]
         },
         {
           "id": "L09",
@@ -1776,7 +1802,9 @@
             "M01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-2048"
+          ]
         },
         {
           "id": "N03",
@@ -1786,7 +1814,10 @@
             "M01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-read",
+            "graph-2048"
+          ]
         },
         {
           "id": "N04",
@@ -1846,7 +1877,9 @@
             "M01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-2048"
+          ]
         },
         {
           "id": "N10",
@@ -2858,73 +2891,91 @@
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "ci-attempt",
+            "ci-superseded"
+          ]
         },
         {
           "id": "X03",
           "criterion": "Keep failures from older revisions out of current CI repair.",
-          "component": "backend",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "ci-superseded"
+          ]
         },
         {
           "id": "X04",
           "criterion": "Distinguish separate attempts of a workflow run.",
-          "component": "postmerge",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "ci-attempt",
+            "ci-superseded"
+          ]
         },
         {
           "id": "X05",
           "criterion": "Retrieve failed job and step evidence automatically.",
-          "component": "backend",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "ci-attempt",
+            "ci-log-unavailable"
+          ]
         },
         {
           "id": "X06",
           "criterion": "Identify the earliest actionable failure on the observed attempt.",
-          "component": "backend",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-attempt",
+            "ci-signal"
+          ]
         },
         {
           "id": "X07",
           "criterion": "Group equivalent failures across runs.",
-          "component": "backend",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-signal"
+          ]
         },
         {
           "id": "X08",
           "criterion": "Classify infrastructure failures separately from source defects.",
-          "component": "recovery",
+          "component": "ci-diagnosis",
           "depends_on": [
             "K01",
             "L01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-signal"
+          ]
         },
         {
           "id": "X09",
@@ -3463,7 +3514,9 @@
             "AB01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-log-retention"
+          ]
         },
         {
           "id": "AC07",
@@ -3553,7 +3606,9 @@
             "A03"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-read"
+          ]
         },
         {
           "id": "AD05",
@@ -3573,7 +3628,10 @@
             "A03"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "graph-read",
+            "graph-2048"
+          ]
         },
         {
           "id": "AD07",
@@ -3793,7 +3851,9 @@
             "G01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-log-retention"
+          ]
         },
         {
           "id": "AF08",
@@ -3848,7 +3908,9 @@
             "A02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-log-retention"
+          ]
         },
         {
           "id": "AG03",
@@ -4005,7 +4067,9 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "graph-2048"
+          ]
         },
         {
           "id": "AH08",
@@ -4710,8 +4774,8 @@
       "case": "test_no_content_response_and_disjoint_observed_timing_are_retained",
       "scope": "A 204 request records its owning job, preflight, queue, dispatch preparation, and transport / decode duration.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "scale": {
@@ -4720,9 +4784,9 @@
       "case": "test_1001_checks_preserve_last_page_acceptance_with_bounded_preview",
       "scope": "1001 exact-head check contexts; matched acceptance row beyond a 128-row preview.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "duplicates": {
@@ -4731,9 +4795,9 @@
       "case": "test_duplicate_check_identity_and_disappearing_rollup_fail_closed",
       "scope": "Overlapping and disappearing check pages cannot yield complete evidence.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "policy": {
@@ -4742,9 +4806,9 @@
       "case": "test_rules_and_classic_producers_must_each_have_matching_success",
       "scope": "Same-name checks from two configured producers on the same base and head.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "hidden-policy": {
@@ -4753,9 +4817,9 @@
       "case": "test_unobservable_policy_keeps_clean_pr_blocked",
       "scope": "A clean PR with unreadable applicable rules stays blocked.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "index-resume": {
@@ -4807,8 +4871,8 @@
       "case": "test_reconciles_only_disjoint_descendants_of_the_verified_pr_head",
       "scope": "Concurrent head advancement is adopted only for disjoint verified descendants.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
-        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
       }
     },
     "resume-lease": {
@@ -4839,6 +4903,125 @@
       "sha256": {
         "gateway/tests/test_gateway_pull_file_inventory.py": "e72bcbc381e7030455208b6af95078ae786e7577514447d3a3af8bafa7564222",
         "gateway/v14/pull_file_inventory.py": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17"
+      }
+    },
+    "rest-terminal": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_full_terminal_page_proves_exact_bound",
+      "scope": "A terminal 100-record REST response at its exact authorized cap needs one request.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
+      }
+    },
+    "rest-link": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_short_pages_follow_links_on_original_scoped_resource",
+      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller’s original path and filters.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
+      }
+    },
+    "rest-integrity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_changed_filters_origins_repeated_data_and_incomplete_totals_fail",
+      "scope": "Rejects changed repository resources, filters, origins, skipped positions, duplicate IDs, changing counts and premature terminal pages.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f"
+      }
+    },
+    "ci-attempt": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_linked_job_uses_exact_attempt_and_first_failed_step",
+      "scope": "A linked failed check selects its exact attempt and job. An unrelated job, foreign revision and stale attempt cannot supply its diagnostic.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/engineering_ci_failure.py": "1e56692d4856af958c12a92ab0c3eb8d893ee1cb801baf4f5f289490326d466c",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51"
+      }
+    },
+    "ci-superseded": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_current_success_or_new_pending_attempt_suppresses_historical_failure",
+      "scope": "Successful replacement push runs and newer active attempts suppress historical failure logs.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/engineering_ci_failure.py": "1e56692d4856af958c12a92ab0c3eb8d893ee1cb801baf4f5f289490326d466c",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51"
+      }
+    },
+    "ci-signal": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_failure_groups_use_explicit_diagnostic_evidence",
+      "scope": "Two runner disk failures produce the same fingerprint. Source diagnostics differ and generic exits stay unclassified.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/engineering_ci_failure.py": "1e56692d4856af958c12a92ab0c3eb8d893ee1cb801baf4f5f289490326d466c",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51"
+      }
+    },
+    "ci-log-retention": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
+      "case": "test_transport_redacts_and_bounds_ci_text_before_persisting",
+      "scope": "The returned and persisted CI log tail is 12,000 characters and masks the tested credential pattern.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_rest_evidence.py": "73fcfeda6771a690c62dee0a4f01b5deff23256e5548f07d5a11511c23af1f4f",
+        "gateway/v14/engineering_ci_failure.py": "1e56692d4856af958c12a92ab0c3eb8d893ee1cb801baf4f5f289490326d466c",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51"
+      }
+    },
+    "ci-log-unavailable": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_lost_diagnostic_log_access_preserves_verified_failed_check",
+      "scope": "A missing supplemental log retains the observed failed check and the HTTP status.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "f5310bc173e80c6cfa384ac54998ba11b91cf493228d740676d1d1baee921444",
+        "gateway/v14/engineering_ci_failure.py": "1e56692d4856af958c12a92ab0c3eb8d893ee1cb801baf4f5f289490326d466c",
+        "gateway/v14/engineering_backend.py": "ebb2a6017637770479033d6f3d05891cdec813b6dc2d2f24d46885e1f4b3c18f",
+        "gateway/v14/engineering_check_inventory.py": "611351b28d7ab3ab2451f532d01610d61a383c0ed8bc197341bba9356a269c51"
+      }
+    },
+    "graph-read": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_fragments.py",
+      "case": "test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key",
+      "scope": "A snapshot loads its two private fragments with a single streaming join and independent root and fragment-batch key access.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_fragments.py": "e5a9ab7edf9ef496c8f1ea474197e1da1cdda9484710c608dc80c94eb892e596",
+        "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
+        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+        "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+        "gateway/v14/code_graph/fragments.py": "ca1e3031f7ce709b7366733533c0ba7a76c17463f25dee22e172ed42d80bdde8"
+      }
+    },
+    "graph-2048": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_effectiveness.py",
+      "case": "test_two_thousand_sources_resume_after_restart_and_require_no_warm_rereads",
+      "scope": "The production graph service indexes 2,048 synthetic Python sources over two requests, restarts between them, reports complete coverage, and rereads zero warm source blobs. Public archive transport is a fixture.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_effectiveness.py": "1c755e9acaf1720c6c4b6be57fd8754d655ce1040a897796ce4ce9fe90675161",
+        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+        "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+        "gateway/v14/code_graph/fragments.py": "ca1e3031f7ce709b7366733533c0ba7a76c17463f25dee22e172ed42d80bdde8",
+        "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
       }
     }
   },
@@ -4890,7 +5073,9 @@
         "N03"
       ],
       "related_host_evidence": [
-        "index-window"
+        "index-window",
+        "graph-2048",
+        "graph-read"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
@@ -4955,7 +5140,11 @@
         "X02",
         "X05"
       ],
-      "related_host_evidence": [],
+      "related_host_evidence": [
+        "ci-attempt",
+        "ci-superseded",
+        "ci-log-unavailable"
+      ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
     {

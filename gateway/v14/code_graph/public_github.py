@@ -63,12 +63,14 @@ class PublicGitHubReader:
         self._revision = None
         self._source = None
 
-    def api(self, path, job=None):
+    def api(self, path, job=None, *, page_info=None):
         if job is not None or not path.startswith('/repos/'):
             raise PermissionError('Public maps only read GitHub repositories')
         with anonymous_get(API + path, headers={'Accept': 'application/vnd.github+json',
                            'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'}) as response:
             require_ok(response)
+            if page_info is not None:
+                page_info['link'] = response.headers.get('Link')
             return json.loads(b''.join(bounded_chunks(response, 8 * 1024 * 1024, 20)))
 
     def authorize(self, root, repository, branch, sha):

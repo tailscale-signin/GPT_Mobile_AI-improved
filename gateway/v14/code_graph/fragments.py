@@ -52,6 +52,7 @@ def save(db, namespace, snapshot, maximum):
     descriptors = {}
     total = len(encoded(metadata).encode()) + len(',"fragments":{}')
     inserted, written = 0, 0
+    writer = None
     for path, fragment in snapshot['fragments'].items():
         if path not in snapshot['manifest']:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
@@ -67,7 +68,9 @@ def save(db, namespace, snapshot, maximum):
             if existing[key] != len(raw):
                 raise IndexFailure('INDEX_STORAGE_INTEGRITY')
             continue
-        payload = EngineeringCipher.encrypt(db, 'graph-fragment:' + namespace + ':' + key, packed(raw))
+        if writer is None:
+            writer = EngineeringCipher.records(db, create=True)
+        payload = writer.encrypt('graph-fragment:' + namespace + ':' + key, packed(raw))
         db.execute('INSERT INTO code_graph_fragments VALUES(?,?,?,?)', (namespace, key, len(raw), payload))
         existing[key] = len(raw)
         inserted += 1
@@ -94,7 +97,7 @@ def load(db, namespace, revision, root, maximum):
             or not isinstance(descriptors, dict) or not isinstance(metadata.get('manifest'), dict)):
         raise IndexFailure('INDEX_STORAGE_INTEGRITY')
     total = len(encoded(metadata).encode()) + len(',"fragments":{}')
-    fragments = {}
+    paths = {}
     for path, descriptor in descriptors.items():
         if (path not in metadata['manifest'] or not isinstance(descriptor, dict)
                 or type(descriptor.get('bytes')) is not int or not 0 <= descriptor['bytes'] <= maximum):
@@ -103,12 +106,22 @@ def load(db, namespace, revision, root, maximum):
         if total > maximum:
             raise IndexFailure('INDEX_STORAGE_CAPACITY')
         key = descriptor.get('digest')
-        row = db.execute('SELECT f.byte_length,f.payload FROM code_graph_fragments f JOIN code_graph_fragment_refs r '
-                         'ON r.scope=f.scope AND r.digest=f.digest WHERE f.scope=? AND r.sha=? AND f.digest=?',
-                         (namespace, revision, key)).fetchone()
-        if row is None or row[0] != descriptor['bytes']:
+        if not isinstance(key, str) or key in paths:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
-        envelope = json.loads(EngineeringCipher.decrypt(db, 'graph-fragment:' + namespace + ':' + key, row[1]))
+        paths[key] = path
+    # The encrypted root owns the expected digest set. Iterate the single
+    # indexed join one row at a time so encrypted payloads stay bounded.
+    fragments = {}
+    reader = EngineeringCipher.records(db) if paths else None
+    rows = db.execute('SELECT r.digest,f.byte_length,f.payload FROM code_graph_fragment_refs r '
+                      'JOIN code_graph_fragments f ON f.scope=r.scope AND f.digest=r.digest '
+                      'WHERE r.scope=? AND r.sha=?', (namespace, revision))
+    for key, size, payload in rows:
+        path = paths.pop(key, None)
+        if path is None or size != descriptors[path]['bytes']:
+            raise IndexFailure('INDEX_STORAGE_INTEGRITY')
+        descriptor = descriptors[path]
+        envelope = json.loads(reader.decrypt('graph-fragment:' + namespace + ':' + key, payload))
         raw = unpack(envelope, descriptor['bytes'])
         if len(raw) != descriptor['bytes'] or hashlib.sha256(raw).hexdigest() != descriptor.get('sha256'):
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
@@ -117,7 +130,10 @@ def load(db, namespace, revision, root, maximum):
                 identity('graph-fragment-v2', path, metadata['manifest'][path]['sha'], fragment.get('version'), descriptor['sha256']) != key):
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
         fragments[path] = fragment
-    return dict(metadata, fragments=fragments)
+    if paths:
+        raise IndexFailure('INDEX_STORAGE_INTEGRITY')
+    # Keep the root's source order independent of the SQLite query plan.
+    return dict(metadata, fragments={path: fragments[path] for path in descriptors})
 
 
 def collect(db):

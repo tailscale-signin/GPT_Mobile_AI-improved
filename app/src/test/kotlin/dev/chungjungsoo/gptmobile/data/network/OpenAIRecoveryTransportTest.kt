@@ -1576,14 +1576,22 @@ class OpenAIRecoveryTransportTest {
             }
         ) { api ->
             val events = api.streamResponses(ResponsesRequest(model = "fixture", input = listOf(dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage("user", dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent.text("Transport fixture request."))), temperature = .4f, maxOutputTokens = 128), 5, config).toList()
-            assertEquals(4, events.size)
+            assertEquals(5, events.size)
             assertInitialResponsesHeaders(events, 400)
             assertInitialResponsesHeaders(events.drop(1), 200)
             val observed = events.filterIsInstance<ResponseGatewayMetadataEvent>()
-            assertEquals(listOf(400, 200), observed.mapNotNull { it.providerResponseTiming?.httpStatus })
+            assertEquals(listOf(400, 200, 200), observed.mapNotNull { it.providerResponseTiming?.httpStatus })
             val route = observed.single { it.metadata != null }
             assertEquals(2, events.indexOf(route))
             assertFalse(requireNotNull(route.metadata).transportVerified)
+            // The terminal SSE frame is a parsed event, not assistant payload or another HTTP attempt.
+            val admitted = requireNotNull(observed[1].providerResponseTiming)
+            val parsed = requireNotNull(observed[3].providerResponseTiming)
+            assertEquals(3, events.indexOf(observed[3]))
+            assertNull(admitted.firstParsedEventMs)
+            assertEquals(admitted.responseHeadersMs, parsed.responseHeadersMs)
+            assertTrue(requireNotNull(parsed.firstParsedEventMs) >= requireNotNull(admitted.responseHeadersMs))
+            assertNull(parsed.firstParsedPayloadMs)
             assertTrue(events.last() is ResponseCompletedEvent)
             assertEquals(2, bodies.size)
             val second = NetworkClient.openAIJson.parseToJsonElement(bodies.last()).jsonObject

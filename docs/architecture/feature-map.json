@@ -873,7 +873,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/GitHubSourceDispatchTraceTest.kt":"c62fcd3056d6e3bd3d461bfc90fbe819a7f5f248",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClientTest.kt":"399b0cea254bb656cc212f562905e456030e59a7",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnosticsTest.kt":"4303350ec557efcbfa7a3a9e96481cea8c4df9e2",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIRecoveryTransportTest.kt":"78d76d3b8385620ba7815b2df8aa50f1d6f0a034",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIRecoveryTransportTest.kt":"0ec62de5f74f7a3e095654dfdd0b0d0ebb508875",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecisionTest.kt":"79b0ccbacedd31c155a905ce2673831561b01c14",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderToolRejectionTest.kt":"26f74380369d1219f18597791ac105f60a60550e",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt":"74b0c171fc530e7ff70fdfd79e77439dfc2b9917",

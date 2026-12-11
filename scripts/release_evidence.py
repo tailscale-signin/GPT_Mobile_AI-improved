@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import re
+import subprocess
 
 
 def immutable_sha(value: str) -> str:
@@ -17,6 +18,23 @@ def certificate_sha(value: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{64}", normalized):
         raise ValueError("A verified signing certificate SHA-256 is required")
     return normalized
+
+
+def verify_apk_signer(apksigner, apk, expected):
+    verified = subprocess.check_output([str(apksigner), "verify", "--print-certs", str(apk)], text=True, timeout=120)
+    expected = certificate_sha(expected)
+    identities = []
+    for line in verified.splitlines():
+        label, separator, digest = line.partition(" certificate SHA-256 digest: ")
+        if not separator or label == "Source Stamp Signer:":
+            continue
+        # Platform tools before 37 print "Signer #1". Build tools 37 also
+        # identify the scheme, e.g. "V3.0 Signer:", for the same certificate.
+        if not re.fullmatch(r"(?:V[0-9]+(?:\.[0-9]+)* )?Signer(?: #1)?:?", label):
+            raise ValueError("Unrecognized or additional APK signer")
+        identities.append(certificate_sha(digest))
+    if set(identities) != {expected}:
+        raise ValueError("The packaged APK has a different signing identity")
 
 
 def file_digest(path: Path) -> str:

@@ -32,6 +32,18 @@ class ReleaseEvidenceTest(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
+    def test_each_apk_must_have_one_verified_signer_matching_the_release_identity(self):
+        expected = 'ab' * 32
+        first = f'Signer #1 certificate SHA-256 digest: {expected}\n'
+        with patch.object(evidence.subprocess, 'check_output', return_value=first) as run:
+            evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+            run.return_value = first + first.replace('Signer #1', 'V3.0 Signer:')
+            evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+            for output in ('', first.replace(expected, 'cc' * 32), first + first.replace('#1', '#2')):
+                run.return_value = output
+                with self.assertRaises(ValueError):
+                    evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+
     def test_joint_release_waits_for_other_main_ci_without_waiting_for_itself(self):
         def run(name, **fields):
             return dict(dict(name=name, head_sha=SHA, event="push", head_branch="main", status="in_progress"), **fields)

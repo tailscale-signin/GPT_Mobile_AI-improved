@@ -486,13 +486,16 @@ class EngineeringHTTPTests(unittest.TestCase):
                        pr=7, head_sha='a' * 40, base_sha='b' * 40, expected_count=0, observed_count=0, pages=1,
                        contexts_sha256=hashlib.sha256(b'').hexdigest())
         self.backend.evidence.update(checks=[], checks_passed=False, ci_verdict='PENDING',
-                                     check_inventory={'completeness': dict(receipt, raw_provider_rows=['private'])})
+                                     check_inventory={'completeness': dict(receipt, raw_provider_rows=['private']),
+                                                      'required_check_policy': {'state': 'NO_REQUIRED_CHECKS'}})
         for _ in range(7):
             self.service.tick(job_id)
         url = '/v1/gateway/engineering/jobs/' + job_id
         snapshot = self.client.get(url, headers=self.headers)
         self.assertEqual(200, snapshot.status_code)
         self.assertEqual(receipt, snapshot.json()['ci_observation']['inventory'])
+        self.assertEqual('NO_REQUIRED_CHECKS', snapshot.json()['ci_observation']['required_check_policy_state'])
+        self.assertEqual('PENDING', snapshot.json()['ci_observation']['verdict'])
         self.assertNotIn('raw_provider_rows', snapshot.text)
         self.assertFalse(snapshot.json()['merge_ready'])
         self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
@@ -504,6 +507,35 @@ class EngineeringHTTPTests(unittest.TestCase):
         advanced = self.client.get(url, headers=self.headers)
         self.assertEqual('c' * 40, advanced.json()['head_sha'])
         self.assertIsNone(advanced.json()['ci_observation'])
+
+    def test_job_readback_withholds_green_checks_and_readiness_after_head_or_pr_changes(self):
+        self.backend.evidence['ci_verdict'] = 'PASSED'
+        self.backend.evidence['changed_file_coverage'] = {'complete': True}
+        accepted = self.client.post('/v1/gateway/engineering/jobs', json=self.request, headers=self.headers)
+        self.assertEqual(202, accepted.status_code, accepted.text)
+        job_id = accepted.json()['id']
+        for _ in range(7):
+            self.service.tick(job_id)
+        url = '/v1/gateway/engineering/jobs/' + job_id
+        current = self.client.get(url, headers=self.headers).json()
+        self.assertTrue(current['merge_ready'])
+        self.assertTrue(current['checks_passed'])
+        self.assertEqual('PASSED', current['ci_observation']['verdict'])
+        self.assertTrue(current['tests'])
+        self.assertIn('changed_file_coverage', current)
+        self.assertTrue(current['completion_verification']['merge_ready'])
+        for pr, head in [(7, 'c' * 40), (8, 'a' * 40), (7, None), (None, 'a' * 40)]:
+            with self.subTest(pr=pr, head=head):
+                self.store.tx(lambda db: db.execute(
+                    "UPDATE engineering_jobs SET data=json_set(data, '$.data.pr', ?, '$.data.head_sha', ?) WHERE id=?",
+                    (pr, head, job_id)))
+                updated = self.client.get(url, headers=self.headers).json()
+                self.assertFalse(updated['merge_ready'])
+                self.assertFalse(updated['checks_passed'])
+                self.assertIsNone(updated['ci_observation'])
+                self.assertEqual([], updated['tests'])
+                self.assertNotIn('changed_file_coverage', updated)
+                self.assertIsNone(updated['completion_verification'])
 
     def test_mutations_check_optional_gateway_and_principal_preconditions_before_admission(self):
         gateway_id = self.service.bindings.installation_id()

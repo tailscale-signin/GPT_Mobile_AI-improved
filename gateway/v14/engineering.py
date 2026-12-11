@@ -2162,13 +2162,23 @@ def public_job(job):
     wait = job.get('provider_wait') or {}
     active_retry = retry_summary(job, active_only=True) or {}
     readiness = data.get('readiness') or {}
-    inventory = public_inventory_receipt(job)
+    pr, head = data.get('pr'), data.get('head_sha')
+    if (not isinstance(readiness, dict) or type(pr) is not int or pr < 1
+            or type(readiness.get('pr')) is not int or readiness['pr'] != pr
+            or not isinstance(head, str) or not SHA.fullmatch(head) or readiness.get('head_sha') != head):
+        readiness = {}
+    stale_readiness = bool(data.get('readiness')) and not readiness
+    inventory = public_inventory_receipt(job) if readiness else None
     ci_observation = None
     if readiness.get('checks') or inventory is not None:
         ci_observation = {'revision': readiness.get('head_sha'), 'verdict': readiness.get('ci_verdict'),
                           'pr': readiness.get('pr')}
         if inventory is not None:
             ci_observation['inventory'] = inventory
+            policy = readiness['check_inventory'].get('required_check_policy')
+            if isinstance(policy, dict) and policy.get('state') in {
+                    'SATISFIED', 'NO_REQUIRED_CHECKS', 'FAILED', 'PENDING', 'UNOBSERVED'}:
+                ci_observation['required_check_policy_state'] = policy['state']
     return {'conversation_id': job.get('conversation_id'), 'gateway_id': job.get('gateway_id'), 'principal_id': job['principal'],
             'command_id': job.get('command_id', job['request']['request_id']), 'accepted_at': job.get('accepted_at', job['created_at']),
             'server_now': time.time(), 'detach_safe': bool(job.get('detach_safe')), 'task_scope': accepted_scope(job['request']),
@@ -2196,14 +2206,14 @@ def public_job(job):
             'tests': readiness.get('checks', []), 'checks_passed': readiness.get('checks_passed', False),
             'ci_observation': ci_observation,
             'merge_ready': state == 'MERGE_READY' and bool(EngineeringSupervisor.readiness(readiness)),
-            'approval_expires_at': (job.get('approval') or {}).get('expires_at'),
+            'approval_expires_at': None if stale_readiness else (job.get('approval') or {}).get('expires_at'),
             'merge_sha': data.get('merge_sha'), 'review': data.get('review', {}),
             'post_merge': data.get('post_merge'), 'recovery_of': job.get('recovery_of'),
             'recovery_job_id': data.get('post_merge_recovery_job_id'),
             'qualified_revision': (data.get('post_merge') or {}).get('qualified_revision'),
             'acceptance': job['request'].get('acceptance', []), 'admission': data.get('admission'),
             'execution_owner': 'GATEWAY' if job.get('detach_safe') else 'NOT_CONFIRMED',
-            'completion_verification': data.get('completion_verification'), 'evidence_policy': 'github.evidence.v1',
+            'completion_verification': None if stale_readiness else data.get('completion_verification'), 'evidence_policy': 'github.evidence.v1',
             'workspace_plan': str((data.get('plan') or {}).get('plan', ''))[:8000] if isinstance(data.get('plan'), dict) else '',
             'active_instruction_files': data.get('active_instructions', []),
             'workspace_next_action': (data.get('progress_notes') or {}).get('next_action'),

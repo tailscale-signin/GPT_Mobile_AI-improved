@@ -1876,7 +1876,9 @@
             "K01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "job-revision-readback"
+          ]
         },
         {
           "id": "M10",
@@ -3251,10 +3253,11 @@
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "policy",
-            "policy-projection"
+            "policy-projection",
+            "job-check-policy-readback"
           ]
         },
         {
@@ -3297,7 +3300,8 @@
           "evidence": [
             "approval-invalidation",
             "merge-freshness",
-            "merge-current-selection"
+            "merge-current-selection",
+            "job-revision-readback"
           ]
         },
         {
@@ -5138,8 +5142,8 @@
       "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
       "scope": "Authenticated job readback projects a persisted zero-context inventory, excludes raw provider rows, and withholds the receipt from a different owner or a changed job head.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "50e48f7f7bd88b2dfed3536e0c8acc48497dad15565c4ec2aeb528f611401acc",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7",
         "gateway/v14/engineering_check_inventory.py": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5"
       }
     },
@@ -5203,9 +5207,9 @@
       "case": "test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically",
       "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "50e48f7f7bd88b2dfed3536e0c8acc48497dad15565c4ec2aeb528f611401acc",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "webhook-auth": {
@@ -5214,9 +5218,9 @@
       "case": "test_signed_webhook_advances_reconciliation_without_granting_merge",
       "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "50e48f7f7bd88b2dfed3536e0c8acc48497dad15565c4ec2aeb528f611401acc",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "branch-pinned-verification": {
@@ -5226,7 +5230,7 @@
       "scope": "A durable verification job parks when its PR moves, retaining the accepted revision without trying to adopt the new head.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "branch-adopted-validation": {
@@ -5236,7 +5240,7 @@
       "scope": "An adopted head discards the prior validation, records a fresh host receipt, and observes CI again before merge readiness.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "branch-adopted-clean-tree": {
@@ -5672,7 +5676,7 @@
       "case": "test_public_graph_returns_anonymous_provider_reset_and_origin",
       "scope": "HTTP graph endpoint preserves the anonymous GitHub error code, reset, Retry-After and retry deadline.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "50e48f7f7bd88b2dfed3536e0c8acc48497dad15565c4ec2aeb528f611401acc",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/code_graph/public_github.py": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5"
       }
@@ -5794,7 +5798,7 @@
       "scope": "A disconnected client is unnecessary for the host job to reach readiness. Reopening the store recovers the original job, owner and revision.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "parent-epoch": {
@@ -5816,7 +5820,7 @@
         "gateway/tests/test_gateway_selected_execution.py": "4ddb8e744c49953abda9ef6d038eda463d99d0db80a67447303fa8633b3d83be",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/engineering_backend.py": "ec9ba81cb146b6221da521ded92a21b0bef9074ec4ae85e5214ee1f9c6885acf",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "dependency-reopen": {
@@ -5836,7 +5840,7 @@
       "scope": "Remote write reconciliation recovers the physical operation identity, response and verified head from its retained receipt.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e",
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7",
         "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
       }
     },
@@ -5847,7 +5851,7 @@
       "scope": "Two preparations compete for the same physical write. Only one dispatch can win and later preparation returns the original terminal receipt.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e",
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7",
         "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
       }
     },
@@ -5858,7 +5862,7 @@
       "scope": "Gateway invalidates an approved merge after a head, base, policy, review, draft, CI or expiry change.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "post-merge-revision": {
@@ -5878,7 +5882,7 @@
       "scope": "A stopped job resumes the retained read-only stage after journal recovery.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "principal-binding": {
@@ -5888,7 +5892,7 @@
       "scope": "Merge approval rejects a different owner or revision.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "cooldown-reopen": {
@@ -5898,7 +5902,7 @@
       "scope": "The durable store preserves the scheduled wait and resumes the same job and stage.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "7fbdb10e39c2606b36d94217b292f3c032a0a9d11776070dc5de0324a148f5db",
-        "gateway/v14/engineering.py": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e"
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7"
       }
     },
     "issue-detail-triage": {
@@ -5940,7 +5944,7 @@
       "case": "test_sync_index_failure_retains_scoped_recovery_receipt",
       "scope": "The synchronous graph endpoint reports the recovery action bound to the requested revision for each typed index failure and keeps raw cursor data private.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "50e48f7f7bd88b2dfed3536e0c8acc48497dad15565c4ec2aeb528f611401acc",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3"
       }
@@ -6313,6 +6317,28 @@
         "gateway/v14/engineering_backend.py": "ec9ba81cb146b6221da521ded92a21b0bef9074ec4ae85e5214ee1f9c6885acf",
         "gateway/v14/engineering_check_inventory.py": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5"
       }
+    },
+    "job-revision-readback": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_job_readback_withholds_green_checks_and_readiness_after_head_or_pr_changes",
+      "scope": "The HTTP job readback retains passing CI and merge readiness for the selected PR and revision, then suppresses checks, readiness, coverage and completion verification after the PR or head changes or disappears.",
+      "sha256": {
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
+        "gateway/v14/engineering_check_inventory.py": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5"
+      }
+    },
+    "job-check-policy-readback": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
+      "scope": "The HTTP job readback reports the selected revision’s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
+      "sha256": {
+        "gateway/v14/engineering.py": "26c3402016213656a522110f8696340dc5b44cae84b0dbc105690462dfd311a7",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
+        "gateway/v14/engineering_check_inventory.py": "4fed9198ecbd72b62761b53792e9e9bf277ba6751aa004530627c30b49bd00b5"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -6602,7 +6628,8 @@
         "approval-invalidation",
         "post-merge-revision",
         "merge-freshness",
-        "merge-current-selection"
+        "merge-current-selection",
+        "job-revision-readback"
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {

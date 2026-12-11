@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Publish live branch check policy separately from requested CI and remove stale checks, merge readiness and completion verification from the job status after a branch or PR changes.",
     "Verify the coordinated Android and Gateway version declarations and repeat release ID, tag and asset identity checks after downloads and attestation verification. Link the tested publication and resumable export paths to the Gateway 20 architecture ledger.",
     "Derive post-merge push workflow coverage from the two complete Git trees, continue verification after a reconciled squash, and retain the first successful observation across frequent CI polls.",
     "Stop optional Local Assist record and passage chunk traversal once the accepted effort window or physical attempt allowance is exhausted. Preserve validated evidence and exact unprocessed identifiers in bounded receipts; do not change acquisition, permissions, hard caps, or mandatory work. Actual JVM/Android qualification remains outstanding.",

@@ -3376,9 +3376,11 @@ class AgentRunner(
             if (error is ToolBatchOversizeException) {
                 batchRejection = error.message
                 batchRejected = true
-                if (error.threshold in setOf("STREAM_TOOL_SLOTS", "COMPLETE_CALL_COUNT")) {
-                    parserObservedCalls = error.observedValue?.coerceIn(0, 1024) ?: 0
-                }
+                // A buffering wrapper may reject a batch before forwarding any
+                // complete calls. Count its known call identities even when the
+                // violated threshold describes bytes or same-tool repetition.
+                val thresholdCount = if (error.threshold in setOf("STREAM_TOOL_SLOTS", "COMPLETE_CALL_COUNT")) error.observedValue ?: 0 else 0
+                parserObservedCalls = maxOf(thresholdCount, error.completeCallIds ?: 0).coerceIn(0, 1024)
                 return@catch
             }
             failureTransportComplete = false

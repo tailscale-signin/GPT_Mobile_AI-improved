@@ -228,7 +228,49 @@ class ToolRoundAdmissionTest {
             }
         }
         val wrapper = OutputLimitRecoverySession(source) { _, _ -> error("No continuation") }
-        assertTrue(runCatching { wrapper.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() is ToolBatchOversizeException)
-        assertTrue(emitted <= 33)
+        val failure = runCatching { wrapper.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() as ToolBatchOversizeException
+        assertEquals("SAME_TOOL_COUNT", failure.threshold)
+        assertEquals(17, failure.completeCallIds)
+        assertEquals(17, emitted)
+    }
+
+    @Test fun wrapperRejectedCompleteCallsConsumeObservedAllowanceWithoutDispatch() = runBlocking {
+        var rounds = 0
+        var executions = 0
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("lookup", "Lookup", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult {
+                executions++
+                error("A rejected batch must never dispatch")
+            }
+        }
+        val source = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (rounds++ == 0) {
+                    repeat(17) { emit(ProviderEvent.ToolCall("rejected-$it", "lookup", buildJsonObject {})) }
+                } else {
+                    assertTrue(tools.isEmpty())
+                    assertTrue(exchanges.isEmpty())
+                    emit(ProviderEvent.TextDelta("The rejected calls exhausted the observed allowance"))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val wrapper = OutputLimitRecoverySession(source) { _, _ -> error("No continuation") }
+        val events = AgentRunner(AgentRunLimits(maxObservedToolCalls = 17)).run(wrapper, listOf(tool)).toList()
+        assertEquals(2, rounds)
+        assertEquals(0, executions)
+        assertTrue(events.none { it is AgentRunEvent.ToolFinished })
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().none { "smaller batch" in it.message })
+    }
+
+    @Test fun streamGuardCountsMultibyteFragmentsAtExactBoundary() {
+        val guard = ToolStreamGuard()
+        guard.append("😀".repeat(4095))
+        guard.append("界")
+        guard.append("a")
+        val failure = runCatching { guard.append("b") }.exceptionOrNull() as ToolBatchOversizeException
+        assertEquals("ARGUMENT_BYTES_LOWER_BOUND", failure.threshold)
+        assertEquals(16385, failure.observedValue)
     }
 }

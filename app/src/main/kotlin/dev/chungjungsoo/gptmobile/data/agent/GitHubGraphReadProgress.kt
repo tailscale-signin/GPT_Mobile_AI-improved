@@ -2,8 +2,10 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -17,7 +19,7 @@ internal class GitHubGraphReadProgress {
     /** Null means this is not a graph call. False deliberately bypasses generic argument novelty. */
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? {
         if (call.name.githubOperationFamily() != "repository_graph") return null
-        if (result.isError || result.sharedResult || result.callId != call.callId || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) return false
+        if (result.isError || result.errorCode != null || result.sharedResult || result.callId != call.callId || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) return false
         val receipt = result.executionReceipt ?: return false
         if (receipt.text("schema") != "gptmobile.repository-graph.v1" ||
             receipt.text("phase") != "COMPLETED" ||
@@ -43,15 +45,48 @@ internal class GitHubGraphReadProgress {
         val key = listOf(scope, graph["repository"], head.lowercase(java.util.Locale.ROOT), graph["tree_sha"], receipt["map_source"], data["index_order_version"], data["qualification_scope"], data["qualification_paths"] ?: options?.get("paths")).joinToString("|")
         val action = call.arguments.text("action")
         if (action in setOf("status", "index")) {
+            // Missing counters are unknown, not malformed counters. Never let a
+            // string, negative value or overflowing integer fall back to zero and
+            // establish a new frontier. Local cached phone reads can be valid even
+            // without an external dispatch, so qualify their completed evidence.
+            val counters = listOf(
+                data to "prepared_through",
+                graph to "processed_files",
+                data to "total_paths",
+                data to "expected_files",
+                graph to "expected_files"
+            )
+            if (counters.any { (owner, field) ->
+                    owner[field]?.let { it != JsonNull && owner.number(field)?.let { count -> count >= 0 } != true } == true
+                }
+            ) {
+                return false
+            }
+            val flags = listOf(
+                data to "processing_complete",
+                graph to "processing_complete",
+                data to "tree_complete",
+                graph to "tree_complete"
+            )
+            if (flags.any { (owner, field) ->
+                    owner[field]?.let { it != JsonNull && owner.flag(field) == null } == true
+                }
+            ) {
+                return false
+            }
+            if (counters.none { (owner, field) -> owner.number(field) != null } &&
+                flags.none { (owner, field) -> owner.flag(field) != null }
+            ) {
+                return false
+            }
             val prepared = data.number("prepared_through") ?: graph.number("processed_files") ?: 0
-            val paths = data.number("total_paths") ?: data.number("expected_files") ?: 0
-            if (prepared < 0 || paths < 0) return false
+            val paths = data.number("total_paths") ?: data.number("expected_files") ?: graph.number("expected_files") ?: 0
             val cursor = data.text("index_cursor")
             if (receipt["map_source"] == JsonPrimitive("phone") && cursor.isNotEmpty()) {
                 if (!cursor.matches(Regex("phone-index:[a-f0-9]{32}:[0-9]+")) || cursor.substringAfterLast(':').toIntOrNull() != prepared) return false
             }
             val complete = data["processing_complete"] == JsonPrimitive(true) || graph["processing_complete"] == JsonPrimitive(true)
-            val treeComplete = data["tree_complete"] == JsonPrimitive(true)
+            val treeComplete = data["tree_complete"] == JsonPrimitive(true) || graph["tree_complete"] == JsonPrimitive(true)
             val previous = frontiers[key]
             if (previous == null && frontiers.size >= 32) return false
             val advances = previous == null || prepared > previous.prepared || paths > previous.paths || complete && !previous.complete || treeComplete && !previous.treeComplete
@@ -89,4 +124,5 @@ internal class GitHubGraphReadProgress {
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull
+    private fun JsonObject.flag(key: String) = (get(key) as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.booleanOrNull
 }

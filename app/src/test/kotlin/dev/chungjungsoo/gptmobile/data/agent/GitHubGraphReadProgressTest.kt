@@ -59,6 +59,46 @@ class GitHubGraphReadProgressTest {
         assertFalse(tracker.observe(call, changed) == true)
     }
 
+    @Test fun malformedFrontierCountersCannotCreateOrPoisonProgress() {
+        val (call, result) = page(1)
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+        val graph = body.getValue("graph").jsonObject
+        fun withBody(value: JsonObject) = result.copy(content = ToolResultContent.Json(value))
+        val tracker = GitHubGraphReadProgress()
+        for (invalid in listOf(
+            json("""{"prepared_through":"1"}"""),
+            json("""{"prepared_through":2147483648}"""),
+            json("""{"total_paths":-1}"""),
+            json("""{"total_paths":{}}"""),
+            json("""{"processing_complete":"true"}""")
+        )) {
+            assertFalse(tracker.observe(call, withBody(JsonObject(body + invalid))) == true)
+        }
+        val malformedGraph = JsonObject(graph + ("processed_files" to JsonPrimitive(-1)))
+        assertFalse(tracker.observe(call, withBody(JsonObject(body + ("graph" to malformedGraph)))) == true)
+        val empty = JsonObject(mapOf("graph" to graph))
+        assertFalse(tracker.observe(call, withBody(empty)) == true)
+        assertFalse(tracker.observe(call, result.copy(errorCode = "READ_DEADLINE")) == true)
+        assertTrue(tracker.observe(call, result) == true)
+        assertFalse(tracker.observe(call, result) == true)
+        page(2).let { assertTrue(tracker.observe(it.first, it.second) == true) }
+    }
+
+    @Test fun nestedGraphStatusRetainsGenuineCachedPhoneProgress() {
+        val (call, result) = page(0)
+        val graph = (result.content as ToolResultContent.Json).value.jsonObject.getValue("graph").jsonObject
+        fun status(fields: String) = result.copy(
+            dispatched = false,
+            content = ToolResultContent.Json(JsonObject(mapOf("graph" to JsonObject(graph + json(fields)))))
+        )
+        val tracker = GitHubGraphReadProgress()
+        assertTrue(tracker.observe(call, status("""{"processed_files":0,"expected_files":0,"tree_complete":false}""")) == true)
+        assertFalse(tracker.observe(call, status("""{"processed_files":0,"expected_files":0,"tree_complete":false}""")) == true)
+        assertTrue(tracker.observe(call, status("""{"processed_files":0,"expected_files":10,"tree_complete":false}""")) == true)
+        assertTrue(tracker.observe(call, status("""{"processed_files":0,"expected_files":10,"tree_complete":true}""")) == true)
+        assertFalse(tracker.observe(call, status("""{"processed_files":0,"expected_files":10,"tree_complete":true}""")) == true)
+    }
+
     @Test fun bundleProgressRequiresNewSourceIntervalsOrIndividualIdentifiers() {
         val (initial, original) = page(1)
         val call = initial.copy(arguments = json("""{"action":"task_context_bundle","map_source":"phone"}"""))

@@ -53,7 +53,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                     callIdHash="call", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
                     dispatched=True, schemaValid=True, relevantProgress=True,
                 )]
-        samples[-1]["timingEligible"] = True
+        samples[-1].update(timingEligible=True, firstTextMs=10, lastTextMs=100, chunks=3,
+                           referenceDecodeTokens=140, referenceTokens=150)
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
                    profileUid="p", suiteVersion=17, finished=True, local=False, caseManifest=fixtures, samples=samples,
                    setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64,
@@ -98,6 +99,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual(("MET", 3), (result["benchmarkTargetStatus"], result["uniqueRuns"]))
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
+        baseline = self.qualify(self.three)
+        self.assertEqual("MET", baseline["benchmarkTargetStatus"])
+        self.assertEqual("retained-stream-measurement-v2", baseline["speedEvidencePolicy"])
+        for field, value in (
+                ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
+                ("lastTextMs", 10), ("chunks", 1), ("referenceDecodeTokens", 0),
+                ("firstTextMs", True), ("referenceDecodeTokens", 151),
+                ("lastTextMs", 2**63), ("chunks", 2**31),
+                ("validation", {"gradePassed": False}), ("throughputExclusion", "excluded"),
+                ("terminalReceived", False), ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["samples"][-1][field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["qualifiedSpeed"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][-1]["lastTextMs"] += 1
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
 
     def test_suite19_qualifies_its_explicit_fixture_without_regrading_legacy_runs(self):
         current = copy.deepcopy(self.three)

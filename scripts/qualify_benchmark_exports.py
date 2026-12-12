@@ -80,6 +80,22 @@ def terminal_dispatch_evidence(sample):
             and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
 
 
+def qualified_speed_evidence(sample):
+    """Recheck the retained streaming measurement, not just its eligibility flag."""
+    first, last, chunks, units = (sample.get(key) for key in
+                                  ("firstTextMs", "lastTextMs", "chunks", "referenceDecodeTokens"))
+    grade = (sample.get("validation") or {}).get("gradePassed")
+    total = sample.get("referenceTokens")
+    return (sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True
+            and terminal_dispatch_evidence(sample) and (grade is None or grade is True)
+            and sample.get("throughputExclusion") is None
+            and all(type(value) is int for value in (first, last, chunks, units))
+            and 0 <= first < last <= 2**63 - 1 and 1 < chunks <= 2**31 - 1 and 0 < units <= 2**31 - 1
+            and (total is None or type(total) is int and units <= total <= 2**31 - 1)
+            and (not re.match(r"speed-(short|medium|long)-", sample.get("testId") or "")
+                 or total is None or total >= 128))
+
+
 def execution_identity_bound(sample):
     attempt, physical = sample.get("attemptId"), sample.get("physicalRequestIds")
     return (isinstance(attempt, str) and bool(attempt.strip())
@@ -424,7 +440,7 @@ def inspect_run(run, targets):
         speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
         checks["qualifiedSpeed"] = verify_observed_ratio(
             targets.get("qualifiedSpeed"), TARGETS["qualifiedSpeed"],
-            sum(sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True for sample in speed),
+            sum(qualified_speed_evidence(sample) for sample in speed),
             len(speed),
         )
         engineering = [by_id[f["id"]] for f in measured if f.get("workload") == "github_engineering_fixture_v1"]
@@ -523,11 +539,12 @@ def sample_qualification_projection(sample):
     fields = ("testId", "workload", "validatorVersion", "fixtureContentHash", "category", "warmup", "outcome",
               "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
               "dispositionOnly", "timingEligible", "failureCategory",
-              "endToEndDurationMs", "admissionWaitMs")
+              "endToEndDurationMs", "admissionWaitMs", "firstTextMs", "lastTextMs", "chunks",
+              "referenceDecodeTokens", "referenceTokens", "throughputExclusion")
     projection = {field: sample.get(field) for field in fields}
     projection["failureCode"] = (sample.get("failure") or {}).get("code")
     for group, keys in (
-            ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant")),
+            ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
             ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",
                                 "attemptedCalls", "successfulCalls"))):
         receipt = sample.get(group) or {}
@@ -595,7 +612,7 @@ def repeat_observation(run):
         return median(values) if all(type(value) is int and value >= 0 for value in values) else None
     def qualified_timing(sample, field):
         if (sample.get("outcome") != "PASSED"
-                or sample.get("category") == "speed" and sample.get("timingEligible") is not True):
+                or sample.get("category") == "speed" and not qualified_speed_evidence(sample)):
             return None
         value = sample.get(field)
         return value if type(value) is int and value >= 0 else None
@@ -745,7 +762,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     repeat_exclusions = []
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
+            "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",

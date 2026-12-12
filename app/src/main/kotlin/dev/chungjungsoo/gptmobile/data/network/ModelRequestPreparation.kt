@@ -221,7 +221,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             }
         }
         val bounded = outputPreparation.root
-        requireExplicitGeminiThinkingBudget(bounded, config.providerType, config.reasoningMode, config.geminiAdaptiveBudget)
+        requireExplicitGeminiThinkingBudget(bounded, config.providerType, config.reasoningMode, config.geminiAdaptiveBudget, minimumOutput)
         val finalAllowance = outputPreparation.allowance
         val finalPayload = bounded.toString()
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
@@ -296,14 +296,35 @@ internal class ModelRequestPreparation(client: NetworkClient) {
 }
 
 /** Do not silently downgrade a positive native explicit-On admission to zero after fitting the final wire. */
-internal fun requireExplicitGeminiThinkingBudget(root: JsonObject, provider: String?, mode: ReasoningMode, target: Int?) {
+internal fun requireExplicitGeminiThinkingBudget(
+    root: JsonObject,
+    provider: String?,
+    mode: ReasoningMode,
+    target: Int?,
+    minimumVisibleTokens: Long = 1
+) {
     if (provider != "GOOGLE" || mode != ReasoningMode.ON || target == null) return
     val generation = root["generationConfig"] as? JsonObject
     val thinking = generation?.get("thinkingConfig") as? JsonObject
+    val cap = (generation?.get("maxOutputTokens") as? JsonPrimitive)
+        ?.takeUnless { it.isString }
+        ?.longOrNull
     val budget = (thinking?.get("thinkingBudget") as? JsonPrimitive)
         ?.takeUnless { it.isString }
         ?.longOrNull
-    require(thinking != null && thinking["includeThoughts"] == JsonPrimitive(true) && budget != null && budget >= 512L) {
+    val maximumBudget = if (cap != null && cap > 0 && minimumVisibleTokens >= 0) {
+        val reserve = maxOf(1024L, minimumVisibleTokens).coerceAtMost(cap)
+        minOf(target.toLong(), cap / 2, cap - reserve)
+    } else {
+        0L
+    }
+    require(
+        thinking != null &&
+            thinking["includeThoughts"] == JsonPrimitive(true) &&
+            !thinking.containsKey("thinkingLevel") &&
+            budget != null &&
+            budget in 512L..maximumBudget
+    ) {
         "GEMINI_EXPLICIT_ON_RESERVE_UNAVAILABLE: no inference was sent."
     }
 }

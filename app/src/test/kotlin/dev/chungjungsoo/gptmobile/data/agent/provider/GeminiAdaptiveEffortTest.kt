@@ -83,6 +83,37 @@ class GeminiAdaptiveEffortTest {
         requireExplicitGeminiThinkingBudget(reduced, "CUSTOM", ReasoningMode.ON, 1024)
     }
 
+    @Test fun explicitOnRequiresExactFinalBudgetAndVisibleReserve() {
+        fun wire(cap: String, budget: String, extra: String = "") = Json.parseToJsonElement(
+            """{"generationConfig":{"maxOutputTokens":$cap,"thinkingConfig":{"includeThoughts":true,"thinkingBudget":$budget$extra}}}"""
+        ) as JsonObject
+        requireExplicitGeminiThinkingBudget(wire("1536", "512"), "GOOGLE", ReasoningMode.ON, 1024)
+        requireExplicitGeminiThinkingBudget(wire("2048", "1024"), "GOOGLE", ReasoningMode.ON, 1024)
+        requireExplicitGeminiThinkingBudget(wire("3000", "1000"), "GOOGLE", ReasoningMode.ON, 1024, 2000)
+        val invalid = listOf(
+            wire("1535", "512") to 1L,
+            wire("2048", "1025") to 1L,
+            wire("8192", "2048") to 1L,
+            wire("3000", "1001") to 2000L,
+            wire("\"2048\"", "1024") to 1L,
+            wire("2048", "\"1024\"") to 1L,
+            wire("2048", "1024", ",\"thinkingLevel\":\"HIGH\"") to 1L,
+            JsonObject(emptyMap()) to 1L
+        )
+        for ((root, reserve) in invalid) {
+            val rejected = runCatching {
+                requireExplicitGeminiThinkingBudget(root, "GOOGLE", ReasoningMode.ON, 1024, reserve)
+            }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+            assertTrue(rejected?.message.orEmpty().contains("GEMINI_EXPLICIT_ON_RESERVE_UNAVAILABLE"))
+        }
+        val mixed = wire("8192", "2048", ",\"thinkingLevel\":\"HIGH\"")
+        requireExplicitGeminiThinkingBudget(mixed, "GOOGLE", ReasoningMode.AUTO, 1024)
+        requireExplicitGeminiThinkingBudget(mixed, "GOOGLE", ReasoningMode.OFF, 1024)
+        requireExplicitGeminiThinkingBudget(mixed, "CUSTOM", ReasoningMode.ON, 1024)
+        requireExplicitGeminiThinkingBudget(mixed, "GOOGLE", ReasoningMode.ON, null)
+    }
+
     @Test fun nativeLevelsRespectModelCapabilitiesAndExistingPolicies() {
         fun levels(id: String) = IntelligenceEffort.entries.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
         assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3-flash-preview"))

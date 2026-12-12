@@ -324,9 +324,17 @@ def readiness_terminal_evidence(run):
                 or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)):
             return False
         passed.append(probe)
-    passed_ids = {probe["id"] for probe in passed}
-    if "initialization" in manifest_required and "readiness-text" not in passed_ids:
-        return False
+    if "initialization" in manifest_required:
+        # The full text canary runs once. A second receipt cannot be hidden
+        # by filtering to successful probes. Remote initialization is bound
+        # to that exact sample; local native probes can refresh the metadata
+        # check with a later native-generation sample.
+        text_probes = [probe for probe in probes if probe.get("id") == "readiness-text"]
+        if len(text_probes) != 1 or text_probes[0] not in passed:
+            return False
+        if run.get("local") is False and not single_workload_readiness_evidence(
+                probes, passed, checks, "initialization", "readiness-text"):
+            return False
     # Workload checks are not interchangeable: an initialization probe cannot
     # establish tool, engineering-chain or visible-answer readiness.
     for check_id, probe_id in (("tools", "readiness-tools"),

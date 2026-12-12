@@ -67,6 +67,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                                                          attemptId=run_id + "-readiness",
                                                          physicalRequestIds=[run_id + "-readiness"],
                                                          requestDispatched=True, terminalReceived=True))])
+        run["readiness"]["checks"][0]["sample"] = run["readiness"]["probes"][0]["sample"]
         if mode == "STANDARD":
             readiness = run["readiness"]
             for key, probe_id in (("tools", "readiness-tools"),
@@ -608,6 +609,42 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports = copy.deepcopy(self.three)
         reports[1]["runs"][0]["readiness"] = {"ready": True}
         self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_initialization_requires_unique_text_canary_and_remote_check_sample(self):
+        for defect in ("missing-check-sample", "stale-check", "duplicate-pass",
+                       "duplicate-failed", "duplicate-running", "local-duplicate"):
+            with self.subTest(defect=defect):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                readiness = run["readiness"]
+                check = readiness["checks"][0]
+                probe = readiness["probes"][0]
+                if defect == "missing-check-sample":
+                    check.pop("sample")
+                elif defect == "stale-check":
+                    check["sample"] = dict(probe["sample"], attemptId="stale")
+                else:
+                    duplicate = copy.deepcopy(probe)
+                    duplicate["sample"].update(attemptId="other", physicalRequestIds=["other"])
+                    if defect != "duplicate-pass":
+                        duplicate["passed"] = False
+                        duplicate["sample"]["outcome"] = "FAILED"
+                    if defect == "duplicate-running":
+                        duplicate["state"] = "RUNNING"
+                    if defect == "local-duplicate":
+                        run["local"] = True
+                    readiness["probes"].append(duplicate)
+                self.assertFalse(qualification.readiness_terminal_evidence(run))
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        # A later native generation can refresh the metadata initialization
+        # check; it does not constitute a second text canary.
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        run["local"] = True
+        readiness = run["readiness"]
+        readiness["checks"][0]["sample"] = copy.deepcopy(readiness["probes"][1]["sample"])
+        self.assertTrue(qualification.readiness_terminal_evidence(run))
 
     def test_manifest_required_checks_cannot_be_omitted_from_receipt(self):
         for key, probe_id in (("initialization", "readiness-text"),

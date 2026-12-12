@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -354,6 +355,52 @@ class GraphServiceTests(unittest.TestCase):
         self.assertNotIn('confirmed_sync_request_id', restored.execute('another-client', status))
         self.assertNotIn('sync_index_receipts', restored.execute('client', dict(self.request, action='status')))
         self.assertEqual(self.blob_reads, reads)
+
+    def test_synchronous_index_binds_encrypted_physical_receipts_without_fabricated_job(self):
+        fixture = self
+
+        class Binding:
+            def __init__(self, backend, observer):
+                self.backend, self.observer = backend, observer
+            def __enter__(self):
+                self.previous = self.backend.observer
+                self.backend.observer = self.observer
+            def __exit__(self, *_):
+                self.backend.observer = self.previous
+
+        class ObservedBackend:
+            def __init__(self):
+                self.observer = None
+            def physical_owner(self, observer):
+                return Binding(self, observer)
+            def api(self, path, *args, **kwargs):
+                if self.observer is None:
+                    return fixture.api(path)
+                physical = 'ghr_' + uuid.uuid4().hex
+                self.observer.started(physical, method='GET', path=path, request_role='GRAPH_API',
+                                      preparation_ms=0, queue_wait_ms=0, dispatch_preparation_ms=0)
+                try:
+                    value = fixture.api(path)
+                except BaseException:
+                    self.observer.finished(physical, status=None, success=False,
+                                           response_headers_ms=None, transport_and_decode_ms=0)
+                    raise
+                self.observer.finished(physical, status=200, success=True,
+                                       response_headers_ms=0, transport_and_decode_ms=0)
+                return value
+
+        receipt = 'c9f76ca6-419d-4aa4-98ba-c7acd5019db6'
+        service = GraphService(self.storage, ObservedBackend())
+        service.execute('principal', dict(self.request, sync_index_request_id=receipt))
+        status = service.execute('principal', dict(
+            self.request, action='status', confirm_sync_index_request_id=receipt,
+            sync_request_receipt_after=0, sync_request_receipt_limit=100, budget_bytes=64000))
+        page = status['sync_request_receipts']
+        self.assertEqual(receipt, page['sync_index_request_id'])
+        self.assertGreaterEqual(len(page['requests']), 6)
+        self.assertTrue(all(row['started']['sync_index_request_id'] == receipt for row in page['requests']))
+        self.assertTrue(all(row['finished']['success'] for row in page['requests']))
+        self.assertNotIn('job_id', json.dumps(page))
 
     def test_large_pull_inventory_pages_from_durable_exact_revision_after_restart(self):
         files = [{'path': f'changed/file-{index}.kt'} for index in range(3001)]

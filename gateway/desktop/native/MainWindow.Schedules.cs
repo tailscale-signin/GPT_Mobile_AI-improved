@@ -123,7 +123,7 @@ public partial class MainWindow
             var file=new Microsoft.Win32.SaveFileDialog{Filter="Schedule evidence|*.json",FileName="scheduled-observation-"+(long)due+".json",OverwritePrompt=true};
             if(file.ShowDialog(this)==true){
                 await System.IO.File.WriteAllTextAsync(file.FileName,(result["receipt"]??new JsonObject()).ToJsonString(new System.Text.Json.JsonSerializerOptions{WriteIndented=true})+"\n");
-                Notice("Complete schedule evidence saved to "+file.FileName);
+                status.Text="Complete schedule evidence saved to "+file.FileName;
             }
         }));
         actions.Children.Add(Ui.Button("Schedule task",()=>Run(()=>Edit(true)),true));actions.Children.Add(Ui.Button("Refresh",()=>Run(Load)));

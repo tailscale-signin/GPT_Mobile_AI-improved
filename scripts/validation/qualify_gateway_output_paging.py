@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 import requests
 
@@ -62,7 +63,8 @@ def qualify(revision):
     resolved = subprocess.check_output(['git', 'rev-parse', '--verify', '--end-of-options', revision + '^{commit}'], cwd=ROOT, text=True).strip()
     raw = subprocess.check_output(['git', 'cat-file', 'blob', resolved + ':' + SOURCE], cwd=ROOT)
     digest = hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest()
-    request = {'action': 'public_source', 'provider': 'github', 'repository': REPO, 'path': SOURCE, 'commit_sha': resolved}
+    request = {'action': 'public_source', 'provider': 'github', 'repository': REPO,
+               'path': SOURCE, 'commit_sha': resolved}
     pages = []
     assembled = bytearray()
     with tempfile.TemporaryDirectory() as temp:
@@ -70,7 +72,7 @@ def qualify(revision):
             with gateway(Path(temp)) as (client, endpoint):
                 while len(assembled) < len(raw):
                     offset = len(assembled)
-                    request.update(offset=offset)
+                    request.update(offset=offset, public_request_id=str(uuid.uuid4()))
                     if offset:
                         request['blob_sha'] = digest
                     with client.post(endpoint, json=request, stream=True, timeout=(5, 45)) as response:

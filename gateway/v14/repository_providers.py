@@ -1,10 +1,12 @@
 """Anonymous file and directory reads at immutable revisions on supported hosts."""
 import base64
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import hashlib
 import json
 import re
 import time
+from threading import local
 from typing import Callable
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
@@ -17,18 +19,40 @@ from v14.engineering_backend import blob_sha, safe_path
 
 MAX_BYTES = 1024 * 1024
 MAX_PREVIEW = 8192
+_PHYSICAL_OWNER = local()
+
+
+@contextmanager
+def physical_owner(observer):
+    previous = getattr(_PHYSICAL_OWNER, 'observer', None)
+    _PHYSICAL_OWNER.observer = observer
+    try:
+        yield
+    finally:
+        if previous is None:
+            try:
+                del _PHYSICAL_OWNER.observer
+            except AttributeError:
+                pass
+        else:
+            _PHYSICAL_OWNER.observer = previous
 
 
 def fetch(url, maximum, *, page_info=None):
     def read():
-        with anonymous_get(url, retry=False) as response:
-            response.raise_for_status()
-            if response.status_code != 200:
-                raise ValueError('Public file requires a direct successful response')
-            content = b''.join(bounded_chunks(response, maximum, 15))
-            if page_info is not None:
-                page_info['next'] = response.headers.get('X-Next-Page')
-            return content
+        observer = getattr(_PHYSICAL_OWNER, 'observer', None)
+        scope = (observer.context('PUBLIC_PROVIDER_API', urlsplit(url).path)
+                 if observer is not None else nullcontext({'status': None}))
+        with scope as receipt:
+            with anonymous_get(url, retry=False) as response:
+                receipt['status'] = response.status_code
+                response.raise_for_status()
+                if response.status_code != 200:
+                    raise ValueError('Public file requires a direct successful response')
+                content = b''.join(bounded_chunks(response, maximum, 15))
+                if page_info is not None:
+                    page_info['next'] = response.headers.get('X-Next-Page')
+                return content
 
     try:
         return read()

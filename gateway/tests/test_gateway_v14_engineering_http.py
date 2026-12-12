@@ -696,7 +696,9 @@ class EngineeringHTTPTests(unittest.TestCase):
     def test_public_file_route_never_uses_private_github_connection(self):
         from v14.engineering_backend import blob_sha
         path = '/gateway/engineering/graph'
-        payload = dict(action='public_source', provider='gitlab', repository='org/sub/repo', commit_sha='a' * 40, path='code.py')
+        payload = dict(action='public_source', provider='gitlab', repository='org/sub/repo',
+                       commit_sha='a' * 40, path='code.py',
+                       public_request_id='41f76ca6-419d-4aa4-98ba-c7acd5019db6')
         self.service.public_graph = None
         self.assertEqual(412, self.client.post(path, json=payload, headers=self.headers).status_code)
         self.service.public_graph = GraphService(self.store, PublicGitHubReader(), public=True)

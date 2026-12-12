@@ -1,5 +1,6 @@
 """Durable physical GitHub receipts for caller-owned synchronous graph indexing."""
 from contextlib import contextmanager
+import hashlib
 import json
 import time
 import uuid
@@ -20,6 +21,32 @@ def owner_identity(principal, request):
         'commit_sha': request['commit_sha'],
         'sync_index_request_id': request['sync_index_request_id'],
     }
+
+
+def public_owner_identity(principal, request):
+    selector = {
+        key: request.get(key)
+        for key in ('provider', 'repository', 'commit_sha', 'action', 'path', 'blob_sha',
+                    'offset', 'result_cursor')
+        if request.get(key) is not None
+    }
+    return {
+        'principal': principal,
+        'provider': request['provider'],
+        'repository': request['repository'].lower(),
+        'commit_sha': request['commit_sha'],
+        'action': request['action'],
+        'public_request_id': request['public_request_id'],
+        'selector_sha256': hashlib.sha256(json.dumps(
+            selector, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest(),
+    }
+
+
+def identity_request(identity):
+    for field in ('sync_index_request_id', 'public_request_id'):
+        if field in identity:
+            return field, identity[field]
+    raise ValueError('Synchronous request identity has no request id')
 
 
 class SynchronousGraphRequestObserver:
@@ -86,14 +113,21 @@ class SynchronousGraphReceipts:
             db, 'graph-sync-owner:' + request_id, row[2]))
 
     def begin(self, principal, request):
-        identity = owner_identity(principal, request)
-        request_id = identity['sync_index_request_id']
+        return self._begin(owner_identity(principal, request))
+
+    def begin_public(self, principal, request):
+        return self._begin(public_owner_identity(principal, request))
+
+    def _begin(self, identity):
+        _, request_id = identity_request(identity)
         lease_owner = uuid.uuid4().hex
 
         def save(db):
             current = self._read_owner(db, request_id)
             if current and current[2] != identity:
                 raise PermissionError('Synchronous graph request identity changed')
+            if current and 'public_request_id' in identity:
+                raise PermissionError('Public provider request identity is already consumed')
             if current and current[0] and current[1] > self.now():
                 raise PermissionError('Synchronous graph request is already active')
             if not current:
@@ -115,7 +149,7 @@ class SynchronousGraphReceipts:
         return SynchronousGraphRequestObserver(self, identity, lease_owner)
 
     def end(self, identity, lease_owner):
-        request_id = identity['sync_index_request_id']
+        _, request_id = identity_request(identity)
 
         def save(db):
             current = self._read_owner(db, request_id)
@@ -126,7 +160,7 @@ class SynchronousGraphReceipts:
         self._transaction(save)
 
     def started(self, identity, lease_owner, physical_id, details):
-        request_id = identity['sync_index_request_id']
+        request_field, request_id = identity_request(identity)
 
         def save(db):
             current = self._read_owner(db, request_id)
@@ -141,7 +175,7 @@ class SynchronousGraphReceipts:
                 raise ValueError('Synchronous graph request receipt capacity reached')
             value = {
                 'physical_request_id': physical_id,
-                'sync_index_request_id': request_id,
+                request_field: request_id,
                 '_lease_owner': lease_owner,
                 'request_role': details.get('request_role', 'GRAPH_API'),
                 'method': details['method'], 'path': details['path'],
@@ -159,9 +193,9 @@ class SynchronousGraphReceipts:
         self._transaction(save)
 
     def finished(self, identity, lease_owner, physical_id, details):
-        request_id = identity['sync_index_request_id']
+        request_field, request_id = identity_request(identity)
         value = {
-            'physical_request_id': physical_id, 'sync_index_request_id': request_id,
+            'physical_request_id': physical_id, request_field: request_id,
             'status': details.get('status'), 'success': details.get('success') is True,
             'response_headers_ms': details.get('response_headers_ms'),
             'transport_and_decode_ms': details.get('transport_and_decode_ms', 0),
@@ -181,7 +215,7 @@ class SynchronousGraphReceipts:
             admission = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':started', row[0]))
             if (admission.get('_lease_owner') != lease_owner
                     or admission.get('physical_request_id') != physical_id
-                    or admission.get('sync_index_request_id') != request_id):
+                    or admission.get(request_field) != request_id):
                 raise PermissionError('Synchronous graph physical request admission changed')
             encoded = cipher.encrypt(
                 'graph-sync-request:' + physical_id + ':finished',
@@ -194,7 +228,7 @@ class SynchronousGraphReceipts:
         self._transaction(save)
 
     def page(self, identity, after, limit):
-        request_id = identity['sync_index_request_id']
+        request_field, request_id = identity_request(identity)
 
         def read(db):
             current = self._read_owner(db, request_id)
@@ -209,14 +243,15 @@ class SynchronousGraphReceipts:
                 admission = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':started', started))
                 result = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':finished', finished)) if finished else None
                 if (admission.get('physical_request_id') != physical_id
-                        or admission.get('sync_index_request_id') != request_id
+                        or admission.get(request_field) != request_id
                         or result is not None and (result.get('physical_request_id') != physical_id
-                                                   or result.get('sync_index_request_id') != request_id)):
+                                                   or result.get(request_field) != request_id)):
                     raise ValueError('Synchronous graph request receipt identity changed')
                 admission.pop('_lease_owner', None)
                 receipts.append({'sequence': sequence, 'started': admission, 'finished': result,
                                  'completion_authority': False})
-            return {'schema': 'github.graph-sync-requests.v1', 'sync_index_request_id': request_id,
+            return {'schema': ('github.graph-sync-requests.v1' if request_field == 'sync_index_request_id'
+                               else 'gateway.public-provider-requests.v1'), request_field: request_id,
                     'requests': receipts, 'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
                     'has_more': len(rows) > limit, 'completion_authority': False}
         return self._transaction(read)

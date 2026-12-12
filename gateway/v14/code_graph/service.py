@@ -490,15 +490,26 @@ class GraphService:
                           'processed_files': len(snapshot['fragments']), 'expected_files': len(snapshot['manifest'])}
 
     def inspect_public_source(self, principal, request):
-        from v14.repository_providers import inspect_directory, inspect_file
+        from v14.repository_providers import inspect_directory, inspect_file, physical_owner
         if not self.public or not principal or principal == 'unowned' or not self.authorized(principal):
             raise PermissionError('Public repository reads are unavailable')
+        if (not isinstance(request.get('public_request_id'), str)
+                or not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',
+                                    request['public_request_id'])):
+            raise ValueError('Public repository reads require a caller-supplied request UUID')
         if not self.admission.acquire(blocking=False):
             raise TimeoutError('Graph analysis capacity is occupied')
         try:
-            result = inspect_directory(request) if request['action'] == 'public_tree' else inspect_file(request)
+            owner = self.sync_receipts.begin_public(principal, request)
+            try:
+                with physical_owner(owner):
+                    result = (inspect_directory(request) if request['action'] == 'public_tree'
+                              else inspect_file(request))
+            finally:
+                owner.end()
             if not self.authorized(principal):
                 raise PermissionError('Public repository access was revoked')
+            result['public_request_receipts'] = self.sync_receipts.page(owner.identity, 0, 100)
             return result
         finally:
             self.admission.release()

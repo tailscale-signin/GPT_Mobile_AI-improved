@@ -16,7 +16,7 @@ from v14.code_graph.engine import GraphStore
 from v14.code_graph.index_jobs import GraphIndexJobs, GraphRequestObserver
 from v14.code_graph.index_errors import IndexFailure
 from v14.code_graph.service import validate
-from v14.code_graph.sync_receipts import SynchronousGraphReceipts, owner_identity
+from v14.code_graph.sync_receipts import SynchronousGraphReceipts, owner_identity, public_owner_identity
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_memory import EngineeringMemory
@@ -1030,6 +1030,27 @@ class SynchronousGraphReceiptTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             abandoned.end()
         replacement.end()
+
+    def test_public_provider_owner_and_selector_survive_restart_without_job_identity(self):
+        request = {'provider': 'gitlab', 'repository': 'Org/Sub/Repository',
+                   'commit_sha': 'c' * 40, 'action': 'public_source', 'path': 'code.py',
+                   'offset': 0, 'public_request_id': 'c9f76ca6-419d-4aa4-98ba-c7acd5019db6'}
+        observer = self.receipts.begin_public('principal', request)
+        physical = 'ghr_' + '2' * 32
+        observer.started(physical, method='GET', path='/api/v4/projects/org/repository/files/code.py',
+                         request_role='PUBLIC_PROVIDER_API')
+        observer.finished(physical, status=200, success=True)
+        observer.end()
+
+        identity = public_owner_identity('principal', request)
+        restored = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        page = restored.page(identity, 0, 10)
+        self.assertEqual('gateway.public-provider-requests.v1', page['schema'])
+        self.assertEqual(request['public_request_id'], page['public_request_id'])
+        self.assertEqual('PUBLIC_PROVIDER_API', page['requests'][0]['started']['request_role'])
+        self.assertNotIn('job_id', json.dumps(page))
+        with self.assertRaises(PermissionError):
+            restored.begin_public('principal', dict(request, path='other.py'))
 
     def test_expired_same_instance_lease_fences_old_observer(self):
         abandoned = self.receipts.begin('principal', self.request)

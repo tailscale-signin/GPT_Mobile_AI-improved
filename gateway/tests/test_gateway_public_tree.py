@@ -1,7 +1,9 @@
 """Public source pagination, transport and quota through the engineering HTTP endpoint."""
 import base64
+import hashlib
 import json
 import unittest
+import uuid
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -26,7 +28,51 @@ class PublicTreeTests(unittest.TestCase):
 
     def post(self, **fields):
         return self.client.post('/v1/gateway/engineering/graph', headers=self.headers,
-                                json=dict({'action': 'public_tree', 'repository': 'org/repo', 'commit_sha': 'c' * 40}, **fields))
+                                json=dict({'action': 'public_tree', 'repository': 'org/repo',
+                                           'commit_sha': 'c' * 40,
+                                           'public_request_id': str(uuid.uuid4())}, **fields))
+
+    def test_public_provider_physical_request_has_durable_owner_receipt_without_job_identity(self):
+        self.enable_public()
+        request_id = '31f76ca6-419d-4aa4-98ba-c7acd5019db6'
+        source = b'print("provider receipt")\n'
+        record = {'file_path': 'code.py', 'commit_id': 'c' * 40, 'encoding': 'base64',
+                  'size': len(source), 'blob_id': blob_sha(source),
+                  'content_sha256': hashlib.sha256(source).hexdigest(),
+                  'content': base64.b64encode(source).decode()}
+        upstream = Response()
+        upstream.status_code = 200
+        upstream.headers = {}
+        upstream._content = json.dumps(record).encode()
+        upstream._content_consumed = True
+        fields = dict(provider='gitlab', action='public_source', path='code.py',
+                      public_request_id=request_id)
+        with patch('v14.repository_providers.anonymous_get', return_value=upstream) as get:
+            response = self.post(**fields)
+            self.assertEqual(200, response.status_code, response.text)
+            page = response.json()['public_request_receipts']
+            self.assertEqual('gateway.public-provider-requests.v1', page['schema'])
+            self.assertEqual(request_id, page['public_request_id'])
+            self.assertEqual(['PUBLIC_PROVIDER_API'],
+                             [row['started']['request_role'] for row in page['requests']])
+            self.assertTrue(page['requests'][0]['finished']['success'])
+            self.assertFalse(page['completion_authority'])
+            self.assertNotIn('job_id', json.dumps(page))
+            self.assertNotIn('completion_authority": true', json.dumps(page).lower())
+            self.assertEqual(1, get.call_count)
+            # A caller UUID is a durable selector identity, not replay authority.
+            self.assertEqual(403, self.post(**fields).status_code)
+            self.assertEqual(1, get.call_count)
+
+    def test_public_provider_rejects_missing_request_identity_before_dispatch(self):
+        self.enable_public()
+        payload = {'action': 'public_source', 'provider': 'github', 'repository': 'org/repo',
+                   'commit_sha': 'c' * 40, 'path': 'code.py'}
+        with patch('v14.repository_providers.anonymous_get') as get:
+            response = self.client.post('/v1/gateway/engineering/graph', headers=self.headers,
+                                        json=payload)
+        self.assertEqual(409, response.status_code, response.text)
+        get.assert_not_called()
 
     def test_gitlab_lists_nested_projects_and_rejects_changed_cursor_scope_before_dispatch(self):
         entry = lambda p, kind, mode: dict(path='src/' + p, type=kind, mode=mode, id='a' * 40)

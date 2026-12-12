@@ -1,0 +1,6 @@
+test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job (test_gateway_profile_checks.ProfileCheckTests.test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+OK

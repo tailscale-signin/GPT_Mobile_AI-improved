@@ -2003,9 +2003,10 @@
             "graph-index-request-admission",
             "graph-index-request-route",
             "graph-index-artifact-receipts",
-            "anonymous-graph-request-retries"
+            "anonymous-graph-request-retries",
+            "profile-check-request-receipts"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Encrypted bounded status paging survives restart and grants no completion authority. No engineering job identity is invented. Synchronous authenticated graph reads, synchronous anonymous public reads and other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID; catalog-only probes have no durable request owner and remain outside this claim. Encrypted bounded status paging survives restart and grants no completion authority. Synchronous authenticated graph reads, synchronous anonymous public reads and other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -17738,6 +17739,21 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
         "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
+      }
+    },
+    "profile-check-request-receipts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_profile_checks.py",
+      "case": "test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job",
+      "scope": "Profile-check run and status reads use the paired owner and stable request identity at the production authenticated API dispatch boundary. Each physical request retains encrypted preparation, queue, dispatch, response-header and decode timing without fabricating an engineering job ID. Catalog reads and other synchronous non-job adapters remain outside this case.",
+      "sha256": {
+        "gateway/v14/profile_checks.py": "e0049aead141e67c5d4dfbc66eaf03ac7e6e796d694056ad58281804853f8781",
+        "gateway/tests/test_gateway_profile_checks.py": "ab6371439279a86c96f19a204d805ad5501fa40ba0731fe37c0b4882ec536ac2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-profile-check-requests-2026-12-12/host-receipt-v3.json",
+        "sha256": "988e12d7cfa8d5f158f044862681f520d458a7bf591267904cad047a32270822"
       }
     }
   },

@@ -190,4 +190,32 @@ class AdaptiveWebSearchTest {
         assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(death)))
         assertTrue(AuthoritativeSearchEvidence.sufficient("Was Orion Example alive?", listOf(ambiguous.first())))
     }
+
+    @Test fun retainedDenialsAndRetractionsPreventEarlyStatusCompletion() {
+        val query = "Is Orion Example dead?"
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val disputed = listOf(
+            "The family denies reports about Orion Example.",
+            "An earlier claim about Orion Example was retracted by its publisher.",
+            "The report about Orion Example is not yet confirmed.",
+            "The reported status of Orion Example is disputed by the family.",
+            "The claim that Orion Example has died is not true."
+        )
+        val verified = listOf(wire, second)
+        for (snippet in disputed) {
+            val contrary = source("example.org", "Family statement", snippet)
+            for (retained in listOf(verified + contrary, listOf(contrary) + verified)) {
+                assertTrue(AuthoritativeSearchEvidence.conflicts(query, retained))
+                assertFalse(AuthoritativeSearchEvidence.sufficient(query, retained))
+                assertNull(AuthoritativeSearchEvidence.corroboratedStatus(query, retained))
+                assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is Orion Example alive?", retained))
+            }
+        }
+        val denial = source("reuters.com", "Family statement", "The claim that Orion Example has died is not true.")
+        assertFalse(AuthoritativeSearchEvidence.sufficient(query, listOf(denial)))
+        val unrelated = source("example.org", "Different subject", "The family denies reports about another person.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, verified + unrelated))
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(query, verified + unrelated)).startsWith("Yes."))
+    }
 }

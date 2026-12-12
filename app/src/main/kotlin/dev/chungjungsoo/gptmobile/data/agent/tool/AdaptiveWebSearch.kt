@@ -128,6 +128,11 @@ internal object AuthoritativeSearchEvidence {
     private val words = Regex("[\\p{L}\\p{N}]{3,}")
     private val lifeStatus = families.first().terms
     private val statusQuestion = Regex("""(?i)^(?:(?:is|was|has|did)\s+)(.+?)\s+(?:still alive|dead|alive|die|died|passed away)\??$""")
+    private val statusDispute = Regex(
+        """\b(?:den(?:y|ies|ied|ial)|retract(?:s|ed|ion)?|unconfirmed|not (?:yet )?(?:confirmed|true|verified)|false (?:report|claim)|disput(?:e|es|ed)|recant(?:s|ed)?)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun supportsStatus(query: String, title: String, snippet: String): Boolean {
         val name = statusQuestion.matchEntire(query)?.groupValues?.get(1) ?: return false
         val subject = Regex.escape(name)
@@ -135,7 +140,8 @@ internal object AuthoritativeSearchEvidence {
         val clause = Regex("""\b$subject\s+(?:$statusVerb\s+(?:still\s+)?(?:alive|dead)|(?:has\s+)?(?:died|passed away)|dies|passes away)\b""")
         val uncertainty = Regex("""\b(?:if|whether|hoax|rumou?r|unconfirmed|hypothetical|fictional)\b|\?""")
         // Do not manufacture a subject/predicate by joining independently returned fields.
-        return !uncertainty.containsMatchIn("$title $snippet") && listOf(title, snippet).any(clause::containsMatchIn)
+        return !uncertainty.containsMatchIn("$title $snippet") &&
+            !statusDispute.containsMatchIn("$title $snippet") && listOf(title, snippet).any(clause::containsMatchIn)
     }
 
     private fun text(source: JsonObject, key: String) = (source[key] as? JsonPrimitive)?.content.orEmpty()
@@ -206,6 +212,7 @@ internal object AuthoritativeSearchEvidence {
             .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
         // Mixed assertions in one passage remain ambiguous; a generic mention
         // of "death of" in a correction alone is not an affirmative assertion.
+        if (relevant.any { statusDispute.containsMatchIn(it) } && relevant.any { explicitDeath.containsMatchIn(it) }) return true
         return relevant.any { affirmativeLife.containsMatchIn(it) } &&
             relevant.any {
                 explicitDeath.containsMatchIn(it) ||

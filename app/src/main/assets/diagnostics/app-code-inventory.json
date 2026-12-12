@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "092a8eead9705bd5ecb2ccd4c913eb733ac4459c51bf170756c0cf788beedde9",
+  "source_digest": "53cfd4b0d10566d78b25fd6b817c635a12cd52ebbcd8ce89bf3f43276aeff555",
   "file_count": 3812,
-  "indexed_line_count": 674900,
+  "indexed_line_count": 674904,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -181,7 +181,7 @@
       "id": "external_integrations",
       "label": "External integration servers",
       "file_count": 63,
-      "indexed_line_count": 6690
+      "indexed_line_count": 6694
     },
     {
       "id": "other_production",
@@ -4220,8 +4220,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "22d2bea715640aaee988dae1516cdc8bfa32531c306f1c9d2fbc04f67ca538fd",
-      "indexed_lines": 417
+      "sha256": "0276f6c3ac7a6145e61bd6cd14778696a067c68a454f628becafccee557f49a3",
+      "indexed_lines": 421
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistEngineAdmission.kt",

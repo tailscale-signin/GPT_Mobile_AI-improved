@@ -181,7 +181,9 @@ internal class AssistCoordinator(
         }
         var key = if (turnId.isBlank()) null else researchHash("$turnId|$authority|$fingerprint|$policy|$goal|$snapshot")
         val cached = key?.let { synchronized(results) { results[it] } }
-        if (cached != null && allowed() && warmEligible() && allowed() && runtimeFingerprint() == fingerprint) {
+        if (cached != null && allowed() && optionalAdmissionOpen() && warmEligible() && allowed() &&
+            optionalAdmissionOpen() && runtimeFingerprint() == fingerprint
+        ) {
             publishStatus(task.copy(admission = AssistAdmission.ELIGIBLE, execution = AssistExecution.COMPLETED, delivery = AssistDelivery.VALIDATED, reason = "SHARED_ARTIFACT_REUSED", reused = true))
             return result.copy(assistMetadata = cached)
         }
@@ -197,6 +199,8 @@ internal class AssistCoordinator(
         }
         if (!preparationStillAdmitted()) return result
         publishStatus(task.copy(execution = AssistExecution.PREPARING, reason = "CHECKING_RUNTIME_READINESS"))
+        // Publishing progress may suspend; recheck before starting optional readiness.
+        if (!preparationStillAdmitted()) return result
         if (!warmEligible()) {
             val observed = AssistReadinessResolver.state.value.takeIf { it.profileUid == policy.profileUid }
             task = task.copy(modelLoaded = observed?.modelLoaded, requestedAccelerator = observed?.requestedAccelerator, observedAccelerator = observed?.observedAccelerator, observedBackend = observed?.observedBackend)

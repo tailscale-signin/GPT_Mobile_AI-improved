@@ -425,4 +425,78 @@ class AssistCoordinatorTest {
         ready = false
         assertEquals(ToolResultContent.Json(payload), wrapped.execute("second", JsonObject(emptyMap())).content)
     }
+
+    @Test
+    fun progressPublicationCannotStartReadinessAfterOptionalWindowCloses() = runBlocking {
+        var open = true
+        var readinessCalls = 0
+        var generationCalls = 0
+        val states = mutableListOf<AssistTaskState>()
+        val assist = AssistCoordinator(
+            "goal",
+            {
+                readinessCalls++
+                true
+            },
+            {
+                generationCalls++
+                "[0]"
+            },
+            {},
+            status = {
+                states += it
+                if (it.reason == "CHECKING_RUNTIME_READINESS") open = false
+            },
+            optionalAdmissionOpen = { open }
+        )
+        val result = assist.bind(tool()).execute("expired", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), result.content)
+        assertTrue(result.assistMetadata.isEmpty())
+        assertEquals(0, readinessCalls)
+        assertEquals(0, generationCalls)
+        assertEquals(0, states.last().physicalAttempts)
+        assertEquals("OPTIONAL_EFFORT_WINDOW_EXPIRED", states.last().reason)
+    }
+
+    @Test
+    fun cacheReadinessCannotPublishOptionalReuseAfterWindowCloses() = runBlocking {
+        var open = true
+        var expireDuringReadiness = false
+        var readinessCalls = 0
+        var generationCalls = 0
+        val states = mutableListOf<AssistTaskState>()
+        val assist = AssistCoordinator(
+            "goal",
+            {
+                readinessCalls++
+                if (expireDuringReadiness) open = false
+                true
+            },
+            {
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                generationCalls++
+                "[0]"
+            },
+            {},
+            turnId = java.util.UUID.randomUUID().toString(),
+            status = { states += it },
+            optionalAdmissionOpen = { open }
+        )
+        val wrapped = assist.bind(tool(), "same-authority")
+        val first = wrapped.execute("first", JsonObject(emptyMap()))
+        assertTrue(first.assistMetadata.isNotEmpty())
+        val cached = wrapped.execute("cached", JsonObject(emptyMap()))
+        assertEquals(first.assistMetadata, cached.assistMetadata)
+        assertEquals(1, generationCalls)
+        val before = readinessCalls
+        states.clear()
+        expireDuringReadiness = true
+        val expired = wrapped.execute("expired", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), expired.content)
+        assertTrue(expired.assistMetadata.isEmpty())
+        assertEquals(before + 1, readinessCalls)
+        assertEquals(1, generationCalls)
+        assertFalse(states.any { it.reason == "SHARED_ARTIFACT_REUSED" })
+        assertTrue(states.any { it.reason == "OPTIONAL_EFFORT_WINDOW_EXPIRED" })
+    }
 }

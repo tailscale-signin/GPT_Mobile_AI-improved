@@ -259,3 +259,51 @@ class ProfileCheckTests(TestCase):
             self.assertEqual('RUNNING', result['state'])
             self.assertEqual(1, len(result['physical_requests']))
             thread.assert_called_once()
+
+    def test_worker_launch_failure_is_durable_and_preserves_receipts(self):
+        sequence = iter(range(1, 10))
+
+        def api(path, *, read_only, physical_observer):
+            request_id = f"ghr_{next(sequence):032x}"
+            physical_observer.started(request_id, method='GET', path=path,
+                                      preparation_ms=1, queue_wait_ms=2,
+                                      dispatch_preparation_ms=3)
+            physical_observer.finished(request_id, status=200, success=True,
+                                       response_headers_ms=4, transport_and_decode_ms=5)
+            return {'object': {'sha': 'b' * 40}}
+
+        self.backend.api.side_effect = api
+        args = dict(self.args, action='run', request_id='dispatch-failure', check_index=0)
+        status_args = dict(self.args, action='status', request_id='dispatch-failure')
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            def fail_launch():
+                # A status read may persist a new physical receipt between
+                # admission and the unsuccessful thread launch.
+                self.assertEqual('RUNNING', self.api.execute('user', status_args)['state'])
+                raise RuntimeError('private host error')
+
+            thread.return_value.start.side_effect = fail_launch
+            result = self.api.execute('user', args)
+            self.assertEqual('INTERRUPTED', result['state'])
+            self.assertEqual('RuntimeError', result['error_type'])
+            self.assertTrue(result['dispatch_failed'])
+            self.assertEqual(2, len(result['physical_requests']))
+            self.assertNotIn('private host error', str(result))
+            self.assertEqual('INTERRUPTED', self.db.execute(
+                'SELECT state FROM engineering_profile_checks WHERE request_id=?',
+                ('dispatch-failure',)).fetchone()[0])
+            repeated = self.api.execute('user', args)
+            self.assertEqual('INTERRUPTED', repeated['state'])
+            self.assertEqual(3, len(repeated['physical_requests']))
+            thread.assert_called_once()
+
+    def test_worker_oserror_does_not_leave_running_admission(self):
+        args = dict(self.args, action='run', request_id='dispatch-oserror', check_index=0)
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            thread.return_value.start.side_effect = OSError('unavailable')
+            result = self.api.execute('user', args)
+            self.assertEqual('INTERRUPTED', result['state'])
+            self.assertEqual('OSError', result['error_type'])
+            self.assertTrue(result['dispatch_failed'])
+            self.assertEqual('INTERRUPTED', self.api.execute('user', args)['state'])
+            thread.assert_called_once()

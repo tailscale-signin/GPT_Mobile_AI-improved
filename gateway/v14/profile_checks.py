@@ -198,7 +198,29 @@ class ProfileChecks:
             return True, observed if observed is not None else receipt
         start,receipt = self.store.tx(claim)
         if start:
-            threading.Thread(target=self.run, args=(owner, name, key, receipt.copy(), edits), daemon=True).start()
+            try:
+                threading.Thread(target=self.run, args=(owner, name, key, receipt.copy(), edits), daemon=True).start()
+            except (RuntimeError, OSError) as error:
+                # Preserve the admitted identity and any concurrent observations;
+                # an unsuccessful thread launch is not a running check or a pass.
+                def interrupt(db):
+                    row = db.execute(
+                        'SELECT boot,state,receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?',
+                        (owner, name),
+                    ).fetchone()
+                    if row is None or row[0] != self.boot:
+                        raise ValueError('Workspace check dispatch owner is missing')
+                    current = json.loads(EngineeringCipher.decrypt(db, key, row[2]))
+                    if row[1] == 'RUNNING':
+                        current.update(state='INTERRUPTED', error_type=type(error).__name__,
+                                       dispatch_failed=True, finished_at=time.time())
+                        db.execute(
+                            'UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=? AND state=?',
+                            ('INTERRUPTED', time.time(), EngineeringCipher.encrypt(db, key, json.dumps(current)),
+                             owner, name, self.boot, 'RUNNING'),
+                        )
+                    return current
+                return self.store.tx(interrupt)
         return receipt
 
     def run(self, owner, name, key, receipt, edits):

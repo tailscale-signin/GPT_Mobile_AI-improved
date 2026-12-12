@@ -797,6 +797,10 @@
     "gateway-result-pages": {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayResultPages.kt",
       "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayResultPagesTest.kt"
+    },
+    "ci-execution-evidence": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt"
     }
   },
   "areas": {
@@ -4460,7 +4464,10 @@
             "ci-historical-step",
             "ci-historical-identity",
             "ci-verified-job-count",
-            "ci-invalid-selection"
+            "ci-invalid-selection",
+            "ci-execution-binding",
+            "ci-execution-reopen",
+            "ci-execution-dispatch"
           ]
         },
         {
@@ -4492,7 +4499,16 @@
             "ci-historical-step",
             "ci-historical-identity",
             "ci-historical-log-expiry",
-            "ci-invalid-selection"
+            "ci-invalid-selection",
+            "ci-execution-replacement",
+            "ci-execution-unrelated",
+            "ci-execution-inventory",
+            "ci-execution-binding",
+            "ci-execution-reopen",
+            "ci-execution-replay",
+            "ci-execution-dispatch",
+            "ci-execution-selector",
+            "ci-execution-successor"
           ]
         },
         {
@@ -4582,7 +4598,7 @@
         {
           "id": "X09",
           "criterion": "Rerun only eligible affected jobs.",
-          "component": "backend",
+          "component": "ci-execution-evidence",
           "depends_on": [
             "K01",
             "L01"
@@ -4591,9 +4607,18 @@
           "evidence": [
             "ci-selective-rerun-policy",
             "ci-selected-job-scope",
-            "ci-selected-job-rejection"
+            "ci-selected-job-rejection",
+            "ci-execution-replacement",
+            "ci-execution-unrelated",
+            "ci-execution-inventory",
+            "ci-execution-binding",
+            "ci-execution-reopen",
+            "ci-execution-replay",
+            "ci-execution-dispatch",
+            "ci-execution-selector",
+            "ci-execution-successor"
           ],
-          "implementation_scope": "The Android CI write path now admits a specific completed failed or timed-out job only after confirming its ID, run, commit and attempt and rechecking the latest run. An explicit job selection cannot fall back to a broader retry. GitHub may also schedule dependent jobs. The portable policy and endpoint selection passed host JVM tests. Android/Ktor dispatch and a live retry still require qualification."
+          "implementation_scope": "The Android CI write path verifies job, run, commit, attempt and eligibility before a selected retry and cannot broaden that request. GitHub can also schedule dependents. The acceptance checklist now requires both complete job inventories, an eligible original job and a distinct successful replacement with the same unique name. Trusted live observations must match the task, connection, repository, SHA and exact attempt. The policy and evidence evaluators were exercised on a host JVM. This does not identify every affected workflow automatically or qualify Android/Ktor transport or a live rerun."
         },
         {
           "id": "X10",
@@ -37429,6 +37454,195 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-pages-4de0dd0/pages.json",
         "sha256": "db146af74a37237c8019cf3b4dec2a0e8bc7cba0a06d0047ccef041bdcfe7c81"
+      }
+    },
+    "ci-execution-replacement": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "selectedRetryRequiresTheUniqueReplacementAcrossBothCompleteAttempts",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-unrelated": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "unrelatedSkippedOrDuplicateNamesDoNotProveExecution",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-inventory": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "priorAndCurrentInventoriesMustBeCompleteAndOnOppositeSidesOfDispatch",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "noOtherBindingOrCachedObservationCanFillMissingProof",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-reopen": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "attemptAndJobIdentityAreRecheckedOnReopen",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-replay": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "nondispatchedAndReplayedReceiptsNeverStartNewExecutions",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "explicitDispatchKeepsItsOwnWorkflowIdentity",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-selector": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "jobStatusCannotMasqueradeAsTheRunAndOldPagesCannotProveANewAttempt",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+      }
+    },
+    "ci-execution-successor": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt",
+      "case": "workflowWideRetryRemainsBoundToItsAcceptedSuccessor",
+      "scope": "Host Kotlin workflow evidence and retry policy with controlled receipts. No Android or remote dispatch.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "adcaa62658cf48a14f2cd0bc4e581afe47a14b5c53550cabb9f37cafc70c006c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt": "835376e82faf99bcb776c107bb4c03291398f64cb0cd0c1e881a578271e2b32d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
+        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
       }
     }
   },

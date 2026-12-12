@@ -1814,66 +1814,7 @@ internal object GitHubTestChecklist {
     }
 
     /** Only explicit mutation receipts can establish that this task initiated a run. */
-    fun workflowExecutions(receipts: Map<String, JsonObject>): JsonArray = JsonArray(
-        trusted(receipts).filter {
-            it["success"] == JsonPrimitive(true) &&
-                it.text("tool").githubOperationFamily() == "github_ci" &&
-                (it["arguments"] as? JsonObject)?.text("action") in setOf("dispatch", "rerun", "rerun_all", "rerun_failed_jobs")
-        }.map { mutation ->
-            val args = mutation["arguments"] as? JsonObject
-            val result = data(mutation)
-            val accepted = result?.get("receipt") as? JsonObject
-            val id = accepted?.get("workflow_run_id") ?: accepted?.get("id") ?: result?.get("run_id") ?: args?.get("run_id")
-            val sha = args?.get("expected_head_sha") ?: args?.get("commit_sha")
-            val mutationTime = (mutation["observed_at_ms"] as? JsonPrimitive)?.longOrNull
-            val observation = trusted(receipts).asReversed().firstNotNullOfOrNull { read ->
-                val readTime = (read["observed_at_ms"] as? JsonPrimitive)?.longOrNull
-                // A rerun reuses a run ID; without an attempt fence its old terminal state is not new execution evidence.
-                if (mutationTime == null || readTime == null || readTime <= mutationTime) return@firstNotNullOfOrNull null
-                if (read["success"] != JsonPrimitive(true) || read.text("tool").githubOperationFamily() != "github_ci" || (read["arguments"] as? JsonObject)?.text("action") !in setOf("run", "status")) return@firstNotNullOfOrNull null
-                data(read)?.takeIf {
-                    val expectedAttempt = (result?.get("expected_run_attempt") as? JsonPrimitive)?.longOrNull
-                    val attempt = (it["run_attempt"] as? JsonPrimitive)?.longOrNull
-                    id != null &&
-                        sha != null &&
-                        it["id"] == id &&
-                        it["head_sha"] == sha &&
-                        (args?.text("action") == "dispatch" || expectedAttempt != null && attempt == expectedAttempt)
-                }
-            }
-            val jobReceipts = trusted(receipts).filter { read ->
-                val value = data(read)
-                val expectedAttempt = result?.get("expected_run_attempt") ?: observation?.get("run_attempt")
-                read["success"] == JsonPrimitive(true) &&
-                    (read["observed_at_ms"] as? JsonPrimitive)?.longOrNull?.let { it > (mutationTime ?: Long.MAX_VALUE) } == true &&
-                    value?.get("run_id") == id &&
-                    id != null &&
-                    value?.get("head_sha") == sha &&
-                    sha != null &&
-                    expectedAttempt != null &&
-                    value?.get("run_attempt") == expectedAttempt &&
-                    read.text("tool").githubOperationFamily() == "github_ci" &&
-                    (read["arguments"] as? JsonObject)?.text("action") == "jobs"
-            }
-            val jobs = GitHubWorkflowJobEvidence.completeJobs(jobReceipts.mapNotNull(::data))
-            val jobsVerified = jobs != null && jobs.all { it.text("status") == "completed" && it.text("conclusion") in setOf("success", "skipped", "neutral") }
-            buildJsonObject {
-                val testJobs = jobs.orEmpty().filter { Regex("(?i)\\b(?:tests?|unit|instrumentation)\\b").containsMatchIn(it.text("name")) }
-                if (jobsVerified && testJobs.isNotEmpty() && testJobs.all { it.text("conclusion") == "success" }) {
-                    put("test_job_receipts", JsonArray(jobReceipts.mapNotNull { it["receipt_id"] }))
-                }
-                put("attempt_jobs_verified", jobsVerified)
-                put("execution_verified", observation?.text("status") == "completed" && observation.text("conclusion") == "success" && jobsVerified)
-                mutation["receipt_id"]?.let { put("dispatch_receipt", it) }
-                id?.let { put("run_id", it) }
-                sha?.let { put("commit_sha", it) }
-                result?.get("expected_run_attempt")?.let { put("expected_run_attempt", it) }
-                put("status", observation?.text("status") ?: "PENDING_ASSOCIATION_OR_RESULT")
-                put("conclusion", observation?.text("conclusion") ?: "NOT_MEASURED")
-                put("scope", "Explicitly initiated workflow only; identify executed test jobs before claiming application-test coverage")
-            }
-        }
-    )
+    fun workflowExecutions(receipts: Map<String, JsonObject>): JsonArray = GitHubWorkflowExecutionEvidence.from(trusted(receipts))
 
     private fun data(receipt: JsonObject): JsonObject? {
         val root = receipt["result"] as? JsonObject ?: return null

@@ -85,7 +85,9 @@
     {
       "label": "junit",
       "exit_code": 0,
-      "log_sha256": "53ab6b8952ddec09432e119a0d8eeaded0ca0501d192d6271f0c311af9f24bf7"
+      "original_log_sha256": "53ab6b8952ddec09432e119a0d8eeaded0ca0501d192d6271f0c311af9f24bf7",
+      "log_normalization": "Removed one empty line at EOF. Appending one LF recovers the original log.",
+      "log_sha256": "ad0b2f8556cc0a23956efd932ef2fe1516cfaa8ca48d0a53866d7fa9a11a43d3"
     }
   ],
   "not_run": [

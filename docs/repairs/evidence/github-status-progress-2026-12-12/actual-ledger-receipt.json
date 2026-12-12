@@ -9,7 +9,9 @@
     "/workspace/scratch/5dc2945036c1/progress-final-integration/ActualLedgerRegression.java"
   ],
   "exit_code": 0,
-  "log_sha256": "0c2176502c7b604c7fb6a78ae382b02a31a8280844b4a09cb2c15c9c7f6ef778",
+  "original_log_sha256": "0c2176502c7b604c7fb6a78ae382b02a31a8280844b4a09cb2c15c9c7f6ef778",
+  "log_normalization": "Removed one empty line at EOF. Appending one LF recovers the original log.",
+  "log_sha256": "9c83f608899c075bad7a5363be6d12e06a3a6fba08a8d7a99d0f2c3b93caab82",
   "launcher_sha256": "433a22077dfe587449755837b33ac171bc7ca9a7c39a139a4fe49387b9da996f",
   "compiled_test_jar_sha256": "e0eba267ff2ef7818d9da495bd214a7a751c65600d5a3a9c86868a38087ee817",
   "whole_files": {

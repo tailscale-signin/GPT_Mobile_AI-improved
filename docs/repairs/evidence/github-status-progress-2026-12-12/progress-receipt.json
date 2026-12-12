@@ -89,7 +89,9 @@
     {
       "label": "junit",
       "exit_code": 0,
-      "log_sha256": "5f519ac5dbd5fd94e61e543ba951bfb8ab85599c1803dd6b3e9656b05986774c"
+      "original_log_sha256": "5f519ac5dbd5fd94e61e543ba951bfb8ab85599c1803dd6b3e9656b05986774c",
+      "log_normalization": "Removed one empty line at EOF. Appending one LF recovers the original log.",
+      "log_sha256": "cf9949d8c02906e844286e0ee33b0a53b5b8e2d05bec1f1f7a5931079d6d2460"
     },
     {
       "label": "compose-compile",

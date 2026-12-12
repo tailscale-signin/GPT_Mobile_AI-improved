@@ -2008,9 +2008,10 @@
             "graph-index-artifact-receipts",
             "anonymous-graph-request-retries",
             "profile-check-request-receipts",
-            "synchronous-graph-request-receipts"
+            "synchronous-graph-request-receipts",
+            "synchronous-graph-request-lease-fence"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID; catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID; catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -17852,6 +17853,20 @@
       "execution_receipt": {
         "path": "docs/architecture/qualification/gateway-20-sync-graph-723257fb.json",
         "sha256": "d12b05a70212c9ac311c35f3642dff876a2b8e91daf91ac21a3bc1f3f6e2d1b3"
+      }
+    },
+    "synchronous-graph-request-lease-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_expired_same_instance_lease_fences_old_observer",
+      "scope": "The production synchronous graph receipt store binds physical completion to the exact encrypted admission lease. Expired observers, replacement observers and legacy unfinished records cannot adopt one another's request; public pages omit the internal lease identity and grant no completion authority. Live GitHub, Android, Windows and other non-job adapters remain outside this host receipt.",
+      "sha256": {
+        "gateway/v14/code_graph/sync_receipts.py": "e1fdf66bb5cd4785defc75d3a846b311dc16c3fcea98e880b23a46a8218fedd9",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "a238f4c38bb10e7d1bd1ce2ed2184e8b8624ba19aaffa6d60beb6ac54d121e63"
+      },
+      "execution_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-sync-graph-lease-48cebb57.json",
+        "sha256": "d2bd8d2c0a9954e9d69ca94039e96a6f8ba8c8ac9c23dfcdaa067cfbe43cc3b3"
       }
     }
   },

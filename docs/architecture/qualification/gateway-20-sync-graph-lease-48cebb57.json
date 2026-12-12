@@ -1,0 +1,23 @@
+{
+  "schema": "gateway20.host-qualification.v1",
+  "source_revision": "48cebb5784fc2c52aa5e28469f34291d20628458",
+  "qualified_at": "2026-12-12",
+  "environment": "Linux host, CPython 3.12 and persistent SQLite engineering store",
+  "scope": "The production synchronous graph receipt store binds each physical request completion to the exact lease that admitted it. An expired observer, its replacement and a legacy unfinished receipt without a retained lease identity cannot complete one another's physical request. Internal lease identities remain encrypted and are removed from public receipt pages.",
+  "observed_outcomes": {
+    "synchronous_graph_receipt_cases": {
+      "passed": 7,
+      "failed": 0
+    }
+  },
+  "source_sha256": {
+    "gateway/v14/code_graph/sync_receipts.py": "e1fdf66bb5cd4785defc75d3a846b311dc16c3fcea98e880b23a46a8218fedd9",
+    "gateway/tests/test_gateway_graph_index_jobs.py": "a238f4c38bb10e7d1bd1ce2ed2184e8b8624ba19aaffa6d60beb6ac54d121e63"
+  },
+  "limitations": [
+    "This is a source-bound host execution, not a live GitHub, Windows or Android qualification.",
+    "Other synchronous non-job GitHub adapters remain outside complete physical-request accounting.",
+    "The receipt grants no task, completion, mutation, merge or publication authority."
+  ],
+  "status": "PASSED"
+}

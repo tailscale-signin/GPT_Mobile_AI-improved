@@ -146,7 +146,12 @@ object GitHubOperationPlanner {
             if (issueIntake) {
                 if (issueRepair) add(step("issue_fix_verification", "Verify each issue's linked published change and successful tests at that exact revision. Retain its diagnosis and any unverified device or runtime outcome. An unrelated passing test or another issue's repair cannot complete it.", "issue_diagnosis", "commit_staged_patch", "ci_failure_digest"))
                 if (GitHubIssueRemediation.closureRequested(goal)) {
-                    add(step("issue_closure", "Apply the accepted closure policy separately to each issue using its current expected_updated_at. Preserve incomplete repair work and reconcile any uncertain mutation before another write. This plan does not grant closure authority.", if (issueRepair) "issue_fix_verification" else "issue_context"))
+                    if (GitHubIssueIntent.closurePolicy(goal) == GitHubIssueIntent.ClosurePolicy.ACTION_TAKEN) {
+                        add(step("issue_action", "Verify a published fix or targeted diagnostic change naming this exact issue in the commit message. A proposal or comment alone cannot establish action.", "issue_diagnosis", "commit_staged_patch"))
+                        add(step("issue_closure", "Only after the linked action, use separate write authorization and current expected_updated_at for this issue. Reconcile uncertain writes. Keep all remaining test and runtime obligations.", "issue_action"))
+                    } else {
+                        add(step("issue_closure", "Apply the accepted closure policy separately to each issue using its current expected_updated_at. Preserve incomplete repair work and reconcile any uncertain mutation before another write. This plan does not grant closure authority.", if (issueRepair) "issue_fix_verification" else "issue_context"))
+                    }
                     add(step("issue_closure_verify", "Read each changed issue back with verify_live=true. Retain guarded closure and final-state receipts with the same issue identity. Report any remaining issue obligations; a successful HTTP call alone does not establish closure.", "issue_closure"))
                 }
             }

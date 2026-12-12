@@ -18,6 +18,24 @@ internal object GitHubIssueIntent {
     private val withoutClosing = Regex("(?i)\\bwithout\\s+closing(?:\\s+$ISSUE_TARGET)?\\s*(?=$|[.!?;,\\n])")
 
     enum class WorkKind { REPAIR_AND_CLOSE, CLOSURE_ONLY, REPAIR_ONLY }
+    enum class ClosurePolicy { KEEP_OPEN, CLOSE_ONLY, VERIFIED_REPAIR, ACTION_TAKEN }
+
+    // Only an explicit, complete user directive may change the default ordering.
+    // A quoted example, issue body or extracted model assessment supplies no policy.
+    private val actionTaken = Regex(
+        """(?i)^(?:(?:examine|review) all (?:open )?issues[,.;] (?:please )?)?(?:please )?(?:fix|repair) (?:all (?:open )?issues|them all),? (?:and )?(?:then )?(?:close|start closing) (?:them|all issues)""" +
+            """(?: (?:once|after|when) (?:an? )?action (?:is|has been|was) taken|[.;] as long as (?:there was action taken|action (?:is|was|has been) taken),? (?:it|the issue) should be considered resolved)[.!]?$"""
+    )
+
+    fun closurePolicy(task: String): ClosurePolicy? = when (kind(task)) {
+        null -> null
+        WorkKind.REPAIR_ONLY -> ClosurePolicy.KEEP_OPEN
+        WorkKind.CLOSURE_ONLY -> ClosurePolicy.CLOSE_ONLY
+        WorkKind.REPAIR_AND_CLOSE -> {
+            val accepted = GitHubTaskContinuity.request(task).trim().replace(Regex("\\s+"), " ")
+            if (actionTaken.matches(accepted)) ClosurePolicy.ACTION_TAKEN else ClosurePolicy.VERIFIED_REPAIR
+        }
+    }
 
     private fun request(task: String): String = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).intent.replace(quoted, " ")
 

@@ -127,7 +127,10 @@ internal object GitHubIssueRemediation {
 
     private fun matchingWorkKind(cohort: JsonObject, task: String): Boolean {
         val current = workKind(task) ?: return false
-        val saved = cohort["work_kind"] ?: return current != WorkKind.REPAIR_ONLY
+        // Pre-policy snapshots retain their original, stricter repair requirements.
+        val policy = cohort["closure_policy"]
+        if (policy != null && policy != JsonPrimitive(GitHubIssueIntent.closurePolicy(task)?.name)) return false
+        val saved = cohort["work_kind"] ?: return policy == null && current != WorkKind.REPAIR_ONLY
         return saved == JsonPrimitive(current.name)
     }
 
@@ -187,6 +190,7 @@ internal object GitHubIssueRemediation {
                 put("repository", repository)
                 put("request_digest", GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task)))
                 put("work_kind", requireNotNull(workKind(task)).name)
+                put("closure_policy", requireNotNull(GitHubIssueIntent.closurePolicy(task)).name)
                 put("inventory_receipt_ids", JsonArray(traversal.pages.map { JsonPrimitive(it.first) }))
                 // Same normalized title is a triage hint. Each issue keeps its own proof and closure.
                 val titles = open.groupBy { it.text("title").trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ") }
@@ -393,6 +397,36 @@ internal object GitHubIssueRemediation {
         val closureMapping = JsonObject(mapping + ("operation_receipts" to JsonArray(guardedOperations.map(::JsonPrimitive))))
         val closed = GitHubOperationAcceptance.evaluate("Close issue #$issue in $repository", closureMapping, receipts.filterValues(::good), now)
         val closure = GitHubRequestCompletion.Assessment(closed?.state ?: GitHubAcceptanceLedger.State.NOT_TESTED, closed?.reason ?: "Link the guarded close operation and subsequent live readback")
+        val actionPolicy = context.closureRequired &&
+            !context.closureOnly &&
+            context.cohort["closure_policy"] == JsonPrimitive(GitHubIssueIntent.ClosurePolicy.ACTION_TAKEN.name)
+        // A shared commit may address multiple issues. Require a separate exact
+        // reference for each issue and an earlier live observation of its report.
+        val actionReceipts = if (actionPolicy && diagnosis.state == GitHubAcceptanceLedger.State.PASS && change.state == GitHubAcceptanceLedger.State.PASS) {
+            val reference = Regex("""(?<![\w/#])(?:${Regex.escape(repository)})?#$issue(?![\w])""", RegexOption.IGNORE_CASE)
+            fun observed(receipt: JsonObject) = (receipt["observed_at_ms"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it in 1..now }
+            val firstClose = guardedOperations.mapNotNull { observed(receipts.getValue(it)) }.minOrNull()
+            val reports = diagnosisIds.map { receipts.getValue(it) }.filter { receipt ->
+                val args = native(receipt)
+                val data = root(receipt)
+                args?.text("action") == "issue_context" &&
+                    number(args["issue_number"]) == issue &&
+                    number(((data?.get("issue") as? JsonObject) ?: data)?.get("number")) == issue &&
+                    GitHubEvidenceOrigin.of(receipt) == "LIVE"
+            }
+            published.filter { receiptId ->
+                val receipt = receipts.getValue(receiptId)
+                val at = observed(receipt) ?: return@filter false
+                val message = (native(receipt)?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+                GitHubEvidenceOrigin.of(receipt) == "LIVE" &&
+                    receipt["dispatched"] == JsonPrimitive(true) &&
+                    reference.containsMatchIn(message.take(4000)) &&
+                    reports.any { report -> observed(report)?.let { it <= at } == true } &&
+                    (guardedOperations.isEmpty() || firstClose != null && at < firstClose)
+            }
+        } else {
+            emptyList()
+        }
         val excludedClosures = if (context.closureRequired) {
             emptyMap()
         } else {
@@ -417,6 +451,16 @@ internal object GitHubIssueRemediation {
             linkedMapOf("CLOSURE" to closure)
         } else {
             linkedMapOf("DIAGNOSIS" to diagnosis, "CHANGE" to change, "TEST" to tests).apply {
+                if (actionPolicy) {
+                    put(
+                        "ACTION",
+                        when {
+                            actionReceipts.isNotEmpty() -> GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, "An issue-linked change preceded closure or is ready for separate closure review.")
+                            closure.state == GitHubAcceptanceLedger.State.PASS -> GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.FAIL, "Closure lacks an earlier published change explicitly referencing this issue.")
+                            else -> GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "Link a published change naming this issue before closure.")
+                        }
+                    )
+                }
                 if (context.closureRequired) put("CLOSURE", closure) else put("CLOSURE_EXCLUSION", exclusion)
             }
         }
@@ -445,6 +489,24 @@ internal object GitHubIssueRemediation {
             GitHubRuntimeIdentity.current(),
             now
         )
+        val policyEvidence = buildJsonObject {
+            context.cohort["closure_policy"]?.let { put("issue_closure_policy", it) }
+            if (actionPolicy) {
+                val outstanding = stages.filterValues { it.state != GitHubAcceptanceLedger.State.PASS }.keys.toMutableList()
+                if (repair["runtime_resolution_verified"] != JsonPrimitive(true)) outstanding += "RUNTIME_VERIFICATION"
+                put("issue_action_receipts", JsonArray(actionReceipts.map(::JsonPrimitive)))
+                put("issue_outstanding_work", JsonArray(outstanding.map(::JsonPrimitive)))
+                put(
+                    "issue_disposition",
+                    when {
+                        closure.state == GitHubAcceptanceLedger.State.PASS && actionReceipts.isNotEmpty() -> "RESOLVED_BY_ACTION"
+                        closure.state == GitHubAcceptanceLedger.State.PASS -> "CLOSED_WITHOUT_VERIFIED_ACTION"
+                        actionReceipts.isNotEmpty() -> "ACTION_VERIFIED_CLOSURE_PENDING"
+                        else -> "ACTION_REQUIRED"
+                    }
+                )
+            }
+        }
         fun linked(ids: Collection<String>) = receipts.filter { (id, receipt) -> id in ids && good(receipt) }
         return buildJsonObject {
             put("id", id)
@@ -463,15 +525,17 @@ internal object GitHubIssueRemediation {
             put("repair_verification", repair)
             put(
                 "issue_resolution",
-                GitHubIssueResolution.snapshot(
-                    issue,
-                    repository,
-                    stages.mapValues { it.value.state.name },
-                    linked(diagnosisIds),
-                    linked(published),
-                    linked(ids(mapping, "test_receipts")),
-                    linked(evidence + citedIds),
-                    repair
+                JsonObject(
+                    GitHubIssueResolution.snapshot(
+                        issue,
+                        repository,
+                        stages.mapValues { it.value.state.name },
+                        linked(diagnosisIds),
+                        linked(published),
+                        linked(ids(mapping, "test_receipts")),
+                        linked(evidence + citedIds),
+                        repair
+                    ) + policyEvidence
                 )
             )
             if (!context.closureOnly) put("diagnosis_proof", buildJsonObject { if (diagnosis.state == GitHubAcceptanceLedger.State.PASS) diagnosisIds.forEach { put(it, diagnosisDigest(receipts.getValue(it))) } })
@@ -511,6 +575,32 @@ internal object GitHubIssueRemediation {
             put("missing_evidence_ids", JsonArray(emptyList()))
             put("acceptance_evaluator_branch", if (context.closureOnly) "OPERATION_ACCEPTANCE" else "REVISION_TEST_ACCEPTANCE")
         }
+    }
+
+    fun actionSummary(row: JsonObject): String? {
+        val resolution = row["issue_resolution"] as? JsonObject ?: return null
+        if (resolution["issue_closure_policy"] != JsonPrimitive("ACTION_TAKEN")) return null
+        val issue = number(row["issue_number"]) ?: return null
+        val disposition = when (resolution.text("issue_disposition")) {
+            "RESOLVED_BY_ACTION" -> "Closed after a verified action"
+            "CLOSED_WITHOUT_VERIFIED_ACTION" -> "Closed without a verified prior action"
+            "ACTION_VERIFIED_CLOSURE_PENDING" -> "Action verified, closure unconfirmed"
+            "ACTION_REQUIRED" -> "Action still required"
+            else -> return null
+        }
+        val remaining = (resolution["issue_outstanding_work"] as? JsonArray)?.map { item ->
+            when ((item as? JsonPrimitive)?.contentOrNull) {
+                "DIAGNOSIS" -> "diagnosis"
+                "CHANGE" -> "published change"
+                "TEST" -> "revision tests"
+                "ACTION" -> "issue-linked action"
+                "CLOSURE" -> "closure and readback"
+                "RUNTIME_VERIFICATION" -> "runtime verification"
+                else -> "unverified work"
+            }
+        } ?: return null
+        val suffix = if (remaining.isEmpty()) "" else ". Remaining checks include " + remaining.joinToString()
+        return "#$issue — $disposition$suffix."
     }
 
     private fun eligible(receipt: JsonObject, binding: String, repository: String): Boolean =

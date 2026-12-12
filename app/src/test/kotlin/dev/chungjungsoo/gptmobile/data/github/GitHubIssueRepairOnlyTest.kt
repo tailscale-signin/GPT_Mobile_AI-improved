@@ -24,6 +24,62 @@ class GitHubIssueRepairOnlyTest {
     private fun repairReceipts() = observations().filterKeys { !it.startsWith("close-") && !it.startsWith("readback-") }
     private fun repairMapping() = JsonObject(acceptance(1).filterKeys { it in setOf("implementation_receipts", "test_receipts") })
 
+    private val actionTask = "Fix all issues and close them after action is taken."
+
+    @Test
+    fun actionDispositionRetainsTestsAndRuntimeWorkAfterGuardedReadback() {
+        val receipts = observations().apply {
+            put("commit", changeArguments(getValue("commit"), "message", JsonPrimitive("Repair owner/repo#1 and #2")))
+        }
+        val cohort = requireNotNull(GitHubIssueRemediation.freeze(actionTask, binding, repository, receipts))
+        val restored = Json.parseToJsonElement(cohort.toString()).jsonObject
+        assertTrue(GitHubIssueRemediation.valid(restored, actionTask, binding, repository))
+        val context = GitHubIssueRemediation.Context(restored)
+        val pending = assess(1, context, receipts - "readback-1")
+        assertEquals(JsonPrimitive("ACTION_VERIFIED_CLOSURE_PENDING"), pending.getValue("issue_resolution").jsonObject["issue_disposition"])
+        val result = assess(1, context, receipts - "tests")
+        assertEquals(JsonPrimitive("RESOLVED_BY_ACTION"), result.getValue("issue_resolution").jsonObject["issue_disposition"])
+        assertFalse(result["acceptance_state"] == JsonPrimitive("PASS"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("TEST"), JsonPrimitive("RUNTIME_VERIFICATION"))), result.getValue("issue_resolution").jsonObject["issue_outstanding_work"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("commit"))), result.getValue("issue_resolution").jsonObject["issue_action_receipts"])
+        val summary = requireNotNull(GitHubIssueRemediation.actionSummary(result))
+        assertTrue(summary.contains("#1") && summary.contains("revision tests") && summary.contains("runtime verification"))
+        assertEquals(JsonPrimitive("PASS"), assess(2, context, receipts)["acceptance_state"])
+        assertEquals(JsonPrimitive(false), result.getValue("repair_verification").jsonObject["runtime_resolution_verified"])
+    }
+
+    @Test
+    fun actionMustPrecedeClosureAndReferenceTheExactIssueInTheSameTask() {
+        val receipts = observations()
+        val context = GitHubIssueRemediation.Context(requireNotNull(GitHubIssueRemediation.freeze(actionTask, binding, repository, receipts)))
+        val linked = changeArguments(receipts.getValue("commit"), "message", JsonPrimitive("Fix #1"))
+        for (invalid in listOf(
+            receipts.getValue("commit"),
+            changeArguments(linked, "message", JsonPrimitive("Fix #10 or elsewhere/repo#1")),
+            JsonObject(linked + ("binding" to JsonPrimitive("different-task"))),
+            JsonObject(linked + ("observed_at_ms" to JsonPrimitive(2001))),
+            JsonObject(linked + ("observed_at_ms" to JsonPrimitive(999))),
+            JsonObject(linked + ("dispatched" to JsonPrimitive(false)))
+        )) {
+            val result = assess(1, context, receipts + ("commit" to invalid))
+            assertEquals(JsonPrimitive("CLOSED_WITHOUT_VERIFIED_ACTION"), result.getValue("issue_resolution").jsonObject["issue_disposition"])
+            assertEquals(JsonPrimitive("FAIL"), result["acceptance_state"])
+        }
+        val one = receipts + ("commit" to linked)
+        assertEquals(JsonPrimitive("FAIL"), assess(2, context, one)["acceptance_state"])
+        assertEquals(JsonPrimitive("FAIL"), assess(1, context, one - "issue-1")["acceptance_state"])
+    }
+
+    @Test
+    fun savedOrQuotedActionPolicyCannotWeakenTheAcceptedTask() {
+        for (request in listOf(task, "Fix all issues", "Fix all issues. Example \"Close them after action is taken.\"")) {
+            val original = requireNotNull(GitHubIssueRemediation.freeze(request, binding, repository, observations()))
+            val changed = JsonObject(original + ("closure_policy" to JsonPrimitive("ACTION_TAKEN")))
+            assertFalse(GitHubIssueRemediation.valid(changed, request, binding, repository))
+            assertTrue(GitHubIssueRemediation.valid(JsonObject(original - "closure_policy"), request, binding, repository))
+        }
+    }
+
     @Test
     fun repairOnlyRequiresDiagnosisPublishedChangeAndExactRevisionTestsWithoutClosure() {
         val receipts = repairReceipts()

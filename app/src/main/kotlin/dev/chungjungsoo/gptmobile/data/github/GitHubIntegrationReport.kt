@@ -251,6 +251,11 @@ internal object GitHubIntegrationReport {
         append("\nThese categories separate remote responses, completed mutations, saved/cache results, suppressed duplicates and pending approval. A successful local tool response is not proof that a remote write occurred.\n")
         append("\n### Independent acceptance criteria\n\n| Criterion | Result | Evidence / remaining prerequisite |\n| --- | --- | --- |\n")
         criteria.forEach { row -> append("| ${safe(row.text("requirement"))} | ${row.text("acceptance_state")} | ${safe(row.text("acceptance"))} ${ids(row["evidence_receipt_ids"] as? JsonArray)} |\n") }
+        val actionSummaries = criteria.mapNotNull(GitHubIssueRemediation::actionSummary)
+        if (actionSummaries.isNotEmpty()) {
+            append("\n### Issue actions and outstanding work\n\n")
+            actionSummaries.forEach { append("- ${safe(it)}\n") }
+        }
         val repairVerification = criteria.mapNotNull { it["repair_verification"] as? JsonObject }
         if (repairVerification.isNotEmpty()) {
             append("\n### Repair verification by installed version\n\n| Issue | Independently observed stages |\n| --- | --- |\n")

@@ -9,6 +9,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationPlannerTest {
+    @Test fun actionTakenPolicyChangesOnlyTheExplicitClosureDependency() {
+        for (request in listOf(
+            "Fix all issues and close them after action is taken.",
+            "Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved."
+        )) {
+            val steps = GitHubOperationPlanner.plan(request).filterIsInstance<JsonObject>()
+            assertTrue(steps.any { it["id"] == JsonPrimitive("issue_fix_verification") })
+            val close = steps.single { it["id"] == JsonPrimitive("issue_closure") }
+            assertEquals(JsonPrimitive("issue_action"), (close["depends_on"] as kotlinx.serialization.json.JsonArray).single())
+            assertTrue(steps.any { it["id"] == JsonPrimitive("issue_closure_verify") })
+        }
+        for (request in listOf("Fix all issues but do not close them.", "Fix all issues. Close them only after tests pass.", "Fix all issues and close them after action is taken. Keep them open.")) {
+            assertFalse(GitHubOperationPlanner.plan(request).filterIsInstance<JsonObject>().any { it["id"] == JsonPrimitive("issue_action") })
+        }
+    }
+
     @Test fun resolvingEveryIssuePlansItsRepairAndClosureEvidence() {
         val steps = GitHubOperationPlanner.plan("Resolve every issue").filterIsInstance<JsonObject>()
         val ids = steps.map { it["id"] }

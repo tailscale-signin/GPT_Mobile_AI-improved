@@ -84,11 +84,11 @@ class VoiceSpeechPlaybackProtocolTest {
         assertEquals(JsonPrimitive(2), current.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
     }
 
-    @Test fun olderPlaybackRemainsReadableWithoutQualifyingAdaptiveRefill() {
+    @Test fun olderPlaybackRemainsReadableWithoutQualifyingTheRetainedPresentationClock() {
         val current = configuration()
-        assertEquals(10, current.playbackProtocolVersion)
+        assertEquals(11, current.playbackProtocolVersion)
         assertTrue(current.currentProtocol)
-        for (previousVersion in listOf(8, 9)) {
+        for (previousVersion in listOf(8, 9, 10)) {
             val historical = current.copy(playbackProtocolVersion = previousVersion)
             val plan = VoiceSpeechPlaybackProtocol.plans(historical).single()
             val currentPlan = VoiceSpeechPlaybackProtocol.plans(current).single()

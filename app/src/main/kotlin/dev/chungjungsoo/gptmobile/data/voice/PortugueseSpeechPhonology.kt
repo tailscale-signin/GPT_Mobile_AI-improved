@@ -126,6 +126,11 @@ internal object PortugueseSpeechPhonology {
         } else {
             silentAfterMid.replace(silentAfterHigh.replace(original, "")) { it.groupValues[1].uppercase() }
         }
+        return preparedWord(spelling)
+    }
+
+    /** Shared acoustic inventory rules after the selected model's own lexical preparation. */
+    internal fun preparedWord(spelling: String): MutableList<Phone> {
         val units = units(spelling)
         val nuclei = nuclei(units)
         val stressed = stressed(spelling, units, nuclei)

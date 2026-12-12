@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -30,22 +31,25 @@ DEPENDENCIES = [
 SOURCE_NAMES = [
     "PortugueseSpeechFrontend.kt", "PortugueseSpeechPhonology.kt", "PortugueseSpeechText.kt",
     "PortugueseSpeechLexicon.kt", "VoicePortugueseProfile.kt", "PortugueseSpeechCatalog.kt",
+    "PortugueseSpeechPhonologyV2.kt", "PortugueseSpeechV2Context.kt", "PortugueseSpeechV2Lexicon.kt",
     "PortugueseSpeechModelStore.kt", "PortugueseSpeechSession.kt", "PortugueseSpeechDurations.kt",
     "PortugueseVoicePhraseEngine.kt", "PortugueseVoicePhraseEngineFactory.kt", "VoicePhraseEngine.kt",
     "VoiceTempoProcessor.kt", "VoiceTimelineTransform.kt", "VoiceStreamFrames.kt",
     "VoiceIncrementalTextMap.kt", "MediaPipeKokoroBucket.kt", "VoiceSpeechBackend.kt",
     "LocalVoiceModelStore.kt", "VoiceInstallObservation.kt", "KokoroModelPack.kt",
-    "KokoroModelVariant.kt", "VoiceSilentWarmup.kt"
+    "KokoroModelVariant.kt", "VoiceSilentWarmup.kt", "PocketCaptionWorkState.kt",
+    "VoicePronunciationOverrides.kt", "VoicePronunciationLocales.kt", "LocalizedVoiceReadings.kt"
 ]
 TEST_NAMES = [
     "PortugueseSpeechFrontendTest.kt", "PortugueseSpeechGoldenVectors.kt",
     "PortugueseSpeechModelStoreTest.kt", "PortugueseVoicePhraseEngineTest.kt",
-    "PortugueseVoicePhraseEngineFactoryTest.kt"
+    "PortugueseVoicePhraseEngineFactoryTest.kt", "PortugueseSpeechFrontendV2Test.kt"
 ]
 EXCERPTS = [
     ("SpeechLanguages.kt", "/** Voice IDs"),
     ("VoiceSpeechExecutionEvidence.kt", "/** Never reads"),
-    ("VoiceStreamingPhrasePlan.kt", "/** Natural SDK")
+    ("VoiceStreamingPhrasePlan.kt", "/** Natural SDK"),
+    ("VoiceLanguageIdentity.kt", "/** Catalog availability")
 ]
 UPSTREAM_COMMIT = "744e42406fd481fbe61f3b67bf8012a7d29cb57a"
 UPSTREAM_HASHES = {
@@ -68,6 +72,7 @@ def main():
     parser.add_argument("--native-dir", required=True, type=Path)
     parser.add_argument("--ort-lib-dir", required=True, type=Path)
     parser.add_argument("--model-assets", required=True, type=Path)
+    parser.add_argument("--enhanced-model-assets", type=Path, help="Optional separately pinned F07/M02 graph, config and model card")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--gradle-cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
     parser.add_argument("--dependency-dir", type=Path, help="Optional flat directory of matching dependency JARs")
@@ -136,10 +141,24 @@ class ActivityManager {
     ]
     sources = [source_dir / name for name in SOURCE_NAMES] + [test_dir / name for name in TEST_NAMES]
     harnesses = [repo / "scripts/validation" / name for name in ("PortugueseAppAdapterHostIntegration.kt", "PortugueseFrontendParity.kt")]
-    bound_sources = sources + java_sources + harnesses + [Path(__file__).resolve()]
+    resource_root = repo / "app/src/main/resources"
+    resources = sorted((resource_root / "voice/portuguese-v2").glob("*"))
+    if not resources or any(not path.is_file() for path in resources):
+        raise RuntimeError("Portuguese V2 pronunciation resources are missing")
+    test_resource_root = repo / "app/src/test/resources"
+    test_resources = [test_resource_root / "voice/portuguese-v2-publisher-vectors.tsv"]
+    bound_sources = sources + java_sources + harnesses + resources + test_resources + [Path(__file__).resolve()]
     source_snapshot = {path: sha256(path) for path in bound_sources}
     java = args.jdk_home / "bin/java"
     run([args.jdk_home / "bin/javac", "--release", "17", "-d", classes] + java_sources, "javac.log")
+    for resource in resources:
+        target = classes / resource.relative_to(resource_root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(resource, target)
+    for resource in test_resources:
+        target = classes / resource.relative_to(test_resource_root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(resource, target)
     libraries = [artifact(*coordinates) for coordinates in DEPENDENCIES]
     compiler_libraries = [artifact("org.jetbrains.kotlin", module, KOTLIN_VERSION) for module in (
         "kotlin-compiler-embeddable", "kotlin-stdlib", "kotlin-script-runtime", "kotlin-daemon-embeddable", "kotlin-build-tools-api"
@@ -210,10 +229,13 @@ class ActivityManager {
     if not args.skip_native:
         env = os.environ.copy()
         env["LD_LIBRARY_PATH"] = str(args.ort_lib_dir.resolve()) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-        run([
+        native_command = [
             java, "-Xcheck:jni", "-Xmx512m", f"-Djava.library.path={args.native_dir.resolve()}", "-cp", classpath,
             "dev.chungjungsoo.gptmobile.data.voice.PortugueseAppAdapterHostIntegration", args.model_assets.resolve(), output / "native.jsonl"
-        ], "native.log", env=env)
+        ]
+        if args.enhanced_model_assets:
+            native_command.append(args.enhanced_model_assets.resolve())
+        run(native_command, "native.log", env=env)
         native_cases = [json.loads(line) for line in (output / "native.jsonl").read_text().splitlines()]
     for path, expected_hash in source_snapshot.items():
         if sha256(path) != expected_hash:
@@ -222,7 +244,7 @@ class ActivityManager {
         if sha256(repo / excerpt["source"]) != excerpt["sourceSha256"]:
             raise RuntimeError("Shared declaration source changed during validation")
     receipt = {
-        "schema": "portuguese-app-adapter-host-validation-v1",
+        "schema": "portuguese-app-adapter-host-validation-v2",
         "scope": "Production frontend, factory, verified installer, engine, model durations, Sonic tempo and stream validation compiled from repository sources; actual JNI/ONNX in native cases.",
         "junit": {"tests": int(unit_result.group(1)), "failures": 0},
         "androidIcuRegex": {"passed": True, "summary": regex_output.strip()},
@@ -235,6 +257,8 @@ class ActivityManager {
         "serializationCompilerPluginSha256": sha256(serialization_plugin),
         "nativeLibrarySha256": None if args.skip_native else sha256(args.native_dir / "libtimed_kokoro.so"),
         "modelSha256": sha256(args.model_assets / "onnx/model.onnx"),
+        "enhancedModelSha256": None if not args.enhanced_model_assets else sha256(args.enhanced_model_assets / "onnx/tiny-voca-pt-pt-2.1.onnx"),
+        "enhancedNativeIntegrationRun": not args.skip_native and args.enhanced_model_assets is not None,
         "cases": native_cases,
         "listeningArtifacts": {"source": "Validated emitted fixed-public-fixture PCM", "format": "WAV PCM16 little-endian", "sampleRate": 24000, "channels": 1},
         "limits": [

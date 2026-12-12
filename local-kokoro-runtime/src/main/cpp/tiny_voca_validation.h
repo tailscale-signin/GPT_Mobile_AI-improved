@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace tiny_voca_portuguese {
@@ -11,6 +12,28 @@ constexpr int kHop = 256;
 constexpr int kMaximumTokens = 128;
 constexpr int kMaximumFrames = 3000;
 constexpr int kVocabularySize = 53;
+
+/** Publisher player mulberry32 / Box-Muller noise; stable across platforms. */
+class OscillatorNoise {
+ public:
+  explicit OscillatorNoise(uint32_t seed) : state_(seed + 0x9e3779b9U) {}
+
+  std::pair<float, float> Pair() {
+    const double radius = std::sqrt(-2.0 * std::log(1.0 - Uniform()));
+    const double angle = 6.2831853071795864769 * Uniform();
+    return {static_cast<float>(radius * std::cos(angle)), static_cast<float>(radius * std::sin(angle))};
+  }
+
+ private:
+  double Uniform() {
+    state_ += 0x6d2b79f5U;
+    uint32_t value = (state_ ^ (state_ >> 15)) * (1U | state_);
+    value = (value + ((value ^ (value >> 7)) * (61U | value))) ^ value;
+    return static_cast<double>(value ^ (value >> 14)) / 4294967296.0;
+  }
+
+  uint32_t state_;
+};
 
 inline void Require(bool condition, const char *code) {
   if (!condition) throw std::runtime_error(code);

@@ -129,22 +129,96 @@ class PortugueseSpeechModelStoreTest {
         assertEquals(1, PortugueseSpeechCatalog.modelVoice("portuguese-m1"))
     }
 
-    private fun fixture(root: File, reads: AtomicInteger = AtomicInteger(), corrupt: String? = null, beforeRead: () -> Unit = {}): PortugueseSpeechModelStore {
+    @Test
+    fun enhancedVoicesUseDistinctPinnedAssetsAndTheirOwnTwoSpeakerGraph() {
+        val assets = PortugueseSpeechModelStore.ENHANCED_MODEL_ASSETS
+        assertEquals(3, assets.size)
+        assertEquals(PortugueseSpeechModelStore.ENHANCED_TOTAL_BYTES, assets.sumOf { it.bytes })
+        assertEquals(PortugueseSpeechModelStore.ENHANCED_MODEL_SHA256, assets.single { it.name == "model.onnx" }.sha256)
+        assertEquals(PortugueseSpeechModelStore.ENHANCED_CONFIG_SHA256, assets.single { it.name == "config.json" }.sha256)
+        assets.forEach { asset ->
+            assertTrue(asset.urls.single().contains("/resolve/${PortugueseSpeechModelStore.ENHANCED_MODEL_REVISION}/"))
+            assertEquals(64, asset.sha256.length)
+        }
+        assertEquals(4, PortugueseSpeechCatalog.VOICES.distinct().size)
+        assertEquals(0, PortugueseSpeechCatalog.modelVoice(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertEquals(1, PortugueseSpeechCatalog.modelVoice(PortugueseSpeechCatalog.ENHANCED_MALE))
+        assertEquals(PortugueseSpeechCatalog.Model.ENHANCED, PortugueseSpeechCatalog.model(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertEquals(PortugueseSpeechCatalog.Model.LEGACY, PortugueseSpeechCatalog.model("portuguese-f3"))
+        assertTrue(runCatching { PortugueseSpeechCatalog.modelVoice("portuguese-f08") }.isFailure)
+    }
+
+    @Test
+    fun enhancedSelectionNeverBorrowsLegacyReadinessOrStartsAnImplicitDownload() = runBlocking {
+        val reads = AtomicInteger()
+        val store = fixture(files.newFolder(), reads, enhanced = true)
+        store.install()
+        assertTrue(store.isReady("portuguese-f3"))
+        assertFalse(store.isReady(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertNull(store.acquire(PortugueseSpeechCatalog.ENHANCED_MALE))
+        assertEquals(3, reads.get())
+        store.install(PortugueseSpeechCatalog.ENHANCED_FEMALE)
+        assertEquals(6, reads.get())
+        assertTrue(store.isReady(PortugueseSpeechCatalog.ENHANCED_MALE))
+        assertTrue(store.isReady("portuguese-m1"))
+        assertFalse(store.modelDirectory() == store.modelDirectory(PortugueseSpeechCatalog.ENHANCED_MALE))
+    }
+
+    @Test
+    fun selectedPackRemovalWaitsForItsNativeLeaseAndKeepsTheOtherVoicesInstalled() = runBlocking {
+        withTimeout(4_000) {
+            val store = fixture(files.newFolder(), enhanced = true)
+            store.install()
+            store.install(PortugueseSpeechCatalog.ENHANCED_FEMALE)
+            val legacy = requireNotNull(store.acquire())
+            val enhanced = requireNotNull(store.acquire(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+            val removing = async(Dispatchers.IO) { store.remove(PortugueseSpeechCatalog.ENHANCED_MALE) }
+            try {
+                delay(50)
+                assertFalse(removing.isCompleted)
+                assertTrue(File(enhanced.directory, "model.onnx").isFile)
+                enhanced.close()
+                removing.await()
+                assertFalse(store.isReady(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+                assertTrue(store.isReady())
+                assertTrue(File(legacy.directory, "model.onnx").isFile)
+            } finally {
+                enhanced.close()
+                legacy.close()
+            }
+        }
+    }
+
+    @Test
+    fun corruptEnhancedWeightsCannotInvalidateOrQualifyTheLegacyPack() = runBlocking {
+        val store = fixture(files.newFolder(), corrupt = "enhanced/model.onnx", enhanced = true)
+        store.install()
+        store.install(PortugueseSpeechCatalog.ENHANCED_FEMALE)
+        assertTrue(store.isReady())
+        assertFalse(store.isReady(PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertEquals(VoiceAssetFailureKind.INTEGRITY, store.stateForVoice(PortugueseSpeechCatalog.ENHANCED_FEMALE).value.failureKind)
+        assertNull(store.acquire(PortugueseSpeechCatalog.ENHANCED_MALE))
+    }
+
+    private fun fixture(root: File, reads: AtomicInteger = AtomicInteger(), corrupt: String? = null, beforeRead: () -> Unit = {}, enhanced: Boolean = false): PortugueseSpeechModelStore {
         val bodies = mapOf("model.onnx" to "theweights".toByteArray(), "config.json" to "configuration".toByteArray(), "MODEL_CARD.md" to "attribution".toByteArray())
         val assets = bodies.map { (name, bytes) -> LocalVoiceAsset(name, bytes.size.toLong(), hash(bytes), listOf("https://models.example/$name")) }
-        return PortugueseSpeechModelStore(
-            LocalVoiceModelStore(root, assets, revision = "test-portuguese", sourceFactory = {
+        fun local(directory: File, prefix: String = "") =
+            LocalVoiceModelStore(directory, assets, revision = "test-portuguese", sourceFactory = {
                 object : LocalVoiceAssetSource {
                     override fun open(url: String): LocalVoiceAssetStream {
                         beforeRead()
                         reads.incrementAndGet()
                         val name = url.substringAfterLast('/')
-                        val bytes = if (name == corrupt) "corruption".toByteArray() else bodies.getValue(name)
+                        val bytes = if (prefix + name == corrupt) "corruption".toByteArray() else bodies.getValue(name)
                         return LocalVoiceAssetStream(ByteArrayInputStream(bytes), bytes.size.toLong())
                     }
                     override fun cancel() = Unit
                 }
             })
+        return PortugueseSpeechModelStore(
+            local(if (enhanced) File(root, "legacy") else root),
+            enhancedStore = if (enhanced) local(File(root, "enhanced"), "enhanced/") else null
         )
     }
 

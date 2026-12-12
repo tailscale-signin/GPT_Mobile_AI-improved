@@ -63,8 +63,9 @@ internal object PortugueseAppAdapterHostIntegration {
     }
 
     @JvmStatic fun main(args: Array<String>) = runBlocking {
-        require(args.size == 2) { "Expected verified model-assets directory and result JSONL path." }
+        require(args.size in 2..3) { "Expected verified legacy assets, result JSONL path and optional verified enhanced assets." }
         val assetsDirectory = File(args[0])
+        val enhancedDirectory = args.getOrNull(2)?.let(::File)
         val output = File(args[1])
         audioDirectory = File(output.absoluteFile.parentFile, "audio").also { it.mkdirs() }
         val temporary = Files.createTempDirectory("portuguese-adapter-").toFile()
@@ -78,6 +79,19 @@ internal object PortugueseAppAdapterHostIntegration {
             verify(file.length() == asset.bytes, "Pinned asset length")
             verify(digest(file.readBytes()) == asset.sha256, "Pinned asset digest")
         }
+        val enhancedAssets = enhancedDirectory?.let { directory ->
+            mapOf(
+                "model.onnx" to File(directory, "onnx/tiny-voca-pt-pt-2.1.onnx"),
+                "config.json" to File(directory, "onnx/tiny-voca-pt-pt-2.1.json"),
+                "MODEL_CARD.md" to File(directory, "README.md")
+            ).also { selected ->
+                for (asset in PortugueseSpeechModelStore.ENHANCED_MODEL_ASSETS) {
+                    val file = selected.getValue(asset.name)
+                    verify(file.length() == asset.bytes, "Enhanced pinned asset length")
+                    verify(digest(file.readBytes()) == asset.sha256, "Enhanced pinned asset digest")
+                }
+            }
+        }
         var reads = 0
         val store = PortugueseSpeechModelStore(
             PortugueseSpeechModelStore.localStore(temporary) {
@@ -89,6 +103,19 @@ internal object PortugueseAppAdapterHostIntegration {
                         return LocalVoiceAssetStream(file.inputStream(), file.length())
                     }
                     override fun cancel() = Unit
+                }
+            },
+            enhancedStore = enhancedAssets?.let { selected ->
+                PortugueseSpeechModelStore.enhancedLocalStore(temporary) {
+                    object : LocalVoiceAssetSource {
+                        override fun open(url: String): LocalVoiceAssetStream {
+                            reads++
+                            val name = PortugueseSpeechModelStore.ENHANCED_MODEL_ASSETS.single { url in it.urls }.name
+                            val file = selected.getValue(name)
+                            return LocalVoiceAssetStream(file.inputStream(), file.length())
+                        }
+                        override fun cancel() = Unit
+                    }
                 }
             }
         )
@@ -166,6 +193,30 @@ internal object PortugueseAppAdapterHostIntegration {
                 val longResult = render("multiple-model-chunks", longer, engine, session, expanded, "portuguese-m1", 1f)
                 verify(longResult.modelChunks > 1, "Multiple bounded JNI calls retain full text and captions")
             }
+            if (enhancedAssets != null) {
+                verify(!store.isReady(PortugueseSpeechCatalog.ENHANCED_FEMALE) && reads == 3, "Legacy pack cannot qualify enhanced voices")
+                store.install(PortugueseSpeechCatalog.ENHANCED_FEMALE)
+                verify(store.isReady(PortugueseSpeechCatalog.ENHANCED_MALE) && reads == 6, "Separate verified enhanced installation")
+                withEngine(store, standard, PortugueseSpeechCatalog.ENHANCED_FEMALE) { engine, session ->
+                    val female = render("v2-mainland-female", text, engine, session, standard, PortugueseSpeechCatalog.ENHANCED_FEMALE, 1f)
+                    val previous = engine.executionEvidence
+                    verify(engine.warmFirstInference(0, 1f), "Enhanced real native warmup")
+                    verify(engine.executionEvidence == previous, "Enhanced warmup preserves reply identity")
+                    engine.selectVoice(PortugueseSpeechCatalog.ENHANCED_MALE)
+                    val male = render("v2-mainland-male", text, engine, session, standard, PortugueseSpeechCatalog.ENHANCED_MALE, 1f)
+                    verify(female.pcmSha256 != male.pcmSha256, "Enhanced speakers produce distinct actual PCM")
+                    verify(runCatching { engine.selectVoice("portuguese-m1") }.isFailure, "Wrong graph speaker change rejected")
+                    val faster = render("v2-mainland-male-speed150", text, engine, session, standard, PortugueseSpeechCatalog.ENHANCED_MALE, 1.5f)
+                    verify(faster.playbackFrames < male.playbackFrames && faster.tokenSha256 == male.tokenSha256, "Enhanced tempo keeps exact phonemes")
+                    render("v2-unicode-numbers-male", "🙂 Cafe\u0301 às 10h30: 12,50 €.", engine, session, standard, PortugueseSpeechCatalog.ENHANCED_MALE, 1f)
+                }
+                withEngine(store, expanded, PortugueseSpeechCatalog.ENHANCED_FEMALE) { engine, session ->
+                    render("v2-experimental-sao-miguel-female", text, engine, session, expanded, PortugueseSpeechCatalog.ENHANCED_FEMALE, 1f)
+                    render("v2-pronunciation-female", "O padeiro põe o bacalhau de molho de véspera.", engine, session, expanded, PortugueseSpeechCatalog.ENHANCED_FEMALE, 1f)
+                }
+                store.remove(PortugueseSpeechCatalog.ENHANCED_MALE)
+                verify(!store.isReady(PortugueseSpeechCatalog.ENHANCED_FEMALE) && store.isReady(), "Enhanced removal preserves original installed voices")
+            }
             store.remove()
             verify(!store.isReady(), "All actual native leases retire before model removal")
             output.parentFile?.mkdirs()
@@ -176,19 +227,23 @@ internal object PortugueseAppAdapterHostIntegration {
         }
     }
 
-    private fun <T> withEngine(store: PortugueseSpeechModelStore, profile: VoicePortugueseProfile, block: (PortugueseVoicePhraseEngine, ObservedSession) -> T): T {
+    private fun <T> withEngine(store: PortugueseSpeechModelStore, profile: VoicePortugueseProfile, voiceId: String = PortugueseSpeechCatalog.DEFAULT_VOICE, block: (PortugueseVoicePhraseEngine, ObservedSession) -> T): T {
         var observed: ObservedSession? = null
-        val factory = PortugueseVoicePhraseEngineFactory(store, portugueseProfile = profile, openSession = { model, threads ->
+        val factory = PortugueseVoicePhraseEngineFactory(store, voiceId, portugueseProfile = profile, openSession = { model, threads ->
             ObservedSession(model, threads).also { observed = it }
         })
         factory.preloadRuntime()
         verify(factory.isReady(), "Factory admits verified installed model")
-        val engine = factory.create(store.modelDirectory(), "", 2) as PortugueseVoicePhraseEngine
+        val engine = factory.create(store.modelDirectory(voiceId), "", 2) as PortugueseVoicePhraseEngine
         return engine.use { block(it, requireNotNull(observed)) }
     }
 
     private fun render(id: String, text: String, engine: PortugueseVoicePhraseEngine, session: ObservedSession, profile: VoicePortugueseProfile, voice: String, speed: Float): Result {
-        val plans = PortugueseSpeechFrontend.planForPlayback(text, profile, TinyVocaPortuguese.MAX_INPUT_TOKENS)
+        val plans = if (PortugueseSpeechCatalog.model(voice) == PortugueseSpeechCatalog.Model.LEGACY) {
+            PortugueseSpeechFrontend.planForPlayback(text, profile, TinyVocaPortuguese.MAX_INPUT_TOKENS)
+        } else {
+            PortugueseSpeechFrontend.planForPlaybackV2(text, profile, TinyVocaPortuguese.MAX_INPUT_TOKENS)
+        }
         val firstCall = session.invocations.size
         val validation = VoiceStreamFrames(text)
         val finalWords = mutableListOf<Pair<Int, Int>>()
@@ -235,7 +290,7 @@ internal object PortugueseAppAdapterHostIntegration {
         verify(sampleCount > 0 && sqrt(squares / sampleCount) > 1e-5, "Non-silent actual PCM")
         val evidence = requireNotNull(engine.executionEvidence)
         verify(evidence.verifiedAudio && evidence.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU, "Successful actual CPU execution evidence")
-        verify(evidence.modelSha256 == PortugueseSpeechModelStore.MODEL_SHA256, "Evidence pins actual model")
+        verify(evidence.modelSha256 == PortugueseSpeechModelStore.modelSha256(voice), "Evidence pins actual model")
         verify(evidence.outputFrames == calls.sumOf { it.frames.toLong() }, "Model frame evidence agrees with JNI")
         verify(engine.executionProgress?.stage == VoiceSpeechStage.READY && engine.executionProgress?.active == false, "Native owner is idle after delivery")
         val tokenHash = MessageDigest.getInstance("SHA-256")

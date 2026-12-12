@@ -91,8 +91,8 @@ internal data class VoiceSpeechCaptionManifest(val hash: String, val spans: Set<
 }
 
 internal object VoiceSpeechPlaybackProtocol {
-    // Version 9 separated caption refinement; version 10 adapts reserve waits to live delivery.
-    const val VERSION = 10
+    // Version 10 adapts reserve waits; version 11 preserves measured clocks across missed probes.
+    const val VERSION = 11
     const val COMPARISON_CACHE_BYTES = 512L * 1024 * 1024
     const val MAX_SAMPLES_PER_BACKEND = 100
     const val MAX_CHUNKS_PER_SAMPLE = 128

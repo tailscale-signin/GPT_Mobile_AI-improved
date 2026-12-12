@@ -7,6 +7,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTimingTest {
+    @Test fun aMissedTimestampProbeCannotSkipAPlayingWordOrHighlightTheNextWordEarly() {
+        val clock = VoicePlaybackClock(1_000)
+        val captions = VoicePcmCaptions()
+        val text = "one two"
+        captions.appendStream(
+            0,
+            text,
+            0,
+            listOf(
+                VoiceStreamCue(0..2, 100, 300, VoiceWordCueProvenance.FORCED_ALIGNMENT, startByte = 0, endByte = 3),
+                VoiceStreamCue(4..6, 400, 600, VoiceWordCueProvenance.FORCED_ALIGNMENT, startByte = 4, endByte = 7)
+            ),
+            1_000
+        )
+        val first = clock.position(500, 100, 1_000_000_000, 1_050_000_000, true)
+        captions.consumed(first.frames)
+        assertEquals(0..2, captions.pocketPresentation(first.frames, alignmentExpected = true)?.cue?.range)
+        val unavailable = clock.position(600, null, null, 1_100_000_000, true)
+        captions.consumed(unavailable.frames)
+        assertEquals(0..2, captions.pocketPresentation(unavailable.frames, alignmentExpected = true)?.cue?.range)
+        val gap = clock.position(700, null, null, 1_250_000_000, true)
+        captions.consumed(gap.frames)
+        val completed = requireNotNull(captions.pocketPresentation(gap.frames, alignmentExpected = true)).cue
+        assertTrue(completed.range.isEmpty())
+        assertEquals(0..2, completed.completedWordRange)
+        val second = clock.position(750, 400, 1_300_000_000, 1_350_000_000, true)
+        captions.consumed(second.frames)
+        assertEquals(4..6, captions.pocketPresentation(second.frames, alignmentExpected = true)?.cue?.range)
+    }
+
     @Test fun pocketNegativeCalibrationCannotConsumeUnplayedCuesOrStarveItsFallback() {
         val captions = VoicePcmCaptions()
         val text = "one two"

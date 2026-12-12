@@ -19,6 +19,28 @@ template <class Action> void Reject(const char *code, Action action) {
 }
 
 int main() {
+  // Independently evaluated publisher JavaScript mulberry32 / Box-Muller
+  // output. The v2 waveform input must retain noise, not a zero tensor.
+  const float reference[] = {0.74176538f, 0.58214480f, 1.30486965f, -0.73956990f,
+                             -0.14579916f, 0.43928519f, -0.21998005f, 0.04716577f};
+  OscillatorNoise first(0), replay(0), different(1);
+  for (size_t i = 0; i < 8; i += 2) {
+    const auto pair = first.Pair(), same = replay.Pair();
+    Check(std::abs(pair.first - reference[i]) < 1e-7f && std::abs(pair.second - reference[i + 1]) < 1e-7f);
+    Check(pair == same);
+    ++checks;
+  }
+  Check(different.Pair().first != reference[0]);
+  ++checks;
+  double sum = 0, squares = 0;
+  for (int i = 0; i < 50000; ++i) {
+    const auto pair = first.Pair();
+    Check(std::isfinite(pair.first) && std::isfinite(pair.second));
+    sum += pair.first + pair.second;
+    squares += pair.first * pair.first + pair.second * pair.second;
+  }
+  Check(std::abs(sum / 100000) < .02 && std::abs(squares / 100000 - 1) < .02);
+  ++checks;
   const std::vector<int64_t> valid{1, 44, 32, 41, 6, 2};
   const std::vector<int64_t> stress{0, 0, 0, 1, 0, 0};
   ValidateInput(valid, stress, 0);

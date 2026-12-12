@@ -27,11 +27,11 @@ internal fun PortugueseSpeechModelCard(state: LocalVoiceModelState?, enabled: Bo
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Portuguese · Portugal", style = MaterialTheme.typography.titleMedium)
-            Text("Female and male local voices for replies and spoken translation. São Miguel pronunciation is experimental.", style = MaterialTheme.typography.bodySmall)
+            Text("F07 adds a husky female voice and M02 a deep male voice. The original F3 and M1 voices remain available. São Miguel pronunciation is experimental.", style = MaterialTheme.typography.bodySmall)
             when (current.status) {
                 LocalVoiceModelStatus.READY -> {
-                    Text("Voice pack installed and verified", color = MaterialTheme.colorScheme.primary)
-                    TextButton(onClick = remove, enabled = enabled, modifier = Modifier.testTag("remove_portuguese_speech")) { Text("Remove Portuguese voices") }
+                    Text("Selected voice pack installed and verified", color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = remove, enabled = enabled, modifier = Modifier.testTag("remove_portuguese_speech")) { Text("Remove selected Portuguese voices") }
                 }
                 LocalVoiceModelStatus.CHECKING -> Text("Checking Portuguese voices…")
                 LocalVoiceModelStatus.DOWNLOADING -> {
@@ -41,7 +41,7 @@ internal fun PortugueseSpeechModelCard(state: LocalVoiceModelState?, enabled: Bo
                 LocalVoiceModelStatus.NOT_INSTALLED, LocalVoiceModelStatus.FAILED -> {
                     val size = if (current.totalBytes > 0) " · ${(current.totalBytes + 524_288) / 1_048_576} MiB" else ""
                     Button(onClick = install, enabled = enabled, modifier = Modifier.testTag("download_portuguese_speech")) {
-                        Text((if (current.status == LocalVoiceModelStatus.FAILED) "Retry Portuguese voices" else "Download Portuguese voices") + size)
+                        Text((if (current.status == LocalVoiceModelStatus.FAILED) "Retry selected Portuguese voices" else "Download selected Portuguese voices") + size)
                     }
                 }
             }

@@ -214,7 +214,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt",
@@ -242,7 +243,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClockTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -262,7 +264,8 @@
         "Repo warmup yields to playback/capture/native work, including cancelled owners awaiting retirement.",
         "Acoustic refinement retains SDK estimates when cold/missing/failed/late; estimates never qualify acoustic accuracy.",
         "Validate source/range/Unicode before cursor changes. Only authorized fallback resets mapping; retired routes cannot publish.",
-        "Playback receipts bind the original assistant revision and ownership fence; output timing can establish presented content but never prove human hearing. Estimated captions are not playback evidence."
+        "Playback receipts bind the original assistant revision and ownership fence; output timing can establish presented content but never prove human hearing. Estimated captions are not playback evidence.",
+        "Keep valid same-route audio timestamp anchors through transient probe failures; reject regressive anchors and clear on pause/refill/route change. Playback protocol 11 invalidates older timing qualification."
       ],
       "routing": {
         "role": "presentation",
@@ -4279,7 +4282,7 @@
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
         "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
-        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v13-final-coalescing invalidate older qualification.",
+        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 11/capture v13-final-coalescing invalidate older qualification.",
         "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected.",
         "Final refinement needs confirmed untruncated source and true PCM endpoints within eight words/128 UTF-16 characters/eight seconds. One bounded request; rejected final retains verified partial cues, accepted final cannot be downgraded by older results.",
         "Terminal reserve-yield retry runs once on the original playback/privacy owner with no fresher window; cancel/supersession zero PCM.",
@@ -4370,7 +4373,12 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngine.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
+        "local-kokoro-runtime/src/main/cpp/tiny_voca_portuguese.cpp"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfileTest.kt",
@@ -4380,7 +4388,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactoryTest.kt",
         "scripts/tests/test_portuguese_speech_native.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlaybackTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlaybackTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendV2Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PortugueseReplayModelAvailabilityTest.kt"
       ],
       "commands": [
         "python3 -m unittest scripts.tests.test_azorean_pronunciation_profile scripts.tests.test_azorean_dialect_bridge scripts.tests.test_azorean_bridge_evaluation scripts.tests.test_azorean_voice_reference"
@@ -4392,11 +4402,12 @@
       ],
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
-        "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
+        "Pinned local CPU speech: retained F3/M1 with original frontend; separate F07/M02 wave-head graph and 0.4.6 frontend; bounded phrases, duration captions, one Sonic tempo owner.",
         "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
-        "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."
+        "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked.",
+        "Each selected voice binds graph, frontend, verified pack readiness and native lease; installing or removing one generation cannot authorize the other. No saved voice migration."
       ],
       "routing": {
         "role": "user_control",

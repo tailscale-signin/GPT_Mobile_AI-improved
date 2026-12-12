@@ -1,0 +1,21 @@
+{
+  "schema": "portuguese-replay-availability-host-v1",
+  "scope": "Exact production helper declaration compiled with actual production catalogue/model state classes from source-bound adapter validation; normal JUnit class. No full Android/Compose/lifecycle execution.",
+  "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
+  "sourceSha256": "a0622a3aafcc61a29d0126ee4a42e2de072d5610a9c3ec63f4beec0b97706fec",
+  "declarationSha256": "196b5ca4cdfb81838e8cd192894ab3996e0389c4455ee6e1c35053d2e45e14f8",
+  "compiledHelperSha256": "f39a1b5ce2cf881d3c02677fdb718d214969880fa005660f8bcddac9997f99cf",
+  "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PortugueseReplayModelAvailabilityTest.kt",
+  "testSha256": "d34a0431dffb3005fdf8dacb56c3318d943e126c4bdccc7b9a316c6c7bd8a3e6",
+  "productionDependencyReceiptSha256": "fb064858ffc376c29d89e437be97c4ef3cdc7612bd2dfdd69697432b94eb13c7",
+  "junit": {
+    "tests": 5,
+    "failures": 0
+  },
+  "negativeControl": {
+    "description": "Previous selected-pack-only replay gate",
+    "tests": 5,
+    "failures": 4,
+    "expectedExit": 1
+  }
+}

@@ -54,6 +54,8 @@ fun LicenseScreen(
                 "kokoro-sherpa-onnx-NOTICES",
                 "tiny-voca-portuguese-LICENSE",
                 "tiny-voca-portuguese-NOTICE",
+                "pronuncia-v2-NOTICE",
+                "pronuncia-v2-tables-MPL-1.1",
                 "mediapipe-speech-models-NOTICES",
                 "streaming-asr-NOTICES",
                 "recognition-models-NOTICES"

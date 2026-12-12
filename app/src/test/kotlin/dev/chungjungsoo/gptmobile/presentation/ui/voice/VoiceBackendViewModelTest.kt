@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceBackendCapabilityStore
@@ -63,6 +64,58 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceBackendViewModelTest {
+    @Test fun enhancedPortugueseSelectionKeepsSavedIdentityAndUsesOnlyItsOwnPack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        try {
+            val disk = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            disk.edit().putString("backend", VoiceSpeechBackend.PORTUGUESE_CPU.name).putString("portuguese_voice", "portuguese-m1").commit()
+            val preferences = VoiceBackendPreferenceStore({ disk }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
+            val legacy = MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.READY))
+            val enhanced = MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+            every { portuguese.state } returns legacy
+            every { portuguese.enhancedState } returns enhanced
+            every { portuguese.isReady(any()) } answers {
+                if (firstArg<String>() in listOf("portuguese-f3", "portuguese-m1")) true else enhanced.value.status == LocalVoiceModelStatus.READY
+            }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createPortugueseStore = { portuguese })
+            owners.put("voice", model)
+            runCurrent()
+            assertTrue(model.state.value.factory.isReady())
+            model.selectStreamingVoice(PortugueseSpeechCatalog.ENHANCED_FEMALE)
+            runCurrent()
+            assertEquals(PortugueseSpeechCatalog.ENHANCED_FEMALE, disk.getString("portuguese_voice", null))
+            assertEquals(LocalVoiceModelStatus.NOT_INSTALLED, model.state.value.portugueseModel?.status)
+            assertFalse(model.state.value.factory.isReady())
+            assertFalse(model.state.value.translationModelReady("pt-PT", PortugueseSpeechCatalog.ENHANCED_MALE))
+            assertTrue(model.state.value.translationModelReady("pt-PT", "portuguese-m1"))
+            coVerify(exactly = 0) { portuguese.install(any()) }
+            model.installPortugueseModel()
+            runCurrent()
+            coVerify(exactly = 1) { portuguese.install(PortugueseSpeechCatalog.ENHANCED_FEMALE) }
+            enhanced.value = LocalVoiceModelState(LocalVoiceModelStatus.READY)
+            runCurrent()
+            assertTrue(model.state.value.factory.isReady())
+            assertTrue(model.state.value.translationModelReady("pt-PT", PortugueseSpeechCatalog.ENHANCED_MALE))
+            val restored = VoiceBackendPreferenceStore({ disk }, applicationScope)
+            runCurrent()
+            assertEquals(PortugueseSpeechCatalog.ENHANCED_FEMALE, restored.state.value?.value?.portugueseVoiceId)
+            model.selectStreamingVoice("portuguese-m1")
+            runCurrent()
+            assertEquals("portuguese-m1", disk.getString("portuguese_voice", null))
+            assertTrue(model.state.value.factory.isReady())
+        } finally {
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun portugueseVoiceAndProfileSurvivePreparationSupersessionWithoutDoubleApplyingTempo() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -76,7 +129,9 @@ class VoiceBackendViewModelTest {
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
             val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
             every { portuguese.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.READY))
-            every { portuguese.isReady() } returns true
+            every { portuguese.enhancedState } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+            every { portuguese.stateForVoice(any()) } returns portuguese.state
+            every { portuguese.isReady(any()) } returns true
             val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createPortugueseStore = { portuguese })
             owners.put("voice", model)
             runCurrent()
@@ -128,6 +183,7 @@ class VoiceBackendViewModelTest {
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
             val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
             every { portuguese.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+            every { portuguese.enhancedState } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
             coEvery { portuguese.install() } coAnswers {
                 withContext(NonCancellable) { finish.await() }
                 Unit

@@ -23,6 +23,15 @@ MODEL = {
     "sha256": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
 }
 MODEL["url"] = f"https://huggingface.co/{MODEL['repository']}/resolve/{MODEL['revision']}/{MODEL['path']}"
+MODEL_V2 = {
+    "repository": "joserui/tiny-voca-pt-pt",
+    "revision": "faba20309ed835125782d9fd72f70de0c0da9a63",
+    "path": "onnx/tiny-voca-pt-pt-2.1.onnx",
+    "bytes": 41277639,
+    "sha256": "5e535a01cd7690cd7525e408257f6e304b9f0506705ba201f92c4331f584209a",
+}
+MODEL_V2["url"] = f"https://huggingface.co/{MODEL_V2['repository']}/resolve/{MODEL_V2['revision']}/{MODEL_V2['path']}"
+MODELS = {"legacy": MODEL, "v2": MODEL_V2}
 ORT_VERSION = "1.31.0"
 ORT_BYTES = 33681529
 ORT_SHA256 = "61a8998759a71ac0af7ab504e4f0b4e09766d9051c32d4b1e9b6e619a46313bd"
@@ -55,16 +64,16 @@ def verify(path, size, sha256):
     return path.resolve()
 
 
-def download_model(path):
-    request = urllib.request.Request(MODEL["url"], headers={"User-Agent": "GPT-Mobile-Portuguese-Native-Qualification/1"})
+def download_model(path, model=MODEL):
+    request = urllib.request.Request(model["url"], headers={"User-Agent": "GPT-Mobile-Portuguese-Native-Qualification/2"})
     with urllib.request.urlopen(request, timeout=60) as response, path.open("xb") as output:
         total = 0
         while chunk := response.read(1024 * 1024):
             total += len(chunk)
-            if total > MODEL["bytes"]:
+            if total > model["bytes"]:
                 raise ValueError("Portuguese model download exceeded its pinned byte count")
             output.write(chunk)
-    return verify(path, MODEL["bytes"], MODEL["sha256"])
+    return verify(path, model["bytes"], model["sha256"])
 
 
 def read_fixture(path):
@@ -149,7 +158,9 @@ def main():
     parser.add_argument("--jdk", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New evidence directory; existing directories are rejected")
     parser.add_argument("--model", type=Path, help="Previously downloaded pinned model; otherwise download the immutable revision")
+    parser.add_argument("--model-family", choices=tuple(MODELS), default="legacy", help="Select the exact legacy F3/M1 or v2 F07/M02 model pin")
     args = parser.parse_args()
+    selected_model = MODELS[args.model_family]
     if args.output.exists() or args.output.is_symlink():
         raise ValueError("Native Portuguese evidence output must be a new directory")
     library = args.native_library_dir / "libtimed_kokoro.so"
@@ -166,7 +177,10 @@ def main():
         "schema": "portuguese-native-speech-validation-v1",
         "scope": "actual production Java/JNI CPU inference; no Android device or accent listening qualification",
         "status": "RUNNING",
-        "model": MODEL,
+        "model": selected_model,
+        "modelFamily": args.model_family,
+        "voices": ["F3", "M1"] if args.model_family == "legacy" else ["F07", "M02"],
+        "prosody": "neutral native model pitch; v2 learned wave heads enabled; external publisher question-rise/boost not applied",
         "runtime": {"version": ORT_VERSION, "sha256": ORT_SHA256, "bytes": ORT_BYTES,
                     "publisherArchiveSha256": ORT_ARCHIVE_SHA256, "provider": "CPUExecutionProvider"},
         "nativeLibrarySha256": digest(library),
@@ -182,7 +196,7 @@ def main():
     }
     temporary_model = stage / "model.onnx"
     try:
-        model = verify(args.model, MODEL["bytes"], MODEL["sha256"]) if args.model else download_model(temporary_model)
+        model = verify(args.model, selected_model["bytes"], selected_model["sha256"]) if args.model else download_model(temporary_model, selected_model)
         classes = stage / "classes"
         classes.mkdir()
         with (stage / "javac.log").open("w") as log:

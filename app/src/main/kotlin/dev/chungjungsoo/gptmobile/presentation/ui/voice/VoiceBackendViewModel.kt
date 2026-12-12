@@ -56,6 +56,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -80,8 +81,38 @@ internal data class VoiceBackendSettings(
     val removingCompiledPocket: Boolean = false,
     val pocketPortugalModel: LocalVoiceModelState? = null,
     val portugueseModel: LocalVoiceModelState? = null,
+    val portugueseModels: Map<String, LocalVoiceModelState> = emptyMap(),
     val removingPortugueseModel: Boolean = false
 )
+
+/** The transcript can offer replay when a saved voice's pack remains installed. */
+internal fun portugueseReplayPackAvailable(models: Map<String, LocalVoiceModelState>, legacy: LocalVoiceModelState?): Boolean =
+    if (models.isEmpty()) {
+        legacy?.status == LocalVoiceModelStatus.READY
+    } else {
+        PortugueseSpeechCatalog.VOICES.any { models[it]?.status == LocalVoiceModelStatus.READY }
+    }
+
+/** A legacy installed pack cannot make a different graph's voice appear ready. */
+internal fun VoiceBackendSettings.portugueseModelForVoice(voiceId: String): LocalVoiceModelState? =
+    portugueseModels[voiceId] ?: portugueseModel.takeIf {
+        portugueseModels.isEmpty() &&
+            voiceId in PortugueseSpeechCatalog.VOICES &&
+            PortugueseSpeechCatalog.model(voiceId) == PortugueseSpeechCatalog.Model.LEGACY
+    }
+
+internal fun portugueseSettingsVoiceId(translationMode: Boolean, pair: VoiceTranslationPair, ordinaryVoiceId: String): String {
+    val selected = if (!translationMode) {
+        ordinaryVoiceId
+    } else if (pair.baseLanguage == "pt-PT") {
+        pair.baseVoiceId
+    } else if (pair.translationLanguage == "pt-PT") {
+        pair.translationVoiceId
+    } else {
+        ordinaryVoiceId
+    }
+    return selected.takeIf { it in PortugueseSpeechCatalog.VOICES } ?: ordinaryVoiceId
+}
 
 internal fun VoiceSpeechBackend.streamingEngine(): MediaPipeSpeechEngine? = when (this) {
     VoiceSpeechBackend.LITERT_KOKORO_CPU, VoiceSpeechBackend.LITERT_KOKORO_GPU, VoiceSpeechBackend.LITERT_KOKORO_NPU -> MediaPipeSpeechEngine.KOKORO
@@ -159,7 +190,7 @@ internal fun VoiceBackendSettings.translationModelReady(language: String, voiceI
     if (voiceId == PocketPortugal.VOICE) {
         pocketPortugalModel?.status == LocalVoiceModelStatus.READY
     } else if (VoiceReplyLanguages.canonicalLanguage(language) == "pt-PT") {
-        portugueseModel?.status == LocalVoiceModelStatus.READY
+        portugueseModelForVoice(voiceId ?: PortugueseSpeechCatalog.DEFAULT_VOICE)?.status == LocalVoiceModelStatus.READY
     } else {
         streamingModels[MediaPipeSpeechEngine.POCKET_MULTILINGUAL]?.status == LocalVoiceModelStatus.READY
     }
@@ -345,8 +376,8 @@ internal class VoiceBackendViewModel internal constructor(
             val models = portugueseModels()
             val profile = portugueseProfile.normalized()
             return withContext(io) {
-                if (models.state.value.status != LocalVoiceModelStatus.DOWNLOADING) models.refresh(forceVerification = false)
-                if (!models.isReady()) throw IOException("Download the Portuguese (Portugal) voice pack in Language settings, then retry the saved text.")
+                if (models.stateForVoice(voiceId).value.status != LocalVoiceModelStatus.DOWNLOADING) models.refreshVoice(voiceId, forceVerification = false)
+                if (!models.isReady(voiceId)) throw IOException("Download the selected Portuguese (Portugal) voice pack in Language settings, then retry the saved text.")
                 PortugueseVoicePhraseEngineFactory(models, voiceId, profile)
             }
         }
@@ -399,7 +430,16 @@ internal class VoiceBackendViewModel internal constructor(
         streamingStoreLock.withLock {
             portugueseStore ?: withContext(io) { createPortugueseStore(context) }.also { store ->
                 portugueseStore = store
-                viewModelScope.launch { store.state.collect { model -> mutable.value = mutable.value.copy(portugueseModel = model) } }
+                viewModelScope.launch {
+                    combine(store.state, store.enhancedState, preferences.state) { legacy, enhanced, preference ->
+                        val models = PortugueseSpeechCatalog.VOICES.associateWith { voiceId ->
+                            if (PortugueseSpeechCatalog.model(voiceId) == PortugueseSpeechCatalog.Model.LEGACY) legacy else enhanced
+                        }
+                        models to models[preference?.value?.portugueseVoiceId ?: PortugueseSpeechCatalog.DEFAULT_VOICE]
+                    }.collect { (models, selected) ->
+                        mutable.value = mutable.value.copy(portugueseModel = selected, portugueseModels = models)
+                    }
+                }
                 viewModelScope.launch { store.refresh(forceVerification = false) }
             }
         }
@@ -408,13 +448,16 @@ internal class VoiceBackendViewModel internal constructor(
     fun refreshPortugueseModel() {
         viewModelScope.launch {
             val models = portugueseModels()
-            if (models.state.value.status != LocalVoiceModelStatus.DOWNLOADING) models.refresh(forceVerification = false)
+            if (models.state.value.status != LocalVoiceModelStatus.DOWNLOADING && models.enhancedState.value.status != LocalVoiceModelStatus.DOWNLOADING) models.refresh(forceVerification = false)
         }
     }
 
-    fun installPortugueseModel() {
+    fun installPortugueseModel() = installPortugueseVoiceModel(selectedPortugueseVoiceId())
+
+    fun installPortugueseVoiceModel(voiceId: String) {
+        if (voiceId !in PortugueseSpeechCatalog.VOICES) return
         if (portugueseInstall?.isCompleted == false || portugueseRemoval?.isCompleted == false) return
-        portugueseInstall = viewModelScope.launch { portugueseModels().install() }
+        portugueseInstall = viewModelScope.launch { portugueseModels().install(voiceId) }
     }
 
     fun cancelPortugueseModel() {
@@ -423,7 +466,10 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     /** Playback must retire first; the store also keeps every acquired native lease. */
-    fun removePortugueseModel() {
+    fun removePortugueseModel() = removePortugueseVoiceModel(selectedPortugueseVoiceId())
+
+    fun removePortugueseVoiceModel(voiceId: String) {
+        if (voiceId !in PortugueseSpeechCatalog.VOICES) return
         if (portugueseRemoval?.isCompleted == false) return
         val installing = portugueseInstall
         cancelPortugueseModel()
@@ -431,7 +477,7 @@ internal class VoiceBackendViewModel internal constructor(
         portugueseRemoval = viewModelScope.launch {
             try {
                 installing?.join()
-                portugueseModels().remove()
+                portugueseModels().remove(voiceId)
             } finally {
                 mutable.value = mutable.value.copy(removingPortugueseModel = false)
             }

@@ -2,7 +2,7 @@ package dev.melo.kokoro;
 
 /** Pinned European Portuguese CPU synthesis with the model's own token durations. */
 public final class TinyVocaPortuguese implements AutoCloseable {
-    public static final String RUNTIME_ID = "ort1.31-tiny-voca-pt-pt-cpu-v1";
+    public static final String RUNTIME_ID = "ort1.31-tiny-voca-pt-pt-cpu-v2";
     public static final int SAMPLE_RATE = 24000;
     public static final int HOP = 256;
     /** Mobile phrase admission is deliberately smaller than the model's 512-token limit. */
@@ -41,7 +41,9 @@ public final class TinyVocaPortuguese implements AutoCloseable {
     }
 
     /**
-     * F3 is speaker 0; M1 is speaker 1. The model's speed and pitch inputs stay neutral.
+     * Legacy: F3 is speaker 0 and M1 is speaker 1. V2: F07 is 0 and M02 is 1.
+     * The owner binds the selected voice to its verified model before opening a session.
+     * The model's speed and pitch inputs stay neutral; v2 runs its learned wave heads.
      * Playback speed is applied by the app's pitch-preserving PCM tempo path.
      */
     public synchronized Audio generate(long[] tokens, long[] stress, int speaker) {

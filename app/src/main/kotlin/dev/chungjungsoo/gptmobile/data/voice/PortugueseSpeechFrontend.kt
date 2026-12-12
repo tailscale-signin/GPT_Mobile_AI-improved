@@ -19,6 +19,8 @@ internal object PortugueseSpeechFrontend {
     const val VERSION = "pronuncia-pt-0.2.0-kotlin-1"
     const val UPSTREAM_COMMIT = "744e42406fd481fbe61f3b67bf8012a7d29cb57a"
     const val MODEL_FRONTEND_FINGERPRINT = "5a15e081f3d834a1b59f294b174a78f6797c14c84dabb2f434e31fe7df070b31"
+    const val V2_VERSION = "pronuncia-pt-0.4.6-kotlin-1"
+    const val V2_UPSTREAM_COMMIT = "fd2e21827959961551d08c158453f70aca65ab57"
     const val MAX_REQUEST_TOKENS = 128
     const val MAX_MODEL_TOKENS = 512
 
@@ -86,12 +88,28 @@ internal object PortugueseSpeechFrontend {
     fun planForPlayback(text: String, profile: VoicePortugueseProfile, maxTokens: Int): List<Encoded> =
         planInternal(text, profile, maxTokens, naturalProsody = true)
 
-    private fun planInternal(text: String, profile: VoicePortugueseProfile, maxTokens: Int, naturalProsody: Boolean): List<Encoded> {
+    /** Enhanced F07/M02 voices use their own pronunciation rules and tables. Legacy voices keep 0.2.0. */
+    fun planV2(
+        text: String,
+        profile: VoicePortugueseProfile = VoicePortugueseProfile(),
+        maxTokens: Int = MAX_REQUEST_TOKENS
+    ): List<Encoded> = planInternal(text, profile, maxTokens, naturalProsody = false, enhanced = true)
+
+    fun planForPlaybackV2(text: String, profile: VoicePortugueseProfile, maxTokens: Int): List<Encoded> =
+        planInternal(text, profile, maxTokens, naturalProsody = true, enhanced = true)
+
+    private fun planInternal(
+        text: String,
+        profile: VoicePortugueseProfile,
+        maxTokens: Int,
+        naturalProsody: Boolean,
+        enhanced: Boolean = false
+    ): List<Encoded> {
         require(maxTokens in 3..MAX_MODEL_TOKENS) { "Portuguese speech token budget must be between 3 and $MAX_MODEL_TOKENS." }
         val mapped = PortugueseSpeechText.normalize(text)
         val byteOffsets = utf8Offsets(text)
-        val pieces = pieces(mapped, byteOffsets)
-        resolveContext(pieces.filterIsInstance<SpokenWord>())
+        val pieces = pieces(mapped, byteOffsets, enhanced)
+        resolveContext(pieces.filterIsInstance<SpokenWord>(), enhanced)
         val normalizedProfile = profile.normalized()
         pieces.filterIsInstance<SpokenWord>().forEach { adapt(it, normalizedProfile) }
         val groups = groups(pieces, naturalProsody)
@@ -149,7 +167,7 @@ internal object PortugueseSpeechFrontend {
         return result
     }
 
-    private fun pieces(mapped: PortugueseSpeechText.Mapped, byteOffsets: IntArray): List<Piece> {
+    private fun pieces(mapped: PortugueseSpeechText.Mapped, byteOffsets: IntArray, enhanced: Boolean): List<Piece> {
         val result = mutableListOf<Piece>()
         var cursor = 0
         var segment = 0
@@ -165,7 +183,7 @@ internal object PortugueseSpeechFrontend {
                     spelling,
                     Word(byteOffsets[source.first], byteOffsets[source.last + 1]),
                     segment,
-                    PortugueseSpeechPhonology.word(spelling)
+                    if (enhanced) PortugueseSpeechPhonologyV2.word(spelling) else PortugueseSpeechPhonology.word(spelling)
                 )
             }
         }
@@ -183,9 +201,19 @@ internal object PortugueseSpeechFrontend {
 
     private fun isLetter(char: Char): Boolean = char in 'a'..'z' || char in 'à'..'ü'
 
-    private fun resolveContext(words: List<SpokenWord>) {
+    private fun resolveContext(words: List<SpokenWord>, enhanced: Boolean) {
+        val spellings = if (enhanced) words.map { it.spelling } else emptyList()
         for ((index, word) in words.withIndex()) {
-            if (word.spelling == "leste" && index > 0 && words[index - 1].spelling in eastPrepositions) {
+            if (enhanced) {
+                if (PortugueseSpeechV2Context.opensVowel(spellings, index)) {
+                    for (phoneIndex in word.phones.indices) {
+                        val phone = word.phones[phoneIndex]
+                        if (phone.stress != 0 && phone.symbol in setOf("e", "o")) {
+                            word.phones[phoneIndex] = phone.copy(symbol = if (phone.symbol == "e") "ɛ" else "ɔ")
+                        }
+                    }
+                }
+            } else if (word.spelling == "leste" && index > 0 && words[index - 1].spelling in eastPrepositions) {
                 for (phoneIndex in word.phones.indices) {
                     val phone = word.phones[phoneIndex]
                     if (phone.symbol == "e" && phone.stress != 0) word.phones[phoneIndex] = phone.copy(symbol = "ɛ")

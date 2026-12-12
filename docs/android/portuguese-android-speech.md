@@ -1,7 +1,8 @@
 # Portuguese and experimental São Miguel speech in Android
 
 The app has a dedicated **Portuguese · Portugal and São Miguel · CPU** backend.
-It generates European Portuguese speech locally with two designed voices,
+It generates European Portuguese speech locally with four designed voices:
+**Female · F07 · Husky**, **Male · M02 · Deep**, and the retained
 **Female · F3** and **Male · M1**. The same backend serves ordinary voice replies
 and the Portuguese destination of paired translation. It is independent of the
 older desktop Piper bridge and does not need reference recordings to run.
@@ -16,10 +17,11 @@ vowels cannot be implemented faithfully with these assets.
 
 1. Open voice mode and its language/settings controls. Select **Portuguese
    (Portugal)** for replies or for one side of a translation pair.
-2. Select **Download Portuguese voices**. The optional pack is 21,373,686 bytes
-   (about 20.4 MiB). Wait for **Voice pack installed and verified**. Both voices
-   share this pack.
-3. Choose **Female · F3** or **Male · M1** and enable spoken output. An existing
+2. Choose a voice and select **Download Portuguese voices**. F07/M02 share the
+   new optional 41,293,058-byte pack (about 39.4 MiB); F3/M1 retain their original
+   21,373,686-byte pack (about 20.4 MiB). Wait for **Voice pack installed and verified**
+   for that selected voice. Installing one generation does not make the other ready.
+3. Enable spoken output. An existing
    explicit text-only preference remains text-only until you change it.
 4. For the regional pronunciation, choose **Azores → São Miguel** and select
    **Mainland**, **Light**, or **Expanded**. Other islands retain their selected
@@ -61,6 +63,34 @@ presented as a measured native pronunciation.
 
 ## Model and frontend
 
+### New F07 and M02 voices
+
+F07 and M02 use the publisher's **tiny-voca PT-PT 2.1.1** release: the 2.1
+ONNX weights, per-speaker learned waveform heads, and the 0.4.6 pronunciation
+frontend. Both are designed Lisbon Portuguese voices. They are separately
+selectable speakers, and do not replace a saved F3/M1 identity.
+
+- Model revision: `faba20309ed835125782d9fd72f70de0c0da9a63`.
+- Model file: `onnx/tiny-voca-pt-pt-2.1.onnx`, 41,277,639 bytes.
+- ONNX SHA-256: `5e535a01cd7690cd7525e408257f6e304b9f0506705ba201f92c4331f584209a`.
+- Frontend source: [`fd2e21827959961551d08c158453f70aca65ab57`](https://github.com/joseruimemory/tiny-voca-pt-pt/tree/fd2e21827959961551d08c158453f70aca65ab57), pronuncia-pt 0.4.6.
+- Source spelling tables remain byte-for-byte pinned. Natura-derived spelling
+  data uses MPL 1.1; the model, code and other tables retain their publisher's
+  Apache 2.0 notices. Both notices are available in the app's licenses screen.
+- The native adapter supplies the publisher's Gaussian oscillator-noise input
+  and runs the embedded waveform heads. Playback speed remains owned by Sonic.
+  The publisher browser's optional multi-pass question-rise and male-ending
+  reinforcement are not applied; this implementation uses neutral model pitch.
+
+The new frontend includes context-sensitive pronunciation of words such as
+`molho`, `colher` and `sede`, and the publisher's updated spelling and vowel
+tables. It retains the original displayed word ranges for captions, including
+number expansions and Unicode accents. Saved F3/M1 replies continue through
+their original frontend and model. The existing São Miguel experiment is
+available for all four voices, with the same limited scope described above.
+
+### Retained F3 and M1 voices
+
 - Publisher: [tiny-voca-pt-pt](https://huggingface.co/joserui/tiny-voca-pt-pt).
 - Model revision: `9d547821151d1f009eada6f49b5be73af77ae245`.
 - ONNX SHA-256: `bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88`.
@@ -72,15 +102,15 @@ presented as a measured native pronunciation.
 - License: Apache 2.0; publisher LICENSE and NOTICE are retained in app assets
   and exposed by the existing licenses screen.
 
-The publisher describes two designed voices rather than speaker clones. The
+The publisher describes designed voices rather than speaker clones. The
 user's videos and uploads were not used to condition or train this model. The
 [model audit](../audits/portuguese-android-speech-model.json) records immutable
 asset sizes, publisher identities, license sources and implementation bounds.
 
 ## Installation and inference lifecycle
 
-`PortugueseSpeechModelStore` uses the existing shared verified-download store.
-It checks all three pinned files before readiness, installs atomically, supports
+`PortugueseSpeechModelStore` uses one existing verified-download store per model
+generation. It checks all three pinned files before that generation's readiness, installs atomically, supports
 explicit cancellation/removal, and holds a verified asset lease while a native
 session is alive. Inspecting a missing pack or trying to speak does not silently
 download it. Shared leases prevent removal of an active model; corruption or
@@ -134,7 +164,10 @@ The reporting service negotiates the new Portuguese enum capability explicitly.
 
 ## Verification and remaining qualification
 
-The implementation includes actual model execution, not only interface mocks:
+The [December 11 update](../repairs/portuguese-voices-caption-clock-2026-12-11.md)
+records current dual-generation source-bound tests, full v2 pronunciation parity
+and the caption clock repair. The following counts describe the retained
+**November 28 baseline** and do not qualify later changed source by themselves:
 
 - The native Java → JNI → ORT test generated **24 WAV files across both voices**
   and passed **179 assertions**, including cancellation, reset, reuse and active

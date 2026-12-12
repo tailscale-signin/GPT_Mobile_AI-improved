@@ -564,6 +564,10 @@ private fun VoiceChatSessionScreen(
     }
     var translationMode by transientState.translationMode
     var translationPair by transientState.translationPair
+    val portugueseSettingsVoice = portugueseSettingsVoiceId(translationMode, translationPair, backendOwner.selectedPortugueseVoiceId())
+    val portugueseSettingsModel = backend.portugueseModelForVoice(portugueseSettingsVoice)
+    val portugueseModelStatuses = backend.portugueseModels.mapValues { it.value.status }
+    val portugueseReplayPackReady = portugueseReplayPackAvailable(backend.portugueseModels, backend.portugueseModel)
     var translationSetupNotice by transientState.translationSetupNotice
     var translationFactories by transientState.translationFactories
     var translationOutput by runtime.translationOutput
@@ -831,7 +835,7 @@ private fun VoiceChatSessionScreen(
     LaunchedEffect(preferencesApplied, translationPlaybackNeeded) {
         if (preferencesApplied && translationPlaybackNeeded) backendOwner.refreshTranslationModel()
     }
-    LaunchedEffect(preferencesApplied, translationPlaybackNeeded, translationPair, translationModel?.status, backend.portugueseModel?.status, backend.pocketPortugalModel?.status, translationFactorySettings(), translationFactories.generation) {
+    LaunchedEffect(preferencesApplied, translationPlaybackNeeded, translationPair, translationModel?.status, backend.portugueseModel?.status, portugueseModelStatuses, backend.pocketPortugalModel?.status, translationFactorySettings(), translationFactories.generation) {
         translationFactories = translationFactories.cleared()
         val pair = translationPair.validated() ?: return@LaunchedEffect
         if (!preferencesApplied || !translationPlaybackNeeded) return@LaunchedEffect
@@ -1220,7 +1224,7 @@ private fun VoiceChatSessionScreen(
         if (canOfferOpening) voiceOpeningPlan(admission, state.transcript, chatView, room.id, selectedProfile.uid, messages, runs, toolEvents, replyLanguage) else null
     }
     val dueOpening = rememberDueVoiceOpening(openingPlan)
-    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput, backend.portugueseModel?.status, backend.pocketPortugalModel?.status, translationModel?.status) {
+    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput, backend.portugueseModel?.status, portugueseModelStatuses, backend.pocketPortugalModel?.status, translationModel?.status) {
         if (!loaded || !roomReady || benchmarkOwnership.value != null) return@LaunchedEffect
         // Restoration publishes messages before loaded=true. Read the current flow snapshot so
         // separate Compose collectors cannot accidentally prime from an empty history.
@@ -1577,7 +1581,7 @@ private fun VoiceChatSessionScreen(
         preferencesApplied &&
         loaded &&
         roomReady &&
-        (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && (backend.portugueseModel?.status == LocalVoiceModelStatus.READY || backend.pocketPortugalModel?.status == LocalVoiceModelStatus.READY))
+        (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && (portugueseReplayPackReady || backend.pocketPortugalModel?.status == LocalVoiceModelStatus.READY))
     // Meter ticks do not replace controls or invalidate every transcript message.
     val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply) {
         VoiceMessageControls(
@@ -1894,14 +1898,14 @@ private fun VoiceChatSessionScreen(
                                 TranslationVoicePack(backend.pocketPortugalModel, backendOwner::installPocketPortugal, backendOwner::cancelPocketPortugal, portugal = true)
                             } else {
                                 PortugueseSpeechModelCard(
-                                    backend.portugueseModel,
+                                    portugueseSettingsModel,
                                     backend.loaded && !backend.removingPortugueseModel && !state.awaitingReply,
-                                    backendOwner::installPortugueseModel,
+                                    { backendOwner.installPortugueseVoiceModel(portugueseSettingsVoice) },
                                     backendOwner::cancelPortugueseModel,
                                     {
                                         audio.stop()
                                         kokoroOutput?.releaseWarmModel()
-                                        backendOwner.removePortugueseModel()
+                                        backendOwner.removePortugueseVoiceModel(portugueseSettingsVoice)
                                     }
                                 )
                             }
@@ -2117,7 +2121,7 @@ private fun VoiceChatSessionScreen(
                     translationPair = translationPair,
                     translationModel = translationModel,
                     pocketPortugalModel = backend.pocketPortugalModel,
-                    portugueseModel = backend.portugueseModel,
+                    portugueseModel = portugueseSettingsModel,
                     portugueseModelEnabled = backend.loaded && !backend.removingPortugueseModel && !benchmarkRunning,
                     portugueseSetupRequired = if (!spokenReplies) {
                         false
@@ -2203,12 +2207,12 @@ private fun VoiceChatSessionScreen(
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
                     installPocketPortugal = backendOwner::installPocketPortugal,
                     cancelPocketPortugal = backendOwner::cancelPocketPortugal,
-                    installPortugueseModel = backendOwner::installPortugueseModel,
+                    installPortugueseModel = { backendOwner.installPortugueseVoiceModel(portugueseSettingsVoice) },
                     cancelPortugueseModel = backendOwner::cancelPortugueseModel,
                     removePortugueseModel = {
                         audio.stop()
                         kokoroOutput?.releaseWarmModel()
-                        backendOwner.removePortugueseModel()
+                        backendOwner.removePortugueseVoiceModel(portugueseSettingsVoice)
                     },
                     useLocalTranslationRecognition = ::useLocalTranslationRecognition,
                     cancelTranslationRecognition = {

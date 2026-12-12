@@ -72,7 +72,7 @@ class Session {
     Require(threads >= 1 && threads <= 8, "PORTUGUESE_SPEECH_INVALID_THREADS");
     Require(!path.empty() && path.front() == '/' && !std::filesystem::is_symlink(path) &&
             std::filesystem::is_regular_file(path) && std::filesystem::file_size(path) > 0 &&
-            std::filesystem::file_size(path) <= 32 * 1024 * 1024,
+            std::filesystem::file_size(path) <= 48 * 1024 * 1024,
             "PORTUGUESE_SPEECH_MODEL_UNAVAILABLE");
     Ort::SessionOptions options;
     options.SetIntraOpNumThreads(threads);
@@ -85,28 +85,31 @@ class Session {
     options.DisableMemPattern();
     // No accelerator is appended: this is a separate, explicit CPU speech route.
     model_ = std::make_unique<Ort::Session>(environment_, path.c_str(), options);
-    Require(model_->GetInputCount() == 6 && model_->GetOutputCount() == 2,
+    wave_heads_ = model_->GetInputCount() == 9 && model_->GetOutputCount() == 7;
+    Require(wave_heads_ || (model_->GetInputCount() == 6 && model_->GetOutputCount() == 2),
             "PORTUGUESE_SPEECH_MODEL_SCHEMA");
-    const char *inputs[] = {"tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range"};
-    const char *outputs[] = {"audio", "durations"};
+    const char *inputs[] = {"tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range",
+                            "noise", "pitch_offset", "voice_boost"};
+    const char *outputs[] = {"audio", "durations", "pitch", "voicing", "energy", "voice_ratio", "f0"};
     Ort::AllocatorWithDefaultOptions allocator;
-    for (size_t index = 0; index < 6; ++index) {
+    for (size_t index = 0; index < model_->GetInputCount(); ++index) {
       auto name = model_->GetInputNameAllocated(index, allocator);
       auto type = model_->GetInputTypeInfo(index);
       auto tensor = type.GetTensorTypeAndShapeInfo();
       const auto shape = tensor.GetShape();
+      const bool sequence = index < 2 || index >= 6;
       Require(name && std::string(name.get()) == inputs[index] &&
               tensor.GetElementType() == (index < 3 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) &&
-              shape.size() == (index < 2 ? 2 : 1) && shape[0] == 1 &&
-              (index >= 2 || shape[1] == -1), "PORTUGUESE_SPEECH_MODEL_SCHEMA");
+              shape.size() == (sequence ? 2 : 1) && shape[0] == 1 &&
+              (!sequence || shape[1] == -1), "PORTUGUESE_SPEECH_MODEL_SCHEMA");
     }
-    for (size_t index = 0; index < 2; ++index) {
+    for (size_t index = 0; index < model_->GetOutputCount(); ++index) {
       auto name = model_->GetOutputNameAllocated(index, allocator);
       auto type = model_->GetOutputTypeInfo(index);
       auto tensor = type.GetTensorTypeAndShapeInfo();
       const auto shape = tensor.GetShape();
       Require(name && std::string(name.get()) == outputs[index] &&
-              tensor.GetElementType() == (index == 0 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT : ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64) &&
+              tensor.GetElementType() == (index == 1 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) &&
               shape.size() == 2 && (shape[0] == 1 || shape[0] == -1) && shape[1] == -1,
               "PORTUGUESE_SPEECH_MODEL_SCHEMA");
     }
@@ -147,15 +150,40 @@ class Session {
     const int64_t scalar_shape[] = {1};
     int64_t voice[] = {speaker};
     float speed[] = {1}, pitch_shift[] = {0}, pitch_range[] = {1};
+    // The v2 publisher graph includes each speaker's learned waveform head.
+    // Its oscillator noise is an explicit input, with the same Gaussian law as
+    // the publisher's player. Supplying silence here would change consonants.
+    // Optional question-rise controls stay neutral, like ordinary synthesis;
+    // playback tempo still has one owner outside the graph.
+    std::vector<float> noise;
+    if (wave_heads_) {
+      noise.resize(tiny_voca_portuguese::kMaximumFrames * tiny_voca_portuguese::kHop);
+      tiny_voca_portuguese::OscillatorNoise generator(noise_sequence_++);
+      for (size_t offset = 0; offset < noise.size(); offset += 2) {
+        if (offset % 4096 == 0) CheckCancellation();
+        const auto pair = generator.Pair();
+        noise[offset] = pair.first;
+        noise[offset + 1] = pair.second;
+      }
+    }
+    float neutral[] = {0};
+    const int64_t noise_shape[] = {1, static_cast<int64_t>(noise.size())};
+    const int64_t neutral_shape[] = {1, 1};
     std::vector<Ort::Value> inputs;
-    inputs.reserve(6);
+    inputs.reserve(wave_heads_ ? 9 : 6);
     inputs.emplace_back(Ort::Value::CreateTensor<int64_t>(memory, tokens.data(), tokens.size(), sequence_shape, 2));
     inputs.emplace_back(Ort::Value::CreateTensor<int64_t>(memory, stress.data(), stress.size(), sequence_shape, 2));
     inputs.emplace_back(Ort::Value::CreateTensor<int64_t>(memory, voice, 1, scalar_shape, 1));
     inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, speed, 1, scalar_shape, 1));
     inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, pitch_shift, 1, scalar_shape, 1));
     inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, pitch_range, 1, scalar_shape, 1));
-    const char *input_names[] = {"tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range"};
+    if (wave_heads_) {
+      inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, noise.data(), noise.size(), noise_shape, 2));
+      inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, neutral, 1, neutral_shape, 2));
+      inputs.emplace_back(Ort::Value::CreateTensor<float>(memory, neutral, 1, neutral_shape, 2));
+    }
+    const char *input_names[] = {"tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range",
+                                 "noise", "pitch_offset", "voice_boost"};
     const char *output_names[] = {"audio", "durations"};
     const auto started = Clock::now();
     std::vector<Ort::Value> output;
@@ -197,6 +225,8 @@ class Session {
   }
   Ort::Env environment_;
   std::unique_ptr<Ort::Session> model_;
+  bool wave_heads_ = false;
+  uint32_t noise_sequence_ = 0;
   std::mutex execution_mutex_, active_mutex_;
   std::shared_ptr<Ort::RunOptions> active_;
   std::atomic<bool> cancelled_{false};

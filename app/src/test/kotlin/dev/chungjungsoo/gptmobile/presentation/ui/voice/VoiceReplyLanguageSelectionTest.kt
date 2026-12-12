@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog
@@ -7,11 +9,34 @@ import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
+import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceReplyLanguageSelectionTest {
+    @Test fun translatedPortugueseVoiceUsesItsOwnPackWithoutChangingTheOrdinaryVoice() {
+        val ready = LocalVoiceModelState(LocalVoiceModelStatus.READY)
+        val missing = LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED)
+        val settings = VoiceBackendSettings(
+            portugueseModel = ready,
+            portugueseModels = mapOf("portuguese-m1" to ready, PortugueseSpeechCatalog.ENHANCED_FEMALE to missing)
+        )
+        assertTrue(settings.translationModelReady("pt-PT", "portuguese-m1"))
+        assertFalse(settings.translationModelReady("pt-PT", PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertTrue(portugueseReplayPackAvailable(settings.portugueseModels, missing))
+        assertFalse(settings.translationModelReady("pt-PT", PortugueseSpeechCatalog.ENHANCED_FEMALE))
+        assertNull(settings.portugueseModelForVoice("unrecognized-voice"))
+        val pair = VoiceTranslationPair(translationLanguage = "pt-PT", translationVoiceId = PortugueseSpeechCatalog.ENHANCED_FEMALE)
+        assertEquals(PortugueseSpeechCatalog.ENHANCED_FEMALE, portugueseSettingsVoiceId(true, pair, "portuguese-m1"))
+        assertEquals("portuguese-m1", portugueseSettingsVoiceId(false, pair, "portuguese-m1"))
+        val reverse = pair.copy(baseLanguage = "pt-PT", baseVoiceId = PortugueseSpeechCatalog.ENHANCED_MALE, translationLanguage = "en-US")
+        assertEquals(PortugueseSpeechCatalog.ENHANCED_MALE, portugueseSettingsVoiceId(true, reverse, "portuguese-m1"))
+        assertFalse(VoiceBackendSettings(portugueseModel = ready).translationModelReady("pt-PT", PortugueseSpeechCatalog.ENHANCED_FEMALE))
+    }
+
     @Test fun compiledPocketOffersSeparatePortugalVoicesWithoutChangingTheNativeLanguagePreference() {
         val native = VoiceSynthesisPreferences("ja", mapOf("ja" to "jf_nezumi"))
         for (engine in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {

@@ -1,11 +1,14 @@
 """Reject incomplete or mismatched evidence before qualifying Portuguese native speech."""
 
 import copy
+import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 
@@ -108,6 +111,26 @@ class PortugueseSpeechNativeEvidenceTest(unittest.TestCase):
             NATIVE.verify(link, path.stat().st_size, NATIVE.digest(path))
         with self.assertRaises(ValueError):
             NATIVE.verify(path, path.stat().st_size + 1, NATIVE.digest(path))
+
+    def test_download_uses_selected_model_identity_instead_of_legacy_pin(self):
+        content = b"different v2 graph bytes"
+        selected = {"url": NATIVE.MODEL_V2["url"], "bytes": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest()}
+        target = self.root / "v2.onnx"
+        with patch.object(NATIVE.urllib.request, "urlopen", return_value=io.BytesIO(content)) as request:
+            self.assertEqual(target.resolve(), NATIVE.download_model(target, selected))
+            self.assertEqual(NATIVE.MODEL_V2["url"], request.call_args.args[0].full_url)
+        self.assertNotEqual(NATIVE.MODEL["sha256"], NATIVE.MODEL_V2["sha256"])
+        self.assertNotEqual(NATIVE.MODEL["url"], NATIVE.MODEL_V2["url"])
+
+    def test_selected_download_rejects_wrong_content_and_oversized_response(self):
+        expected = b"selected graph"
+        selected = {"url": NATIVE.MODEL_V2["url"], "bytes": len(expected),
+                    "sha256": hashlib.sha256(expected).hexdigest()}
+        for index, body in enumerate((b"incorrect data", expected + b"extra")):
+            with self.subTest(body=body), patch.object(NATIVE.urllib.request, "urlopen", return_value=io.BytesIO(body)):
+                with self.assertRaises(ValueError):
+                    NATIVE.download_model(self.root / f"invalid-{index}.onnx", selected)
 
     def test_missing_and_duplicated_frontend_rows_are_rejected(self):
         source = NATIVE.FIXTURE.read_text().splitlines()

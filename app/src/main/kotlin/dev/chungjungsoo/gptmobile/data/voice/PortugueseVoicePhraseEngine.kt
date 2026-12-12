@@ -13,11 +13,11 @@ import kotlin.math.sqrt
  * Do not reset this filter at the 200 ms PCM transport boundaries.
  */
 internal object PortugueseSpeechPcm {
-    const val REVISION = "pt-phrase-condition-v2"
+    const val REVISION = "pt-phrase-condition-v3"
     const val PEAK_LIMIT = .82f
     private const val EDGE_FRAMES = 144
 
-    fun condition(input: FloatArray): FloatArray {
+    fun condition(input: FloatArray, suppressVocoderWhistle: Boolean = true): FloatArray {
         require(input.isNotEmpty() && input.all { it.isFinite() && abs(it) <= 1f }) { "PORTUGUESE_PCM_INVALID" }
         // Test the native waveform before edge ramps or filtering introduce variation.
         // A non-zero constant tensor is not speech, even when its RMS is high.
@@ -38,7 +38,9 @@ internal object PortugueseSpeechPcm {
             y2 = y1
             y1 = y
             val ramp = if (edge == 0) 1f else minOf(i, input.lastIndex - i, edge).toFloat() / edge
-            val sample = (.15f * x + .85f * y) * ramp
+            // V2 already applies the publisher's learned wave head. Preserve its spectrum
+            // while retaining the same bounded gain and click-free phrase edges.
+            val sample = (if (suppressVocoderWhistle) .15f * x + .85f * y else x) * ramp
             output[i] = sample
             peak = maxOf(peak, abs(sample))
         }
@@ -57,9 +59,16 @@ internal class PortugueseVoicePhraseEngine(
     private var voiceId: String = PortugueseSpeechCatalog.DEFAULT_VOICE,
     profile: VoicePortugueseProfile = VoicePortugueseProfile(),
     private val onCleanupFailure: (Any) -> Unit = {},
-    private val planner: (String, VoicePortugueseProfile, Int) -> List<PortugueseSpeechFrontend.Encoded> = PortugueseSpeechFrontend::planForPlayback
+    private val planner: (String, VoicePortugueseProfile, Int) -> List<PortugueseSpeechFrontend.Encoded> =
+        if (PortugueseSpeechCatalog.model(voiceId) == PortugueseSpeechCatalog.Model.LEGACY) {
+            PortugueseSpeechFrontend::planForPlayback
+        } else {
+            PortugueseSpeechFrontend::planForPlaybackV2
+        }
 ) : VoicePhraseEngine {
     private val portugueseProfile = profile.normalized()
+    private val loadedModel = PortugueseSpeechCatalog.model(voiceId)
+    private val modelHash = PortugueseSpeechModelStore.modelSha256(voiceId)
     private val operationLock = Any()
     private val stateLock = Any()
     private val cancelled = AtomicBoolean()
@@ -92,6 +101,7 @@ internal class PortugueseVoicePhraseEngine(
 
     override fun selectVoice(voiceId: String) = synchronized(operationLock) {
         PortugueseSpeechCatalog.modelVoice(voiceId)
+        require(PortugueseSpeechCatalog.model(voiceId) == loadedModel) { "The selected Portuguese voice needs its own model preparation." }
         synchronized(stateLock) {
             check(!active && !closing && !closed && !retirementFailed) { "Portuguese speech is not idle." }
             this.voiceId = voiceId
@@ -158,7 +168,7 @@ internal class PortugueseVoicePhraseEngine(
                 require(audio.samples.isNotEmpty() && audio.samples.size <= TinyVocaPortuguese.MAX_FRAMES * TinyVocaPortuguese.HOP) { "PORTUGUESE_AUDIO_LIMIT" }
                 require(totalFrames + audio.samples.size <= frameLimit && audio.inferenceMicros >= 0) { "PORTUGUESE_STREAM_LIMIT" }
                 require(audio.appliedGain.isFinite() && audio.appliedGain > 0f && audio.appliedGain <= 1f) { "PORTUGUESE_GAIN_INVALID" }
-                val conditioned = PortugueseSpeechPcm.condition(audio.samples)
+                val conditioned = PortugueseSpeechPcm.condition(audio.samples, suppressVocoderWhistle = loadedModel == PortugueseSpeechCatalog.Model.LEGACY)
                 var phraseNonSilent = false
                 conditioned.forEach { sample ->
                     val magnitude = abs(sample).toDouble()
@@ -189,7 +199,7 @@ internal class PortugueseVoicePhraseEngine(
                 evidence = VoiceSpeechExecutionEvidence(
                     selectedBackend = VoiceSpeechBackend.PORTUGUESE_CPU,
                     effectiveProvider = executionProvider,
-                    modelSha256 = PortugueseSpeechModelStore.MODEL_SHA256,
+                    modelSha256 = modelHash,
                     runtimeId = TinyVocaPortuguese.RUNTIME_ID,
                     deviceKey = "cpu",
                     stage = VoiceSpeechStage.READY,

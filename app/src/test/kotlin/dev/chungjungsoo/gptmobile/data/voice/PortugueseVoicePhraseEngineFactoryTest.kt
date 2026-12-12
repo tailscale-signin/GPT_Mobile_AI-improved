@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
@@ -108,13 +109,55 @@ class PortugueseVoicePhraseEngineFactoryTest {
         assertNotEquals(regional.residentIdentity, PortugueseVoicePhraseEngineFactory(store, portugueseProfile = profile.copy(accentStrength = 1f)).residentIdentity)
         assertFalse(standard.requiresKokoroAssets)
         assertEquals(VoiceSpeechBackend.PORTUGUESE_CPU, standard.selectedBackend)
+        val enhancedFemale = PortugueseVoicePhraseEngineFactory(store, PortugueseSpeechCatalog.ENHANCED_FEMALE)
+        val enhancedMale = PortugueseVoicePhraseEngineFactory(store, PortugueseSpeechCatalog.ENHANCED_MALE)
+        assertEquals(enhancedFemale.residentIdentity, enhancedMale.residentIdentity)
+        assertNotEquals(standard.residentIdentity, enhancedMale.residentIdentity)
+        assertTrue(enhancedMale.residentIdentity.contains(PortugueseSpeechModelStore.ENHANCED_MODEL_SHA256))
+        assertTrue(enhancedMale.residentIdentity.contains(PortugueseSpeechFrontend.V2_VERSION))
+        assertTrue(enhancedMale.residentIdentity.startsWith(PortugueseSpeechCatalog.ENHANCED_IMPLEMENTATION_ID))
     }
 
-    private fun store(reads: AtomicInteger = AtomicInteger(), memoryCheck: () -> Unit = {}): PortugueseSpeechModelStore {
+    @Test
+    fun installedLegacyPackCannotPrepareAnEnhancedVoiceOrReuseItsNativeModel() = runBlocking {
+        val store = store()
+        store.install()
+        var opens = 0
+        val enhanced = PortugueseVoicePhraseEngineFactory(store, PortugueseSpeechCatalog.ENHANCED_FEMALE, openSession = { _, _ ->
+            opens++
+            Session()
+        })
+        assertFalse(enhanced.isReady())
+        assertTrue(runCatching { enhanced.create(files.root, "", 2) }.isFailure)
+        assertEquals(0, opens)
+        val legacy = PortugueseVoicePhraseEngineFactory(store, openSession = { _, _ -> Session() })
+        legacy.create(files.root, "", 2).use { engine ->
+            assertTrue(runCatching { enhanced.prepareForPlayback(engine) }.isFailure)
+            legacy.prepareForPlayback(engine)
+        }
+    }
+
+    @Test
+    fun enhancedFactoryOpensOnlyTheSelectedVerifiedGraph() = runBlocking {
+        val store = store(enhanced = true)
+        store.install()
+        store.install(PortugueseSpeechCatalog.ENHANCED_MALE)
+        var modelPath: String? = null
+        val factory = PortugueseVoicePhraseEngineFactory(store, PortugueseSpeechCatalog.ENHANCED_MALE, openSession = { path, _ ->
+            modelPath = path
+            Session()
+        })
+        assertTrue(factory.isReady())
+        factory.create(files.root, "", 2).use { engine -> factory.prepareForPlayback(engine) }
+        assertEquals(File(store.modelDirectory(PortugueseSpeechCatalog.ENHANCED_FEMALE), PortugueseSpeechModelStore.MODEL_FILE).absolutePath, modelPath)
+        assertNotEquals(File(store.modelDirectory(), PortugueseSpeechModelStore.MODEL_FILE).absolutePath, modelPath)
+    }
+
+    private fun store(reads: AtomicInteger = AtomicInteger(), memoryCheck: () -> Unit = {}, enhanced: Boolean = false): PortugueseSpeechModelStore {
         val bytes = "verified fixture".toByteArray()
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val asset = LocalVoiceAsset("model.onnx", bytes.size.toLong(), hash, listOf("https://models.example/model.onnx"))
-        val base = LocalVoiceModelStore(files.newFolder(), listOf(asset), revision = "factory-test", sourceFactory = {
+        fun local() = LocalVoiceModelStore(files.newFolder(), listOf(asset), revision = "factory-test", sourceFactory = {
             object : LocalVoiceAssetSource {
                 override fun open(url: String): LocalVoiceAssetStream {
                     reads.incrementAndGet()
@@ -123,7 +166,7 @@ class PortugueseVoicePhraseEngineFactoryTest {
                 override fun cancel() = Unit
             }
         })
-        return PortugueseSpeechModelStore(base, memoryCheck)
+        return PortugueseSpeechModelStore(local(), memoryCheck, if (enhanced) local() else null)
     }
 
     private open class Session : PortugueseSpeechSession {

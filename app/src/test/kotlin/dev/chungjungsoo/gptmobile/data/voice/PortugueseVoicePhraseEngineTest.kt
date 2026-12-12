@@ -91,6 +91,27 @@ class PortugueseVoicePhraseEngineTest {
     }
 
     @Test
+    fun enhancedVoicesUseTheirRealSpeakerIndicesAndModelEvidenceThroughWarmupAndSwitching() {
+        val native = Session()
+        PortugueseVoicePhraseEngine(native, AutoCloseable {}, PortugueseSpeechCatalog.ENHANCED_FEMALE).use { engine ->
+            engine.stream("A voz fala português.", 0, 1f) { true }
+            assertEquals(0, native.calls.last().third)
+            val evidence = engine.executionEvidence
+            assertEquals(PortugueseSpeechModelStore.ENHANCED_MODEL_SHA256, evidence?.modelSha256)
+            assertTrue(engine.warmFirstInference(0, 1f))
+            assertEquals(0, native.calls.last().third)
+            assertEquals(evidence, engine.executionEvidence)
+            engine.selectVoice(PortugueseSpeechCatalog.ENHANCED_MALE)
+            engine.stream("Bom dia.", 0, 1f) { true }
+            assertEquals(1, native.calls.last().third)
+            rejects { engine.selectVoice("portuguese-m1") }
+            engine.stream("Ainda a mesma voz.", 0, 1f) { true }
+            assertEquals(1, native.calls.last().third)
+        }
+        engine(Session()).use { legacy -> rejects { legacy.selectVoice(PortugueseSpeechCatalog.ENHANCED_FEMALE) } }
+    }
+
+    @Test
     fun callbackStopIsStickyAndCannotPublishLaterPcmUntilExplicitReset() {
         val native = Session()
         val engine = engine(native)
@@ -255,6 +276,20 @@ class PortugueseVoicePhraseEngineTest {
             assertTrue(pcm.all { abs(it) <= PortugueseSpeechPcm.PEAK_LIMIT + .00001f })
             assertEquals(pcm.maxOf { abs(it).toDouble() }, requireNotNull(measured.audioPeak), .00001)
         }
+    }
+
+    @Test
+    fun enhancedWaveHeadKeepsItsSpectrumWhileEdgesAndPeakStayBounded() {
+        val samples = FloatArray(24_000) { index -> (.6 * sin(2 * PI * 10_000 * index / 24_000)).toFloat() }
+        val legacy = PortugueseSpeechPcm.condition(samples)
+        val enhanced = PortugueseSpeechPcm.condition(samples, suppressVocoderWhistle = false)
+        assertEquals(samples.size, enhanced.size)
+        for (index in 144 until samples.size - 144) assertEquals(samples[index], enhanced[index], 0f)
+        assertTrue(sqrt(legacy.sumOf { (it * it).toDouble() }) < sqrt(enhanced.sumOf { (it * it).toDouble() }) * .35)
+        assertEquals(0f, enhanced.first(), 0f)
+        assertEquals(0f, enhanced.last(), 0f)
+        val loud = PortugueseSpeechPcm.condition(FloatArray(4_800) { if (it % 2 == 0) 1f else -1f }, suppressVocoderWhistle = false)
+        assertTrue(loud.all { it.isFinite() && abs(it) <= PortugueseSpeechPcm.PEAK_LIMIT })
     }
 
     private fun engine(session: Session, releases: AtomicInteger = AtomicInteger()) =

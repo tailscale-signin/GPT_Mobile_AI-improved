@@ -272,8 +272,8 @@ jobs:
             --pack "$RUNNER_TEMP/kokoro-native-inputs/pack" \
             --asr-packs "$RUNNER_TEMP/kokoro-native-inputs/asr-packs" \
             --build-jobs 2 --output artifacts/native 2>&1 | tee artifacts/native-driver.log
-      - name: Execute both Portuguese voices through the production CPU JNI
-        timeout-minutes: 5
+      - name: Execute legacy and new Portuguese voices through the production CPU JNI
+        timeout-minutes: 8
         shell: bash
         run: |
           set -euo pipefail
@@ -282,6 +282,10 @@ jobs:
             --native-library-dir artifacts/native/build \
             --ort "$RUNNER_TEMP/kokoro-native-inputs/ort" \
             --jdk "$JAVA_HOME" --output artifacts/portuguese-speech
+          python scripts/run_portuguese_speech_native.py \
+            --native-library-dir artifacts/native/build \
+            --ort "$RUNNER_TEMP/kokoro-native-inputs/ort" \
+            --model-family v2 --jdk "$JAVA_HOME" --output artifacts/portuguese-v2-speech
       - name: Prepare pinned multilingual acoustic alignment references
         timeout-minutes: 8
         shell: bash
@@ -343,6 +347,10 @@ jobs:
             artifacts/portuguese-speech/*.jsonl
             artifacts/portuguese-speech/*.log
             artifacts/portuguese-speech/audio/*.wav
+            artifacts/portuguese-v2-speech/*.json
+            artifacts/portuguese-v2-speech/*.jsonl
+            artifacts/portuguese-v2-speech/*.log
+            artifacts/portuguese-v2-speech/audio/*.wav
             artifacts/pocket-alignment-inputs.json
             artifacts/pocket-alignment-inputs.log
             artifacts/pocket-alignment/*.json

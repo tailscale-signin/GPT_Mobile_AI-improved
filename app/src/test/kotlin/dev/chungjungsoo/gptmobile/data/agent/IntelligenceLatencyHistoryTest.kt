@@ -483,6 +483,47 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun privacyRevalidationCannotReviveReleasedExpiredOrEvictedAdmissions() = kotlinx.coroutines.runBlocking {
+        var now = 0L
+        val history = IntelligenceLatencyHistory({ now }, lifetimeMillis = 100L, minimumSamples = 3, maximumCohorts = 2)
+        repeat(3) { history.record("A", 6000L) }
+        val released = history.begin("A")
+        val forecast = requireNotNull(history.forecast(released))
+        org.junit.Assert.assertFalse(history.revalidatePrivacy(released) { false })
+        var policyReads = 0
+        val allow = {
+            policyReads++
+            true
+        }
+        org.junit.Assert.assertFalse(history.revalidatePrivacy(released) { allow() })
+        assertEquals(0, policyReads)
+        assertNull(forecast.currentEstimate())
+
+        val settledDuringRead = history.begin("A")
+        org.junit.Assert.assertFalse(
+            history.revalidatePrivacy(settledDuringRead) {
+                history.abandon(settledDuringRead)
+                allow()
+            }
+        )
+        assertEquals(1, policyReads)
+
+        val expired = history.begin("A")
+        now = 100L
+        repeat(3) { history.record("A", 7000L) }
+        org.junit.Assert.assertFalse(history.revalidatePrivacy(expired) { allow() })
+        val evicted = history.begin("B")
+        history.begin("C")
+        history.begin("A")
+        org.junit.Assert.assertFalse(history.revalidatePrivacy(evicted) { allow() })
+        assertEquals(1, policyReads)
+        val fresh = history.begin("A")
+        org.junit.Assert.assertTrue(history.revalidatePrivacy(fresh) { allow() })
+        assertEquals(2, policyReads)
+        assertEquals(IntelligenceLatencyEstimate(7000L, 7000L, 3), history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

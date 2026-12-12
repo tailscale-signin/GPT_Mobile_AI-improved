@@ -145,6 +145,9 @@ internal class IntelligenceLatencyHistory(
 
     /** Revalidate live privacy before using an admission after a suspended operation. */
     suspend fun revalidatePrivacy(admission: Admission, allowed: suspend () -> Boolean): Boolean {
+        // An expired, evicted or already released admission cannot acquire
+        // fresh permission, even when the current conversation policy permits it.
+        if (!isActiveAdmission(admission)) return false
         val permitted = try {
             allowed()
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
@@ -153,8 +156,21 @@ internal class IntelligenceLatencyHistory(
         } catch (_: Exception) {
             false
         }
-        if (!permitted) abandon(admission)
-        return permitted
+        if (!permitted) {
+            abandon(admission)
+            return false
+        }
+        // The policy read may suspend while the original admission is settled
+        // or its cohort is evicted. Never revive that admission on return.
+        return isActiveAdmission(admission)
+    }
+
+    @Synchronized
+    private fun isActiveAdmission(admission: Admission): Boolean {
+        val now = clockMillis()
+        prune(now)
+        return !admission.settled && admissionIsFresh(admission, now) &&
+            cohorts[admission.key]?.identity === admission.identity
     }
 
     /** Only a committed, useful completion is a successful timing sample. */

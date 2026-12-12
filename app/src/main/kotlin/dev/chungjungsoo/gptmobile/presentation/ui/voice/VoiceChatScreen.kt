@@ -474,12 +474,12 @@ private fun VoiceChatSessionScreen(
     val approvals by model.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
     val inputs by model.pendingMcpInput.collectAsStateWithLifecycle()
     val consent by model.pendingFreeToolConsent.collectAsStateWithLifecycle()
-    var retainedTranscript by savedState.retainedTranscript
-    var retainedTranslationSource by savedState.retainedTranslationSource
-    var retainedReply by savedState.retainedReply
-    var retainedReview by savedState.retainedReview
-    var retainedSubmittedRequestId by savedState.retainedSubmittedRequestId
-    var retainedMuted by savedState.retainedMuted
+    val retainedTranscript by savedState.retainedTranscript
+    val retainedTranslationSource by savedState.retainedTranslationSource
+    val retainedReply by savedState.retainedReply
+    val retainedReview by savedState.retainedReview
+    val retainedSubmittedRequestId by savedState.retainedSubmittedRequestId
+    val retainedMuted by savedState.retainedMuted
     val speakingNotification by observations.speakingNotification
     val runtime = remember(model, stores, runtimeOwner) {
         runtimeOwner.acquire(model, stores) { session ->
@@ -511,16 +511,7 @@ private fun VoiceChatSessionScreen(
     val voiceReady = loaded && roomReady && backend.loaded && playbackPrimed && selectedProfile != null && profilePreflightReady
     val kokoroModel by runtimeObservations.kokoroModel
     val state by runtimeObservations.state
-    SideEffect {
-        if (state.phase != VoicePhase.CLOSED) {
-            retainedTranscript = state.transcript
-            retainedTranslationSource = state.translationPrompt?.text
-            retainedReply = state.reply
-            retainedReview = state.hasDraft
-            retainedSubmittedRequestId = state.submittedDraftRequestId
-            retainedMuted = state.muted
-        }
-    }
+    VoiceRetainedSessionStateEffect(savedState, state)
     val enabled = features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT)
     val savedPreferences by observations.savedPreferences
     val setupPlans by observations.setupPlans
@@ -1431,27 +1422,18 @@ private fun VoiceChatSessionScreen(
     }
     val waitingApproval = approvals.isNotEmpty() || inputs.isNotEmpty() || consent != null
     val profileName = profiles.firstOrNull { it.uid in activeProfiles }?.let { it.name.ifBlank { it.model } } ?: "Your AI profile"
-    val status = when {
-        !enabled -> "Voice chat is turned off"
-        state.phase == VoicePhase.PREPARING -> "Preparing voice"
-        state.phase == VoicePhase.SPEAKING -> "Speaking"
-        profilePreflightError != null -> "AI profile needs attention"
-        !voiceReady || !preferencesApplied -> "Getting ready"
-        waitingApproval -> "Your attention is needed"
-        state.phase == VoicePhase.REVIEWING -> "Review your message"
-        !recognitionReady -> if (translationMode) "Set up speech languages" else "Set up local speech"
-        remaining > 0 -> "Retry in $remaining seconds"
-        state.recoveryAction != null -> "Speech setup needs attention"
-        state.phase == VoicePhase.STARTING -> "Preparing microphone"
-        state.phase == VoicePhase.FINALIZING -> if (translationMode && state.hasDraft) "Preparing translation" else "Finishing your words"
-        state.phase == VoicePhase.THINKING && admission?.stage == VoiceAdmissionStage.CHECKING -> "Checking your AI profile"
-        state.phase == VoicePhase.THINKING && admission?.stage == VoiceAdmissionStage.QUEUED -> "Message queued"
-        state.phase == VoicePhase.THINKING -> "Thinking"
-        state.muted -> "Microphone muted"
-        state.phase == VoicePhase.LISTENING -> "Listening"
-        state.phase == VoicePhase.ERROR -> "Let’s try again"
-        else -> "Ready when you are"
-    }
+    val status = voiceChatSessionStatus(
+        enabled,
+        state,
+        profilePreflightError != null,
+        voiceReady,
+        preferencesApplied,
+        waitingApproval,
+        recognitionReady,
+        translationMode,
+        remaining,
+        admission?.stage
+    )
     fun stopMessage() {
         translationReplayGeneration++
         session.stopSpeaking()
@@ -2243,6 +2225,20 @@ private fun VoiceChatSessionScreen(
             )
         }
     )
+}
+
+@Composable
+private fun VoiceRetainedSessionStateEffect(savedState: VoiceChatSessionSavedState, state: VoiceState) {
+    SideEffect {
+        if (state.phase != VoicePhase.CLOSED) {
+            savedState.retainedTranscript.value = state.transcript
+            savedState.retainedTranslationSource.value = state.translationPrompt?.text
+            savedState.retainedReply.value = state.reply
+            savedState.retainedReview.value = state.hasDraft
+            savedState.retainedSubmittedRequestId.value = state.submittedDraftRequestId
+            savedState.retainedMuted.value = state.muted
+        }
+    }
 }
 
 @Composable

@@ -283,6 +283,34 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(2, benchmarkComparisonMatrix(listOf(cpu, otherPolicy)).size)
     }
 
+    @Test fun matrixDoesNotCountRepeatedOrConflictingSnapshotsAsIndependentRuns() {
+        val cpu = run("cpu", "CPU", first = 100)
+        val gpu = run("gpu", "GPU", first = 50)
+        val original = benchmarkComparisonMatrix(listOf(cpu, gpu)).single()
+        val duplicated = benchmarkComparisonMatrix(listOf(cpu, gpu, cpu, gpu, cpu)).single()
+        assertEquals(original, duplicated)
+
+        val conflicting = cpu.copy(samples = cpu.samples.map { it.copy(firstTextMs = 1L) })
+        for (history in listOf(listOf(cpu, gpu, conflicting), listOf(conflicting, gpu, cpu))) {
+            val row = benchmarkComparisonMatrix(history).single()
+            val cell = row.cells.first { it.backend == "cpu" }
+            assertEquals(listOf("cpu"), cell.sourceRunIds)
+            assertEquals(0, cell.raw.count)
+            assertEquals(0, cell.qualified.count)
+            assertEquals(0, cell.qualifiedTrialCount)
+            assertFalse(cell.comparable)
+            assertTrue("CONFLICTING_LOGICAL_RUN_SNAPSHOTS" in cell.reasons)
+            assertTrue(row.cells.all { it.dimensionScore == null })
+            assertEquals(3, row.cells.first { it.backend == "gpu" }.qualifiedTrialCount)
+        }
+        val missing = benchmarkComparisonMatrix(listOf(cpu.copy(id = ""), gpu)).single()
+        assertFalse(missing.cells.first { it.backend == "cpu" }.comparable)
+        assertTrue("MISSING_LOGICAL_RUN_ID" in missing.cells.first { it.backend == "cpu" }.reasons)
+        assertTrue(missing.cells.all { it.dimensionScore == null })
+        assertEquals(3, benchmarkPerformanceSummary(cpu).metrics.single().raw.count)
+        assertEquals(3, benchmarkPerformanceSummary(conflicting).metrics.single().raw.count)
+    }
+
     @Test fun changedRenderedSystemPromptAndUnknownCacheCannotJoinComparisonHistory() {
         val original = run("old", at = 1)
         val changedSystem = run("changed-system", at = 2).let { run ->

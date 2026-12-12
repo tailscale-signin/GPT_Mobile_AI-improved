@@ -1327,7 +1327,7 @@
 "gateway/v14/conversations.py":"4e046de400a2f5a8acf00c97346465bd3689bdab",
 "gateway/v14/copilot_tasks.py":"45f7ca885866e87962f1376ca17918c8746c3b1b",
 "gateway/v14/diagnostic_support.py":"d7d0454c3b1370c15ec190f79a7dcc6624fb0911",
-"gateway/v14/engineering.py":"59378ae5c75ebba6b0546cfeec505d3a0dbdb538",
+"gateway/v14/engineering.py":"d0d6061676b18c9a88888c77944fae1b087a6138",
 "gateway/v14/engineering_acceptance.py":"ab74fb84c7d4c0083ed5acbf781a42f4e3077792",
 "gateway/v14/engineering_archive_stream.py":"7447002575fd7a7f6c82c543b0eb8e5c0652a67a",
 "gateway/v14/engineering_artifacts.py":"3e020e9f6fef0ec1a18ec2c810235f731bd6f71d",

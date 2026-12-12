@@ -624,10 +624,23 @@ class EngineeringStore:
                 head = previous.get('data', {}).get('head_sha')
                 if isinstance(head, str) and SHA.fullmatch(head):
                     job['continuation_head_sha'] = head
-            history = [] if 'resumed_task' in job else db.execute('SELECT role,substr(content,1,8192),revision FROM gateway_messages WHERE conversation_id=? AND turn_id<>? ORDER BY created_at DESC,rowid DESC LIMIT 12', (receipt['conversation_id'], receipt['command_id'])).fetchall()
+            # A new engineering turn receives only its immediate admitted
+            # predecessor.  The display transcript can contain older or
+            # unrelated work in the same UI conversation; replaying its tail
+            # would silently turn those messages into model instructions.
+            # Resumed objectives carry their accepted objective and remaining
+            # criteria through resumed_task, so they do not need prose replay.
+            predecessor_command = (previous.get('command_id') if previous and
+                                   previous.get('conversation_id') == receipt['conversation_id'] else None)
+            history = [] if 'resumed_task' in job or predecessor_command is None else db.execute(
+                'SELECT role,substr(content,1,8192),revision FROM gateway_messages '
+                'WHERE conversation_id=? AND turn_id=? ORDER BY revision,rowid',
+                (receipt['conversation_id'], predecessor_command)).fetchall()
             if history:
-                job['conversation_context'] = {'messages': [{'role': row[0], 'content': row[1], 'revision': row[2]} for row in reversed(history)],
-                                               'bounded_history': True, 'history_complete': False}
+                job['conversation_context'] = {'messages': [{'role': row[0], 'content': row[1], 'revision': row[2]} for row in history],
+                                               'bounded_history': True, 'history_complete': False,
+                                               'selection': 'IMMEDIATE_ENGINEERING_PREDECESSOR',
+                                               'source_job_id': previous['id']}
             job.update({key: receipt[key] for key in ('conversation_id', 'command_id', 'gateway_id', 'principal_id', 'accepted_at', 'detach_safe')})
             job.update(title=short_title(job['request']['objective']), queued_at=now, started_at=None)
             db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,0,?,NULL,?)',

@@ -606,6 +606,34 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(next_job['id'], self.store.create('owner', followup)['id'])
         self.assertEqual([], self.backend.calls)
 
+    def test_engineering_context_excludes_older_unrelated_conversation_turns(self):
+        first = self.create('first-context', objective='Investigate the unrelated legacy renderer')
+        claimed, lease, _ = self.store.claim(first['id'])
+        claimed['data']['answer'] = 'LEGACY_RENDERER_FINDING'
+        self.assertTrue(self.store.complete(claimed, lease, 'NEEDS_INPUT', {}))
+
+        conversation = self.store.conversations.snapshot('owner', first['conversation_id'])
+        second = self.create('second-context', conversation_id=first['conversation_id'],
+                             expected_revision=conversation['revision'],
+                             objective='Inspect the current release signing workflow')
+        self.assertEqual('IMMEDIATE_ENGINEERING_PREDECESSOR', second['conversation_context']['selection'])
+        self.assertEqual(first['id'], second['conversation_context']['source_job_id'])
+        self.assertIn('LEGACY_RENDERER_FINDING', str(second['conversation_context']))
+        claimed, lease, _ = self.store.claim(second['id'])
+        claimed['data']['answer'] = 'CURRENT_SIGNING_FINDING'
+        self.assertTrue(self.store.complete(claimed, lease, 'NEEDS_INPUT', {}))
+
+        conversation = self.store.conversations.snapshot('owner', first['conversation_id'])
+        third = self.create('third-context', conversation_id=first['conversation_id'],
+                            expected_revision=conversation['revision'],
+                            objective='Verify the signing follow-up')
+        context = third['conversation_context']
+        self.assertEqual(second['id'], context['source_job_id'])
+        self.assertIn('CURRENT_SIGNING_FINDING', str(context))
+        self.assertNotIn('LEGACY_RENDERER_FINDING', str(context))
+        self.assertNotIn(first['request']['objective'], str(context))
+        self.assertEqual([], self.backend.calls)
+
     def test_pinned_source_and_derived_target_are_rechecked_before_model_or_writes(self):
         request = dict(self.request, task_scope='implement', branch='source', base='source', source_branch='source', source_sha='a' * 40)
         job = self.store.create('owner', request)

@@ -16,6 +16,7 @@ from v14.code_graph.engine import GraphStore
 from v14.code_graph.index_jobs import GraphIndexJobs, GraphRequestObserver
 from v14.code_graph.index_errors import IndexFailure
 from v14.code_graph.service import validate
+from v14.code_graph.sync_receipts import SynchronousGraphReceipts, owner_identity
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_memory import EngineeringMemory
@@ -122,6 +123,7 @@ class IndexJobTests(unittest.TestCase):
         self.jobs._finish(claimed, state='CANCELLED')
         with self.assertRaises(PermissionError):
             observer.started('ghr_' + '2' * 32, method='GET', path='/user')
+
 
     def test_physical_request_receipt_page_is_status_only_and_bounded(self):
         base = dict(self.request)
@@ -970,6 +972,73 @@ class GraphIndexIntegrationTests(unittest.TestCase):
         config = Config(mode='open_network', remote_engineering=False)
         self.assertTrue(principal_can_graph(config, 'network:shared', devices))
         self.assertFalse(principal_can_graph(config, 'local:single-user', devices))
+
+
+class SynchronousGraphReceiptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.database = Path(self.temp.name) / 'sync.db'
+        self.clock = 1000.0
+        runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                  durable_job_lock=threading.RLock(),
+                                  _durable_connect=lambda: sqlite3.connect(self.database))
+        self.storage = EngineeringStore(runtime)
+        self.receipts = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        self.request = {'repository': 'Private-Owner/Private-Repository', 'branch': 'feature',
+                        'commit_sha': 'a' * 40,
+                        'sync_index_request_id': 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_encrypted_owner_bound_receipts_survive_restart_and_reclaim_expired_owner(self):
+        observer = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '1' * 32
+        path = '/repos/private-owner/private-repository/git/blobs/' + 'b' * 40
+        observer.started(physical, method='GET', path=path, request_role='GRAPH_SOURCE',
+                         preparation_ms=2, queue_wait_ms=3, dispatch_preparation_ms=4)
+        observer.finished(physical, status=200, success=True,
+                          response_headers_ms=5, transport_and_decode_ms=6)
+        self.receipts.end(observer.identity)
+
+        page = self.receipts.page(owner_identity('principal', self.request), 0, 1)
+        self.assertEqual('github.graph-sync-requests.v1', page['schema'])
+        self.assertEqual(physical, page['requests'][0]['started']['physical_request_id'])
+        self.assertEqual(path, page['requests'][0]['started']['path'])
+        self.assertTrue(page['requests'][0]['finished']['success'])
+        self.assertFalse(page['completion_authority'])
+
+        def raw(db):
+            return db.execute('SELECT payload FROM code_graph_sync_request_owners').fetchone()[0], \
+                db.execute('SELECT started,finished FROM code_graph_sync_request_receipts').fetchone()
+        owner, (started, finished) = self.storage.tx(raw)
+        for value in (owner, started, finished):
+            self.assertNotIn(path, value)
+            self.assertNotIn('principal', value)
+            self.assertNotIn(physical, value)
+
+        restored = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        self.assertEqual(page, restored.page(owner_identity('principal', self.request), 0, 1))
+        with self.assertRaises(PermissionError):
+            restored.page(owner_identity('another-principal', self.request), 0, 1)
+
+        abandoned = restored.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            self.receipts.begin('principal', self.request)
+        self.clock += 301
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            restored.end(abandoned.identity)
+        self.receipts.end(replacement.identity)
+
+    def test_validation_requires_exact_confirmation_for_sync_receipt_pages(self):
+        base = {key: value for key, value in self.request.items() if key != 'sync_index_request_id'}
+        base.update(action='status', budget_bytes=4096)
+        with self.assertRaises(ValueError):
+            validate(dict(base, sync_request_receipt_limit=10))
+        confirmed = validate(dict(base, confirm_sync_index_request_id=self.request['sync_index_request_id'],
+                                  sync_request_receipt_after=0, sync_request_receipt_limit=10))
+        self.assertEqual(10, confirmed['sync_request_receipt_limit'])
 
 
 if __name__ == '__main__':

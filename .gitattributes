@@ -9,3 +9,5 @@ app/src/main/assets/voice-benchmark/*.mulaw binary
 docs/repairs/evidence/gateway20-android-continuation-2026-12-12/kotlin.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/junit.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/junit.log text eol=lf -whitespace
+docs/repairs/evidence/intelligence-diagnostic-2026-12-12/**/junit.log text eol=lf -whitespace
+docs/repairs/evidence/intelligence-diagnostic-2026-12-12/**/baseline-junit.log text eol=lf -whitespace

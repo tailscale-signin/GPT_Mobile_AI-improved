@@ -569,6 +569,8 @@ object StagedDiagnosticCapture {
                 "recoveryAction",
                 if (canResume) {
                     "RESUME_UNFINISHED_COLLECTION"
+                } else if (retry && DiagnosticCaptureRecovery.onlySourceLimits(receipts)) {
+                    DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED
                 } else if (retry) {
                     "NEW_CAPTURE_REQUIRED"
                 } else {
@@ -580,9 +582,10 @@ object StagedDiagnosticCapture {
                 when {
                     retry && continuationAvailable -> "Resume with this sessionId and unchanged source identity. Cursor-backed stages export the next tail without repeating an earlier part; keep earlier archives identified by previousArchive and continuedFrom digests. Reduced-memory retry is available."
                     retry && retryableCollectionFailure -> "Resume this session to retry failed collectors; completed stages remain referenced. Source evidence that was never recorded still requires a new capture after reproduction."
+                    retry && DiagnosticCaptureRecovery.onlySourceLimits(receipts) -> "No unfinished cursor is available."
                     retry -> "No unfinished cursor is available. Missing or disabled source evidence cannot be recovered by resuming this snapshot. Enable the relevant recorder, reproduce the issue, then start a new capture. Retain this archive as evidence of what was available."
                     else -> "All requested stages reached a recorded terminal state; source completeness remains bounded by retention."
-                }
+                } + if (DiagnosticCaptureRecovery.hasSourceLimits(receipts)) " ${DiagnosticCaptureRecovery.SOURCE_LIMIT_GUIDANCE}" else ""
             )
             put("reducedMemory", options.reducedMemory)
             put("cooperativeHeapRecovery", effectiveOptions.cooperativeHeapRecovery)

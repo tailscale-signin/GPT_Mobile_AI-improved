@@ -309,7 +309,14 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackStartTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusCorrectnessTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusReceiptCompletionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusActionAdmissionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptCompletionPipelineTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.DiagnosticExportSummaryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerFailureBoundaryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTerminalPublicationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitTest' \
@@ -479,6 +486,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIncidentRegressionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSelfTestGraphTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationAuthorizationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest' \

@@ -1578,6 +1578,27 @@ class GitHubVerifiedSessionTest {
         assertSame(failure, GitHubIntegrationFinalization.failureForCheckpoint(failure, JsonObject(complete + ("requirements" to JsonArray(emptyList())))))
     }
 
+    @Test fun completeIntegrationCheckpointPreservesTheExplicitUserStop() {
+        val failure = requireNotNull(GitHubIntegrationFinalization.failure(true, false, "Test all GitHub tools", true, false, GitHubIntegrationFinalization.Reason.USER_STOP, 4, 4, 20, 32))
+        val complete = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", "observed-read")
+                            put("acceptance_state", "PASS")
+                        }
+                    )
+                )
+            )
+            put("remaining_requirements", JsonArray(emptyList()))
+        }
+        assertSame(failure, GitHubIntegrationFinalization.failureForCheckpoint(failure, complete))
+        assertEquals(JsonPrimitive("USER_STOP"), failure.failureDetails?.get("stop_reason"))
+        assertEquals("BLOCKED", failure.taskOutcome)
+    }
+
     @Test fun compactAuthorizedGraphSchemaIsDiscoveredBeforeStatusAndIndexPreparation() = runBlocking {
         for (name in listOf("repository_graph", "repository_graph__selected")) {
             val fixture = GraphDiscoveryFixture(name)

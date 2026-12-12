@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -20,6 +21,7 @@ class GitHubTransportWaitTest {
     private fun failure(id: String = "first", call: String = "read-1", retry: Long = 0): JsonObject = json(
         """{"receipt_id":"$id","call_id":"$call","binding":"$binding","tool":"$name","repository":"owner/repo","branch":"main","arguments":$arguments,"trusted":true,"verification_eligible":true,"dispatched":true,"success":false,"remote_mutation":false,"error_code":"GITHUB_TRANSIENT_NETWORK","execution":{"schema":"github.dispatch.v1","phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0,"retry_not_before_ms":$retry}}"""
     )
+    private fun after(receipt: JsonObject, predecessor: String) = JsonObject(receipt + ("previous_attempt_ids" to JsonArray(listOf(JsonPrimitive(predecessor)))))
 
     private fun plan(receipts: Map<String, JsonObject>, now: Long = 1000) = GitHubTransportWait.plan(binding, tools, receipts, now, 60_000)
     private fun checkpoint(plan: GitHubTransportWait.Plan, outputContinuations: Int = 0) = GitHubTransportWait.checkpoint(plan, "original-tool-turn", "c".repeat(64), "run", 7, outputContinuations)
@@ -100,10 +102,108 @@ class GitHubTransportWaitTest {
         val receipts = linkedMapOf("first" to failure())
         val plan = requireNotNull(plan(receipts))
         val saved = checkpoint(plan)
-        receipts["settled-wake"] = JsonObject(failure("settled-wake", plan.call.callId) + ("success" to JsonPrimitive(true)))
+        receipts["settled-wake"] = after(JsonObject(failure("settled-wake", plan.call.callId) + ("success" to JsonPrimitive(true))), "first")
         assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(saved, binding, tools, receipts, plan.retryAtMillis))
         assertNull(plan(receipts))
         assertNull(GitHubTransportWait.restoredPlan(saved, binding, tools, receipts, plan.retryAtMillis))
+    }
+
+    @Test fun laterExactSuccessOrDeterministicRefusalRetiresAnOlderWakeWithoutDispatch() {
+        val initial = linkedMapOf("first" to failure())
+        val pending = requireNotNull(plan(initial))
+        val saved = checkpoint(pending)
+        val observations = listOf(
+            JsonObject(failure("later", "independent-read") + ("success" to JsonPrimitive(true))),
+            JsonObject(failure("later", "independent-read") + ("error_code" to JsonPrimitive("GITHUB_VALIDATION_FAILED")))
+        )
+        for (observation in observations) {
+            val receipts = initial + ("later" to after(observation, "first"))
+            // Supersession also prevents an early worker from scheduling the old wait again.
+            for (now in listOf(1000L, pending.retryAtMillis)) {
+                for (restored in listOf(receipts, receipts.toList().reversed().toMap())) {
+                    assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(saved, binding, tools, restored, now))
+                    assertNull(GitHubTransportWait.restoredPlan(saved, binding, tools, restored, now))
+                    assertNull(plan(restored, now))
+                }
+            }
+        }
+    }
+
+    @Test fun laterRetryableObservationOwnsItsCooldownAndCannotBeBypassedByAnOlderWake() {
+        val initial = linkedMapOf("first" to failure())
+        val pending = requireNotNull(plan(initial))
+        val saved = checkpoint(pending)
+        val receipts = initial + ("later" to after(failure("later", "independent-read", retry = 25_000), "first"))
+        assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(saved, binding, tools, receipts, pending.retryAtMillis))
+        assertNull(GitHubTransportWait.restoredPlan(saved, binding, tools, receipts, pending.retryAtMillis))
+        val replacement = requireNotNull(plan(receipts, pending.retryAtMillis))
+        assertEquals("later", replacement.sourceReceiptId)
+        assertEquals(25_000L, replacement.retryAtMillis)
+        assertEquals(GitHubTransportWait.Resume.Waiting(25_000), GitHubTransportWait.resume(checkpoint(replacement), binding, tools, receipts, pending.retryAtMillis))
+    }
+
+    @Test fun olderUntrustedOrDifferentOperationObservationsCannotConsumeTheSavedWake() {
+        val earlier = JsonObject(failure("earlier", "earlier-read") + ("success" to JsonPrimitive(true)))
+        val initial = linkedMapOf("earlier" to earlier, "first" to after(failure(), "earlier"))
+        val pending = requireNotNull(plan(initial))
+        val saved = checkpoint(pending)
+        val later = failure("later", "independent-read")
+        val unrelated = listOf(
+            JsonObject(later + ("trusted" to JsonPrimitive(false))),
+            JsonObject(later + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(later + ("binding" to JsonPrimitive("d".repeat(64)))),
+            JsonObject(later + ("repository" to JsonPrimitive("other/repo"))),
+            JsonObject(later + ("branch" to JsonPrimitive("feature"))),
+            JsonObject(later + ("arguments" to JsonObject(arguments + ("run_id" to JsonPrimitive(43))))),
+            JsonObject(later + ("arguments" to JsonObject(arguments + ("expected_head_sha" to JsonPrimitive("e".repeat(40))))))
+        )
+        assertEquals(GitHubTransportWait.Resume.Ready(pending.call), GitHubTransportWait.resume(saved, binding, tools, initial, pending.retryAtMillis))
+        for (observation in unrelated) {
+            assertEquals(GitHubTransportWait.Resume.Ready(pending.call), GitHubTransportWait.resume(saved, binding, tools, initial + ("later" to observation), pending.retryAtMillis))
+        }
+    }
+
+    @Test fun restoredMapOrderCannotRetireAWakeFromAnOlderSuccessOrIgnoreANewerObservation() {
+        fun observed(receipt: JsonObject, at: Long) = JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(at)))
+        val earlier = observed(JsonObject(failure("earlier", "earlier-read") + ("success" to JsonPrimitive(true))), 500)
+        val source = observed(failure(), 1000)
+        val initial = linkedMapOf("first" to source, "earlier" to earlier)
+        val pending = requireNotNull(plan(initial))
+        val saved = checkpoint(pending)
+        for (restored in listOf(initial, initial.toList().reversed().toMap())) {
+            assertEquals("first", requireNotNull(plan(restored)).sourceReceiptId)
+            assertEquals(GitHubTransportWait.Resume.Ready(pending.call), GitHubTransportWait.resume(saved, binding, tools, restored, pending.retryAtMillis))
+        }
+        val later = observed(failure("later", "later-read", retry = 25_000), 2000)
+        val updated = linkedMapOf("later" to later) + initial
+        for (restored in listOf(updated, updated.toList().reversed().toMap())) {
+            assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(saved, binding, tools, restored, pending.retryAtMillis))
+            assertEquals("later", requireNotNull(plan(restored)).sourceReceiptId)
+            assertEquals(25_000L, requireNotNull(plan(restored)).retryAtMillis)
+        }
+    }
+
+    @Test fun tiedOrMissingTimesNeedCausalLinksAndAmbiguousOrCyclicHistoryCannotReplay() {
+        for (time in listOf<Long?>(null, 1000L)) {
+            val timestamp = time?.let { mapOf("observed_at_ms" to JsonPrimitive(it)) }.orEmpty()
+            val source = JsonObject(failure() + timestamp)
+            val pending = requireNotNull(plan(mapOf("first" to source)))
+            val saved = checkpoint(pending)
+            val later = JsonObject(failure("later", "later-read", retry = 25_000) + timestamp)
+            val ambiguous = linkedMapOf("later" to later, "first" to source)
+            for (restored in listOf(ambiguous, ambiguous.toList().reversed().toMap())) {
+                assertEquals(GitHubTransportWait.Resume.Blocked("TRANSPORT_OBSERVATION_ORDER_UNAVAILABLE"), GitHubTransportWait.resume(saved, binding, tools, restored, pending.retryAtMillis))
+                assertNull(GitHubTransportWait.restoredPlan(saved, binding, tools, restored, pending.retryAtMillis))
+                assertNull(plan(restored))
+            }
+            val middle = after(JsonObject(failure("middle", "middle-read") + timestamp), "first")
+            val linked = linkedMapOf("later" to after(later, "middle"), "first" to source, "middle" to middle)
+            assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(saved, binding, tools, linked, pending.retryAtMillis))
+            assertEquals("later", requireNotNull(plan(linked)).sourceReceiptId)
+            val cyclic = linkedMapOf("later" to after(later, "first"), "first" to after(source, "later"))
+            assertEquals(GitHubTransportWait.Resume.Blocked("TRANSPORT_OBSERVATION_ORDER_UNAVAILABLE"), GitHubTransportWait.resume(saved, binding, tools, cyclic, pending.retryAtMillis))
+            assertNull(plan(cyclic))
+        }
     }
 
     @Test fun resumedReadRetainsSpentRoundsAndRejectsMissingOrMalformedAllowances() {
@@ -150,10 +250,31 @@ class GitHubTransportWaitTest {
             val plan = requireNotNull(plan(receipts, now))
             assertEquals(index + 1, plan.attempt)
             assertEquals(now + (5000L shl index), plan.retryAtMillis)
-            receipts["wake-$index"] = failure("wake-$index", plan.call.callId)
+            receipts["wake-$index"] = after(failure("wake-$index", plan.call.callId), receipts.keys.last())
+            assertEquals(plan(receipts, plan.retryAtMillis)?.attempt, plan(receipts.toList().reversed().toMap(), plan.retryAtMillis)?.attempt)
             now = plan.retryAtMillis
         }
         assertNull(plan(receipts, now))
+    }
+
+    @Test fun onlyACausalSuccessBoundaryCanResetTheSpentWakeAllowanceAfterRestore() {
+        val receipts = linkedMapOf("first" to failure())
+        var now = 1000L
+        repeat(GitHubTransportWait.MAX_WAKE_ATTEMPTS) { index ->
+            val pending = requireNotNull(plan(receipts, now))
+            receipts["wake-$index"] = after(failure("wake-$index", pending.call.callId), receipts.keys.last())
+            now = pending.retryAtMillis
+        }
+        assertNull(plan(receipts.toList().reversed().toMap(), now))
+        val success = after(JsonObject(failure("success", "recovered-read") + ("success" to JsonPrimitive(true))), receipts.keys.last())
+        receipts["success"] = success
+        receipts["new-outage"] = after(failure("new-outage", "new-read"), "success")
+        for (restored in listOf(receipts, receipts.toList().reversed().toMap())) {
+            val next = requireNotNull(plan(restored, now))
+            assertEquals("new-outage", next.sourceReceiptId)
+            assertEquals(1, next.attempt)
+            assertEquals(now + 5000, next.retryAtMillis)
+        }
     }
 
     @Test fun missingOrChangedAuthoritySchemaAndExactReceiptFailClosed() {

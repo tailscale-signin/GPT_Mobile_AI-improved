@@ -6071,7 +6071,8 @@ class ChatRepositoryImpl(
         if (taskScope.requiresAcceptance && !diagnosticFollowUp) expectGitHubRunAcceptance(runId)
         val verifiedEvidence = selectedRepository?.takeIf { connectionUid != null }?.let { repository ->
             val user = requireNotNull(latestUser)
-            val identity = evidenceTools.filter { it.nativeGitHub && it.connectionUid == connectionUid }.firstNotNullOfOrNull { it.authorizationIdentity }.orEmpty()
+            val identityTools = evidenceTools.filter { it.nativeGitHub && it.connectionUid == connectionUid }
+            val identity = identityTools.map { it.authorizationIdentity }.distinct().singleOrNull()?.takeIf(String::isNotBlank).orEmpty()
             val scopeIdentity = "${user.chatId}:${platform.uid}:$connectionUid:$identity:${repository.owner}/${repository.repo}:${repository.ref}"
             // A catalog revision invalidates dispatch preparation, not historical task identity.
             // Account/profile/repository boundaries and live authorization still gate every restore.
@@ -6153,6 +6154,7 @@ class ChatRepositoryImpl(
                 currentToolContracts = evidenceTools.filter { it.nativeGitHub }.associate { it.modelToolName to it.tool.definition.inputSchema },
                 toolWebOrigins = evidenceTools.filter { it.nativeGitHub }.mapNotNull { tool -> tool.gitHubPlanningContext?.webOrigin?.let { tool.modelToolName to it } }.toMap(),
                 authorizationRevision = dispatchAuthority.revision,
+                gitHubAuthorizationIdentity = identity.takeIf { identityTools.all { it.nativeGitHubAuthenticated } }.orEmpty(),
                 sourceRunId = runId,
                 inferenceProfile = platform,
                 requireAcceptedContract = true,

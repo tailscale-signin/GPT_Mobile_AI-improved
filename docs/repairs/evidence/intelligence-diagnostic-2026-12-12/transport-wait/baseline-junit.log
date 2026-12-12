@@ -1,0 +1,35 @@
+JUnit version 4.13.2
+....E...E....E...E..E.
+Time: 0.432
+There were 5 failures:
+1) laterExactSuccessOrDeterministicRefusalRetiresAnOlderWakeWithoutDispatch(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest)
+java.lang.AssertionError: expected:<Consumed> but was:<Waiting(retryAtMillis=6000)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest.laterExactSuccessOrDeterministicRefusalRetiresAnOlderWakeWithoutDispatch(GitHubTransportWaitTest.kt:124)
+2) restoredMapOrderCannotRetireAWakeFromAnOlderSuccessOrIgnoreANewerObservation(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest.restoredMapOrderCannotRetireAWakeFromAnOlderSuccessOrIgnoreANewerObservation(GitHubTransportWaitTest.kt:171)
+3) laterRetryableObservationOwnsItsCooldownAndCannotBeBypassedByAnOlderWake(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest)
+java.lang.AssertionError: expected:<Consumed> but was:<Ready(call=ToolCall(callId=transport-wake-c7cec5eae04722b307aebb46-1, name=github_ci__connection, arguments={"action":"jobs","run_id":42,"run_attempt":2,"expected_head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","owner":"owner","repo":"repo"}))>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest.laterRetryableObservationOwnsItsCooldownAndCannotBeBypassedByAnOlderWake(GitHubTransportWaitTest.kt:137)
+4) onlyACausalSuccessBoundaryCanResetTheSpentWakeAllowanceAfterRestore(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest.onlyACausalSuccessBoundaryCanResetTheSpentWakeAllowanceAfterRestore(GitHubTransportWaitTest.kt:273)
+5) tiedOrMissingTimesNeedCausalLinksAndAmbiguousOrCyclicHistoryCannotReplay(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest)
+java.lang.AssertionError: expected:<Blocked(reason=TRANSPORT_OBSERVATION_ORDER_UNAVAILABLE)> but was:<Ready(call=ToolCall(callId=transport-wake-c7cec5eae04722b307aebb46-1, name=github_ci__connection, arguments={"action":"jobs","run_id":42,"run_attempt":2,"expected_head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","owner":"owner","repo":"repo"}))>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTransportWaitTest.tiedOrMissingTimesNeedCausalLinksAndAmbiguousOrCyclicHistoryCannotReplay(GitHubTransportWaitTest.kt:195)
+
+FAILURES!!!
+Tests run: 17,  Failures: 5
+

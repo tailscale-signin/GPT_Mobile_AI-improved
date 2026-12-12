@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureRecovery
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +21,7 @@ internal fun diagnosticExportSummary(manifest: JsonObject): String {
     val resume = if (continuation) "Choose Resume diagnostic capture to export the next archive part with new history records." else "Choose Resume diagnostic capture to retry unfinished sections in this capture. A separate history part is available only when the manifest identifies one."
     val newCapture = when {
         applicationRecordingDisabled -> "Enable application log recording, reproduce the issue, then start a new diagnostic capture. Network diagnostics uses a separate setting."
+        manifest.text("recoveryAction") == DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED || DiagnosticCaptureRecovery.onlySourceLimits(stages) -> "This capture has no unfinished collection to resume."
         manifest.text("recoveryAction") == "NEW_CAPTURE_REQUIRED" -> "Start a new diagnostic capture after reproducing the issue. Missing historical evidence cannot be recovered by resuming this archive."
         else -> "Start a new diagnostic capture. This capture cannot be resumed. Low-memory diagnostics is available when memory limits prevent collection."
     }
@@ -59,5 +61,6 @@ internal fun diagnosticExportSummary(manifest: JsonObject): String {
         continuation -> "Keep this archive; later parts identify it by filename and digest. All parts are needed to read the captured history."
         else -> ""
     }
-    return listOf(summary, coverage, parts).filter { it.isNotBlank() }.joinToString(" ")
+    val sourceLimits = DiagnosticCaptureRecovery.SOURCE_LIMIT_GUIDANCE.takeIf { DiagnosticCaptureRecovery.hasSourceLimits(stages) }.orEmpty()
+    return listOf(summary, coverage, parts, sourceLimits).filter { it.isNotBlank() }.joinToString(" ")
 }

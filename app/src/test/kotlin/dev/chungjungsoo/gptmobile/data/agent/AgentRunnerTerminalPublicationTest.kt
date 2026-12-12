@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -13,6 +14,55 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class AgentRunnerTerminalPublicationTest {
+    @Test fun explicitUserStopCannotBeOverriddenByReadyReceiptCompletionWhileBudgetStopCan() = runBlocking {
+        for (userStop in listOf(true, false)) {
+            var resultObserved = false
+            var nativeCompletions = 0
+            var rounds = 0
+            val code = if (userStop) "GITHUB_USER_STOP" else "TOOL_BUDGET_EXHAUSTED"
+            val stop = ProviderEvent.Failed("Stopped with retained evidence.", errorCode = code, taskOutcome = "BLOCKED")
+            val tool = object : AgentTool {
+                override val definition = AgentToolDefinition("read_fixture", "Bounded fixture read", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    resultObserved = true
+                    return AgentToolResult(callId, ToolResultContent.Text("Stopped before more work"), true, errorCode = code, dispatched = false, toolCallBudgetExhausted = !userStop)
+                }
+            }
+            val session = object : AgentProviderSession {
+                override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = if (resultObserved) {
+                    flow {
+                        nativeCompletions++
+                        emit(ProviderEvent.Completed)
+                    }
+                } else {
+                    null
+                }
+
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (++rounds == 1) {
+                        emit(ProviderEvent.ToolCall("stopped-read", tool.definition.name, JsonObject(emptyMap())))
+                        emit(ProviderEvent.Completed)
+                    } else {
+                        emit(stop)
+                    }
+                }
+
+                override fun retainedFailureResponse(failure: ProviderEvent.Failed) = flow { emit(failure) }
+            }
+            val checkpoint = ToolBatchCheckpoint(null, "stop-$userStop")
+            val events = AgentRunner(AgentRunLimits(githubTask = true), checkpoint = checkpoint).run(session, listOf(tool)).toList().providerEvents()
+            assertEquals(if (userStop) 0 else 1, nativeCompletions)
+            if (userStop) {
+                assertEquals(stop, events.last())
+                assertFalse(events.any { it == ProviderEvent.Completed })
+                assertEquals(1, checkpoint.pending().size)
+            } else {
+                assertEquals(ProviderEvent.Completed, events.last())
+                assertEquals(0, checkpoint.pending().size)
+            }
+        }
+    }
+
     @Test fun closedContinuationPreservesThePublishedAnswerAndOriginalFailureWithoutFallback() = runBlocking {
         assertAlreadyPublished(closedContinuation())
     }

@@ -1161,6 +1161,7 @@ class AgentRunner(
     ): Boolean {
         if (!limits.githubTask ||
             verificationOnlyRequested ||
+            state.finalResponseReason == GitHubIntegrationFinalization.Reason.USER_STOP ||
             state.restoredCalls.isNotEmpty() ||
             state.retainedUnknownOutcome ||
             state.unknownOutcomes.isNotEmpty()

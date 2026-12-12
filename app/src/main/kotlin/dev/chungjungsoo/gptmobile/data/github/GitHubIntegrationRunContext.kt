@@ -14,6 +14,8 @@ import kotlinx.serialization.json.put
 internal object GitHubIntegrationRunContext {
     const val SCHEMA = "github.integration-run-context.v1"
     const val SUITE_VERSION = "github-capability-conformance.v1"
+    const val AUTHORIZATION_IDENTITY = "github_authorization_identity_sha256"
+    private const val GITHUB_IDENTITY_SCOPE = "TASK_BOUND_GITHUB_ACCOUNT_CONNECTION"
     private val sha = Regex("[a-fA-F0-9]{40}")
 
     fun capture(receipt: JsonObject, apiVersion: String, contract: JsonObject? = null): JsonObject? {
@@ -39,8 +41,11 @@ internal object GitHubIntegrationRunContext {
             put("run_id", receipt["source_run_id"] ?: JsonPrimitive("integration_" + digest(receipt.text("binding")).take(24)))
             put("source_receipt_id", receipt["receipt_id"] ?: JsonNull)
             put("started_at_ms", receipt["observed_at_ms"] ?: JsonNull)
-            put("authentication_identity_sha256", receipt[GitHubPolicyReadRecovery.AUTHORITY] ?: JsonNull)
-            put("authentication_identity_scope", "TASK_BOUND_ACCOUNT_CONNECTION_AND_AUTHORIZATION_REVISION")
+            // Generic dispatch revisions also include provider settings and document consent.
+            // They remain enforced at dispatch, but are not GitHub account identity.
+            val githubIdentity = AUTHORIZATION_IDENTITY in receipt
+            put("authentication_identity_sha256", receipt[if (githubIdentity) AUTHORIZATION_IDENTITY else GitHubPolicyReadRecovery.AUTHORITY] ?: JsonNull)
+            put("authentication_identity_scope", if (githubIdentity) GITHUB_IDENTITY_SCOPE else "TASK_BOUND_ACCOUNT_CONNECTION_AND_AUTHORIZATION_REVISION")
             put("api_version", apiVersion)
             put("tool_version_sha256", contract?.let { JsonPrimitive(digest(it.toString())) } ?: receipt["tool_schema_sha256"] ?: JsonNull)
             put("pull_number", arguments?.get("pull_number") ?: data["pull_number"] ?: JsonNull)
@@ -68,7 +73,7 @@ internal object GitHubIntegrationRunContext {
                 if (observed.any { status(it) && it.text("workspace_branch").isNotBlank() && it.text("workspace_branch") != data(it).text("branch") }) add("SELECTED_BRANCH_STATUS_MISMATCH")
             } else {
                 if ((context["started_at_ms"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } != true) add("OBSERVATION_TIMESTAMP")
-                if (!context.text("authentication_identity_sha256").matches(Regex("[a-f0-9]{64}"))) add("AUTHENTICATION_IDENTITY")
+                if (context.identity("authentication_identity_sha256") == null) add("AUTHENTICATION_IDENTITY")
                 if (!context.text("tool_version_sha256").matches(Regex("[a-f0-9]{64}"))) add("TOOL_CONTRACT_VERSION")
                 if (!context.text("api_version").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) add("DECLARED_API_VERSION")
             }
@@ -82,8 +87,16 @@ internal object GitHubIntegrationRunContext {
                 val reasons = buildList {
                     if (receipt.text("binding").isNotBlank() && receipt["binding"] != context["binding"]) add("TASK_OR_AUTHENTICATION_BINDING_CHANGED")
                     if (receipt["execution_context_error"] != null) add("IMMUTABLE_CONTEXT_UNAVAILABLE")
-                    val authority = receipt.text(GitHubPolicyReadRecovery.AUTHORITY)
-                    if (selectedRepository && authority.isNotBlank() && context.text("authentication_identity_sha256").matches(Regex("[a-f0-9]{64}")) && authority != context.text("authentication_identity_sha256")) add("AUTHORIZATION_IDENTITY_CHANGED")
+                    val githubIdentity = context.text("authentication_identity_scope") == GITHUB_IDENTITY_SCOPE
+                    val authority = receipt.identity(if (githubIdentity) AUTHORIZATION_IDENTITY else GitHubPolicyReadRecovery.AUTHORITY)
+                    val expectedAuthority = context.identity("authentication_identity_sha256")
+                    if (selectedRepository && expectedAuthority != null) {
+                        if (githubIdentity && authority == null) {
+                            add("AUTHORIZATION_IDENTITY_UNAVAILABLE")
+                        } else if (authority != null && authority != expectedAuthority) {
+                            add("AUTHORIZATION_IDENTITY_CHANGED")
+                        }
+                    }
                     if (selectedRepository && receipt.text("api_version").isNotBlank() && context.text("api_version") != "UNKNOWN" && receipt["api_version"] != context["api_version"]) add("DECLARED_API_VERSION_CHANGED")
                     val version = receipt.text("tool_schema_sha256")
                     if (version.isNotBlank() && toolVersions[receipt.text("tool")] != version) add("TOOL_CONTRACT_VERSION_CHANGED")
@@ -184,6 +197,7 @@ internal object GitHubIntegrationRunContext {
         GitHubEvidenceOrigin.of(receipt) == "LIVE" &&
         (receipt["execution"] as? JsonObject)?.text("live_read_status") !in setOf("NOT_PERFORMED", "RESPONSE_NOT_FULLY_OBSERVED")
     private fun data(receipt: JsonObject): JsonObject = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it } ?: JsonObject(emptyMap())
+    private fun JsonObject.identity(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-f0-9]{64}")) }?.content
     private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 }

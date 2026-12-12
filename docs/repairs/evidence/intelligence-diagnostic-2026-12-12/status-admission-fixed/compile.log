@@ -1,0 +1,9 @@
+/workspace/scratch/511ebbc5a602/analysis/status-admission/fixed/planner-sources/GitHubExecutionLedger.kt:37:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/workspace/scratch/511ebbc5a602/analysis/status-admission/fixed/planner-sources/GitHubInventoryObservation.kt:13:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+/workspace/scratch/511ebbc5a602/analysis/status-admission/fixed/planner-sources/GitHubVerifiedSession.kt:70:17: warning: 'when' is exhaustive so 'else' is redundant here.
+                else -> return null
+                ^^^^

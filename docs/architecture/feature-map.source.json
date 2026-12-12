@@ -1342,7 +1342,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReadsTest.kt",
@@ -1354,14 +1355,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAuthorizationTest.kt"
       ],
       "commands": [
         "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
       ],
       "documents": [
         "docs/architecture/github-capability-conformance.md",
-        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
+        "docs/repairs/voice-and-legacy-backup-2026-12-05.md",
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
       ],
       "invariants": [
         "Refresh only the same authorized repo, PR and connection. Bound read retries; never replay mutations.",
@@ -3364,7 +3367,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIntegrationFinalization.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt",
@@ -3382,11 +3386,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusCorrectnessTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurementTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurementTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusReceiptCompletionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusActionAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md"
+        "docs/repairs/intelligence-completion-3414-2026-12-05.md",
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
       ],
       "invariants": [
         "Bounded native lookups need publication proof/authority, even without replay.",
@@ -3670,7 +3679,7 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",
         "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry.",
         "Suite 16 binds fixture v3 and visible-output policy; historical schemas and scores remain versioned. Physical serialized reasoning controls retain attempt identity but never imply provider compliance.",
         "Strict planned success, workflow completion, recovery and qualified timing retain separate denominators. Unknown cost/settings stay unknown; normalized export preserves arbitrary provider JSON and overlapping evidence identity."
@@ -3925,7 +3934,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
+        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4368,11 +4377,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "S\u00e3o Miguel",
+        "São Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4423,7 +4432,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Pinned local CPU speech: retained F3/M1 with original frontend; separate F07/M02 wave-head graph and 0.4.6 frontend; bounded phrases, duration captions, one Sonic tempo owner.",
-        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked.",
@@ -4588,7 +4597,8 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-audit-completion-2026-12-04.md"
+        "docs/repairs/intelligence-audit-completion-2026-12-04.md",
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
       ],
       "invariants": [
         "Read recovery preserves task, source, authority, deadline, settled journal and spent round/output allowances; unknown writes and changed evidence require reconciliation."
@@ -5368,6 +5378,49 @@
         "decline": "Retain unavailable or contradictory evidence without inferring success",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt#cooldownRetainsItsLocalObservationAndBackoffWithoutInventingDispatch",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt#cooldownCannotBeInferredFromForeignCallsProvidersOrContradictoryReceipts",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "diagnostic-capture-recovery",
+      "title": "Source-aware diagnostic capture recovery",
+      "terms": [
+        "partial diagnostics",
+        "protected payload limit",
+        "resume diagnostic capture",
+        "diagnostic source omissions"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt"
+      ],
+      "documents": [
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 scripts/validation/diagnostic_capture_recovery_host.py --help"
+      ],
+      "invariants": [
+        "Source-size omissions remain explicit and cannot be recovered by replaying the same completed collector.",
+        "Resumable collection and genuinely missing recordings retain their own recovery paths; byte, memory, privacy and redaction limits remain enforced.",
+        "Host capture and text-projection regressions do not qualify Android database collection or physical-device rendering."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureRecovery.kt",
+        "proof": "Actual collector completion and positive recorded omission counts",
+        "admission": "Existing diagnostic export authority and unchanged bounded collectors",
+        "decline": "Keep unavailable payloads and mixed recovery requirements explicit",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt#protectedSourceLimitsDoNotRecommendRepeatingTheSameCaptureOrEnablingLogs",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt#mixedSourceLimitsAndDisabledLogsKeepBothRecoveryRequirements",
         "plugins": [],
         "tools": [],
         "decline_terms": []

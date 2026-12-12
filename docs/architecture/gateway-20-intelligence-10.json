@@ -18942,6 +18942,14 @@
           "sha256": "01322c98928125001850cdec08fdfbd86f4aa353c1a01f84421e2b8342eb7d86",
           "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
           "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
+        },
+        {
+          "revision": "af9964fe7dcd72737444942abae86cc788a925bf",
+          "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-paging-af9964fe-diagnostic-4f89.json",
+          "sha256": "f6073bff92bcf0c817196b4dc30bf3299f8445491b628518ca26332c93d43c52",
+          "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+          "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204"
         }
       ],
       "end_to_end_receipt": {

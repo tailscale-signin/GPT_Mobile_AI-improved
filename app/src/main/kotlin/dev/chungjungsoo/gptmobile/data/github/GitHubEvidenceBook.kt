@@ -52,7 +52,8 @@ internal class GitHubEvidenceBook(
     private val observeCriterion: (dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation) -> Unit = { observation ->
         sourceRunId?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CRITERION_PROGRESS, taskProgress = observation) }
     },
-    private val claimDeadlineWindow: suspend (Int, Int) -> Boolean = { _, _ -> true }
+    private val claimDeadlineWindow: suspend (Int, Int) -> Boolean = { _, _ -> true },
+    gitHubAuthorizationIdentity: String? = null
 ) {
     init {
         require(retentionLimitRecords in 1..4096)
@@ -69,6 +70,12 @@ internal class GitHubEvidenceBook(
     private var observedHead: String? = null
     private var overflow = false
     private val authorizationDigest = authorizationRevision?.takeIf(String::isNotBlank)?.let(::digest)
+
+    // Null is the legacy caller contract; an explicitly missing current identity stays unknown.
+    private val gitHubAuthorizationDigest = gitHubAuthorizationIdentity?.let { identity ->
+        identity.takeIf(String::isNotBlank)?.let { JsonPrimitive(digest(it)) } ?: JsonNull
+    }
+
     private val taskJournal = GitHubTaskContractJournal(binding, repository, load, save, exists = retainedRecordExists, validate = ::validateTaskRefinement)
     internal val readProofMode by lazy {
         val bucket = digest("github-read-proof-cohort-v1\u0000$binding").take(8).toLong(16) % 100
@@ -416,6 +423,7 @@ internal class GitHubEvidenceBook(
                 directCodingObservation(inferenceProfile, call, action, root, result.executionReceipt, head, sourceRunId)?.let { put("direct_coding_observation", it) }
             }
             authorizationDigest?.let { put(GitHubPolicyReadRecovery.AUTHORITY, it) }
+            gitHubAuthorizationDigest?.let { put(GitHubIntegrationRunContext.AUTHORIZATION_IDENTITY, it) }
             put("branch", targetBranch)
             put("workspace_branch", branch)
             val resourceBranch = (root?.get("head_branch") as? JsonPrimitive)?.contentOrNull

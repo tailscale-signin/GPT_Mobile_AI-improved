@@ -43,17 +43,19 @@ internal object GitHubTransportWait {
 
     fun plan(binding: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, remainingTaskMillis: Long?, absoluteTaskDeadlineMillis: Long? = null): Plan? {
         if (!binding.matches(Regex("[a-f0-9]{64}")) || now <= 0 || remainingTaskMillis?.let { it <= 0 } == true || absoluteTaskDeadlineMillis?.let { it <= now } == true || unresolved(receipts)) return null
-        val rows = receipts.entries.toList()
-        for ((index, entry) in rows.withIndex()) {
+        for (entry in receipts.entries) {
             val receipt = entry.value
             if (receipt["binding"] != JsonPrimitive(binding) || !safeRead(receipt)) continue
             val call = readCall(receipt) ?: continue
-            val matching = rows.withIndex().filter { (_, row) -> sameOperation(receipt, row.value, call) }
+            val matching = receipts.filterValues { sameOperation(receipt, it, call) }
             // Only the latest owned observation can schedule a new wait. A successful
-            // matching read or a more recent rejection supersedes this failure.
-            if (matching.any { it.index > index }) continue
-            val lastSuccess = matching.lastOrNull { it.value.value["success"] == JsonPrimitive(true) }?.index ?: -1
-            val attempted = matching.count { it.index > lastSuccess && it.value.value.text("call_id").startsWith(CALL_PREFIX) }
+            // matching read or a more recent rejection supersedes this failure. DAO
+            // restore order is not causal when observations share a timestamp.
+            if (matching.keys.any { it != entry.key && !follows(entry.key, it, matching) }) continue
+            val successes = matching.filterValues { it["success"] == JsonPrimitive(true) }.keys
+            val attempted = matching.count { (id, observed) ->
+                observed.text("call_id").startsWith(CALL_PREFIX) && successes.none { follows(it, id, matching) }
+            }
             if (attempted >= MAX_WAKE_ATTEMPTS) continue
             val tool = tools.singleOrNull { it.modelVisible && it.name == call.name } ?: continue
             if (ToolArgumentValidator.errors(call.arguments, tool.inputSchema).isNotEmpty()) continue
@@ -151,6 +153,13 @@ internal object GitHubTransportWait {
         val attempt = (checkpoint["wake_attempt"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         if (attempt !in 1..MAX_WAKE_ATTEMPTS || !call.callId.startsWith(CALL_PREFIX) || call.name != original.name || call.arguments != original.arguments) return blocked("TRANSPORT_CALL_CHANGED")
         if (receipts.values.any { it.text("call_id") == call.callId && sameOperation(source, it, call) }) return Resume.Consumed
+        // A different owned read may settle this operation while the durable wake
+        // waits. Retire the stale wake only with causal proof; collection order is
+        // not retained by the DAO. Ambiguous legacy history cannot authorize replay.
+        val sourceId = checkpoint.text("source_receipt_id")
+        val matching = receipts.filterValues { sameOperation(source, it, call) }
+        if (matching.keys.any { follows(it, sourceId, matching) }) return Resume.Consumed
+        if (matching.keys.any { it != sourceId && !follows(sourceId, it, matching) }) return blocked("TRANSPORT_OBSERVATION_ORDER_UNAVAILABLE")
         val tool = tools.singleOrNull { it.name == call.name && it.modelVisible } ?: return blocked("TRANSPORT_TOOL_UNAVAILABLE")
         if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty()) return blocked("TRANSPORT_TOOL_SCHEMA_CHANGED")
         val retry = checkpoint.number("retry_not_before_ms") ?: return blocked("TRANSPORT_DEADLINE_UNAVAILABLE")
@@ -230,6 +239,35 @@ internal object GitHubTransportWait {
             other["repository"] == source["repository"] &&
             other["branch"] == source["branch"] &&
             (GitHubActionIdentity.matches(call.name, call.arguments, other) || other.text("tool") == call.name && other["arguments"] == call.arguments || readCall(other)?.let { it.name == call.name && it.arguments == call.arguments } == true)
+
+    /** Native attempt links survive equal timestamps, null failure times and reordered restore. */
+    private fun follows(laterId: String, earlierId: String, matching: Map<String, JsonObject>): Boolean {
+        if (laterId == earlierId) return false
+        fun linked(descendant: String, ancestor: String): Boolean {
+            val pending = ArrayDeque<String>()
+            val visited = mutableSetOf<String>()
+            pending.add(descendant)
+            while (pending.isNotEmpty()) {
+                val id = pending.removeLast()
+                if (!visited.add(id)) continue
+                val previous = matching[id]?.get("previous_attempt_ids") as? JsonArray ?: continue
+                for (value in previous) {
+                    val predecessor = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                    if (predecessor !in matching) continue
+                    if (predecessor == ancestor) return true
+                    if (predecessor !in visited) pending.add(predecessor)
+                }
+            }
+            return false
+        }
+        val forward = linked(laterId, earlierId)
+        val reverse = linked(earlierId, laterId)
+        // Contradictory/cyclic lineage is not proof, even if wall-clock time differs.
+        if (forward || reverse) return forward && !reverse
+        val later = matching[laterId].number("observed_at_ms")?.takeIf { it > 0 } ?: return false
+        val earlier = matching[earlierId].number("observed_at_ms")?.takeIf { it > 0 } ?: return false
+        return later > earlier
+    }
 
     private fun retryAt(receipt: JsonObject): Long? {
         val execution = receipt["execution"] as? JsonObject

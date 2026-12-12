@@ -167,7 +167,7 @@ internal class GitHubVerifiedSession(
         ) {
             return null
         }
-        val receipts = evidence.snapshot().first
+        val (receipts, epoch) = evidence.snapshot()
         if (GitHubPendingApproval.snapshot(receipts).isNotEmpty() || unsettledOperations(receipts)) {
             return null
         }
@@ -180,7 +180,26 @@ internal class GitHubVerifiedSession(
                 else -> return null
             }
         }
-        if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)) return null
+        val remaining = remainingToolCalls()
+        if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, reserve)) return null
+        if (GitHubStatusRequest.matches(task)) {
+            val contract = evidence.acceptedPromptContract() ?: return null
+            val repository = (contract["repository"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank) ?: return null
+            val criteria = (contract["acceptance_criteria"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            val statusTools = current
+            // Reuse the existing pre-fit admission path for this exact native
+            // read. Generate still replans from the fitted advertised schema;
+            // projection neither discovers a connection nor grants execution.
+            return withContext(computationDispatcher) {
+                GitHubStatusRequest.nextCall(statusTools, receipts, now(), epoch, task, repository, remaining, criteria, evidence.readProofMode == GitHubNextActionMode.ACTIVE)
+                    ?.takeIf { call ->
+                        GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) &&
+                            !GitHubAuthorizationBoundary.isBranchSelection(call.name, call.arguments) &&
+                            statusTools.singleOrNull { it.name == call.name }?.let { ToolArgumentValidator.errors(call.arguments, it.inputSchema).isEmpty() } == true
+                    }
+            }
+        }
         if (!GitHubReviewComparison.matches(task)) return null
         val reviewTools = current
         // This chooses a local admission obligation, not an execution. The runner
@@ -351,7 +370,7 @@ internal class GitHubVerifiedSession(
     }
 
     override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
-        val statusFromReceipts = GitHubStatusRequest.matches(task) && (verificationOnlyRequested || remainingToolCalls() == 0)
+        val statusFromReceipts = GitHubStatusRequest.matches(task)
         if ((!ciDiagnosis && lookup == null && !issueIntake && !statusFromReceipts) ||
             verificationOnlyRequested &&
             !statusFromReceipts ||
@@ -375,6 +394,17 @@ internal class GitHubVerifiedSession(
             return null
         }
         if (statusFromReceipts && receipts.isNotEmpty()) {
+            // Native status proof can finish before optional saved-page replay. Waiting
+            // for the tool allowance to run out lets that replay reopen an already
+            // complete report and spend another model request on irrelevant pages.
+            // Incomplete evidence still belongs to the ordinary collection planner;
+            // only explicit finalization may publish it as a partial outcome.
+            if (!verificationOnlyRequested &&
+                remainingToolCalls() != 0 &&
+                renderPublicationStatus(receipts, epoch)?.second?.get("completion_verified") != JsonPrimitive(true)
+            ) {
+                return null
+            }
             // Reuse the ordinary publisher, including its final revision and permission check.
             // It records partial per-criterion progress even with no model draft or call allowance.
             return publish(null, GitHubAcceptancePublicationEvidence.Entry.STATUS_SNAPSHOT)

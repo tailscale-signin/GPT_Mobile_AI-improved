@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -37,6 +38,9 @@ internal object GitHubIntegrationFinalization {
     }
 
     fun failureForCheckpoint(failure: ProviderEvent.Failed, checkpoint: JsonObject): ProviderEvent.Failed? {
+        // A completed proof can supersede an execution allowance, but cannot
+        // withdraw the user's explicit decision to stop this run.
+        if (failure.failureDetails?.get("stop_reason") == JsonPrimitive(Reason.USER_STOP.name)) return failure
         val complete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
             (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
         return failure.takeUnless { complete }

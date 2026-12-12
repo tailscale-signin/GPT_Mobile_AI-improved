@@ -38,14 +38,14 @@
     "public-diagnosis": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/receipt.json",
+      "receipt": "docs/repairs/evidence/intelligence-diagnostic-2026-12-12/public-diagnosis/receipt.json",
       "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-      "limitations": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+      "limitations": "Current-source rerun of seven diagnosis regressions; the earlier execution remains unchanged at docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/receipt.json. Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "2d096e89a273e6184d23d761bf08357dad28929ca02c51f369421fa81fcb3c1e"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a509dee6ec2941bb542cdad260f2f04757e8da2b635378e52abdcd26c33de792"
       }
     },
     "architecture-evaluation": {
@@ -319,7 +319,7 @@
       "id": "IE-001",
       "area": "Task understanding and intent",
       "title": "Conversation references",
-      "change": "Resolve “this conversation” into explicit message and receipt ranges before assembling the model request.",
+      "change": "Resolve \u201cthis conversation\u201d into explicit message and receipt ranges before assembling the model request.",
       "acceptance": "The attached analysis request includes all relevant earlier turns or a source-linked summary.",
       "priority": "P0",
       "treatment": "Repair",

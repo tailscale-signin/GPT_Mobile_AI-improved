@@ -1,0 +1,119 @@
+{
+  "schema": "intelligence-diagnostic-repair.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "a9992a9c6b5d51e7ab4143fc7764c2984318157d",
+  "diagnostic_app_commit": "7682ea00bfc2b3e5418e76ad0091a96e272fcbdc",
+  "intent": "Audit the supplied partial diagnostic capture against the latest PR; repair confirmed intelligence lifecycle, recovery, authority and diagnostic guidance defects with behavioral regressions while preserving concurrent branch changes.",
+  "state": "source_patch_ready_for_draft_pr",
+  "qualification": {
+    "native_regression_methods_added": 33,
+    "native_regression_files": 9,
+    "host_suites": [
+      {
+        "name": "diagnostic_capture",
+        "passed": 55,
+        "total": 55,
+        "scope": "Whole capture/summary owners; opaque authorization port; no Android collectors or UI rendering"
+      },
+      {
+        "name": "transport_wait",
+        "passed": 17,
+        "total": 17,
+        "baseline_expected_failures": 5,
+        "scope": "Whole transport owners; declared unavailable boundary ports"
+      },
+      {
+        "name": "github_identity_context",
+        "passed": 11,
+        "total": 11,
+        "baseline_expected_failures": 6,
+        "scope": "Whole context, journal, origin; no Android coordinator or live authorization"
+      },
+      {
+        "name": "receipt_completion_and_stop",
+        "passed": 15,
+        "total": 15,
+        "baseline_expected_failures": 6,
+        "scope": "Exact changed declarations with declared renderer, publisher, store and runner-loop fixture ports"
+      },
+      {
+        "name": "status_admission_and_planning",
+        "passed": 40,
+        "total": 40,
+        "baseline_expected_failures": 4,
+        "scope": "Exact admission declaration and whole native planner/evidence/schema owners; no full catalog/runner/Android qualification"
+      },
+      {
+        "name": "public_diagnosis",
+        "passed": 7,
+        "total": 7,
+        "scope": "Existing diagnosis-ledger qualification rerun; no requirements promoted"
+      }
+    ],
+    "canonical_fast": {
+      "status": "passed",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "python_tests_run": 1463,
+      "python_tests_skipped": 7,
+      "python_elapsed_seconds": 83.134,
+      "receipt": "docs/repairs/evidence/intelligence-diagnostic-2026-12-12/fast-gate/receipt.json",
+      "base_revision": "592d5709e831f78729d79f91ebb4850f3ed9b23d"
+    },
+    "kotlin_format": {
+      "status": "passed",
+      "version": "1.3.1",
+      "changed_files": 21
+    },
+    "gateway_output_paging": {
+      "status": "passed",
+      "receipt": "docs/architecture/qualification/gateway-20-paging-af9964fe-diagnostic-4f89.json",
+      "source_revision": "af9964fe7dcd72737444942abae86cc788a925bf",
+      "scope": "Real loopback Gateway, live anonymous GitHub, restart after page one and six-page byte-exact reconstruction"
+    },
+    "android": {
+      "status": "not_run_locally",
+      "reason": "Repository memory admission requires 8960 MiB verified RAM/cgroup headroom; guard did not admit this environment. Required hosted unit gates remain in place."
+    },
+    "device": "not_run",
+    "publication": "draft_pr_source_patch; no signed APK or release qualification claimed",
+    "integration_followup": {
+      "status": "passed",
+      "base_revision": "47fa173b7ece478367e5817c948b08b72634a6fa",
+      "command": "python3 -m unittest scripts.tests.test_benchmark_export_qualification",
+      "tests_run": 68,
+      "tests_skipped": 0,
+      "elapsed_seconds": 4.889,
+      "scope": "Later incoming commit changes only benchmark export qualification and its tests; all affected tests passed and source inventory remained current."
+    }
+  },
+  "integrated_parent_sha": "47fa173b7ece478367e5817c948b08b72634a6fa",
+  "preserved_concurrent_commits": [
+    "a4bce6c2353fe4ade74cb8bf4e57ed985c490bac",
+    "af9964fe7dcd72737444942abae86cc788a925bf",
+    "47b2273dda81d1e5c8c444731420c11cc0709777",
+    "a18c4e42584bf5fe01cd420b58fe59c6886fcf03",
+    "592d5709e831f78729d79f91ebb4850f3ed9b23d",
+    "47fa173b7ece478367e5817c948b08b72634a6fa"
+  ],
+  "completed_changes": [
+    "Complete accepted native status from current verified receipts before optional replay",
+    "Preserve explicit USER_STOP through runner completion and checkpoint finalization",
+    "Separate task-bound GitHub account/connection identity from generic dispatch revision",
+    "Reconcile durable retry wakes using causal receipt order",
+    "Admit the exact next authorized native status read through existing pre-fit schema selection",
+    "Distinguish protected source-limit omissions from missing recording and unfinished collection"
+  ],
+  "remaining_verification": [
+    "Hosted full Android compilation and new production-session/catalog/runner regressions",
+    "Phone status completion and fresh GitHub conformance suite after installing a qualified build",
+    "Real Gateway reachability and delayed-wake scheduling on the phone",
+    "Exact initial IllegalArgumentException throw site is not retained in this archive",
+    "Broader conformance discovery optimization requires further measurement; patch targets native status action swaps",
+    "Previously invalidated legacy suites are preserved and require a fresh suite rather than silent authority rebinding"
+  ]
+}

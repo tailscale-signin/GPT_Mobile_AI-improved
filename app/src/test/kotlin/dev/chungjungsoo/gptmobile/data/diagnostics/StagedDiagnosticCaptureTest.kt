@@ -513,6 +513,48 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun protectedSourceLimitsDoNotRecommendRepeatingTheSameCaptureOrEnablingLogs() = temporary { directory ->
+        runBlocking {
+            val result = StagedDiagnosticCapture.capture(
+                directory,
+                "protected-source-limit",
+                listOf(
+                    stage("workspace") { sink ->
+                        sink.record("retained summary")
+                        sink.omit("PROTECTED_PAYLOAD_BYTE_LIMIT")
+                    }
+                ),
+                available
+            )
+            assertFalse(result.complete)
+            assertEquals(JsonPrimitive(false), result.manifest["resumable"])
+            assertEquals(JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED), result.manifest["recoveryAction"])
+            val guidance = result.manifest.getValue("recovery").jsonPrimitive.content
+            assertTrue(guidance.contains("safe export limits"))
+            assertFalse(guidance.contains("Enable the relevant recorder"))
+            assertFalse(guidance.contains("start a new capture"))
+            assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
+        }
+    }
+
+    @Test fun mixedSourceLimitsAndDisabledLogsKeepBothRecoveryRequirements() = temporary { directory ->
+        runBlocking {
+            val result = StagedDiagnosticCapture.capture(
+                directory,
+                "mixed-source-limits",
+                listOf(
+                    stage("workspace") { it.omit("PROTECTED_METADATA_LIMIT") },
+                    stage("critical_logs", critical = true) { it.omit("TRACKING_DISABLED_NO_RETAINED_LOGS") }
+                ),
+                available
+            )
+            assertEquals(JsonPrimitive("NEW_CAPTURE_REQUIRED"), result.manifest["recoveryAction"])
+            val guidance = result.manifest.getValue("recovery").jsonPrimitive.content
+            assertTrue(guidance.contains("reproduce the issue"))
+            assertTrue(guidance.contains("safe export limits"))
+        }
+    }
+
     @Test fun metadataOnlyInvocationSectionExplainsMissingHistoryWithoutInflatingCallCounts() = temporary { directory ->
         runBlocking {
             val result = StagedDiagnosticCapture.capture(directory, "empty-invocations", listOf(stage("invocations") { it.note("retained table has no rows") }), available)

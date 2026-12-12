@@ -3,6 +3,8 @@ from concurrent.futures import Future
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -50,6 +52,72 @@ class UpdateCycleTests(unittest.TestCase):
                 live = backup.call_args.args[0]
                 with self.assertRaises(sqlite3.ProgrammingError):
                     live.execute('select 1')
+
+    def test_failed_multi_database_backup_is_not_published(self):
+        from v14.journal import backup_database
+        data = self.host.root / 'data'
+        data.mkdir()
+        for name in ('first', 'second'):
+            with closing(sqlite3.connect(data / (name + '.sqlite3'))) as db:
+                db.execute('create table runs(id integer)')
+        root = data / 'backups'
+        previous = root / 'before-update-previous'
+        previous.mkdir(parents=True)
+        atomic_json(previous / 'backup-complete.json', {'version': '17.0.1', 'databases': []})
+
+        def fail_second(db, destination):
+            if destination.name == 'second.sqlite3':
+                raise OSError('disk full')
+            return backup_database(db, destination)
+
+        with patch('desktop.manager.backup_database', side_effect=fail_second):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                Supervisor.backup(self.host)
+        self.assertEqual([previous], list(root.iterdir()))
+
+    def test_update_backup_is_not_visible_until_all_databases_are_copied(self):
+        from v14.journal import backup_database
+        data = self.host.root / 'data'
+        data.mkdir()
+        for index, name in enumerate(('first', 'second')):
+            with closing(sqlite3.connect(data / (name + '.sqlite3'))) as db:
+                db.execute('create table runs(id integer)')
+                db.execute('insert into runs values (?)', (index,))
+                db.commit()
+        root = data / 'backups'
+
+        def observe(db, destination):
+            result = backup_database(db, destination)
+            self.assertEqual([], list(root.glob('before-update-*')))
+            return result
+
+        with patch('desktop.manager.backup_database', side_effect=observe):
+            Supervisor.backup(self.host)
+        snapshot, = root.glob('before-update-*')
+        self.assertEqual([], list(root.glob('.before-update-*')))
+        self.assertEqual({'version': '17.0.2', 'databases': ['first.sqlite3', 'second.sqlite3']},
+                         json.loads((snapshot / 'backup-complete.json').read_text(encoding='utf-8')))
+        for index, name in enumerate(('first', 'second')):
+            with closing(sqlite3.connect(snapshot / (name + '.sqlite3'))) as db:
+                self.assertEqual([(index,)], db.execute('select id from runs').fetchall())
+
+    def test_snapshot_retention_preserves_unmarked_legacy_backups(self):
+        data = self.host.root / 'data'
+        root = data / 'backups'
+        legacy = root / 'before-update-legacy'
+        legacy.mkdir(parents=True)
+        os.utime(legacy, (1, 1))
+        for index in range(3):
+            snapshot = root / ('before-update-complete-' + str(index))
+            snapshot.mkdir()
+            atomic_json(snapshot / 'backup-complete.json', {'version': '17.0.1', 'databases': []})
+            os.utime(snapshot, (index + 2, index + 2))
+        with closing(sqlite3.connect(data / 'runs.sqlite3')) as db:
+            db.execute('create table runs(id integer)')
+        Supervisor.backup(self.host)
+        self.assertTrue(legacy.is_dir())
+        self.assertFalse((root / 'before-update-complete-0').exists())
+        self.assertEqual(3, sum((path / 'backup-complete.json').is_file() for path in root.iterdir()))
 
     def test_manual_install_waits_for_catalog_staging_and_idle_without_second_click(self):
         self.tick('install')

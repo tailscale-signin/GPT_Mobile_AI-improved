@@ -448,12 +448,27 @@ class Supervisor:
                 self.child.wait(timeout=15)
 
     def backup(self):
-        destination = self.root / 'data' / 'backups' / ('before-update-' + uuid.uuid4().hex)
-        for path in (self.root / 'data').glob('*.sqlite3'):
-            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-                backup_database(db, destination / path.name)
-        # Keep the latest three complete backup sets; failed backup aborts activation.
-        backups = sorted(destination.parent.glob('before-update-*'), key=lambda p: p.stat().st_mtime, reverse=True)
+        root = self.root / 'data' / 'backups'
+        root.mkdir(parents=True, exist_ok=True)
+        destination = root / ('before-update-' + uuid.uuid4().hex)
+        # An interrupted snapshot must never occupy a completed retention slot.
+        with tempfile.TemporaryDirectory(prefix='.before-update-', dir=root) as temporary:
+            staging = Path(temporary)
+            databases = sorted((self.root / 'data').glob('*.sqlite3'))
+            for path in databases:
+                with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+                    backup_database(db, staging / path.name)
+            atomic_json(staging / 'backup-complete.json', {
+                'version': read_pointer(self.root)['version'],
+                'databases': [path.name for path in databases],
+            })
+            os.replace(staging, destination)
+        # Legacy and interrupted snapshots lack a completion marker. Preserve them
+        # for explicit recovery review rather than pruning potentially useful data.
+        backups = sorted((path for path in root.glob('before-update-*')
+                          if path.is_dir() and not path.is_symlink()
+                          and (path / 'backup-complete.json').is_file()),
+                         key=lambda path: path.stat().st_mtime, reverse=True)
         for old in backups[3:]:
             shutil.rmtree(old)
 

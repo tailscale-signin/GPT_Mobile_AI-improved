@@ -1,0 +1,20 @@
+{
+  "source_revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+  "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637",
+  "harness_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204",
+  "input_revisions": [
+    "4c1f69311e5d4b7d1bca3c6d2d0dcd17da8da1ee",
+    "f393629b88bff36c974a34cde836cf9da5cd3d1b"
+  ],
+  "scenario": "Disconnect Gateway during investigation",
+  "end_to_end_status": "PASSED",
+  "unread_batch_request_id": "a5f82f21-1cb6-4599-94ce-5ffa4049d0ad",
+  "original_batch_submissions": 1,
+  "confirmed_request_after_restart": "a5f82f21-1cb6-4599-94ce-5ffa4049d0ad",
+  "recovered_files": 1024,
+  "resumed_files": 2048,
+  "scope": "The HTTP client discarded the accepted batch response. A second Gateway process confirmed the original request and advanced its saved cursor."
+}

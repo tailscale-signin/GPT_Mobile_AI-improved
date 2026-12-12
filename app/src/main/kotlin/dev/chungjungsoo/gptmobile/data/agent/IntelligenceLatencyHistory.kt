@@ -69,6 +69,7 @@ internal class IntelligenceLatencyHistory(
     ) {
         // Accessed only while the owning history is synchronized.
         internal var settled = false
+        internal var privacyReadsInFlight = 0
         internal var forecastEvaluated = false
         internal var frozenForecast: IntelligenceLatencyForecast? = null
     }
@@ -150,24 +151,38 @@ internal class IntelligenceLatencyHistory(
 
     /** Revalidate live privacy before using an admission after a suspended operation. */
     suspend fun revalidatePrivacy(admission: Admission, allowed: suspend () -> Boolean): Boolean {
-        // An expired, evicted or already released admission cannot acquire
-        // fresh permission, even when the current conversation policy permits it.
-        if (!isActiveAdmission(admission)) return false
-        val permitted = try {
-            allowed()
+        if (!startPrivacyRead(admission)) return false
+        var permitted = false
+        val active: Boolean
+        try {
+            permitted = allowed()
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
-            abandon(admission)
             throw cancelled
         } catch (_: Exception) {
-            false
+            // Unreadable policy is not permission.
+        } finally {
+            active = finishPrivacyRead(admission, permitted)
         }
+        return active
+    }
+
+    @Synchronized
+    private fun startPrivacyRead(admission: Admission): Boolean {
+        if (!isActiveAdmission(admission)) return false
+        admission.privacyReadsInFlight++
+        return true
+    }
+
+    @Synchronized
+    private fun finishPrivacyRead(admission: Admission, permitted: Boolean): Boolean {
+        check(admission.privacyReadsInFlight > 0)
+        admission.privacyReadsInFlight--
         if (!permitted) {
             abandon(admission)
             return false
         }
-        // The policy read may suspend while the original admission is settled
-        // or its cohort is evicted. Never revive that admission on return.
-        return isActiveAdmission(admission)
+        // No unresolved concurrent read, settled admission or replaced cohort can authorize reuse.
+        return admission.privacyReadsInFlight == 0 && isActiveAdmission(admission)
     }
 
     @Synchronized
@@ -201,7 +216,8 @@ internal class IntelligenceLatencyHistory(
         // An old or duplicate terminal receipt cannot count as a new observation or invalidate fresh evidence.
         if (cohort.identity !== admission.identity || admission.settled || !admissionIsFresh(admission, now)) return null
         admission.settled = true
-        return cohort
+        // An outcome racing unresolved privacy cannot update or invalidate shared evidence.
+        return cohort.takeIf { admission.privacyReadsInFlight == 0 }
     }
 
     // Activity from another run may refresh a cohort, but never the age of this admission.
@@ -237,7 +253,7 @@ internal class IntelligenceLatencyHistory(
     /** Retain exactly the evidence used at admission, not a replacement cohort or a moving estimate. */
     @Synchronized
     fun forecast(admission: Admission): IntelligenceLatencyForecast? {
-        if (admission.settled) return null
+        if (admission.settled || admission.privacyReadsInFlight > 0) return null
         // The UI and writer may ask separately, after suspending preparation. Never
         // replace the first decision with samples that arrived between those callers.
         if (admission.forecastEvaluated) {
@@ -253,7 +269,7 @@ internal class IntelligenceLatencyHistory(
 
     @Synchronized
     private fun qualifiesForecast(admission: Admission, original: IntelligenceLatencyEstimate, samples: List<Observation>): Boolean {
-        if (admission.settled) return false
+        if (admission.settled || admission.privacyReadsInFlight > 0) return false
         val current = estimate(admission) ?: return false
         if (current.minimumMillis < original.minimumMillis || current.maximumMillis > original.maximumMillis) return false
         val observations = cohorts[admission.key]?.observations ?: return false

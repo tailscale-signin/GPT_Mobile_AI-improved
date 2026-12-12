@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -542,6 +544,74 @@ class IntelligenceLatencyHistoryTest {
         assertNull(forecast.currentEstimate())
         val fresh = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
         assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 5), history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
+    fun pendingPrivacyReadsSuspendOnlyTheOriginalForecast() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val independent = requireNotNull(history.forecast(history.begin("A")))
+        val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        val forecast = requireNotNull(history.forecast(admission))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Boolean>()
+        val read = async {
+            history.revalidatePrivacy(admission) {
+                started.complete(Unit)
+                release.await()
+            }
+        }
+        started.await()
+        try {
+            assertNull(forecast.currentEstimate())
+            assertNull(history.forecast(admission))
+            org.junit.Assert.assertFalse(WriterLatencyHint(forecast).compactInstantLookup())
+            assertEquals(expected, independent.currentEstimate())
+            org.junit.Assert.assertFalse(history.revalidatePrivacy(admission) { true })
+            assertNull(forecast.currentEstimate())
+        } finally {
+            release.complete(true)
+        }
+        org.junit.Assert.assertTrue(read.await())
+        assertEquals(expected, forecast.currentEstimate())
+        org.junit.Assert.assertTrue(WriterLatencyHint(forecast).compactInstantLookup())
+        org.junit.Assert.assertSame(forecast, history.forecast(admission))
+
+        val denied = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        val deniedForecast = requireNotNull(history.forecast(denied))
+        org.junit.Assert.assertFalse(
+            history.revalidatePrivacy(denied) {
+                org.junit.Assert.assertFalse(history.revalidatePrivacy(denied) { false })
+                true
+            }
+        )
+        assertNull(deniedForecast.currentEstimate())
+        assertEquals(expected, history.estimate("A"))
+    }
+
+    @Test
+    fun committedOutcomeCannotAlterHistoryDuringUnresolvedPrivacy() = kotlinx.coroutines.runBlocking {
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        for (status in listOf(AgentRunStatus.COMPLETED, AgentRunStatus.FAILED)) {
+            val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+            repeat(3) { history.record("A", 6000L) }
+            val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+            val forecast = requireNotNull(history.forecast(admission))
+            org.junit.Assert.assertFalse(
+                history.revalidatePrivacy(admission) {
+                    history.recordCommittedOutcome(admission, status, true, 9000L)
+                    true
+                }
+            )
+            assertEquals(expected, history.estimate("A"))
+            assertNull(forecast.currentEstimate())
+
+            val normal = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+            org.junit.Assert.assertTrue(history.revalidatePrivacy(normal) { true })
+            history.recordCommittedOutcome(normal, AgentRunStatus.COMPLETED, true, 7000L)
+            assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 4), history.estimate("A"))
+        }
     }
 
     @Test

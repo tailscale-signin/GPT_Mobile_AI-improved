@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class ObjectiveToolRanking(objective: String) {
     private val words = terms(objective.take(8192))
     private val needsHistory = words.any { it in historical }
+    private val needsCurrent = words.any { it in current }
     private val needsOverview = words.any { it in overview }
 
     fun relevance(tool: AgentToolDefinition): Int {
@@ -17,13 +18,31 @@ internal class ObjectiveToolRanking(objective: String) {
         val fields = (tool.inputSchema["properties"] as? JsonObject)?.keys.orEmpty()
         val schemaWords = fields.flatMap(::terms).toSet()
         val overlap = words.count { it in name } * 4 + words.count { it in schemaWords } * 2 + words.count { it in description }
-        val archive = name.any { it in historical } || "previous" in description && "release" in description
+        val archive = name.any { it in historical } || description.any { it in historical }
+        val live = name.any { it in current } || description.any { it in current }
         val general = name.any { it in overview }
-        val scope = when {
-            archive -> if (needsHistory) 16 else -16
-            general -> if (needsOverview) 12 else -8
-            else -> 0
+        // Scope is a ranking signal, not proof of freshness or authorization.
+        // Mixed-scope comparison tools must not be classified as archive-only.
+        val temporal = when {
+            needsCurrent && needsHistory -> when {
+                live && archive -> 24
+                live || archive -> 8
+                else -> 0
+            }
+            needsHistory -> when {
+                archive && !live -> 16
+                archive -> 8
+                live -> -8
+                else -> 0
+            }
+            else -> when {
+                archive && !live -> -16
+                live && !archive -> if (needsCurrent) 12 else 4
+                live -> if (needsCurrent) 4 else 0
+                else -> 0
+            }
         }
+        val scope = temporal + if (general) (if (needsOverview) 12 else -8) else 0
         return overlap + scope
     }
 
@@ -79,8 +98,11 @@ internal class ObjectiveToolRanking(objective: String) {
 
     companion object {
         private val word = Regex("[\\p{L}\\p{N}]+")
+        private val camelBoundary = Regex("(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})")
         private val historical = setOf("archive", "archives", "archived", "history", "historical", "previous", "past")
+        private val current = setOf("current", "active", "latest", "live", "head", "today", "fresh")
         private val overview = setOf("overview", "catalog", "ownership", "owner", "summary")
-        private fun terms(text: String) = word.findAll(text.lowercase(Locale.ROOT)).map { it.value }.filter { it.length > 2 }.toSet()
+        private fun terms(text: String) = word.findAll(camelBoundary.replace(text, " ").lowercase(Locale.ROOT))
+            .map { it.value }.filter { it.length > 2 }.toSet()
     }
 }

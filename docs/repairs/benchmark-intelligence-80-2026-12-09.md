@@ -65,14 +65,14 @@ Aggregate task and all-in effort now check every nonblank attempt and logical re
 
 | ID | Requirement | Status | Acceptance |
 |---:|---|---|---|
-| 1 | Objective-aware tool ranking | OPEN | Generic production routing improves matched task selection without answer leakage. |
+| 1 | Objective-aware tool ranking | CODE_PENDING | Generic production routing improves matched task selection without answer leakage. |
 | 2 | Unhelpful successful calls | CODE_PENDING | Independent successful non-progress counters; connect to production planner and test no-progress recovery. |
 | 3 | Workflow-state awareness | EXISTING_REVIEW | Verify objective-linked dependency and receipt state on live engineering workflows. |
 | 4 | Excess calls | OPEN | Reserve mandatory execution/verification; paired trials show fewer detours without skipped requirements. |
 | 5 | Inefficient recovery | OPEN | Target unresolved requirement after detour; retain original receipts and strict failures. |
 | 6 | Discovery overhead | EXISTING_REVIEW | Prove local catalog choice and bounded expansion on realistic tasks. |
 | 7 | Repeated ineffective exploration | EXISTING_REVIEW | Bound repeats, protect legitimate expected retries and state transitions. |
-| 8 | Action relevance assessment | OPEN | Evaluate intent/state relevance before optional dispatch; never grant authority. |
+| 8 | Action relevance assessment | CODE_PENDING | Evaluate intent/state relevance before optional dispatch; never grant authority. |
 | 9 | Selection versus argument failures | EXISTING_REVIEW | Keep distinct failure classes and per-call evidence; regress both. |
 | 10 | Deterministic mechanical execution | OPEN | Only execute exact authorized read/continuation; retain receipt and reject ambiguity. |
 | 11 | All-or-nothing engineering scores | CODE_PENDING | Separate strict grade and verified workflow/answer metric; per-category presentation remains to finish. |
@@ -115,7 +115,7 @@ Aggregate task and all-in effort now check every nonblank attempt and logical re
 | 48 | Live GitHub tests | OPEN | Authorized isolated live pagination, CI, reconciliation, release checks. |
 | 49 | Divergent APK provenance | EXISTING_REVIEW | Compare source trees; merge-only divergence is not automatically missing code. |
 | 50 | Exact build verification | OPEN | App/build/SHA/policy binding and exact-head CI before publish. |
-| 51 | Objective-aware ranking | OPEN | Shared production ranking with mandatory tools preserved. |
+| 51 | Objective-aware ranking | CODE_PENDING | Shared production ranking with mandatory tools preserved. |
 | 52 | Prerequisite graph | EXISTING_REVIEW | No action before its required evidence; reject stale/unknown dependency. |
 | 53 | Current-state preference | EXISTING_REVIEW | Prefer current pinned revision over archive except explicit historical request. |
 | 54 | Non-progress detection | CODE_PENDING | Capture successful calls without progress and exclusively non-progress rounds; production adaptation remains. |
@@ -427,3 +427,7 @@ The Android production readiness identity collector now joins retained cache inv
 ## Follow-up: effective scored speed envelope binding
 
 The independent release/export qualifier now requires every current v5 remote scored speed case and its final visible-answer readiness check to retain the exact effective allowance and policy of the qualified speed envelope. A requested or planned cap alone cannot establish measured effective cap adherence. Invalid or absent evidence blocks acceptance and excludes affected repeated speed timing without rewriting strict outcomes or silently changing historical/native applicability. The actual Android hard cap, successful debt calibration and HTTP status protections remain unchanged. Focused host tests: 31 assertions on the copied candidate envelope helper and existing dispatch predicate; integrated regression not executed. Partial December 9 items 25, 37–39, 74–76, 78–80 and December 10 items 10, 44, 52–53, 60. Remaining actual hard-cap, exact-revision integrated and matched device/provider qualification still required. No acceptance promotion. Regression source: scripts/tests/test_benchmark_export_qualification.py::test_current_speed_qualification_requires_bound_effective_envelope. Source parent: `822c45f13d36a2737d9d11a4a492002125c59a29`.
+
+## Follow-up: current/historical objective ranking
+
+The existing production ObjectiveToolRanking now recognizes current versus historical intent separately, gives mixed-scope comparison actions their own selection signal, and tokenizes camelCase and acronym boundaries before calculating name/schema relevance. Ordinary requests prefer current reads over archive-only actions without removing any tool or bypassing prerequisite, freshness, authorization or dispatch checks. December 9 items 1, 8 and 51 move to CODE_PENDING; partial progress on 53, 55 and 66 and December 10 items 13–16 and 24. Regression source: app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog. Fifteen focused Kotlin assertions passed against copied candidate ranking source with model/JSON stubs; integrated JUnit, exact-revision and matched live relevance qualification remain required. Source parent: `47bee201cef430fcd9c578525ccbd239595ebe90`. No fixture, grade, target, permission, calibration or release-hold change. No acceptance promotion.

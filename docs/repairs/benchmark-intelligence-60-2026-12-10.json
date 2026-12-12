@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceParent": "822c45f13d36a2737d9d11a4a492002125c59a29",
+  "sourceParent": "47bee201cef430fcd9c578525ccbd239595ebe90",
   "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
   "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
   "acceptance": "NOT_ACCEPTED",
@@ -254,10 +254,11 @@
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required. Partial: current/historical/mixed scope ranking and camelCase tokenization implemented; freshness evidence, actual dispatch and matched relevance/exact-revision qualification remain outstanding."
     },
     {
       "id": 14,
@@ -266,11 +267,15 @@
         53,
         66
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: current/historical/mixed scope ranking and camelCase tokenization implemented; freshness evidence, actual dispatch and matched relevance/exact-revision qualification remain outstanding."
     },
     {
       "id": 15,
@@ -285,10 +290,11 @@
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required. Partial: current/historical/mixed scope ranking and camelCase tokenization implemented; freshness evidence, actual dispatch and matched relevance/exact-revision qualification remain outstanding."
     },
     {
       "id": 16,
@@ -304,10 +310,11 @@
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required. Partial: current/historical/mixed scope ranking and camelCase tokenization implemented; freshness evidence, actual dispatch and matched relevance/exact-revision qualification remain outstanding."
     },
     {
       "id": 17,
@@ -434,10 +441,11 @@
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required. Partial: current/historical/mixed scope ranking and camelCase tokenization implemented; freshness evidence, actual dispatch and matched relevance/exact-revision qualification remain outstanding."
     },
     {
       "id": 25,

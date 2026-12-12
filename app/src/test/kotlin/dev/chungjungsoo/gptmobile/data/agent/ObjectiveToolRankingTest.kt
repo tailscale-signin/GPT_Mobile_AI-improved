@@ -92,4 +92,28 @@ class ObjectiveToolRankingTest {
         assertEquals(current, first(result.copy(dispatched = false)))
         assertEquals(current, first(result.copy(callId = "unrelated")))
     }
+
+    @Test fun currentHistoricalAndComparisonIntentPreserveTheAuthorizedCatalog() {
+        val live = AgentToolDefinition("getLatestRelease", "Read release metadata", empty)
+        val archived = AgentToolDefinition("getReleaseHistory", "Read release metadata", empty)
+        val comparison = AgentToolDefinition("compareRelease", "Compare current and previous release metadata", empty)
+        val overview = AgentToolDefinition("organizationOverview", "Inspect repository owner", empty)
+        val available = listOf(archived, comparison, overview, live)
+        val cases = listOf(
+            "Verify release" to live,
+            "Read latest release" to live,
+            "Read release history" to archived,
+            "Compare current and previous release" to comparison,
+            "Find organization owner" to overview,
+            "Compare latest and archived releases" to comparison
+        )
+        for ((objective, first) in cases) {
+            val ranked = ObjectiveToolRanking(objective).forSession(available, emptyList())
+            assertEquals(first, ranked.first())
+            assertEquals(available.toSet(), ranked.toSet())
+            assertEquals(available.size, ranked.size)
+        }
+        val dependent = live.copy(name = "publish_release", description = "Publish the latest release", dependsOn = listOf(live.name))
+        assertEquals(live, ObjectiveToolRanking("Publish latest release").forSession(listOf(dependent, live), emptyList()).first())
+    }
 }

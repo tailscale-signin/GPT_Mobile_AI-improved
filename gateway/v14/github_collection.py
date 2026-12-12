@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from requests.utils import parse_header_links
 
 
-def next_query(link, original, query, size, page, *, pagination_parameters=frozenset({'page', 'after', 'before'})):
+def next_query(link, original, query, size, page, *, pagination_parameters=frozenset({'page', 'after', 'before'}), api_origin='https://api.github.com'):
     if not pagination_parameters or not set(pagination_parameters) <= {'page', 'after', 'before', 'cursor', 'since'}:
         raise ValueError('Unsupported GitHub pagination parameter contract')
     if not link:
@@ -23,10 +23,13 @@ def next_query(link, original, query, size, page, *, pagination_parameters=froze
     target = urlsplit(following[0])
     # GitHub may canonicalize /repos/owner/name to /repositories/123. Only
     # pagination parameters are replayed on the caller's original resource.
+    from v14.github_origins import GitHubOrigins
+    origin = urlsplit(GitHubOrigins.from_endpoint(api_origin).rest)
     alias = re.fullmatch(r'/repos/[^/]+/[^/]+(/.*)?', original.path)
-    same_path = target.path == original.path or (
-        alias and re.fullmatch(r'/repositories/[1-9][0-9]*' + re.escape(alias[1] or ''), target.path))
-    if target.scheme != 'https' or target.netloc != 'api.github.com' or target.fragment or not same_path:
+    expected_path = origin.path + original.path
+    same_path = target.path == expected_path or (
+        alias and re.fullmatch(re.escape(origin.path) + r'/repositories/[1-9][0-9]*' + re.escape(alias[1] or ''), target.path))
+    if target.scheme != 'https' or target.netloc != origin.netloc or target.username or target.password or target.fragment or not same_path:
         raise ValueError('GitHub continuation changed its resource')
     params = parse_qsl(target.query, keep_blank_values=True)
     controls = [(key, value) for key, value in params if key in pagination_parameters]
@@ -54,7 +57,7 @@ class Inventory:
         request = job.get('request', {}) if job else {}
         self.binding = digest(['rest:v1', path, key, maximum, size,
                                request.get('repository'), request.get('execution_binding_id'),
-                               data.get('head_sha'), data.get('actor_id'), data.get('permission_revision')])
+                               data.get('head_sha'), data.get('actor_id'), data.get('permission_revision'), request.get('github_host')])
         self.chain = self.binding
         self.seen, self.identities = set(), set()
         self.rows = []
@@ -138,7 +141,8 @@ def collect(api, path, key, job, maximum):
                 if type(count) is not int:
                     raise ValueError('Invalid GitHub collection total')
             if 'link' in observation:
-                position = next_query(observation['link'], original, query, size, inventory.pages + 1)
+                position = next_query(observation['link'], original, query, size, inventory.pages + 1,
+                                      api_origin=observation.get('api_origin', 'https://api.github.com'))
             else:
                 # An adapter without HTTP metadata must demonstrate a short last page.
                 position = ('page', str(inventory.pages + 2)) if len(rows) == size else None

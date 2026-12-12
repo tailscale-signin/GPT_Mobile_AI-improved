@@ -1,0 +1,173 @@
+{
+  "scope": "Execute complete authenticated connection, TLS, repository and bounded-read owners.\n\nUses real pinned Ktor/OkHttp dependencies and a loopback TLS listener with JVM ECDSA\ndevice signatures. Android Keystore, profile/health services and encrypted storage\nare explicit boundary ports. Full EngineeringClient/JobClient callers, Hilt,\nphysical LAN/Tailscale transitions and Android process survival remain unqualified.\n",
+  "source_revision": "5a3ecece71eaa8238b69be61c4f5ef2583025430",
+  "source_binding": "EXACT_WORKING_TREE_BYTES",
+  "runner_sha256": "ddb0634422a0daea917cce737df52b27cb3e7ebe3ce13552cf58386279a1ef2c",
+  "whole_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwner.kt": "7eb6c1add2ae1484a52f6af45cbeb041527c996d0798274ff76d5487d0634937",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt": "3c1ba2bc22079e0e9b9284de08a2461b91f80204f9930e04d05693275f6eecda",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlModels.kt": "0efd6d86d347b282d89750a3f4f7a175d186dda1df8bc1cea204c3cf28329a07",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt": "9c0ae8b7b03dc98b0f6c468137ee835431e765492af414b06eceadc75eb6416a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedMetadata.kt": "f1af4a992d8efa7936c083b8dfa05813cd0f2911fb4339d160e130052c96134b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalEndpointConnectionPolicy.kt": "3f3857aa51a416cb84cc0c0f00fb18e3a4ca2150e4ebf38fd44cd360609cc548",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwnerTest.kt": "e2b4faef46269e2e04cff3c0fcfeb8473ac5a411952371f6f61657ae94b42533",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlConnectionTransportTest.kt": "c4266d248ea903103fd74cd0fc342906005dd34d9c52c02afde897ac3237672c"
+  },
+  "boundary_ports": {
+    "scripts/validation/fixtures/gateway_connections/AndroidKeyStoreBoundary.kt": "c5e8210a58751f5207d8089ca9b97fe6596e9825ceb68634a81c9b95dbb145ff",
+    "scripts/validation/fixtures/gateway_connections/ClientType.kt": "d4e1540492080c5ee20acf1c8f92b951ec0bf3d750bcbf4452de882f023fb82a",
+    "scripts/validation/fixtures/gateway_connections/PlatformV2.kt": "8bf68bd6543b004e7e73436b0f3dbe24fe0c1723d89af7f6c21c24cf8482e107",
+    "scripts/validation/fixtures/gateway_connections/ProfileAdmissionBoundary.kt": "5ba5b654af4ff98bdf096e97f65bdb0952930b20a9adfa4eab54df1966e0adb1",
+    "scripts/validation/fixtures/gateway_connections/ProviderBoundary.kt": "2144056e436ab1e91195367f7fdbbb83f25f61481b9aa9d89bf6d1eba1fcfe78"
+  },
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt",
+      "source_sha256": "73200cd92ebaf7cf971254219fa0203c2c637e78f8608b3497a57096eb5eecd3",
+      "declaration_sha256": "8cc8e6ea7603f403ea8e8d908194b88a0875d33e740607920c119b4e554e982c",
+      "compiled_sha256": "74850c3c29db323e8ec6826a55846e6d41bb1cbd5d6d67054befbdfc0c6faeb3"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ResilientStreamingClient.kt",
+      "source_sha256": "f247df956fea4277fefea1afc4f296e607da71500e0959ae601826473bc666c5",
+      "declaration_sha256": "f0ffc66defc6f3427c141919b9ecff8599f5905045fc2da45f9d7e1a932d5914",
+      "compiled_sha256": "517411ed1db26fb879ce64f3d1fa92616e524f62f956fe13017be6a4c96c370b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "source_sha256": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+      "declaration_sha256": "d0aac8b892eeb3bd116693d20838d39795f0c0ca102c8d4ca314b69e81a5cedf",
+      "compiled_sha256": "426c2ad8804d3c4b26c7154e9b2fbce0de163811acf0148634a6029f7198b013"
+    }
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "okhttp-jvm-5.5.0.jar": "234194a04aac54858df0a750d243af7b2e39df5e4eb86e9912043ad33a9f9a52",
+    "okio-jvm-3.18.2.jar": "681fed549d1d2c63710f42c9eab433d642c71af778babd67035c50f8c425aaff",
+    "javax.inject-1.jar": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff",
+    "slf4j-api-2.0.19.jar": "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",
+    "kotlinx-io-core-jvm-0.9.1.jar": "765d8851d8ca694706931331b92386844800867e041b720f1f193dbda874d370",
+    "kotlinx-io-bytestring-jvm-0.9.1.jar": "8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4",
+    "ktor-client-core-jvm-3.6.0.jar": "7dc9a3c76bf43f672e8331aad1ecb06864f69f464ab1517c24ed8a38c86f812f",
+    "ktor-client-okhttp-jvm-3.6.0.jar": "40ee72166eaf2c3cf868fc87bd78e83d79da0b3d0d43d16b389e21f2cd2c56c3",
+    "ktor-events-jvm-3.6.0.jar": "d3962f4a4244102d1ef8b84b21429ffc26be3512b5f1f96c607265ca1cec5c0b",
+    "ktor-http-jvm-3.6.0.jar": "2a14cb160436b134c10793727aeed3055ae7014ff170c79ffbcd90b26dd90de2",
+    "ktor-http-cio-jvm-3.6.0.jar": "4cabe83cb367e0a807f849f2d4313b9de563cffcec0d262844a783d51a47738d",
+    "ktor-io-jvm-3.6.0.jar": "7426ad1759833460507ee7065f17085410dc7b32081a1daee8c91cf6f40e257c",
+    "ktor-utils-jvm-3.6.0.jar": "05698e23c0539c7042676a98557e3358e77e19efa9fa4fc2145f20ad8721aefc",
+    "ktor-websockets-jvm-3.6.0.jar": "3ef8b5d544dc7f9bd041a245bb8c2ff6647d0fd1e111a65b7be54977476a5464",
+    "ktor-websocket-serialization-jvm-3.6.0.jar": "c87fe370c17868dc8c101947452bf8a8622363cf4d83a342334666bb46fe627b",
+    "ktor-serialization-jvm-3.6.0.jar": "d67f46cf64f8c97a2e14d4d5c0c1a4be315c8bc128bcc58370c0716363c258db",
+    "ktor-sse-jvm-3.6.0.jar": "9fcb5074b74d14b9f18ace4ee9acd6263176ae01b4e8e5c8f72b6aa978c279ea",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "verification_manifest_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "commands": [
+    {
+      "label": "certificate",
+      "command": [
+        "keytool",
+        "-genkeypair",
+        "-alias",
+        "gateway",
+        "-keyalg",
+        "RSA",
+        "-keysize",
+        "2048",
+        "-validity",
+        "2",
+        "-dname",
+        "CN=localhost",
+        "-ext",
+        "SAN=dns:localhost,ip:127.0.0.1",
+        "-storetype",
+        "PKCS12",
+        "-keystore",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/gateway-fixture.p12",
+        "-storepass",
+        "gateway-host-fixture",
+        "-keypass",
+        "gateway-host-fixture",
+        "-noprompt"
+      ],
+      "exit_code": 0,
+      "log_sha256": "1c36631d1109d88bcb933827fd21f389f8578990be810e137a756e9e3dc23608"
+    },
+    {
+      "label": "compile",
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/74e717271d70/connection-dependencies/okhttp-jvm-5.5.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/okio-jvm-3.18.2.jar:/workspace/scratch/74e717271d70/connection-dependencies/javax.inject-1.jar:/workspace/scratch/74e717271d70/connection-dependencies/slf4j-api-2.0.19.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-events-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-io-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-sse-jvm-3.6.0.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "17",
+        "-classpath",
+        "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/74e717271d70/connection-dependencies/okhttp-jvm-5.5.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/okio-jvm-3.18.2.jar:/workspace/scratch/74e717271d70/connection-dependencies/javax.inject-1.jar:/workspace/scratch/74e717271d70/connection-dependencies/slf4j-api-2.0.19.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-events-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-io-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-sse-jvm-3.6.0.jar",
+        "-Xplugin=/workspace/scratch/74e717271d70/connection-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "-d",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/tests.jar",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/AndroidKeyStoreBoundary.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/BoundedMetadata.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/ClientType.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/EndpointLocality.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayConnectionOwner.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayConnectionOwnerTest.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayControlConnectionTransportTest.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayControlModels.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayControlRepository.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/GatewayControlTransport.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/LocalEndpointConnectionPolicy.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/PlatformV2.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/ProfileAdmissionBoundary.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/ProviderBoundary.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/ResilientStreamingClient.kt",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/source/SecretVault.kt"
+      ],
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "junit",
+      "command": [
+        "java",
+        "-Xmx256m",
+        "-Dgateway.connection.keystore=/workspace/scratch/f4e3eed131a1/android-connections-final-v2/gateway-fixture.p12",
+        "-cp",
+        "/workspace/scratch/f4e3eed131a1/android-connections-final-v2/tests.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/74e717271d70/connection-dependencies/okhttp-jvm-5.5.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/okio-jvm-3.18.2.jar:/workspace/scratch/74e717271d70/connection-dependencies/javax.inject-1.jar:/workspace/scratch/74e717271d70/connection-dependencies/slf4j-api-2.0.19.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-events-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-io-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/74e717271d70/connection-dependencies/ktor-sse-jvm-3.6.0.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionOwnerTest",
+        "dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlConnectionTransportTest"
+      ],
+      "exit_code": 0,
+      "log_sha256": "4a185e354b3cc74d619054fec8a53d12ae9f9ddca1a7a0c5052ba2efb7690502"
+    }
+  ],
+  "not_run": [
+    "Full Android compilation; existing 8960 MiB admission gate remains unchanged",
+    "Android Keystore and encrypted SecretVault implementation",
+    "Hilt and framework connectivity callbacks",
+    "Full EngineeringClient/JobClient/ConversationCommandClient call paths",
+    "Physical LAN/Tailscale auth, interface change, process death or suspended-device recovery"
+  ],
+  "changed_callers": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "96d4755aee493418062ec9b0f4bba9539aed70bcc893bd6f1a47718d0b6c0f4a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobClient.kt": "ba54b8092d1fcccc1bdb2474662eaebeeca5638ba605b754789cd2bff3553b8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayConversationCommandClient.kt": "976da2884362fc614d6e8a3985ca292101238dc44fd0e53c96e710c4fc5c01a8"
+  },
+  "inputs_unchanged": true,
+  "status": "PASSED",
+  "test_count": 24
+}

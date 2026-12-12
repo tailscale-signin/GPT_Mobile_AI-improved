@@ -1,0 +1,214 @@
+{
+  "scope": "Run complete portable observation, control, freshness and page owners plus exact SQLite queries.\n\nThe immutable update value declaration is sliced from production source. No\nruntime implementation is replaced. Room generation, Android lifecycle, HTTP,\nHilt and Compose integration remain unexecuted; this is scoped host evidence.\n",
+  "base_commit": "404fe206826da42641c32aaaa75a8cac55164641",
+  "source_binding": "EXACT_WORKING_TREE_HASHES",
+  "runner_sha256": "6cc3c64bafbf4b7b88a1ccb99829c147ccd3469462faac56f548c46043fe0425",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt": "dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPage.kt": "3b4de3a991fce23cc8cb47a10ed2cb591121779aa048cc03afffeb4af822262c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicy.kt": "8e6023c49797e1c30f158ad453107e837479e12b3f401f813b2a221c6b2b606c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPolling.kt": "15f17bf9ea26bc7b9f0f23f36b3e068594aba8fb984ee0df81f3469b5716de03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt": "adee2f3dcc397e29fd398c8b816847e7d092d8130edab0ab955ec39e9166f0c0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt": "8a169364818f71c2189a9ed93574cbe4c7afa05171c40bc2c0d1236cca2ecc62",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisions.kt": "b98c3b5fd8d6433f7c92dd1e9649db5f338ecc090fb31e9bafd9bc8e4dfa97f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObserver.kt": "076424c7c8543d5bd015faccd1bb3fec337f2aa34e8f334cf6b346e9ac6c757e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserver.kt": "9551e08813e7038fdc4d87bccfc624012ee12f2ac585ac49038eb37a7bfd4cd1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayVisibleObservationCadence.kt": "c7d8526d387e9fa1adad20d1b168cdfa56f54c209f58f5634dd367279a4de558",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPages.kt": "848a08746ae306afe221c34ddd16598a8049287d7ce61b07dcc74af8be2104a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/StartupRecoveryGate.kt": "34a8297e7d32b0d47780ebd2d82518d3ccd10ca53a136c23dc1161a6f77e6910",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/StartupRecoveryGate.kt": "039c8f8905fa4dfc1eab21a53b1b40a64504105430efd79f88888a15239991c8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt": "9abee8192cd34e295744e6fbb99ce7a213d094a452a3b0ca883e10c7d683a7fc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPageTest.kt": "561732ee7a8259aaf7a4da6e8964ee16b20aebbf6d24bc41cf7271ee2ef06e66",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicyTest.kt": "1f1bc7408363cf2d785122de86eeff300e5117eb6c4b58ee8915ef90cd82a783",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObserverTest.kt": "d1ca382aa1b0acc45bff2f01fe20b9e0aadd057de4aef0fccd0695fe459db386",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPollingTest.kt": "4518a7017660ed6a1c6a839c21d299e8d63663232e08402942ba0c5c85ec3f42",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicyTest.kt": "62187ac27f751705bc7eacb78d7a048d302e523abb3d64932702c14f7a27ff44",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservationsTest.kt": "72ead8c41d2896e9fa86a2d907244ea74ac91721933c2bb53fb0aead8aa9e666",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisionsTest.kt": "53a3d9d693143ff6f29c1099436afe985e2a28ecd569cd6dbcce0f78cf4e977e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserverTest.kt": "feb8b8af1ecbe4554bd594cbbe3dd20e4739ab0ef51daa2344ed43b5467f06ed",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayVisibleObservationCadenceTest.kt": "41d02ae545855acf620e9c38bf489f5a9151bd7f767e35814c6e81e940609007",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPagesTest.kt": "21367e3d8596eec90568231f53f8fe1b21e708e904885bbb01588630094a5563",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileAppTest.kt": "14757596c796dc9bb1ffdb8638cd5e9239d845b61e432d6b9e0b2d2e9a66f76d",
+    "scripts/tests/test_gateway_activity_paging.py": "c9b1115c6d1e2051da01e8f8b85011b06433408c2fa1b0e23ed72a3b3a343b75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/GatewayJobDao.kt": "3b7609cc82b54fe14cad6670d5671c6c53ce3bfd492776e5dfb2fb3736578117"
+  },
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration_sha256": "3b8ff8dcd5b58ad08b879ece9161f1fc0641195e33e7660fb1ca0f66253ed0ba"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepository.kt",
+      "source_sha256": "875cd8e2c60a3aee0ce188bd44c163748930db830c710f7fae426a21cd56df62",
+      "declaration_sha256": "20fd7f988ee28b58aaf84cefdd3c9ff28b2777cdf6cca84302c3bd288238e641"
+    }
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "not_run": [
+    "Full Android compilation and Hilt construction",
+    "Room-generated adapters and encrypted Android storage",
+    "Android process death/device sleep",
+    "Compose navigation",
+    "Gateway HTTP/task integration",
+    "Physical low-memory responsiveness"
+  ],
+  "tests": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt": [
+      "controlCancelsOnlyThePassiveReadAndRetainsItsCommittedCursor",
+      "stalledUnrelatedTaskCannotBlockAControlOrRead",
+      "acceptedWritesRemainSerializedAndObserversDoNotCancelThem",
+      "controlRetiresQueuedAndInflightObservationsBeforeEntering",
+      "normalObservationsSerializePagesWithoutCancellingEachOther",
+      "lifecycleCancellationStillPropagatesAndReleasesTheTask",
+      "cancelledQueuedControlCannotKeepReadOnlyRecoverySuppressed"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPageTest.kt": [
+      "extraRowEstablishesOlderDataWithoutLosingTheBoundaryRow",
+      "exactWindowAndEmptyHistoryDoNotInventContinuation",
+      "invalidOrderingDuplicateRowsAndWrongCursorAreRejected"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicyTest.kt": [
+      "exhaustedPhonePollingRetainsServerCheckpoint",
+      "healthyObservationHasABoundedNormalCadence",
+      "meteringBatterySaverAndModeratePressureKeepSmallStatusReads",
+      "missingSensorsAndMeteringNeverSelectTheHealthyCadence",
+      "unavailableRouteAndCriticalPressureDeferPassiveTransfers",
+      "resourceDeferralsDoNotRequestTransportRetries",
+      "visibleCadencePreservesHealthyResponsivenessAndConservesAutomaticRefreshes",
+      "acceptedPausedCadenceStaysIdleAfterControlEligibilityExpires"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObserverTest.kt": [
+      "resourceBudgetsBoundExistingRequestIdsAndContinuationPages",
+      "simultaneousPeriodicAndProcessObserversShareOneInflightSlice",
+      "resourceChangeKeepsTheReceivedCheckpointAndDefersTheNextJob",
+      "conditionsAreRecheckedBeforeEveryJobWhenTheBudgetShrinks",
+      "aShorterResourceSliceDoesNotDiscardAReceivedPageOrStartAnotherRead",
+      "unavailableGatewayDoesNotStarveUnattemptedSavedJobs",
+      "stalledInstanceCannotConsumeTheReadSliceOfAnotherRegisteredGateway",
+      "manyUnavailableInstancesCannotRenewTheOriginalResourceSlice",
+      "singleSavedRequestRetainsItsWholeConservingReadBudget",
+      "exhaustedReadFailureCannotBecomeDeferredWhenAWorkspaceFollowupIsPending",
+      "severePressureNeverStartsATransfer",
+      "timedOutSliceRetainsAttemptFairnessAndReleasesItsOwner",
+      "lifecycleCancellationPropagatesAndRecordsTheAttempt",
+      "explicitControlPreemptsThePassiveReadEvenWhileConservingResources",
+      "emptySavedWorkNeedsNoConditionReadOrTransfer",
+      "visibleScopeReadsOnlyItsRetainedRequestsAndThenItsWorkspace",
+      "aResourceChangeAfterJobReadDefersWorkspaceReadback",
+      "aTranscriptWithoutEngineeringBindingsStillGetsABoundedResourceAdmittedFollowUp",
+      "slowWorkspaceReadbackUsesTheRemainingSliceAndReleasesTheSharedOwner",
+      "unavailableJobPreservesItsErrorWhileLaterWorkspaceReadbackCanProceed"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPollingTest.kt": [
+      "aLargeQueueCannotHideOtherRegisteredInstances",
+      "recentInstanceActivityDoesNotHideAnUnobservedInstanceBehindNewJobs",
+      "repeatedSlicesRotateAcrossInstancesAndRetainPerJobFairness",
+      "unregisteredIdentitiesRemainSeparateFromMatchingRegisteredNames",
+      "selectionNeverAddsOtherAccountsOrDuplicateRequests",
+      "oneInstanceKeepsTheExistingOldestAttemptOrdering"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicyTest.kt": [
+      "activeAcceptedJobCanRequestPauseWithoutInventingPausedStatus",
+      "pendingPauseOffersWithdrawalAndNeverClaimsQuiescence",
+      "onlyExactConfirmedCheckpointOffersResume",
+      "staleOrForeignPauseCannotProducePausedLabelOrResume",
+      "pendingMayObserveNewHeadButConfirmedPauseMustMatchIt",
+      "missingOwnerSupportOrKnownPhaseCannotEnableExecutionControls",
+      "missingOrExpiredClockCannotExtendOriginalDeadline",
+      "terminalAndCancellationTakePrecedenceOverOldPauseObservation",
+      "withdrawnRequestDoesNotPretendItWasEverPaused",
+      "completedResumeReceiptRetainsItsOriginalCheckpointAndMayBeObservedLater",
+      "unknownRemoteModelAndTerminalReasonsRemainExplicitPendingObservations",
+      "firstPlanCanPauseBeforeASourceHasBeenPinned",
+      "restoredAndExpiredObservationsNeverOfferLiveExecutionControls",
+      "monotonicElapsedTimeExpiresTheOriginalDeadlineWithoutAnotherServerResponse",
+      "localExpirySchedulesOneBoundedRefreshThenStopsWithoutPolling",
+      "explicitControlRefreshMayUpdateOnlyItsClockAndObservationAge"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservationsTest.kt": [
+      "aRestoredTaskHasNoCurrentAuthorityUntilAnActualObservationIsRecorded",
+      "failedObservationInvalidatesAlreadyRenderedReferences",
+      "unavailableNetworkInvalidatesEveryAlreadyRenderedTaskUntilARealRead",
+      "routeChangeAndMonotonicClockRegressionCannotPreserveEligibility",
+      "changedAccountRouteSourceOrCheckpointCannotAdoptAnotherObservation",
+      "aNewSuccessfulResponseSupersedesOnlyItsOriginalTask",
+      "boundedEvictionInvalidatesTheDiscardedRenderedObservation",
+      "networkRoundTripTimeCountsAgainstFreshnessAndDeadline"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisionsTest.kt": [
+      "inputAndUncertainWorkspaceOutcomeRemainSeparatePendingDecisions",
+      "pausedOrUnconfirmedStateCannotOfferMergeApprovalDecision",
+      "cancellationCannotEraseAnUncertainWorkspaceReceiptOrOfferResume",
+      "ordinaryRunningAndCompletedTasksDoNotManufactureDecisions",
+      "delegatedPlanDecisionRetainsExactRunIdentityForNavigationOnly",
+      "staleOrForeignDelegatedDecisionCannotBecomeCurrentPlanApproval",
+      "omittedDuplicateAndForeignSourceRecordsRemainExplicit",
+      "knownStaleAgentSourceAppearsAsReviewWithoutInputAuthority"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserverTest.kt": [
+      "startupWaitsForRecoveryThenRestoresThePeriodicObserverEvenOffline",
+      "foregroundReturnWakesTheSameRetainedTaskBeforeItsNextCadence",
+      "repeatedWakeupsDuringAReadDoNotStartAnotherObserverOrBypassCadence",
+      "losingTheRouteCancelsOnlyTheReadAndReturningReusesItsCursor",
+      "resourceDeferralsContinueAtTheirOwnCadenceWithoutExhaustingFailureRetries",
+      "repeatedFailuresStopUntilANewWakeWithoutDiscardingSavedWork",
+      "periodicRegistrationFailureIsRetriedAndAnOfflineWakeCanRepairIt",
+      "processScopeCancellationStopsTheReadAndFurtherWakeups"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayVisibleObservationCadenceTest.kt": [
+      "repeatedVisibleCallersCannotBypassConservingCadence",
+      "recoveringResourcesUseTheCurrentCadenceWithoutAStickyOldDeferral",
+      "transcriptAndWorkspaceFollowUpsDoNotStarveEachOther",
+      "simultaneousObserversAndLifecycleCancellationRetainOneOwner",
+      "failedSlicesKeepTheirErrorAndDoNotRetryAtHealthyFiveSecondCadence",
+      "manualControlDoesNotJoinOrWaitForTheAutomaticCadence"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPagesTest.kt": [
+      "healthyAndConservingConditionsBoundTheActualPageCallbacks",
+      "aReceivedPageCommitsBeforeResourceChangesSuppressTheNextRead",
+      "meteringChangeShrinksTheRemainingContinuationAllowance",
+      "missingRouteDoesNotInvokeTheTransportButExplicitReadsKeepTheirBudget",
+      "transportFailureAndLifecycleCancellationAreNotConvertedToACompletedPage",
+      "terminalPageEndsTheLoopWithoutAnExtraRequest"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileAppTest.kt": [
+      "dataAndPresentationCallersShareTheSameRecoveryOwner",
+      "dataReadyWaiterCannotReadBeforePresentationRecoveryCompletes",
+      "failedRecoveryRetriesOnlyUnfinishedStepsAndSerializesRetryClicks",
+      "immediateDispatcherCannotObserveThePreviousGateDuringStartup",
+      "delayedRecoveryHoldsBackgroundConsumersUntilReconciliationCompletes"
+    ]
+  },
+  "commands": [
+    {
+      "label": "compile",
+      "exit_code": 0,
+      "log_sha256": "40a91c0fa15496245634da52204df7a6730eb5dba51e5497b4aa989d72a4eaa1"
+    },
+    {
+      "label": "kotlin",
+      "exit_code": 0,
+      "log_sha256": "6c9a4ca6214b9363a52dd15de7522c9af6be86a9600d3bea5ff70132d4bf16a3"
+    },
+    {
+      "label": "sqlite",
+      "exit_code": 0,
+      "log_sha256": "556ce1305da26b30b24c0aeb3339efba349f58323d62034d8c1e099bbb8e6d51"
+    }
+  ],
+  "inputs_unchanged": true,
+  "status": "PASSED"
+}

@@ -200,6 +200,8 @@ class GraphIndexJobs:
     @staticmethod
     def _request(request):
         result = {name: request[name] for name in ('repository', 'branch', 'commit_sha')}
+        if 'github_host' in request:
+            result['github_host'] = request['github_host']
         paths = request.get('paths', [])
         if (not isinstance(paths, list) or len(paths) > 100 or any(
                 not isinstance(path, str) or not 1 <= len(path) <= 400 or path.startswith('/')

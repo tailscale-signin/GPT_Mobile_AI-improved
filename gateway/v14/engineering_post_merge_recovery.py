@@ -4,6 +4,8 @@ The merged job and its approval are immutable. A recovery has a new branch/PR,
 shares the remaining deadline/budget, and requires its own exact-head approval.
 """
 from copy import deepcopy
+from v14.github_origins import job_token
+
 import re
 from urllib.parse import quote
 
@@ -45,7 +47,7 @@ def enqueue(service, job, failed):
     request['execution_budget'] = budget
     source = dict(job, data=dict(job['data'], head_sha=head))
     parent = service.backend.api(service.backend.root(job) + '/git/commits/' + head, job=job)
-    prepare_source(source, service.backend.token(), parent['tree']['sha'], service.backend.cancellation(job))
+    prepare_source(source, job_token(service.backend, job), parent['tree']['sha'], service.backend.cancellation(job))
     admission = service.preflight_submission(job['principal'], request)
     if not admission.get('ready'):
         raise ExecutionBindingError('POST_MERGE_RECOVERY_ADMISSION_REQUIRED', 'The recovery needs the current approved validation environment.')

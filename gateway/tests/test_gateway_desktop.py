@@ -91,6 +91,20 @@ class SettingsTests(unittest.TestCase):
             self.assertNotIn('secret', json.dumps(cfg))
             self.assertNotIn('secret', (Path(temp) / 'data' / 'mcp.json').read_text())
 
+    def test_managed_launch_preserves_explicit_enterprise_origins_without_listener_overrides(self):
+        from v14.engineering_backend import GitHubEngineeringBackend
+        inherited = {'GATEWAY_ENGINEERING_GITHUB_HOST': 'https://git.example.test:8443/api/v3',
+                     'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS': 'https://objects.example.test:9443',
+                     'GATEWAY_HOST': '0.0.0.0', 'GATEWAY_AUTH_MODE': 'open_network'}
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, inherited, clear=True):
+            env = environment(temp, validate({}))
+            with patch.dict(os.environ, env, clear=True):
+                backend = GitHubEngineeringBackend(SimpleNamespace())
+            self.assertEqual('git.example.test:8443', backend.origins.host)
+            self.assertEqual(('https://objects.example.test:9443',), backend.storage_hosts)
+            self.assertEqual('127.0.0.1', env['GATEWAY_HOST'])
+            self.assertEqual('loopback', env['GATEWAY_AUTH_MODE'])
+
     def test_public_maps_default_without_granting_engineering_and_can_be_disabled(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -586,7 +600,8 @@ class UpdateTransactionTests(unittest.TestCase):
             setattr(self.manager,method,Mock())
         self.manager.log=Mock()
         self.manager.stop.return_value=True
-        self.manager.spawn.return_value={'checks':{'backend':'unreachable'}}
+        self.manager.spawn.return_value={'instanceId': 'original-runtime', 'checks':{'backend':'unreachable'}}
+        self.manager.control.return_value={'accepted': True, 'service': {'draining': False}}
 
     def tearDown(self):
         self.temp.cleanup()

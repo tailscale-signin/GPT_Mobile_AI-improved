@@ -52,7 +52,9 @@ class GatewayControlRepositoryTest {
     private val initial = GatewayControlBinding(profile.uid, profile.apiUrl, "https://192.168.1.9:29444", "a".repeat(64), "pc", principal, "d".repeat(32), "owner", "token", "keystore-alias", engineeringBindingConfirmed = true, snapshot = controlSnapshot(principal, 1))
     private val vault = Vault()
     private val keys = mockk<GatewayControlDeviceKeys>()
-    private val transport = mockk<GatewayControlTransport>()
+    private val transport = mockk<GatewayControlTransport> {
+        coEvery { retire(any()) } returns Unit
+    }
     private fun repository() = GatewayControlRepository(vault, keys, transport)
     private suspend fun seed(binding: GatewayControlBinding = initial) = vault.put(key, json.encodeToString(binding).toByteArray())
     private suspend fun saved(): GatewayControlBinding = json.decodeFromString(requireNotNull(vault.read(key)).toString(Charsets.UTF_8))

@@ -27,6 +27,8 @@ from v14.execution_binding import ExecutionBindingError
 from v14.conversations import FEATURES, QueueFull, ConversationConflict, CommandIdentityConflict
 from v14.conversation_policy import verify_mutation_identity, MUTATION_IDENTITY_HEADERS
 from v14.repository_lifecycle import RepositoryLifecycle, RepositoryLifecycleError
+from v14.repository_provider_access import RepositoryProviderAccess, ProviderAccessError
+from v14.repository_provider_mutations import RepositoryProviderMutations
 from v14.copilot_tasks import CopilotTaskError
 from v14.batch import is_rate_limit_response
 from v14.code_graph.index_errors import IndexFailure
@@ -39,6 +41,10 @@ def install_engineering_routes(app, service):
         return await state_to_thread(getattr(service.store.runtime, 'gateway_service', None), function, *args, **kwargs)
     repository_lifecycle = getattr(service, 'repository_lifecycle', None) or RepositoryLifecycle(service)
     service.repository_lifecycle = repository_lifecycle
+    provider_access = getattr(service, 'repository_provider_access', None) or RepositoryProviderAccess(service)
+    service.repository_provider_access = provider_access
+    provider_mutations = getattr(service, 'repository_provider_mutations', None) or RepositoryProviderMutations(provider_access)
+    service.repository_provider_mutations = provider_mutations
     server_build = "sha256:" + hashlib.sha256((Path(__file__).resolve().parents[1] / "manifest-v14.json").read_bytes()).hexdigest()
     def public_job(job):
         return service.job_response(job)
@@ -85,6 +91,9 @@ def install_engineering_routes(app, service):
             return JSONResponse({'error': error.error_payload(stage=stage)}, status_code=error.status)
         except RepositoryLifecycleError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error), 'retryable': False}}, status_code=error.status)
+        except ProviderAccessError as error:
+            return JSONResponse({'error': {'code': error.code, 'retryable': False}}, status_code=error.status,
+                                headers={'Cache-Control': 'no-store'})
         except CopilotTaskError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error), 'retryable': False}}, status_code=error.status)
         except QueueFull as error:
@@ -373,6 +382,68 @@ def install_engineering_routes(app, service):
         async def run():
             owner = principal(request)
             return await thread_call(ProfileChecks(service).execute, owner, await body(request))
+        return await execute(run)
+
+    @app.get('/gateway/engineering/repository-providers')
+    @app.get('/v1/gateway/engineering/repository-providers')
+    async def repository_provider_catalog(request: Request):
+        async def run():
+            result = await thread_call(provider_access.catalog, principal(request))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.post('/gateway/engineering/repository-providers/{connection_id}/source')
+    @app.post('/v1/gateway/engineering/repository-providers/{connection_id}/source')
+    async def repository_provider_source(connection_id: str, request: Request):
+        async def run():
+            owner = principal(request)
+            result = await thread_call(provider_access.inspect, owner, connection_id, await body(request, maximum=16384))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.post('/gateway/engineering/repository-providers/{connection_id}/branches')
+    @app.post('/v1/gateway/engineering/repository-providers/{connection_id}/branches')
+    async def repository_provider_create_branch(connection_id: str, request: Request):
+        async def run():
+            owner = principal(request)
+            result = await thread_call(provider_mutations.submit, owner, connection_id, await body(request, maximum=4096))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.get('/gateway/engineering/repository-providers/{connection_id}/operations/{operation_id}')
+    @app.get('/v1/gateway/engineering/repository-providers/{connection_id}/operations/{operation_id}')
+    async def repository_provider_operation(connection_id: str, operation_id: str, request: Request):
+        async def run():
+            result = await thread_call(provider_mutations.status, principal(request), connection_id, operation_id)
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.post('/gateway/engineering/repository-providers/{connection_id}/commits')
+    @app.post('/v1/gateway/engineering/repository-providers/{connection_id}/commits')
+    async def repository_provider_commit(connection_id: str, request: Request):
+        async def run():
+            owner = principal(request)
+            result = await thread_call(provider_mutations.commit, owner, connection_id, await body(request))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.post('/gateway/engineering/repository-providers/{connection_id}/operations/{operation_id}/reconcile')
+    @app.post('/v1/gateway/engineering/repository-providers/{connection_id}/operations/{operation_id}/reconcile')
+    async def repository_provider_reconcile(connection_id: str, operation_id: str, request: Request):
+        async def run():
+            owner = principal(request)
+            result = await thread_call(provider_mutations.reconcile, owner, connection_id, operation_id,
+                                       await body(request, maximum=4096))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
+    @app.post('/gateway/engineering/repository-providers/{connection_id}/proposals')
+    @app.post('/v1/gateway/engineering/repository-providers/{connection_id}/proposals')
+    async def repository_provider_proposal(connection_id: str, request: Request):
+        async def run():
+            owner = principal(request)
+            result = await thread_call(provider_mutations.propose, owner, connection_id, await body(request, maximum=16384))
+            return JSONResponse(result, headers={'Cache-Control': 'no-store'})
         return await execute(run)
 
     @app.post('/gateway/engineering/graph')

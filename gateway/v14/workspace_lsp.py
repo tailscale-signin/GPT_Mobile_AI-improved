@@ -398,7 +398,8 @@ def query(root, action, servers=None):
     root = root.resolve(strict=True)
     servers = SERVERS if servers is None else servers
     language, kind, text, uri, line, character = _location(root, action, servers)
-    proc = subprocess.Popen(servers[language], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(servers[language], cwd=root, env=_environment(root), stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     client = Client(proc)
     try:
         capabilities = _initialize(client, root)
@@ -412,6 +413,14 @@ def query(root, action, servers=None):
         proc.wait(timeout=5)
         proc.stdin.close()
         proc.stdout.close()
+
+
+def _environment(root):
+    """Both launch paths expose runtime locations and an isolated home only."""
+    environment = {k: v for k, v in os.environ.items()
+                   if k in {'PATH', 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'LANG'}}
+    environment['HOME'] = str(root.parent / 'home')
+    return environment
 
 
 class SessionPool:
@@ -525,8 +534,7 @@ class SessionPool:
                     if not idle:
                         raise ValueError('Language-server session allowance reached')
                     self._remove(idle[0][1])
-                environment = {k: v for k, v in os.environ.items() if k in {'PATH', 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'LANG'}}
-                environment['HOME'] = str(self.root.parent / 'home')
+                environment = _environment(self.root)
                 privilege = {'user': self.user, 'group': self.user, 'extra_groups': []} if self.user is not None else {}
                 proc = subprocess.Popen(self.servers[language], cwd=self.root, env=environment, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, start_new_session=True, **privilege)

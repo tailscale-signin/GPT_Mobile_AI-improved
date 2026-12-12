@@ -13,6 +13,7 @@ import re
 import tempfile
 
 from v14.state_lock import StateDirectoryLock
+from v14.agent_process import signing_environment_name, validate_worker_environment
 
 SCHEMA = 'gateway.agent-runs.v1'
 CATALOG = {
@@ -70,9 +71,15 @@ def credential(reference, environment=None):
         return None
     if not isinstance(reference, str) or not reference.startswith('env:') or not ENV.fullmatch(reference[4:]):
         raise AgentError('AGENT_CREDENTIAL_REFERENCE_INVALID', 'Use an environment variable reference for the agent credential.')
+    if signing_environment_name(reference[4:]):
+        raise AgentError('AGENT_RELEASE_CREDENTIAL_FORBIDDEN', 'Release signing credentials are unavailable to ordinary workers.')
     value = (os.environ if environment is None else environment).get(reference[4:])
     if not isinstance(value, str) or not value or len(value) > 8192 or any(c in value for c in '\r\n\0'):
         raise AgentError('AGENT_CREDENTIAL_UNAVAILABLE', 'The configured agent credential is unavailable on this Gateway.')
+    try:
+        validate_worker_environment({reference[4:]: value}, environment)
+    except ValueError as error:
+        raise AgentError('AGENT_RELEASE_CREDENTIAL_FORBIDDEN', str(error)) from None
     captured = _CREDENTIAL_VALUES.get()
     if captured is not None:
         # Capture the same value returned for hashing/transport, not a second
@@ -108,6 +115,8 @@ def validate(document):
                              'ACP runtimes use explicit environment references; GitHub Copilot cloud uses its existing host-service account.')
         if reference is not None and (not isinstance(reference, str) or not reference.startswith('env:') or not ENV.fullmatch(reference[4:])):
             raise AgentError('AGENT_CONFIG_INVALID', 'Store credential references, never secret values.')
+        if reference is not None and signing_environment_name(reference[4:]):
+            raise AgentError('AGENT_RELEASE_CREDENTIAL_FORBIDDEN', 'Release signing credentials are unavailable to ordinary workers.')
         if CATALOG[name][1] in {'https', 'copilot'} and set(row) & {'image', 'command', 'environment_references', 'provider_id'}:
             raise AgentError('AGENT_CONFIG_INVALID', 'Cloud agents use their fixed API or existing host service, without local runtime settings.')
         if name != 'cline' and 'provider_id' in row:
@@ -138,6 +147,8 @@ def validate(document):
                 raise AgentError('AGENT_CONFIG_INVALID', 'Copilot SDK environment only selects its installed native runtime; authentication uses its sealed credential reference.')
             if not isinstance(ref, str) or not ref.startswith('env:') or not ENV.fullmatch(ref[4:]):
                 raise AgentError('AGENT_CONFIG_INVALID', 'Agent environment accepts references only.')
+            if signing_environment_name(key) or signing_environment_name(ref[4:]):
+                raise AgentError('AGENT_RELEASE_CREDENTIAL_FORBIDDEN', 'Release signing credentials are unavailable to ordinary workers.')
     return document
 
 

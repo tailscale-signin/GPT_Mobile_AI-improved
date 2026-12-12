@@ -12,6 +12,8 @@ import posixpath
 import re
 from urllib.parse import quote
 
+from v14.github_origins import GitHubOrigins
+
 
 CODEOWNERS_FILES = ('.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS')
 BUILD_MARKERS = frozenset({'build.gradle', 'build.gradle.kts', 'pom.xml', 'package.json',
@@ -81,7 +83,7 @@ def identifier(kind, *parts):
 def source(snapshot, path, line=1):
     return {'path': path, 'line': line, 'blob_sha': snapshot['manifest'][path]['sha'],
             'commit_sha': snapshot['sha'], 'repository': snapshot['repository'],
-            'url': 'https://github.com/' + snapshot['repository'] + '/blob/' + snapshot['sha'] + '/' + quote(path, safe='/') + '#L' + str(line)}
+            'url': GitHubOrigins.from_endpoint(snapshot.get('github_host')).web + '/' + snapshot['repository'] + '/blob/' + snapshot['sha'] + '/' + quote(path, safe='/') + '#L' + str(line)}
 
 
 def parents(path):

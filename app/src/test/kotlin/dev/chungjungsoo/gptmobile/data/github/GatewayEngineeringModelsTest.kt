@@ -9,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringModelsTest {
+    @Test fun enterprisePreflightAndWireKeepTheOriginalHost() {
+        val request = GatewayEngineeringRequest("owner/repo", "work", "main", "Read source", "local", chatId = 1, requestId = "command", taskScope = "read", githubHost = "git.example.test:8443")
+        val restored = Json.decodeFromString<GatewayEngineeringRequest>(Json.encodeToString(request))
+        assertEquals(request.githubHost, restored.githubHost)
+        val preflight = GatewayEngineeringPreflight(ready = true, objectiveSha256 = GitHubRepositoryStateStore.digest(request.objective), githubHost = request.githubHost)
+        assertEquals(request, restored.withPreflight(preflight))
+        for (other in listOf(null, "github.com", "other.test:8443")) {
+            assertTrue(runCatching { restored.withPreflight(preflight.copy(githubHost = other)) }.isFailure)
+        }
+        assertTrue(runCatching { request.copy(githubHost = "https://git.example.test:8443") }.isFailure)
+    }
+
     @Test fun acceptedPrerequisitesSurviveWireRecoveryAndRejectInvalidGraphs() {
         val first = GatewayEngineeringAcceptance("first", listOf("file"), listOf("tests"))
         val next = GatewayEngineeringAcceptance("next", listOf("file"), listOf("tests"), dependsOn = listOf("first"))

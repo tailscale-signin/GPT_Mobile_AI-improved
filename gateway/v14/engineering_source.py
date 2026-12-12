@@ -12,6 +12,7 @@ from desktop.repository_validation import check_mirror, git_environment, git_pre
 from v14.engineering_validation import load_policy
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 from v14.validation_host import executable
+from v14.github_origins import GitHubOrigins, require_policy_origin
 
 
 @contextmanager
@@ -34,20 +35,22 @@ def preparation_lock(mirror, cancel):
 def prepare_source(job, token, expected_tree, cancel):
     from v14.github_credential_use import require_managed_github_credential_use
     policy, mirror, _, _, _ = load_policy(job['request']['repository'])
+    origins = GitHubOrigins.from_endpoint(job['request'].get('github_host'))
+    require_policy_origin(policy, job['request'])
     repository = repository_name(job['request']['repository'])
     head = job['data']['head_sha']
     git = executable('git')
     # The same mirror can serve independent jobs; serialize only preparation.
     with preparation_lock(mirror, cancel):
-        check_mirror(git, repository, mirror, cancel=cancel)
+        check_mirror(git, repository, mirror, cancel=cancel, **({'origins': origins} if origins.enterprise else {}))
         prefix = git_prefix(git) + ['--git-dir=' + str(mirror)]
         try:
             observed = run(prefix + ['rev-parse', '--verify', head + '^{commit}'],
                            env=git_environment(), cancel=cancel, label='Inspect pinned source')
         except ValueError:
             remaining = max(1, min(900, job['deadline'] - time.time()))
-            run(prefix + ['fetch', '--quiet', '--no-tags', 'https://github.com/' + repository + '.git', head],
-                env=git_environment(token), cancel=cancel, timeout=remaining, label='Prepare pinned source',
+            run(prefix + ['fetch', '--quiet', '--no-tags', origins.repository_url(repository), head],
+                env=git_environment(token, **({'origins': origins} if origins.enterprise else {})), cancel=cancel, timeout=remaining, label='Prepare pinned source',
                 credential_admission=require_managed_github_credential_use)
             observed = run(prefix + ['rev-parse', '--verify', head + '^{commit}'],
                            env=git_environment(), cancel=cancel, label='Verify pinned source')
@@ -86,15 +89,17 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
         raise ValueError('Invalid expected Git tree')
     repository = repository_name(job['request']['repository'])
     policy, mirror, _, _, _ = load_policy(repository)
+    origins = GitHubOrigins.from_endpoint(job['request'].get('github_host'))
+    require_policy_origin(policy, job['request'])
     admitted = job['data'].get('admission', {}).get('policy_sha256')
     if admitted and admitted != hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest():
         raise ValueError('Approved source policy changed')
     git = executable('git')
     with preparation_lock(mirror, cancel):
-        check_mirror(git, repository, mirror, cancel=cancel)
+        check_mirror(git, repository, mirror, cancel=cancel, **({'origins': origins} if origins.enterprise else {}))
         prefix = git_prefix(git) + ['--git-dir=' + str(mirror), '--literal-pathspecs']
         env = dict(git_environment(), GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1', GIT_OPTIONAL_LOCKS='0')
-        fetch_env = dict(git_environment(token), GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1')
+        fetch_env = dict(git_environment(token, **({'origins': origins} if origins.enterprise else {})), GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1')
         def git_read(args, *, maximum=1024 * 1024, raw=False):
             remaining = min(60, job['deadline'] - time.time())
             if remaining <= 0 or cancel.is_set():
@@ -110,7 +115,7 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
                 if cancel.is_set() or remaining <= 0:
                     raise InterruptedError('Local source read stopped')
                 run(prefix + ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules',
-                              'https://github.com/' + repository + '.git', commit],
+                              origins.repository_url(repository), commit],
                     env=fetch_env, timeout=remaining, cancel=cancel, label='Fetch pinned Git revision',
                     credential_admission=require_managed_github_credential_use)
                 fetched.append(commit)
@@ -181,7 +186,7 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
                 # Path coverage remains useful when the bounded patch cannot be read.
         if cancel.is_set():
             raise InterruptedError('Local source read stopped')
-    return payload, {'schema': 'gateway.local-git-source.v1', 'repository': repository, 'head_sha': revision,
+    return payload, {'schema': 'gateway.local-git-source.v1', 'repository': repository, 'github_host': origins.host, 'head_sha': revision,
                      'tree_sha': tree, 'action': action, 'fetched_exact_commits': fetched,
                      'source_transport': 'LOCAL_GIT_MIRROR', 'live_github_verification': False,
                      'remote_mutation': False, **({'base_sha': base} if action == 'compare' else {}),

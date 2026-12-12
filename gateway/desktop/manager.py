@@ -1,6 +1,7 @@
 """Per-user supervisor and transactional same-schema updates; never terminates active work."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import errno
 import hashlib
 import json
 import logging
@@ -30,6 +31,19 @@ from v14.journal import backup_database
 
 RESTART = 75
 MAX_SETTINGS_BACKUP_BYTES = 2 * 1024 * 1024
+
+
+def startup_failure(error):
+    """Public repair causes are typed; host paths and transport errors stay in logs."""
+    if isinstance(error, OSError) and (error.errno == errno.EADDRINUSE or getattr(error, 'winerror', None) == 10048):
+        return 'RUNTIME_PORT_IN_USE'
+    if isinstance(error, (TimeoutError, requests.Timeout)):
+        return 'RUNTIME_STARTUP_TIMEOUT'
+    if isinstance(error, PermissionError):
+        return 'RUNTIME_FILES_UNAVAILABLE'
+    if isinstance(error, ValueError):
+        return 'RUNTIME_PACKAGE_INVALID'
+    return 'RUNTIME_START_FAILED'
 
 
 def _settings_backup(root):
@@ -378,6 +392,9 @@ class Supervisor:
         self.http = requests.Session()
         self.http.trust_env = False
         self.child = None
+        self._pending_resume = None
+        self._resume_retry_at = 0
+        self._recovery_failure = None
         self._request_claimed = self._request_busy = False
         self._request_payload = {}
         self._control_settings = None
@@ -409,7 +426,8 @@ class Supervisor:
     def control(self, action=None):
         url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/maintenance'
         response = self.http.request('POST' if action else 'GET', url,
-            headers={'X-Gateway-Management': self.token}, json={'action': action} if action else None, timeout=(2, 8))
+            headers={'X-Gateway-Management': self.token}, json={'action': action} if action else None,
+            timeout=(2, 8), allow_redirects=False)
         response.raise_for_status()
         return response.json()
 
@@ -467,7 +485,11 @@ class Supervisor:
                 raise RuntimeError('Gateway exited during startup; inspect logs/gateway.log')
             try:
                 health = self.control()
-                if health.get('protocol') == 1 and health.get('version') == number and health.get('runtimeHealthy'):
+                if (isinstance(health, dict) and health.get('protocol') == 1
+                        and health.get('version') == number and health.get('runtimeHealthy') is True
+                        and isinstance(health.get('instanceId'), str) and health['instanceId']
+                        and isinstance(health.get('service'), dict) and health['service'].get('draining') is True
+                        and isinstance(health.get('checks'), dict) and isinstance(health['checks'].get('backend'), str)):
                     return health
             except (requests.RequestException, ValueError):
                 pass
@@ -626,7 +648,10 @@ class Supervisor:
             atomic_json(self.root / 'current.json', dict(pointer, attempted=True))
         try:
             health = self.spawn(pointer['version'])
-            self.control('resume')
+            # Commit the verified runtime while it still cannot admit work.
+            # A response lost after resume must never trigger trial rollback or
+            # the forceful cleanup reserved for an unadmitted failed startup.
+            atomic_json(self.root / 'current.json', {'version': pointer['version'], 'previous': pointer.get('previous'), 'failedVersion': pointer.get('failedVersion')})
         except Exception:
             self.discard_failed_start()
             if pointer.get('pending') and pointer.get('previous'):
@@ -636,14 +661,66 @@ class Supervisor:
                 self.log.exception('Update startup failed; rolling back')
                 return RESTART
             raise
-        atomic_json(self.root / 'current.json', {'version': pointer['version'], 'previous': pointer.get('previous'), 'failedVersion': pointer.get('failedVersion')})
         update = {}
         if pointer.get('failedVersion'):
             update = dict(updateState='rolled-back', failedVersion=pointer['failedVersion'])
         elif pointer.get('pending'):
             update = dict(updateState='installed')
-        self.publish(state='running', version=pointer['version'], backend=health['checks']['backend'], build=health.get('build', {}), **update)
+        self._pending_resume = dict(version=pointer['version'], health=health, update=update)
+        self._resume_retry_at = 0
+        self.resume_verified_runtime(first=True)
         return 0
+
+    def resume_verified_runtime(self, *, first=False):
+        """Keep the same child alive while an ambiguous admission response settles."""
+        pending = self._pending_resume
+        if pending is None:
+            return True
+        now = time.monotonic()
+        if not first and now < self._resume_retry_at:
+            return False
+        self._resume_retry_at = now + 2
+        try:
+            if not first:
+                health = self.control()
+                if (not isinstance(health, dict) or health.get('protocol') != 1 or health.get('version') != pending['version']
+                        or health.get('runtimeHealthy') is not True
+                        or health.get('instanceId') != pending['health'].get('instanceId')
+                        or not isinstance(health.get('service'), dict)
+                        or type(health['service'].get('draining')) is not bool):
+                    raise ValueError('The original runtime admission state is not confirmed')
+                admitted = health['service']['draining'] is False
+            else:
+                admitted = False
+            if not admitted:
+                response = self.control('resume')
+                if (not isinstance(response, dict) or response.get('accepted') is not True
+                        or not isinstance(response.get('service'), dict)
+                        or response['service'].get('draining') is not False):
+                    raise ValueError('Runtime admission was not confirmed')
+        except (requests.RequestException, OSError, ValueError, TypeError):
+            try:
+                self.publish(state='recovering', version=pending['version'],
+                             recoveryCause='RUNTIME_ADMISSION_UNCONFIRMED',
+                             recoveryAction='OBSERVE_ORIGINAL_RUNTIME', recoveryRetryAt=time.time() + 2)
+            except OSError:
+                self.log.warning('Runtime admission observation could not be published; retaining the original process')
+            return False
+        health = pending['health']
+        try:
+            self.publish(state='running', version=pending['version'], backend=health['checks']['backend'],
+                         build=health.get('build', {}), recoveryCause=None, recoveryAction=None,
+                         recoveryAttempt=None, recoveryRetryAt=None,
+                         runtimeVerification=dict(protocol=1, version=pending['version'],
+                             instanceId=health.get('instanceId'), verifiedAt=time.time(),
+                             startupReason=getattr(self, 'startup_reason', 'supervisor_start')),
+                         **pending['update'])
+        except OSError:
+            self.log.warning('Verified runtime status could not be published; retaining the original process')
+            return False
+        self._pending_resume = None
+        self._recovery_failure = None
+        return True
 
     def open_window(self, command):
         if command == 'dashboard' and self.dashboard_child and self.dashboard_child.poll() is None:
@@ -750,7 +827,16 @@ class Supervisor:
         return None, None
 
     def run(self):
-        result = self.boot()
+        try:
+            result = self.boot()
+        except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
+            if self.child is not None and self.child.poll() is None:
+                raise
+            # Initial startup has the same bounded repair owner as a later
+            # crash. A transient port conflict must not require a user login.
+            self._recovery_failure = startup_failure(error)
+            self.log.warning('Gateway initial boot failed: %s', self._recovery_failure)
+            result = 0
         if result:
             return result
         from desktop.control_settings import Controller
@@ -773,29 +859,36 @@ class Supervisor:
         crashes, retry_at = [], None
         while True:
             if self.child is None or self.child.poll() is not None:
+                self._pending_resume = None
                 now = time.monotonic()
                 if retry_at is not None and now >= retry_at:
                     try:
                         result = self.boot()
-                    except (OSError, RuntimeError, requests.RequestException) as error:
+                    except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
                         # Restart failures only return to the watchdog when the
                         # process is gone. Never duplicate a live engine.
                         if self.child is not None and self.child.poll() is None:
                             raise
-                        self.log.warning('Gateway recovery boot failed: %s', type(error).__name__)
+                        self._recovery_failure = startup_failure(error)
+                        self.log.warning('Gateway recovery boot failed: %s', self._recovery_failure)
                         retry_at = None
                     else:
                         if result:
                             return result
                         retry_at = None
-                        self.publish(recoveryAttempt=None, recoveryRetryAt=None)
+                        if not getattr(self, '_pending_resume', None):
+                            self.publish(recoveryAttempt=None, recoveryRetryAt=None)
                 if (self.child is None or self.child.poll() is not None) and retry_at is None:
                     crashes = [t for t in crashes if now - t < 600]
                     crashes.append(now)
                     delay = min(300, 2 ** min(9, len(crashes)))
                     retry_at = now + delay
-                    self.publish(state='recovering', recoveryAttempt=len(crashes), recoveryRetryAt=time.time() + delay)
+                    self.publish(state='recovering', recoveryAttempt=len(crashes), recoveryRetryAt=time.time() + delay,
+                                 recoveryCause=getattr(self, '_recovery_failure', None) or 'RUNTIME_EXITED',
+                                 recoveryAction='RETRY_RETAINED_RUNTIME', runtimeVerification=None)
                     self.startup_reason = 'crash_recovery'
+            elif getattr(self, '_pending_resume', None):
+                self.resume_verified_runtime()
             action, ident = self.take_control_request()
             try:
                 if action and action.startswith('control-'):
@@ -859,7 +952,8 @@ class Supervisor:
                     ident = None
                 elif action not in {None, 'check', 'install'}:
                     raise ValueError('Unknown manager command')
-                if self.child is not None and self.child.poll() is None and time.monotonic() >= next_settings:
+                if (self.child is not None and self.child.poll() is None and not getattr(self, '_pending_resume', None)
+                        and time.monotonic() >= next_settings):
                     # Optional phone controls must never consume a stop/restart
                     # request or prevent watchdog recovery if their journal or
                     # listener is temporarily unavailable.
@@ -872,7 +966,9 @@ class Supervisor:
                             return RESTART
                     except (OSError, ValueError, RuntimeError, ControlError, requests.RequestException):
                         self.log.warning('Owner settings could not be reconciled; retrying while Gateway continues')
-                if updates.tick(action, ident, current_cfg, retry_at is not None):
+                if getattr(self, '_pending_resume', None) and action in {'check', 'install'}:
+                    raise RuntimeError('Updates are available after runtime admission is confirmed')
+                if not getattr(self, '_pending_resume', None) and updates.tick(action, ident, current_cfg, retry_at is not None):
                     return RESTART
             except Exception as exc:
                 self.log.exception('Manager operation failed')

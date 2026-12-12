@@ -1,4 +1,6 @@
 """Offline task terminal. Docker owns the checkout, process namespace and lifetime."""
+from v14.github_origins import job_token
+
 import hashlib
 import json
 import re
@@ -105,7 +107,7 @@ def act(backend, job, action):
                         raise ValueError('The container expired or was removed. Close the saved session and open a new checkout.')
                     from v14.engineering_source import prepare_source
                     parent = backend.api(backend.root(job) + '/git/commits/' + head, job=job)
-                    prepare_source(job, backend.token(), parent['tree']['sha'], cancel)
+                    prepare_source(job, job_token(backend, job), parent['tree']['sha'], cancel)
                     checkout = materialize_checkout(job, mirror, changes, root, cancel)
                     from v14.workspace_environment import read as read_environment
                     from v14 import workspace_lsp

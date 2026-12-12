@@ -1,6 +1,8 @@
 """Revision/attempt-bound artifact downloads and host-approved release checks."""
 from contextlib import nullcontext
 from datetime import datetime
+from v14.github_origins import job_token, PUBLIC_GITHUB, accepts_storage_url
+
 import hashlib
 import json
 import re
@@ -36,12 +38,14 @@ def contract(value, command_count):
 
 
 def download(backend, job, artifact_id, maximum):
-    return download_github_artifact(backend.token(), backend.github_governor, backend.root(job),
+    return download_github_artifact(job_token(backend, job), backend.github_governor, backend.root(job),
                                     artifact_id, maximum, backend.cancellation(job),
-                                    observation=lambda role, path: backend.auxiliary_request(job, role, path))
+                                    observation=lambda role, path: backend.auxiliary_request(job, role, path),
+                                    origins=getattr(backend, 'origins', PUBLIC_GITHUB),
+                                    approved_storage=getattr(backend, 'storage_hosts', ()))
 
 
-def download_github_artifact(token, governor, root, artifact_id, maximum, cancel, *, observation=None):
+def download_github_artifact(token, governor, root, artifact_id, maximum, cancel, *, observation=None, origins=PUBLIC_GITHUB, approved_storage=()):
     from v14.github_credential_use import managed_github_credential_dispatch, require_managed_github_credential_use
     require_managed_github_credential_use()
     if type(artifact_id) is not int or artifact_id <= 0:
@@ -50,22 +54,20 @@ def download_github_artifact(token, governor, root, artifact_id, maximum, cancel
         raise InterruptedError('Artifact verification cancelled')
     headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
     path = root + '/actions/artifacts/' + str(artifact_id) + '/zip'
-    url = 'https://api.github.com' + path
+    url = origins.api_url(path)
+    pacing = origins.pacing_identity(token)
     def observe(role):
         return observation(role, path) if observation is not None else nullcontext({'status': None})
-    with governor.lease(token, cancelled=cancel.is_set):
+    with governor.lease(pacing, cancelled=cancel.is_set):
         with observe('ARTIFACT_REDIRECT') as receipt, managed_github_credential_dispatch(), \
                 requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False, stream=True) as response:
             receipt['status'] = response.status_code
-            governor.observe(token, response.status_code, response.headers)
+            governor.observe(pacing, response.status_code, response.headers)
             response.raise_for_status()
             if response.status_code != 302:
                 raise ValueError('GitHub did not provide an artifact download')
             location = response.headers.get('Location', '')
-    parsed = urlsplit(location)
-    if (parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port not in (None, 443)
-            or not parsed.hostname or not (parsed.hostname.endswith('.blob.core.windows.net')
-                                          or parsed.hostname.endswith('.actions.githubusercontent.com'))):
+    if not accepts_storage_url(location, origins, approved_storage):
         raise ValueError('Untrusted artifact storage destination')
     # Never forward GitHub credentials to signed object storage.
     raw = bytearray()
@@ -133,7 +135,7 @@ def verify(backend, job, runs):
     source = dict(job, data=dict(job['data'], head_sha=job['data']['merge_sha']))
     if requested['installation_checks'] or requested['smoke_checks']:
         parent = backend.api(backend.root(job) + '/git/commits/' + source['data']['head_sha'], job=job)
-        prepare_source(source, backend.token(), parent['tree']['sha'], backend.cancellation(job))
+        prepare_source(source, job_token(backend, job), parent['tree']['sha'], backend.cancellation(job))
     for kind in ('installation', 'smoke'):
         for index in requested[kind + '_checks']:
             check = validate(source, [], cancel=backend.cancellation(job), command_index=index, artifacts=payloads)

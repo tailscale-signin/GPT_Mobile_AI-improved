@@ -2,7 +2,9 @@
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
+import stat
 from functools import lru_cache
 
 from cryptography.exceptions import InvalidSignature
@@ -12,6 +14,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 SCHEMA = 'gateway.mcp-manifest.v1'
 FIELD = 'signedManifest'
 KEY_ENV = 'GATEWAY_MCP_MANIFEST_PUBLIC_KEY'
+FILES_FIELD = 'signedFiles'
+REQUIRE_FILES_ENV = 'GATEWAY_MCP_REQUIRE_SIGNED_FILES'
+MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_TOTAL_FILE_BYTES = 512 * 1024 * 1024
 
 
 def canonical(value):
@@ -59,12 +65,94 @@ def admitted(server, config, key):
         return False
 
 
+def file_digest(path):
+    """Hash a stable regular file, without unbounded reads or following a final symlink."""
+    path = Path(path)
+    if not path.is_absolute() or path.is_symlink():
+        raise ValueError('Signed MCP files require canonical absolute regular-file paths')
+    before = path.stat()
+    if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= MAX_FILE_BYTES:
+        raise ValueError('Signed MCP file exceeds its regular-file bound')
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        opened = os.fstat(stream.fileno())
+        if (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns) != (
+                before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns):
+            raise ValueError('Signed MCP file changed before verification')
+        count = 0
+        while chunk := stream.read(1024 * 1024):
+            count += len(chunk)
+            if count > MAX_FILE_BYTES:
+                raise ValueError('Signed MCP file exceeds its byte bound')
+            digest.update(chunk)
+        after = os.fstat(stream.fileno())
+    current = path.stat()
+    identity = lambda row: (row.st_dev, row.st_ino, row.st_size, row.st_mtime_ns, row.st_ctime_ns)
+    if count != before.st_size or identity(before) != identity(after) or identity(after) != identity(current):
+        raise ValueError('Signed MCP file changed during verification')
+    return digest.hexdigest(), count
+
+
+def pinned_files(config, paths):
+    """Operator-side preparation; the returned map is covered by the configuration signature."""
+    command = config.get('command')
+    if not isinstance(command, str) or not Path(command).is_absolute():
+        raise ValueError('File-pinned MCP connections require an absolute command path')
+    files = sorted({str(Path(path).resolve(strict=True)) for path in [command, *paths]})
+    if not 1 <= len(files) <= 32:
+        raise ValueError('Pin the command and at most 31 additional MCP files')
+    result, total = {}, 0
+    for path in files:
+        digest, size = file_digest(path)
+        total += size
+        if total > MAX_TOTAL_FILE_BYTES:
+            raise ValueError('Signed MCP files exceed the combined byte bound')
+        result[path] = digest
+    return result
+
+
+def guard_files(config):
+    """Recheck signed local artifacts immediately before spawn and physical dispatch.
+
+    This checks the explicit operator-approved files. Dependencies outside that
+    inventory, in-memory modification and an administrator racing process launch
+    remain host installation responsibilities; this is not an executable sandbox.
+    """
+    required = os.environ.get(REQUIRE_FILES_ENV, '').lower() in {'1', 'true', 'yes'}
+    files = config.get(FILES_FIELD)
+    if files is None and not required:
+        return
+    command = config.get('command')
+    if (not isinstance(files, dict) or not 1 <= len(files) <= 32
+            or not isinstance(command, str) or not Path(command).is_absolute()):
+        raise PermissionError('Signed MCP executable inventory is required')
+    try:
+        resolved_command = str(Path(command).resolve(strict=True))
+        if resolved_command not in files:
+            raise ValueError('The launched executable is absent from the signed inventory')
+        total = 0
+        for path, expected in files.items():
+            if (not isinstance(path, str) or not isinstance(expected, str)
+                    or not re.fullmatch('[a-f0-9]{64}', expected)
+                    or str(Path(path).resolve(strict=True)) != path):
+                raise ValueError('Invalid signed MCP file identity')
+            digest, size = file_digest(path)
+            total += size
+            if digest != expected or total > MAX_TOTAL_FILE_BYTES:
+                raise ValueError('Signed MCP executable inventory changed')
+    except (OSError, TypeError, ValueError, RuntimeError) as error:
+        raise PermissionError('Signed MCP executable inventory could not be verified') from error
+
+
 def guard_dispatch(runtime, server, config, method, params):
     key = os.environ.get(KEY_ENV)
     if key is None and FIELD not in config:
+        if FILES_FIELD in config or os.environ.get(REQUIRE_FILES_ENV, '').lower() in {'1', 'true', 'yes'}:
+            raise PermissionError('Executable pins require a host-authenticated MCP manifest')
         return
     if not admitted(server, config, key) or runtime.load_mcp_config().get(server) != config:
         raise PermissionError('Signed MCP configuration changed before dispatch')
+    guard_files(config)
     if method == 'tools/list':
         return
     catalogue = getattr(runtime, 'gateway_catalogue', None)

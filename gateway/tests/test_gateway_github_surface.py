@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -96,6 +97,36 @@ class GitHubSurfaceTests(unittest.TestCase):
         from v14.workspace_discovery import tools, instruction
         self.assertIn('github_surface', tools(self.job)['actions'])
         self.assertIn('exact next_cursor', instruction(self.job))
+
+    def test_enterprise_capture_continues_only_its_bound_api_root(self):
+        from v14.github_origins import GitHubOrigins
+        origins = GitHubOrigins.from_endpoint('git.example.test:8443')
+        with patch.dict(os.environ, {'GATEWAY_ENGINEERING_GITHUB_HOST': origins.host}):
+            backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='synthetic-selected-credential')
+        backend.github_governor = self.backend.github_governor
+        backend.private_artifacts = self.backend.private_artifacts
+        backend.record_evidence = self.backend.record_evidence
+        self.backend = backend
+        self.job['request']['github_host'] = origins.host
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?',
+            (canonical(self.job), self.job['id'])))
+        link = '<' + origins.rest + '/repositories/7/milestones?state=all&per_page=50&page=2>; rel="next"'
+        pages = [response([{'id': 1, 'number': 1, 'title': 'First'}], headers={'Link': link}),
+                 response([{'id': 2, 'number': 2, 'title': 'Second'}])]
+        urls = []
+        def read(method, url, **options):
+            urls.append(url)
+            return response(self.metadata) if url == origins.rest + '/repos/owner/repo' else pages.pop(0)
+        with patch('requests.request', side_effect=read):
+            first = self.execute('milestones', state='all')
+            last = self.execute('milestones', state='all', cursor=first['next_cursor'])
+        self.assertFalse(first['pagination_complete'])
+        self.assertTrue(last['pagination_complete'])
+        self.assertEqual(2, last['record_count'])
+        self.assertTrue(all(url.startswith(origins.rest + '/') for url in urls))
+        self.assertTrue(urls[-1].endswith('/repos/owner/repo/milestones?state=all&per_page=50&page=2'))
+        self.assertTrue(all(row['github_host'] == origins.host for row in self.receipts if row['source'] == 'github_api'))
 
     def test_environment_and_deployment_reads_preserve_observed_protection_and_status(self):
         self.documents = [response({'total_count': 1, 'environments': [

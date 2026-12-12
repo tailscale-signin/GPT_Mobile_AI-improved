@@ -34,7 +34,8 @@ internal class GatewayEngineeringObserver(
             var firstFailure: Exception? = null
             val startedAt = monotonicMillis()
             val finished = withTimeoutOrNull(initial.sliceMillis) {
-                for (requestId in select(requests, initial.maxJobs)) {
+                val selected = select(requests, initial.maxJobs)
+                for (requestId in selected) {
                     current = conditions()
                     if (!current.allowed) {
                         deferred = true
@@ -43,18 +44,18 @@ internal class GatewayEngineeringObserver(
                     if (count >= current.maxJobs) break
                     val remaining = minOf(initial.sliceMillis, current.sliceMillis) - (monotonicMillis() - startedAt).coerceAtLeast(0)
                     if (remaining <= 0) {
-                        deferred = true
+                        if (!failed) deferred = true
                         break
                     }
                     try {
                         count++
-                        if (withTimeoutOrNull(remaining) {
+                        val requestMillis = if (selected.size > 1) minOf(remaining, MULTI_REQUEST_MILLIS) else remaining
+                        if (withTimeoutOrNull(requestMillis) {
                                 observe(requestId, minOf(initial.maxPages, current.maxPages))
                                 true
                             } != true
                         ) {
                             failed = true
-                            break
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -70,7 +71,7 @@ internal class GatewayEngineeringObserver(
                     current = conditions()
                     val remaining = minOf(initial.sliceMillis, current.sliceMillis) - (monotonicMillis() - startedAt).coerceAtLeast(0)
                     if (!current.allowed || remaining <= 0) {
-                        deferred = true
+                        if (!current.allowed || !failed) deferred = true
                     } else {
                         try {
                             if (withTimeoutOrNull(remaining) {
@@ -99,5 +100,11 @@ internal class GatewayEngineeringObserver(
         } finally {
             active.unlock()
         }
+    }
+
+    private companion object {
+        // Preserve the total resource slice while allowing other registered
+        // instances to progress after an unavailable Gateway exhausts its read.
+        const val MULTI_REQUEST_MILLIS = 8_000L
     }
 }

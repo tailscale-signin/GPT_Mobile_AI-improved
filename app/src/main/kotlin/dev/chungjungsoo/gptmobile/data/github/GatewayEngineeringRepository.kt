@@ -18,6 +18,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -49,7 +50,8 @@ class GatewayEngineeringRepository @Inject constructor(
     private val workspaceCommands: GatewayWorkspaceCommandStore? = null,
     private val outputDownloads: GatewayOutputDownloadStore? = null,
     private val observationConditions: GatewayEngineeringObservationConditions = GatewayEngineeringObservationConditions(context),
-    private val workspaceObservations: GatewayWorkspaceObservationStore? = null
+    private val workspaceObservations: GatewayWorkspaceObservationStore? = null,
+    private val githubConnections: ToolConnectionRepository? = null
 ) {
     private val access = GatewayEngineeringAccessCoordinator()
     private val polling = Mutex()
@@ -63,7 +65,13 @@ class GatewayEngineeringRepository @Inject constructor(
     private val passiveObserver = GatewayEngineeringObserver(
         conditions = { observationDecision() },
         pendingRequests = { observationCandidates().map { it.request.requestId } },
-        select = { requests, limit -> polling.withLock { GatewayObserverPolling.select(requests, lastPoll, limit) } },
+        select = { requests, limit ->
+            val requested = requests.toSet()
+            val instances = store.bindings(includeUpdates = false).filter { it.request.requestId in requested }.associate {
+                it.request.requestId to gatewayIdentityKey(it.gatewayId ?: it.endpoint, it.principalId ?: it.profileUid)
+            }
+            polling.withLock { GatewayObserverPolling.select(requests, lastPoll, limit, instances) }
+        },
         observe = { requestId, pages -> poll(requestId, allowCreate = false, maxPages = pages, automatic = true) },
         attempted = { requestId ->
             polling.withLock { GatewayObserverPolling.record(lastPoll, requestId, System.nanoTime() / 1_000_000) }
@@ -187,16 +195,16 @@ class GatewayEngineeringRepository @Inject constructor(
         expected.requireBinding(binding)
         check(binding.workspaceCommand?.settled != false) { "Check the previous workspace command before starting another operation." }
         check(expected.canRunWithUnresolvedCommands(binding, action)) { "This action is unavailable while an earlier command remains unresolved." }
-        val route = workspaceRoute(binding)
+        val route = workspaceRoute(binding, includeReadRoute = false)
         val current = client.workspace(route, requireNotNull(binding.job).id).also { it.requireBinding(binding) }
         check(current.revision == expected.revision && current.headSha == expected.headSha && current.canRunWithUnresolvedCommands(binding, action)) { "The workspace changed. Refresh it before applying this action." }
-        check(config(binding) == route) { "The selected Gateway credentials changed before dispatch." }
+        check(config(binding, includeReadRoute = false) == route) { "The selected Gateway credentials changed before dispatch." }
         val proposed = GatewayWorkspacePendingCommand(UUID.randomUUID().toString(), current.jobId, current.headSha, current.revision, action)
         val reference = requireNotNull(workspaceCommands).retain(binding, proposed, arguments)
         val command = proposed.copy(argumentsReference = reference)
         val pending = binding.copy(workspaceCommand = command)
         save(pending)
-        check(config(binding) == route) { "The Gateway connection changed while the command was saved. Nothing was dispatched." }
+        check(config(binding, includeReadRoute = false) == route) { "The Gateway connection changed while the command was saved. Nothing was dispatched." }
         val receipt = client.workspaceCommand(route, command, arguments)
         save(pending.copy(workspaceCommand = command.copy(receipt = receipt.metadataOnly())))
         receipt
@@ -207,14 +215,14 @@ class GatewayEngineeringRepository @Inject constructor(
         val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val command = requireNotNull(binding.workspaceCommand)
         check(!command.dismissedAbsent && command.receipt?.status == "NOT_FOUND" && command.receipt.confirmedAbsent) { "Check the saved command before retrying it." }
-        val route = workspaceRoute(binding)
+        val route = workspaceRoute(binding, includeReadRoute = false)
         val board = client.workspace(route, requireNotNull(binding.job).id).also { it.requireBinding(binding) }
         check(board.jobId == command.jobId && board.headSha == command.headSha && board.revision == command.revision && board.canRunWithUnresolvedCommands(binding, command.action)) { "The original workspace changed. This saved command cannot be resent." }
         val arguments = requireNotNull(workspaceCommands).recover(binding, command)
         // Clear confirmed absence before the network write so a second tap cannot retry it.
         val pending = command.copy(receipt = null)
         save(binding.copy(workspaceCommand = pending))
-        check(config(binding) == route) { "The Gateway connection changed before the original command could be retried." }
+        check(config(binding, includeReadRoute = false) == route) { "The Gateway connection changed before the original command could be retried." }
         val receipt = client.workspaceCommand(route, pending, arguments)
         save(binding.copy(workspaceCommand = pending.copy(receipt = receipt.metadataOnly())))
         receipt
@@ -275,13 +283,13 @@ class GatewayEngineeringRepository @Inject constructor(
         save(binding.copy(workspaceCommand = command.copy(receipt = receipt.metadataOnly(), dismissedAbsent = true)))
     }
 
-    private suspend fun workspaceRoute(binding: GatewayEngineeringBinding): ProviderRequestConfig {
-        val route = config(binding)
+    private suspend fun workspaceRoute(binding: GatewayEngineeringBinding, includeReadRoute: Boolean = true): ProviderRequestConfig {
+        val route = config(binding, includeReadRoute)
         check(!binding.gatewayId.isNullOrBlank() && !binding.principalId.isNullOrBlank()) { "Reconnect to the original Gateway before opening its workspace." }
         check(binding.principalId == client.principal(route, requireReady = false)) { "The Gateway account changed." }
         val identity = history.identity(route)
         check(identity.gatewayId == binding.gatewayId && identity.principalId == binding.principalId) { "The original Gateway or account changed." }
-        check(config(binding) == route) { "The Gateway connection changed." }
+        check(config(binding, includeReadRoute) == route) { "The Gateway connection changed." }
         return route
     }
 
@@ -363,11 +371,11 @@ class GatewayEngineeringRepository @Inject constructor(
     suspend fun restoreCandidate(requestId: String, expected: GatewayEngineeringJob, checkId: String) = access.control(requestId) {
         val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before restoring." }
-        val config = config(binding)
+        val config = config(binding, includeReadRoute = false)
         check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed." }
         val identity = history.identity(config)
         check(identity.principalId == binding.principalId && identity.gatewayId == binding.gatewayId) { "The original gateway changed." }
-        check(config(binding) == config) { "The gateway credentials changed." }
+        check(config(binding, includeReadRoute = false) == config) { "The gateway credentials changed." }
         val result = client.restoreCandidate(config.withGatewayIdentity(identity), expected, checkId)
         check(result.id == expected.id && result.revision > expected.revision)
         save(binding.copy(job = result))
@@ -381,13 +389,55 @@ class GatewayEngineeringRepository @Inject constructor(
         return client.evidence(config, requireNotNull(binding.job).id, receiptId)
     }
 
-    private suspend fun config(binding: GatewayEngineeringBinding): ProviderRequestConfig {
+    private suspend fun config(binding: GatewayEngineeringBinding, includeReadRoute: Boolean = true): ProviderRequestConfig {
         conversations.requireUnprotectedConversation(binding.chatId)
         val profile = settings.fetchPlatformV2s().singleOrNull { it.uid == binding.profileUid && it.enabled }
             ?: error("The saved engineering AI profile is unavailable. The gateway job is retained.")
         check(GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) && profile.apiUrl.trimEnd('/') == binding.endpoint) { "The saved job requires its original local Llama or Ollama engineering connection. Restore that profile to reconnect." }
-        val config = ProviderRequestConfig(profile.apiUrl, profile.token, profileUid = profile.uid)
-        return if (binding.gatewayId != null && binding.principalId != null) config.withGatewayIdentity(GatewayScopeIdentity(gatewayId = binding.gatewayId, principalId = binding.principalId)) else config
+        val config = ProviderRequestConfig(
+            profile.apiUrl,
+            profile.token,
+            profileUid = profile.uid,
+            gatewayReadRoute = if (includeReadRoute) binding.readRouteSelection() else null
+        )
+        val selected = if (binding.gatewayId != null && binding.principalId != null) config.withGatewayIdentity(GatewayScopeIdentity(gatewayId = binding.gatewayId, principalId = binding.principalId)) else config
+        client.requireReadHandoff(selected)
+        return selected
+    }
+
+    suspend fun qualifiedReadRoutes(requestId: String): List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute> = access.control(requestId) {
+        val retained = requireNotNull(store.bindingHeader(requestId)) { "The saved task is unavailable." }
+        conversations.requireUnprotectedConversation(retained.chatId)
+        retained.readRouteScope()
+        client.qualifiedReadRoutes(config(retained, includeReadRoute = false))
+    }
+
+    /** Only observation moves. The accepted server execution and all write routes keep their owners. */
+    suspend fun handoffReadOnly(requestId: String, expected: GatewayEngineeringJob, routeId: String): GatewayEngineeringBinding = access.control(requestId) {
+        val retained = requireNotNull(store.bindingHeader(requestId)) { "The saved task is unavailable." }
+        conversations.requireUnprotectedConversation(retained.chatId)
+        check(retained.job?.id == expected.id && retained.job?.revision == expected.revision && retained.job?.executionBinding == expected.executionBinding) {
+            "The saved task changed. Refresh it before choosing another read address."
+        }
+        check(retained.readRouteHandoffs.size < dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff.MAX_RETAINED) {
+            "This task's read-route history is full. Its original receipts remain retained."
+        }
+        val original = config(retained, includeReadRoute = false)
+        val handoff = client.prepareReadHandoff(
+            original.copy(gatewayReadRoute = retained.readRouteSelection()),
+            retained.readRouteScope(),
+            routeId,
+            expected.revision,
+            retained.syncedRevision
+        )
+        conversations.requireUnprotectedConversation(retained.chatId)
+        check(config(retained, includeReadRoute = false) == original) { "The saved connection changed before the read handoff was retained." }
+        val prepared = retained.copy(readRouteHandoffs = retained.readRouteHandoffs + handoff)
+        requireGatewayReadHandoffHistory(retained, prepared)
+        // This checkpoint precedes every task GET on the alternate route. A
+        // crash leaves the same read selection and original cursor resumable.
+        save(prepared)
+        pollBound(requestId, allowCreate = false, maxPages = 2, admissionAllowed = { true }, automatic = false)
     }
 
     /** False means an explicitly unsupported protocol, never temporary capacity or transport failure. */
@@ -486,6 +536,17 @@ class GatewayEngineeringRepository @Inject constructor(
         requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
+        val retainedSnapshot = savedBinding?.snapshot?.let { Json { ignoreUnknownKeys = true }.decodeFromString<GatewayConversationSnapshot>(it) }
+        val selectedHost = originalContext?.let { source ->
+            githubConnections?.let { repository ->
+                val connection = requireNotNull(repository.getConnection(source.connectionUid)) { "Restore the selected GitHub connection before submitting work." }
+                check(connection.type == "GITHUB") { "The selected repository connection changed." }
+                GitHubApiOrigins.fromEndpoint(connection.endpointUrl).hostIdentity
+            }
+        } ?: GatewayGitHubHostPolicy.identity(retainedSnapshot?.githubHost)
+        check(retainedSnapshot == null || GatewayGitHubHostPolicy.identity(retainedSnapshot.githubHost) == selectedHost) {
+            "This saved conversation retains its original GitHub host. Start a separate conversation to change it."
+        }
         val retainedCommands = store.bindings(includeUpdates = false).filter { it.request.requestId == commandId }
         check(retainedCommands.size <= 1) { "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS: Reconcile the saved command before submitting another turn." }
         retainedCommands.singleOrNull()?.let { existing ->
@@ -495,6 +556,7 @@ class GatewayEngineeringRepository @Inject constructor(
             check(retainedProfile == profileUid && (existing.executionSelection == null || existing.executionSelection.profileUid == profileUid)) {
                 "GATEWAY_COMMAND_PROFILE_MISMATCH: Reconnect to the original saved execution profile."
             }
+            check(GatewayGitHubHostPolicy.identity(existing.request.githubHost) == selectedHost) { "This command retains its original GitHub host." }
             check(existing.request.draftRepair == draftRepair) { "This command belongs to a different repair target." }
             check(existing.chatId == chatId && existing.request.objective == objective && existing.request.taskScope == taskScope && existing.request.repository == repository && existing.request.base == base && existing.request.branch == branch && existing.localUserMessageId == userMessageId && existing.localAssistantMessageId == assistantMessageId && existing.localRunId == runId && (selectedModel == null || existing.request.model == selectedModel)) { "This command already belongs to a different saved turn." }
             return@withLock reconnect(commandId, admissionAllowed)
@@ -517,13 +579,14 @@ class GatewayEngineeringRepository @Inject constructor(
         val capability = client.capabilities(retainedConfig, forceRefresh = true)
         if (runId != null) check(capability.supportsDurableChat) { "This gateway does not support durable chat admission. Update it before sending this saved turn." }
         capability.requireJobReadiness()
+        val githubHost = capability.requireGitHubHost(selectedHost)
         capability.requireAcceptanceProtocol(options.acceptance)
         val principal = requireNotNull(capability.principalId)
         val identity = if (capability.conversationSync) history.identity(retainedConfig) else null
         check(identity == null || identity.principalId == principal) { "The authenticated gateway account changed before binding admission." }
         if (savedBinding != null) check(savedBinding.principalId == principal && savedBinding.gatewayId == identity?.gatewayId) { "The original gateway or account changed. The saved conversation was retained." }
         val admissionConfig = identity?.let { retainedConfig.withGatewayIdentity(it) } ?: retainedConfig
-        val savedSnapshot = savedBinding?.snapshot?.let { Json { ignoreUnknownKeys = true }.decodeFromString<GatewayConversationSnapshot>(it) }
+        val savedSnapshot = retainedSnapshot
         val connection = profile.providerConnectionUid?.let { settings.getProviderConnection(it) }
         val originalExecution = savedSnapshot?.executionBinding
         val privacyScope = originalExecution?.get("privacy_scope")?.jsonPrimitive?.content ?: "$principal/chat/$chatId/repository/$repository"
@@ -553,7 +616,7 @@ class GatewayEngineeringRepository @Inject constructor(
             gateway.uid,
             gateway.apiUrl.trimEnd('/'),
             GatewayEngineeringRequest(
-                repository = repository, branch = branch, base = base, objective = objective,
+                repository = repository, branch = branch, base = base, objective = objective, githubHost = githubHost,
                 model = profile.model, durationHours = budgetSelection.effectiveDurationHours, repairAttempts = options.repairAttempts,
                 chatId = chatId, requestId = commandId, acceptance = options.acceptance, profileId = profile.uid,
                 memoryMode = preferences.engineeringMemory, executionBindingId = admission.bindingId, taskScope = taskScope,
@@ -586,6 +649,12 @@ class GatewayEngineeringRepository @Inject constructor(
             originalContext = originalContext,
             budgetSelection = budgetSelection
         )
+        if (originalContext != null && githubConnections != null) {
+            val currentConnection = githubConnections.getConnection(originalContext.connectionUid)
+            check(currentConnection?.type == "GITHUB" && GitHubApiOrigins.fromEndpoint(currentConnection.endpointUrl).hostIdentity == selectedHost) {
+                "The selected GitHub host changed during admission. Restore the original connection before submitting work."
+            }
+        }
         store.add(binding)
         settings.mutateFeatureSettings { it.copy(githubEngineeringSettings = options.copy(acceptance = emptyList())) }
         schedule()
@@ -787,7 +856,7 @@ class GatewayEngineeringRepository @Inject constructor(
             if (allowCreate) throw GatewayEngineeringRequestRejected(admissionState.substringAfter(':').toIntOrNull() ?: 400, "The gateway rejected this saved command. Refresh the conversation and review a new command before submitting.")
             return binding
         }
-        if (binding.job?.terminal == true && binding.syncedRevision >= requireNotNull(binding.job).revision) {
+        if (binding.job?.terminal == true && binding.syncedRevision >= requireNotNull(binding.job).revision && binding.readRouteHandoffs.lastOrNull()?.state != "PREPARED") {
             mirror(binding)
             return binding
         }
@@ -913,7 +982,7 @@ class GatewayEngineeringRepository @Inject constructor(
             // observation. Persist only this bounded page before advancing.
             val updates = snapshot.updates.distinctBy { it.revision }.sortedBy { it.revision }
             check(config(binding) == config) { "The Gateway credentials changed during the saved job observation." }
-            binding = binding.copy(job = snapshot.copy(updates = emptyList()), updates = updates, syncedRevision = cursor)
+            binding = binding.copy(job = snapshot.copy(updates = emptyList()), updates = updates, syncedRevision = cursor).withObservedReadRoute()
             save(binding)
             recordControlObservation(binding, observedSince, observedNetworkEpoch)
             binding = binding.copy(updates = emptyList())
@@ -937,6 +1006,7 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     private fun verifyReceipt(binding: GatewayEngineeringBinding, job: GatewayEngineeringJob) {
+        check(GatewayGitHubHostPolicy.identity(job.githubHost) == GatewayGitHubHostPolicy.identity(binding.request.githubHost)) { "The engineering receipt belongs to a different GitHub host." }
         check(job.id.matches(Regex("eng_[a-f0-9]{32}")) && job.repository == binding.request.repository && gatewayWorkingBranchMatches(binding.request, job.branch, job.sourceBranch, job.sourceSha, job.workingBranch) && job.chatId == binding.request.chatId && job.executionBindingId == binding.request.executionBindingId && job.executionBinding == binding.executionAdmission?.binding) { "Engineering receipt does not match the saved request. Its original identity was retained." }
         check((job.sourceBranch == null || binding.request.sourceBranch == null || job.sourceBranch == binding.request.sourceBranch) && (job.sourceSha == null || binding.request.sourceSha == null || job.sourceSha == binding.request.sourceSha) && (job.base == null || job.base == binding.request.base)) { "The gateway changed the original source or base of this conversation." }
         check((job.commandId == null || job.commandId == binding.request.requestId) && (job.taskScope == null || job.taskScope == binding.request.taskScope) && (job.principalId == null || job.principalId == binding.principalId) && (job.gatewayId == null || binding.gatewayId == null || job.gatewayId == binding.gatewayId)) { "The gateway changed the accepted task or account scope." }
@@ -993,11 +1063,11 @@ class GatewayEngineeringRepository @Inject constructor(
             var binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
             check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before confirming." }
             check(binding.job?.pause == expected.pause && binding.job?.headSha == expected.headSha) { "The task control or source changed; refresh before confirming." }
-            val config = config(binding)
+            val config = config(binding, includeReadRoute = false)
             check(binding.principalId == client.principal(config, requireReady = action == "approve", forceRefresh = true)) { "The gateway account changed; the control request was not sent." }
             val identity = if (binding.gatewayId != null || client.capabilities(config).conversationSync) history.identity(config) else null
             check(identity == null || identity.principalId == binding.principalId && (binding.gatewayId == null || binding.gatewayId == identity.gatewayId)) { "The original gateway or account changed; the control request was not sent." }
-            check(config(binding) == config) { "The gateway credentials changed before control." }
+            check(config(binding, includeReadRoute = false) == config) { "The gateway credentials changed before control." }
             val verified = identity?.let { config.withGatewayIdentity(it) } ?: config
             val selected = if (action in setOf("pause", "resume")) {
                 // An expired button tap may refresh this exact target, but never adopt
@@ -1007,7 +1077,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 val observed = client.get(verified, expected.id, expected.revision)
                 verifyReceipt(binding, observed)
                 check(GatewayEngineeringControlPolicy.sameControlTarget(expected.controlSnapshot(), observed.controlSnapshot())) { "The task changed before control. Check its current saved state." }
-                check(config(binding) == config) { "The gateway credentials changed during the control check." }
+                check(config(binding, includeReadRoute = false) == config) { "The gateway credentials changed during the control check." }
                 binding = binding.copy(job = observed.copy(updates = emptyList()))
                 save(binding)
                 recordControlObservation(binding, observedSince, observedNetworkEpoch)

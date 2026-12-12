@@ -272,6 +272,8 @@ def load_policy(repository, *, policy_path=None):
 
 
 def validate_policy_entry(policy, *, allow_unprepared_image=False):
+    from v14.github_origins import GitHubOrigins
+    GitHubOrigins.from_endpoint(policy.get('github_host'))
     if type(policy.get('compound_acceptance', False)) is not bool:
         raise ValueError('Compound acceptance requires an explicit boolean host setting')
     if type(policy.get('remote_profile_checks', False)) is not bool:
@@ -451,6 +453,8 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
     identity = patch_identity(job['data']['head_sha'], changes)
     try:
         policy, mirror, image, commands, coverage = load_policy(job['request']['repository'])
+        from v14.github_origins import require_policy_origin
+        require_policy_origin(policy, job['request'])
     except (OSError, ValueError, KeyError, TypeError):
         return {'status': 'BLOCKED', 'patch_identity': identity, 'reason': 'Repository validation policy is unavailable or invalid; repair the host policy before continuing'}
     admitted_policy = job['data'].get('admission', {}).get('policy_sha256')
@@ -598,6 +602,8 @@ def verify_full_validation(job, changes, result):
             raise ValueError('The admitted validation policy is missing')
         return None
     policy, _, image, commands, coverage = load_policy(job['request']['repository'])
+    from v14.github_origins import require_policy_origin
+    require_policy_origin(policy, job['request'])
     digest = hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     head = job['data']['head_sha']
     if (admitted != digest or result.get('source_sha') != head or result.get('image') != image

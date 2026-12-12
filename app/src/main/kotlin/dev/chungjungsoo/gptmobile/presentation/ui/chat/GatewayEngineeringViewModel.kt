@@ -53,7 +53,9 @@ data class GatewayEngineeringUiState(
     val workspaceSource: GatewayWorkspaceSource? = null,
     val workspaceReceipt: GatewayWorkspaceCommandReceipt? = null,
     val workspaceNotice: String? = null,
-    val outputDownloads: Map<String, dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus> = emptyMap()
+    val outputDownloads: Map<String, dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus> = emptyMap(),
+    val readRouteRequestId: String? = null,
+    val readRouteChoices: List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute> = emptyList()
 )
 
 @HiltViewModel
@@ -81,6 +83,7 @@ class GatewayEngineeringViewModel @Inject constructor(
         }
         polling?.cancel()
         localRead?.cancel()
+        mutable.update { it.copy(readRouteRequestId = null, readRouteChoices = emptyList()) }
         localRead = viewModelScope.launch(ioDispatcher) {
             try {
                 val saved = repository.bindings(chatId)
@@ -178,6 +181,16 @@ class GatewayEngineeringViewModel @Inject constructor(
     fun reconnect(binding: GatewayEngineeringBinding) = action { repository.reconnect(binding.request.requestId) }
 
     fun check(binding: GatewayEngineeringBinding) = action { repository.observe(binding.request.requestId) }
+
+    fun readRoutes(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
+        val choices = repository.qualifiedReadRoutes(binding.request.requestId)
+        updateForEpoch(selectedEpoch) { it.copy(readRouteRequestId = binding.request.requestId, readRouteChoices = choices) }
+    }
+
+    fun handoffReads(binding: GatewayEngineeringBinding, routeId: String) = action { selectedEpoch ->
+        repository.handoffReadOnly(binding.request.requestId, requireNotNull(binding.job), routeId)
+        updateForEpoch(selectedEpoch) { it.copy(readRouteRequestId = null, readRouteChoices = emptyList()) }
+    }
 
     fun markSeen(binding: GatewayEngineeringBinding) = action { repository.markSeen(binding.request.requestId) }
 

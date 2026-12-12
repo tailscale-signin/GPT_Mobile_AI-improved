@@ -218,7 +218,7 @@ class GitHubApiGovernor:
         account = self.verified_accounts.get(key)
         return self._record(account) if self.cooldowns is None and account is not None else record
 
-    def bind_account(self, token, actor_id):
+    def bind_account(self, token, actor_id, *, host='api.github.com'):
         """Bind pacing only after the captured credential's authenticated /user response.
 
         This does not grant authorization or infer installation identity. Tokens
@@ -226,8 +226,11 @@ class GitHubApiGovernor:
         """
         if type(actor_id) is not int or actor_id <= 0:
             raise ValueError('A verified GitHub account is required for shared capacity')
+        from v14.github_origins import GitHubOrigins
+        origins = GitHubOrigins.from_endpoint(host)
+        authority = origins.host if origins.enterprise else 'api.github.com'
         key = self._identity(token)
-        account = hashlib.sha256(('api.github.com:user:' + str(actor_id)).encode()).hexdigest()
+        account = hashlib.sha256((authority + ':user:' + str(actor_id)).encode()).hexdigest()
         with self.condition:
             now = self._primary_now()
             if self.cooldowns is not None:

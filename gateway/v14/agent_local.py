@@ -1,4 +1,6 @@
 """Retained, isolated agent containers owned by an existing engineering job."""
+from v14.github_origins import job_token
+
 import io
 import json
 from pathlib import Path
@@ -168,7 +170,7 @@ class LocalAgent:
         from v14 import agent_process
         cancel = backend.cancellation(job)
         parent = backend.api(backend.root(job) + '/git/commits/' + run['source_sha'], job=job)
-        prepare_source(job, backend.token(), parent['tree']['sha'], cancel)
+        prepare_source(job, job_token(backend, job), parent['tree']['sha'], cancel)
         secret_env = {target: credential(reference) for target, reference in self.config.get('environment_references', {}).items()}
         if self.config.get('credential_reference') and self.backend in ENV_NAMES:
             secret_env[ENV_NAMES[self.backend]] = credential(self.config['credential_reference'])

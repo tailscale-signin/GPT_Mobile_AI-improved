@@ -207,10 +207,22 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                                 TextButton(onClick = { model.checkpoints(binding) }, enabled = !state.busy) { Text("Checkpoints") }
                                 job.prUrl?.takeIf { it.startsWith("https://") }?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text("Review PR") } }
                                 TextButton(onClick = { model.check(binding) }, enabled = !state.busy) { Text("Check saved job") }
+                                if (binding.executionAdmission?.binding != null) {
+                                    TextButton(onClick = { model.readRoutes(binding) }, enabled = !state.busy) { Text("Read through another address") }
+                                }
                                 if (job.controls.canPause) TextButton(onClick = { model.pause(binding, job) }, enabled = !state.busy) { Text("Pause") }
                                 if (job.controls.canWithdraw) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Keep running") }
                                 if (job.controls.canResume) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Resume") }
                                 if (recovery.canCancel) TextButton(onClick = { model.control(binding, job, "cancel") }, enabled = !state.busy) { Text("Stop") }
+                            }
+                            binding.readRouteHandoffs.lastOrNull()?.let { handoff ->
+                                Text("Saved-task reads · ${handoff.selection.endpoint} · ${if (handoff.state == "OBSERVED") "Original task verified" else "Awaiting task readback"}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (state.readRouteRequestId == binding.request.requestId) {
+                                if (state.readRouteChoices.isEmpty()) Text("Verify another address for this paired PC in Gateway settings first.", style = MaterialTheme.typography.bodySmall)
+                                state.readRouteChoices.forEach { route ->
+                                    TextButton(onClick = { model.handoffReads(binding, route.id) }, enabled = !state.busy) { Text("${if (route.originalRoute) "Use original address" else "Use alternate address"} · ${route.endpoint}") }
+                                }
                             }
                             if (job.mergeReady) {
                                 Text("Review the exact merge approval at the bottom of this conversation.", style = MaterialTheme.typography.bodySmall)

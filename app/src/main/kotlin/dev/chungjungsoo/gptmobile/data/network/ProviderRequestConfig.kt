@@ -55,6 +55,8 @@ data class ProviderRequestConfig(
     internal val openRouterPinnedProvider: String? = null,
     /** Explicit engineering selection only. Ordinary inference never acquires paired owner authority. */
     internal val gatewayOwnerControl: Boolean = false,
+    /** Explicit saved-task GET selection. Mutations retain their original connection. */
+    internal val gatewayReadRoute: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection? = null,
     /** Accepted turn preference, independent of actual serialized controls. */
     val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */

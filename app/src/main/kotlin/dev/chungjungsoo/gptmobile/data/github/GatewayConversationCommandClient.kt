@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayClientExchange
+import dev.chungjungsoo.gptmobile.data.network.gateway.withConnection
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
@@ -54,29 +55,31 @@ class GatewayConversationCommandClient internal constructor(private val http: Ht
         val body = json.encodeToString(command)
         return gatewayClientExchange(diagnostic, "commands", safeRead = false, method = "POST") { headers ->
             val paired = pairedRequests?.prepare(config, "POST", "/$path", body)
-            (paired?.http ?: http).prepareRequest(paired?.endpoint ?: config.buildEndpoint(path)) {
-                method = HttpMethod.Post
-                (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
-                contentType(ContentType.Application.Json)
-                setBody(body)
-                timeout {
-                    connectTimeoutMillis = 10_000
-                    requestTimeoutMillis = 30_000
-                    socketTimeoutMillis = 30_000
-                }
-            }.execute { response ->
-                GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                if (response.status.value == 409) throw GatewayConversationConflict.fromBody(response.boundedMetadata(128 * 1024), conversationId)
-                check(response.status.isSuccess()) {
-                    when (response.status.value) {
-                        401, 403 -> "The original gateway account cannot accept this instruction. The saved command is retained."
-                        else -> "The instruction reply was not confirmed (HTTP ${response.status.value}). Reconnect to check its saved command."
+            paired.withConnection {
+                (paired?.http ?: http).prepareRequest(paired?.endpoint ?: config.buildEndpoint(path)) {
+                    method = HttpMethod.Post
+                    (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                    (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                    timeout {
+                        connectTimeoutMillis = 10_000
+                        requestTimeoutMillis = 30_000
+                        socketTimeoutMillis = 30_000
                     }
-                }
-                json.decodeFromString<GatewayCommandReceipt>(response.boundedMetadata(128 * 1024)).also {
-                    requireGatewayIdentity(it.gatewayId, it.principalId)
-                    check(it.schemaVersion == 1 && it.commandId == command.commandId && it.conversationId == conversationId && it.jobKind == "engineering") { "The instruction receipt does not match the saved command." }
+                }.execute { response ->
+                    GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                    if (response.status.value == 409) throw GatewayConversationConflict.fromBody(response.boundedMetadata(128 * 1024), conversationId)
+                    check(response.status.isSuccess()) {
+                        when (response.status.value) {
+                            401, 403 -> "The original gateway account cannot accept this instruction. The saved command is retained."
+                            else -> "The instruction reply was not confirmed (HTTP ${response.status.value}). Reconnect to check its saved command."
+                        }
+                    }
+                    json.decodeFromString<GatewayCommandReceipt>(response.boundedMetadata(128 * 1024)).also {
+                        requireGatewayIdentity(it.gatewayId, it.principalId)
+                        check(it.schemaVersion == 1 && it.commandId == command.commandId && it.conversationId == conversationId && it.jobKind == "engineering") { "The instruction receipt does not match the saved command." }
+                    }
                 }
             }
         }

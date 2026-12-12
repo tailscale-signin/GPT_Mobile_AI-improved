@@ -1,4 +1,6 @@
 """Run an Android-selected model's approved check without calling a host-side model."""
+from v14.github_origins import GitHubOrigins, PUBLIC_GITHUB, job_token, require_policy_origin
+
 import hashlib
 import json
 import re
@@ -114,10 +116,11 @@ class ProfileChecks:
         self.store = service.store
         self.boot = service.bindings.boot_id
 
-    def admitted(self, owner, repository):
+    def admitted(self, owner, repository, github_host=None):
         if not self.store.tx(lambda db: self.store.admission_settings(db, owner)['enabled']):
             raise PermissionError('Enable engineering for this paired owner')
         policy, _, image, commands, _ = load_policy(repository)
+        require_policy_origin(policy, {"github_host": github_host})
         if policy.get('remote_profile_checks') is not True:
             raise PermissionError('Enable model-requested offline checks for this repository on the host')
         return hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest(), image, commands, (policy.get('prepared_environment') or {}).get('profile', 'Custom repository')
@@ -127,16 +130,22 @@ class ProfileChecks:
         db.execute('CREATE TABLE IF NOT EXISTS engineering_profile_checks (owner TEXT, request_id TEXT, fingerprint TEXT, boot TEXT, state TEXT, updated REAL, receipt TEXT, PRIMARY KEY(owner,request_id))')
 
     def execute(self, owner, args):
-        if set(args) - {'action','repository','branch','head_sha','profile_binding','request_id','check_index','changes'}:
+        if set(args) - {'action','github_host','repository','branch','head_sha','profile_binding','request_id','check_index','changes'}:
             raise ValueError('Unsupported profile workspace arguments')
-        repo = repository_name(args.get('repository'))
+        origins = getattr(self.service.backend, 'origins', PUBLIC_GITHUB)
+        origins.require_request(args)
+        repo = repository_name(args.get('repository'), **({'origins': origins} if origins.enterprise else {}))
         branch, head, binding = (args.get(k) for k in ('branch','head_sha','profile_binding'))
         if (not isinstance(branch, str) or not 1 <= len(branch) <= 240 or any(ord(c)<32 for c in branch)
                 or not re.fullmatch('[0-9a-f]{40}', str(head)) or not re.fullmatch('[0-9a-f]{64}', str(binding))):
             raise ValueError('Specify the bound repository, branch, revision and profile')
-        policy, image, commands, environment = self.admitted(owner, repo)
+        policy, image, commands, environment = self.admitted(owner, repo, args.get("github_host"))
         common = dict(repository=repo, branch=branch, head_sha=head, profile_binding=binding, executor='gateway', image=image, policy_sha256=policy)
+        if origins.enterprise:
+            common["github_host"] = origins.host
         backend = self.service.backend
+        if origins.enterprise:
+            backend.qualify_origin(args)
         api = '/repos/' + repo
         action = args.get('action')
         if action == 'catalog':
@@ -240,7 +249,8 @@ class ProfileChecks:
         root = '/repos/' + repo
         deadline = time.time()+1800
         job = dict(id='profile_'+key[:32], principal=owner, state='IMPLEMENT', deadline=deadline,
-                   request={'repository':repo, 'branch':receipt['branch'], 'task_scope':'implement'},
+                   request={'repository':repo, 'branch':receipt['branch'], 'task_scope':'implement',
+                            **({'github_host': receipt['github_host']} if receipt.get('github_host') else {})},
                    data={'head_sha':head, 'admission':{'policy_sha256':receipt['policy_sha256']}})
         service = self
         class Cancel:
@@ -250,7 +260,7 @@ class ProfileChecks:
                 if time.monotonic()-self.observed > 2:
                     self.observed = time.monotonic()
                     try:
-                        self.denied = service.admitted(owner, repo)[0] != receipt['policy_sha256']
+                        self.denied = service.admitted(owner, repo, receipt.get('github_host'))[0] != receipt['policy_sha256']
                     except (ValueError, OSError, PermissionError):
                         self.denied = True
                 return self.denied or backend.stopping.is_set() or time.time() >= deadline
@@ -263,7 +273,7 @@ class ProfileChecks:
         try:
             commit = backend.api(root+'/git/commits/'+head, read_only=True, physical_observer=observer)
             tree = commit['tree']['sha']
-            prepare_source(job, backend.token(read_only=True), tree, cancel)
+            prepare_source(job, job_token(backend, job, read_only=True), tree, cancel)
             changes = []
             if edits:
                 observed = backend.api(root+'/git/trees/'+tree+'?recursive=1', read_only=True,

@@ -4893,6 +4893,11 @@ class PersistentMCPStdioSession:
                 0,
             )
 
+        # The installed supervisor owns ordinary-worker credential isolation.
+        filter_environment = getattr(self, "_filter_worker_environment", None)
+        if filter_environment is not None:
+            kwargs["env"] = filter_environment(kwargs["env"])
+
         self.process = subprocess.Popen(
             [
                 command,

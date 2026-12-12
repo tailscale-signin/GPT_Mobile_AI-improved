@@ -2,6 +2,8 @@
 
 Exploratory receipts never replace REVIEW's complete, exact-patch validation.
 """
+from v14.github_origins import job_token
+
 import hashlib
 import json
 import re
@@ -172,7 +174,7 @@ def act(backend, job, action):
         data['workspace_check_executions'] = executions + 1
         cancellation = backend.cancellation(job)
         parent = backend.api(backend.root(job) + '/git/commits/' + data['head_sha'], job=job)
-        prepare_source(job, backend.token(), parent['tree']['sha'], cancellation)
+        prepare_source(job, job_token(backend, job), parent['tree']['sha'], cancellation)
         candidate_ref, retain = None, {}
         if artifacts is not None:
             candidate_ref = artifacts.put_json(job, changes, 'workspace-check-candidate')

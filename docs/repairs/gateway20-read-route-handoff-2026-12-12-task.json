@@ -1,0 +1,13 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "complete-partials-20261212",
+  "base_sha": "6b1e8fe4e508737cbabc948f635469b74ad22d3b",
+  "working_branch": "partials-android-route-handoff",
+  "intent": "Implement qualified same-installation alternate read routes and durable saved-task read handoffs through the existing Android connection/repository/store owners. Preserve original task, principal, execution binding and cursors; fence revocation and changed routes; keep mutation ownership and original write routes unchanged.",
+  "requirements": ["F09", "H06", "H07"],
+  "related_requirement": "F01",
+  "excluded_ownership_claims": ["H02 cross-executor target mutation arbitration", "H05 cross-executor mutation lease transfer"],
+  "external_writes_authorized": false,
+  "qualification_scope": "Portable production-owner tests and controlled loopback TLS. Physical Android, real LAN/Tailscale networks and installed Gateway environments require separate qualification."
+}

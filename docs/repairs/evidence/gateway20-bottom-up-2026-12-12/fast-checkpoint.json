@@ -1,0 +1,13 @@
+{
+  "schema": "gateway.local-validation.v1",
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "script_tests_run": 1503,
+  "script_tests_skipped": 8,
+  "full_android_executed": false,
+  "release_authority": false,
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-bottom-up-2026-12-12/fast-checkpoint.log",
+    "sha256": "e16f4ba99af307ae1ee11e54232a5a0afe5280ec410022b1609cac2a3d7d8b92"
+  }
+}

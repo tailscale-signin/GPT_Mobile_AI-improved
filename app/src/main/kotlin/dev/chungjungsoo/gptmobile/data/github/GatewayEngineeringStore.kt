@@ -154,6 +154,7 @@ class GatewayEngineeringStore @Inject constructor(
         val original = json.decodeFromString<GatewayEngineeringBinding>(retained.binding)
         check(original.request == binding.request && original.profileUid == binding.profileUid && original.endpoint == binding.endpoint && original.principalId == binding.principalId && original.gatewayId == binding.gatewayId && original.localUserMessageId == binding.localUserMessageId && original.localAssistantMessageId == binding.localAssistantMessageId && original.localRunId == binding.localRunId && original.originalContext == binding.originalContext) { "The saved engineering destination or original local turn changed." }
         check(binding.job?.gatewayId == null || binding.gatewayId == null || binding.job.gatewayId == binding.gatewayId) { "The gateway installation changed." }
+        requireGatewayReadHandoffHistory(original, binding)
         dao.saveBinding(record(binding))
         dao.saveEvents(events(binding))
         dao.pruneEvents(binding.request.requestId)

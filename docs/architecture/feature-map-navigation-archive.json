@@ -5770,6 +5770,246 @@
       "blob_sha": "ee3aa65a29c8d62ba7193683dadf127479cb3618",
       "bytes": 4212,
       "sha256": "49228b9cf06f768f36cf24b1ed6e063c96f9e6c6605be8bd5843beb75e29eabe"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/jobs.py",
+      "blob_sha": "f09826e6dba20896288b0ff8ec3059a4d8d67cd3",
+      "bytes": 28578,
+      "sha256": "935a4c3f969d95f9a6bcb198fe10ff4630505dc94f4ed7851b2896d75afb649e"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/task_context.py",
+      "blob_sha": "b303d357a6bfa36c476b56c0789a2b53a8845911",
+      "bytes": 34039,
+      "sha256": "2a6d64e28543718072082bcf881c43ffa605024a3debe2b933e9c007d6b420c3"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/desktop/control_store.py",
+      "blob_sha": "519f00e328706126b46e0428b68e6befdae3da9c",
+      "bytes": 51411,
+      "sha256": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/control_settings.py",
+      "blob_sha": "9e3ac1651d788ef324a4a77798db52eecd84ea22",
+      "bytes": 16885,
+      "sha256": "163eaca5d84735c64b6ddfe8a27a2afeb1b7e0443fa49a6a3f92799b78423a6e"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/retained_work_control.py",
+      "blob_sha": "f80ff43906953f80d4466ef68aa9a5bbc36fc56b",
+      "bytes": 36697,
+      "sha256": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/activity.py",
+      "blob_sha": "8e50b530cbc4c963c74b4c1198b2b25b2e720a4d",
+      "bytes": 16134,
+      "sha256": "ffd9603b1ac0e8e06b85abd1a3e93065f9da2db132c3a8e5ecd1fc5808a63040"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/inference_scheduler.py",
+      "blob_sha": "7bd18a5cfc69a64bb3acb21edafcc8bd68865efb",
+      "bytes": 21233,
+      "sha256": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/desktop/native_bridge.py",
+      "blob_sha": "8df5d4bee146865cf85deb3e3c31ac53fefd4d3d",
+      "bytes": 43075,
+      "sha256": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
+      "blob_sha": "47ce6c86499f69453bac17172fb0d79bfce4f42d",
+      "bytes": 16250,
+      "sha256": "83014a7f3fb31a621b5633f49b9e026840475de1ac0aab257c5c2e1d207be1c7"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+      "blob_sha": "7526e467eaa584dd60104256f8d5cb0fafc94ad5",
+      "bytes": 16161,
+      "sha256": "e3fc79abb93e04c4c6c7a621f28a7f6f4756f71b1fbea066f627d67fe1c0e25e"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/code_graph/sync.py",
+      "blob_sha": "e1fb444eae3cf2f7841730f3c661448d6757c0b2",
+      "bytes": 6482,
+      "sha256": "466f2af71aaa5e3a19b1591b89cedce4b33eba755503f1455a80b5c82a2f7d39"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+      "blob_sha": "b0a7dbe048f573927be409e6287296038f69291e",
+      "bytes": 6199,
+      "sha256": "2103fe5d52a0588f9759e745f6d626800a9cf55257d7d2940a15eb45092bdfba"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "paths",
+      "path": "gateway/v14/workspace_task_plan.py",
+      "blob_sha": "a7056a8ccc563f4073b90999dc55dff4874fbca4",
+      "bytes": 28534,
+      "sha256": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "paths",
+      "path": "gateway/v14/inference_scheduler.py",
+      "blob_sha": "7bd18a5cfc69a64bb3acb21edafcc8bd68865efb",
+      "bytes": 21233,
+      "sha256": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "paths",
+      "path": "gateway/desktop/control_store.py",
+      "blob_sha": "519f00e328706126b46e0428b68e6befdae3da9c",
+      "bytes": 51411,
+      "sha256": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "paths",
+      "path": "gateway/v14/engineering_cold_history.py",
+      "blob_sha": "c85440b088ad68ed74168ddf64413e7420769a0a",
+      "bytes": 19988,
+      "sha256": "8b9650ad71bd91f9ced2e4f4f08f22b548d387bf9fb8c0503fd7effb913c17a1"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "paths",
+      "path": "gateway/desktop/workspace_actions.py",
+      "blob_sha": "3f8f900309f1d3481e98512ea5410c4ec06301b2",
+      "bytes": 15598,
+      "sha256": "bdc981a15a9c0b46c3502c78ad8d459463efa82c2e727d362faf581da3d2011e"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "paths",
+      "path": "gateway/v14/workspace_intelligence.py",
+      "blob_sha": "ac3853a5fdb45c964aa050430118006c6737e651",
+      "bytes": 14349,
+      "sha256": "d84608cc95f07c6fefb3617ba5a7efa41bcf67d33a46f1cccccac448c72d61c7"
+    },
+    {
+      "feature": "gateway-credential-suspension",
+      "field": "paths",
+      "path": "gateway/v14/repository_lifecycle.py",
+      "blob_sha": "39d4bcf0e9fa2af5f6ffb80045d394d1a599208a",
+      "bytes": 61822,
+      "sha256": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6"
+    },
+    {
+      "feature": "gateway-credential-suspension",
+      "field": "paths",
+      "path": "gateway/v14/tools.py",
+      "blob_sha": "f384960645d41689a3db8f9bda17e8b06f9c3dc3",
+      "bytes": 11974,
+      "sha256": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644"
+    },
+    {
+      "feature": "github-credential-format-privacy",
+      "field": "paths",
+      "path": "scripts/github_conformance_core.py",
+      "blob_sha": "097e1fe925542afe274a74e4785a44c1cf954625",
+      "bytes": 31965,
+      "sha256": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+    },
+    {
+      "feature": "conversation-indexed-search",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/MessageV2Dao.kt",
+      "blob_sha": "77f851ee297067a64ee05973f65da86e86074d53",
+      "bytes": 10631,
+      "sha256": "b70850cdd39e690d0fa51f59fb15f7c2980d76cd1e5945a5dbbd9fc0eb756d08"
+    },
+    {
+      "feature": "conversation-indexed-search",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt",
+      "blob_sha": "4a6485d0fedac1aa55021b02892ae99f33976bb9",
+      "bytes": 5428,
+      "sha256": "4e4235656b6621e8f33dab4939dab38a12e29c624c26003d18acf03064282931"
+    },
+    {
+      "feature": "conversation-indexed-search",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchInvalidations.kt",
+      "blob_sha": "af0259ff70bc46d6fc320907d6159b1e6fd9e969",
+      "bytes": 654,
+      "sha256": "5d0186cb55197dc60694772d5f8b80793f4e2304a015b62c01fd960e2fd5ae1f"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "local-kokoro-runtime/src/main/cpp/tiny_voca_portuguese.cpp",
+      "blob_sha": "b4998a9a8f40e36ed10cd10250f8f17f32d59d82",
+      "bytes": 14989,
+      "sha256": "ba33f037c6f231ecc2bed6d614f0cb47bf2e684f749062336594f4d55a69f005"
+    },
+    {
+      "feature": "voice-pocket-acoustic-alignment",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt",
+      "blob_sha": "9a732004b6a627da26093f4d2a6ef0a2b3cf9ef0",
+      "bytes": 7903,
+      "sha256": "00d8d0b698cc69ade0448749b57064ebab831124d051932f569f943937c2ba6e"
+    },
+    {
+      "feature": "voice-pocket-acoustic-alignment",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt",
+      "blob_sha": "5e90915fd9dfd32b39b977e2b7e75ea0d9a4c1e4",
+      "bytes": 23833,
+      "sha256": "db304a56d3a568135741c0e6499d5b0e77b082fef4dd4ac90ad5404c1b93fcd7"
+    },
+    {
+      "feature": "voice-pocket-acoustic-alignment",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
+      "blob_sha": "4f474358a9352f4196193b0ee9d62e07ec298f03",
+      "bytes": 9459,
+      "sha256": "35ea312f8703610d7ff1c4ad434090386d7df4078ae9e13076793ee6cce1cd1f"
+    },
+    {
+      "feature": "voice-pocket-acoustic-alignment",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCoalescingTest.kt",
+      "blob_sha": "7fd7001aeeb2b6316b80a84e7c96111ac6942ff0",
+      "bytes": 11753,
+      "sha256": "b75dfa4982cfb55a3955bc0747c5e870eaeed1b87f482ff5d89fb2c5ae8f68b5"
+    },
+    {
+      "feature": "voice-pocket-acoustic-alignment",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
+      "blob_sha": "83ada52dc051b4dfb18a1312e98758c7d24afa6f",
+      "bytes": 2478,
+      "sha256": "ab36ac3b8e60fdd36d1e6f7146155201c17ad75a0f6d0da78ccd019fed0fdc66"
     }
   ],
   "extensions": [
@@ -6211,6 +6451,21 @@
           "sha256": "c697317149d202969f14f4989920ce995d9136008e2f5281bcbaea55bfec2c30"
         }
       ]
+    },
+    {
+      "task": "gateway20-bottom-up-2026-12-12",
+      "reviewed_at_head": "4e276c8a89c4e39b9ec607439eb404f36863e4b3",
+      "rule": "Move only duplicate secondary navigation whose bytes equal shared head20c3e1400; each remains active in another feature. Preserve every route entry, fixture, invariant, command and gate. Register canonical connection and qualified route owners within the unchanged512 KiB reader bound.",
+      "reference_start_index": 714,
+      "reference_count": 18
+    },
+    {
+      "task": "gateway20-bottom-up-connection-navigation",
+      "reviewed_at_head": "4e276c8a89c4e39b9ec607439eb404f36863e4b3",
+      "unchanged_from_commit": "20c3e1400a49b80bd84a05bf34d0a27b96077c0c",
+      "rule": "Only unchanged supplementary paths/tests beyond the first12 are archived; preserve all route entries, routing fixtures, new code, features, commands, invariants and the512 KiB reader bound.",
+      "reference_start_index": 732,
+      "reference_count": 12
     }
   ]
 }

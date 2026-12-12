@@ -1,0 +1,128 @@
+{
+  "schema": "gateway.proposed-requirement-evidence.v1",
+  "authority": "PROPOSED_ONLY",
+  "source_checkpoint": "7cfb64e9b",
+  "release_authority": false,
+  "requirements": [
+    {
+      "id": "AE10",
+      "recommendation": "implementation_identified",
+      "sources": [
+        "gateway/desktop/manager.py"
+      ],
+      "tests": [
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_initial_port_conflict_uses_existing_bounded_watchdog_and_original_version",
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_lost_resume_response_retains_original_runtime_without_rollback_or_replay",
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_public_repair_causes_never_include_raw_private_errors"
+      ],
+      "scope": "Existing supervisor diagnoses and retries safe initial/runtime failures; ambiguous admission observes the original live process, preserving work."
+    },
+    {
+      "id": "AE08",
+      "recommendation": "implementation_identified",
+      "sources": [
+        "gateway/desktop/manager.py"
+      ],
+      "tests": [
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_pointer_failure_rolls_back_only_before_any_admission_is_dispatched",
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_status_publication_failure_does_not_kill_a_resumed_process",
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_uncertain_admission_blocks_automatic_update_and_settings_restart"
+      ],
+      "scope": "Real atomic pointer and status behavior with controlled process and management observations; native installed upgrade remains separate."
+    },
+    {
+      "id": "AE07",
+      "recommendation": "partial",
+      "sources": [
+        "gateway/v14/windows_resources.py",
+        "gateway/v14/workspace_resources.py",
+        "gateway/v14/inference_resources.py",
+        "gateway/v14/engineering_validation.py"
+      ],
+      "tests": [
+        "test_gateway_windows_resources.WindowsResourceTests.test_affinity_is_measured_without_changing_process_or_job",
+        "test_gateway_windows_resources.WindowsResourceTests.test_job_hard_cap_and_min_max_rate_bound_the_measured_affinity",
+        "test_gateway_windows_resources.WindowsResourceTests.test_shared_pool_uses_windows_rate_and_preserves_measurement_scope",
+        "test_gateway_windows_resources.WindowsResourceTests.test_unknown_constraint_blocks_physical_admission_and_recovers_after_measurement",
+        "test_gateway_workspace_checks.WorkspaceChecksTests.test_validation_dispatch_uses_measured_cpu_allocation_and_records_exact_memory_cap"
+      ],
+      "scope": "Measured primary-group/immediate-job CPU budget enters existing pool. Linux controls execute; native Windows API case is skipped locally. Nested-job ancestry, GPU and Docker VM capacity and hard bind-mount disk quotas remain outside this proof."
+    },
+    {
+      "id": "AE06",
+      "recommendation": "implementation_identified",
+      "sources": [
+        "gateway/desktop/development_profiles.py",
+        "gateway/desktop/repository_validation.py",
+        "gateway/v14/engineering_validation.py",
+        "gateway/v14/workspace_environment.py"
+      ],
+      "tests": [
+        "test_gateway_workspace_profiles.PreparedProfileTests.test_image_preparation_stages_all_verified_compressed_source_for_each_profile",
+        "test_gateway_workspace_profiles.PreparedProfileTests.test_each_profile_has_readable_commands_and_frozen_execution_image",
+        "test_gateway_workspace_profiles.PreparedProfileTests.test_custom_setup_pin_tracks_commands_and_public_environment",
+        "test_gateway_repository_validation_setup.ImageAndProcessTests.test_read_only_image_check_never_pulls_and_unprepared_is_blocked"
+      ],
+      "scope": "Existing canonical preparation and validation owners reuse immutable approved image IDs and exact approved recipes. Real Git archive/shell execution with controlled Docker build/inspect boundaries, no live image build claim."
+    },
+    {
+      "id": "AE04",
+      "recommendation": "implementation_identified",
+      "sources": [
+        "gateway/v14/agent_cloud.py",
+        "gateway/v14/agent_runs.py",
+        "gateway/desktop/entry.py"
+      ],
+      "tests": [
+        "test_gateway_agent_adapters.CloudProtocolTests.test_crashed_read_worker_restarts_once_and_records_recovery_without_credential_arguments",
+        "test_gateway_agent_adapters.CloudProtocolTests.test_crashed_write_worker_keeps_unknown_outcome_without_automatic_restart",
+        "test_gateway_agent_adapters.CloudProtocolTests.test_http_failure_does_not_restart_worker_and_read_restart_shares_original_deadline",
+        "test_gateway_agent_adapters.CloudProtocolTests.test_failed_worker_recovery_does_not_stop_independent_healthy_read",
+        "test_gateway_agent_adapters.DurableAgentTests.test_read_worker_restart_rechecks_original_execution_lease",
+        "test_gateway_agent_adapters.DurableAgentTests.test_transport_recovery_receipt_is_retained_without_external_fields"
+      ],
+      "scope": "Actual independent child processes recover a confirmed exited read transport once under original authority/deadline. Failed writes remain unknown and are not replayed; healthy peer completes while recovery waits."
+    },
+    {
+      "id": "AE03",
+      "recommendation": "implementation_identified",
+      "sources": [
+        "gateway/v14/agent_cloud.py",
+        "gateway/v14/agent_local.py",
+        "gateway/v14/agent_process.py",
+        "gateway/desktop/entry.py"
+      ],
+      "tests": [
+        "test_gateway_agent_adapters.CloudProtocolTests.test_failed_worker_recovery_does_not_stop_independent_healthy_read",
+        "test_gateway_agent_adapters.CloudProtocolTests.test_stalled_headers_are_killed_on_parent_cancellation_without_credential_argv",
+        "test_gateway_agent_adapters.ProcessProtocolTests.test_concurrent_launches_publish_one_real_child_after_preparation",
+        "test_gateway_desktop_agent_worker.AgentHttpEntryTests.test_frozen_worker_dispatches_pipe_request_before_parser_settings_or_ui"
+      ],
+      "scope": "Separate bounded HTTP processes and isolated agent containers under the existing parent owner. Real host subprocess controls and frozen-entry dispatch fixture; not native installed runtime or Docker qualification."
+    },
+    {
+      "id": "AE02",
+      "recommendation": "partial",
+      "sources": [
+        "gateway/desktop/manager.py",
+        "gateway/desktop/Start-Gateway.ps1",
+        "gateway/desktop/README.md"
+      ],
+      "tests": [
+        "test_gateway_desktop_runtime_recovery.RuntimeRecoveryTests.test_initial_port_conflict_uses_existing_bounded_watchdog_and_original_version"
+      ],
+      "scope": "Fresh version/instance/protocol/startup-reason receipt now follows successful admission; physical reboot and unattended scheduled/SCM startup are not executed locally."
+    },
+    {
+      "id": "AE01",
+      "recommendation": "partial",
+      "sources": [
+        "gateway/desktop/entry.py",
+        "gateway/desktop/installer.iss",
+        "gateway/desktop/README.md"
+      ],
+      "tests": [],
+      "scope": "At this checkpoint only a per-user supervisor and documented same-account Task Scheduler setup exist. Actual SCM lifecycle is the next source implementation task."
+    }
+  ]
+}

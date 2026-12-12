@@ -978,6 +978,53 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         changed["readiness"].pop("outputBudgets")
         self.assertFalse(qualification.readiness_terminal_evidence(changed))
 
+    def test_current_speed_qualification_requires_bound_effective_envelope(self):
+        policy = "benchmark-visible-answer-v2"
+        report = copy.deepcopy(self.three[1])
+        run = report["runs"][0]
+        targets = report["perRunMetrics"][0]["acceptanceTargets"]
+        receipt = run["readiness"]
+        run["outputBudgetPolicy"] = receipt["outputBudgetPolicy"] = policy
+        receipt["workloadQualificationPolicy"] = "benchmark-workload-readiness-v5"
+        receipt["outputBudgets"] = {"speed": dict(
+            policy=policy, category="speed", outputTokens=2640, ceilingTokens=4096,
+            visibleAnswerReserveTokens=880, reasoningReserveTokens=1760)}
+        check = next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")
+        probe = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+        probe["sample"].update(outputBudgetPolicy=policy, effectiveRequestOutputTokens=2640)
+        check["sample"] = copy.deepcopy(probe["sample"])
+        speed = next(s for s in run["samples"] if s["category"] == "speed" and not s.get("warmup"))
+        speed.update(outputBudgetPolicy=policy, effectiveRequestOutputTokens=2640, endToEndDurationMs=150)
+        self.assertTrue(qualification.scored_visible_envelope_evidence(run, [speed]))
+        self.assertNotIn("visibleEnvelopeEvidence", qualification.inspect_run(run, targets))
+        self.assertEqual(150, qualification.repeat_observation(run)["caseTimings"][speed["testId"]]["endToEndDurationMs"])
+        for key, value in (("effectiveRequestOutputTokens", None),
+                           ("effectiveRequestOutputTokens", True),
+                           ("effectiveRequestOutputTokens", 4096),
+                           ("effectiveRequestOutputTokens", 1000),
+                           ("outputBudgetPolicy", None),
+                           ("outputBudgetPolicy", "other")):
+            for owner in ("check", "speed"):
+                with self.subTest(key=key, value=value, owner=owner):
+                    changed = copy.deepcopy(run)
+                    changed_speed = next(s for s in changed["samples"] if s["testId"] == speed["testId"])
+                    changed_check = next(c for c in changed["readiness"]["checks"] if c["id"] == check["id"])
+                    sample = changed_speed if owner == "speed" else changed_check["sample"]
+                    sample[key] = value
+                    sample["requestedOutputTokens"] = 2640
+                    self.assertFalse(qualification.scored_visible_envelope_evidence(changed, [changed_speed]))
+                    self.assertIsNone(qualification.inspect_run(changed, targets)["visibleEnvelopeEvidence"])
+                    self.assertIsNone(qualification.repeat_observation(changed)["caseTimings"][speed["testId"]]["endToEndDurationMs"])
+        invalid = copy.deepcopy(run)
+        invalid["readiness"]["outputBudgets"]["speed"]["ceilingTokens"] = 2639
+        self.assertFalse(qualification.scored_visible_envelope_evidence(invalid, [speed]))
+        self.assertFalse(qualification.scored_visible_envelope_evidence(run, []))
+        self.assertFalse(qualification.scored_visible_envelope_evidence(run, [speed, dict(speed, effectiveRequestOutputTokens=4096)]))
+        historical = copy.deepcopy(run)
+        historical["readiness"].pop("workloadQualificationPolicy")
+        self.assertTrue(qualification.scored_visible_envelope_evidence(historical, [{}]))
+        self.assertTrue(qualification.scored_visible_envelope_evidence(dict(run, local=True), [{}]))
+
     def test_current_visible_workload_requires_declared_remote_budget(self):
         policy = "benchmark-visible-answer-v2"
         version = "benchmark-workload-readiness-v5"

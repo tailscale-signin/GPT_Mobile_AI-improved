@@ -817,6 +817,39 @@ def provider_cache_observation(sample):
     return "mixed" if len(states) > 1 else next(iter(states), "unknown")
 
 
+def scored_visible_envelope_evidence(run, samples):
+    """Bind current remote speed measurements to their qualified effective cap.
+
+    A historical or local run has no new remote envelope requirement. A planned
+    or requested cap alone is not an observation of the effective request.
+    """
+    readiness = run.get("readiness")
+    if run.get("local") is True or not isinstance(readiness, dict) or readiness.get("workloadQualificationPolicy") != "benchmark-workload-readiness-v5":
+        return True
+    policy = "benchmark-visible-answer-v2"
+    budgets = readiness.get("outputBudgets")
+    budget = budgets.get("speed") if isinstance(budgets, dict) else None
+    if not isinstance(budget, dict) or budget.get("policy") != policy or budget.get("category") != "speed":
+        return False
+    cap, ceiling, visible, reserve = (budget.get(key) for key in
+        ("outputTokens", "ceilingTokens", "visibleAnswerReserveTokens", "reasoningReserveTokens"))
+    if (not all(type(value) is int for value in (cap, ceiling, visible, reserve))
+            or not 0 < visible or not 0 <= reserve or not visible + reserve <= cap <= ceiling <= 2**31 - 1
+            or run.get("outputBudgetPolicy") != policy or readiness.get("outputBudgetPolicy") != policy):
+        return False
+    checks = readiness.get("checks")
+    if not isinstance(checks, list) or any(not isinstance(check, dict) for check in checks):
+        return False
+    final = [check for check in checks if check.get("id") == "workload:visible-answer"]
+    if len(final) != 1 or final[0].get("status") != "PASSED" or not samples:
+        return False
+    return all(isinstance(sample, dict) and terminal_dispatch_evidence(sample)
+               and sample.get("outputBudgetPolicy") == policy
+               and type(sample.get("effectiveRequestOutputTokens")) is int
+               and sample["effectiveRequestOutputTokens"] == cap
+               for sample in [final[0].get("sample"), *samples])
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -863,6 +896,8 @@ def inspect_run(run, targets):
                                   passed, len(measured)) if strict_consistent else None)
     if mode == "STANDARD":
         speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
+        if not scored_visible_envelope_evidence(run, speed):
+            checks["visibleEnvelopeEvidence"] = None
         checks["qualifiedSpeed"] = verify_observed_ratio(
             targets.get("qualifiedSpeed"), TARGETS["qualifiedSpeed"],
             sum(qualified_speed_evidence(sample) for sample in speed),
@@ -1099,7 +1134,8 @@ def repeat_observation(run):
 
     def qualified_timing(sample, field):
         if (sample.get("outcome") != "PASSED" or cache_observation(sample) == "contradictory"
-                or sample.get("category") == "speed" and not qualified_speed_evidence(sample)):
+                or sample.get("category") == "speed" and (
+                    not qualified_speed_evidence(sample) or not scored_visible_envelope_evidence(run, [sample]))):
             return None
         value = sample.get(field)
         return value if type(value) is int and value >= 0 else None
@@ -1268,6 +1304,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
+            "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

@@ -1850,9 +1850,12 @@
             "lifecycle-unknown-patch",
             "lifecycle-key-loss",
             "lifecycle-retired-queue",
-            "lifecycle-owner-takeover"
+            "lifecycle-owner-takeover",
+            "copilot-request-receipts",
+            "copilot-request-route",
+            "copilot-request-unknown"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Other adapters and non-job API reads remain outside this accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task actor, repository, source-ref, submission and status requests now use their real durable Copilot task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions; no engineering job identity is invented. Authenticated graph requests outside engineering jobs, some signed artifact transports, anonymous-reader retry attempts and other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -5629,7 +5632,7 @@
       "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/v14/engineering.py": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550"
       }
     },
@@ -5640,7 +5643,7 @@
       "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/v14/engineering.py": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550"
       }
     },
@@ -6099,7 +6102,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
         "gateway/v14/code_graph/public_github.py": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "public-tree-gitlab": {
@@ -6111,7 +6114,7 @@
         "gateway/tests/test_gateway_public_tree.py": "336081f2827347ef22abf834eec3f9da39aec8e7bdbc4d7aadc1b52fc874db8f",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "612b71c8e0cdbe207378ac25fc15d25f26a3dbee17d3d0a62d5aa80592967d6c",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "public-tree-bitbucket": {
@@ -6123,7 +6126,7 @@
         "gateway/tests/test_gateway_public_tree.py": "336081f2827347ef22abf834eec3f9da39aec8e7bdbc4d7aadc1b52fc874db8f",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "612b71c8e0cdbe207378ac25fc15d25f26a3dbee17d3d0a62d5aa80592967d6c",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "public-file-quota": {
@@ -6135,7 +6138,7 @@
         "gateway/tests/test_gateway_public_tree.py": "336081f2827347ef22abf834eec3f9da39aec8e7bdbc4d7aadc1b52fc874db8f",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "612b71c8e0cdbe207378ac25fc15d25f26a3dbee17d3d0a62d5aa80592967d6c",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "public-tree-quota": {
@@ -6147,7 +6150,7 @@
         "gateway/tests/test_gateway_public_tree.py": "336081f2827347ef22abf834eec3f9da39aec8e7bdbc4d7aadc1b52fc874db8f",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "612b71c8e0cdbe207378ac25fc15d25f26a3dbee17d3d0a62d5aa80592967d6c",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "review-thread-comments": {
@@ -6366,7 +6369,7 @@
       "scope": "The synchronous graph endpoint reports the recovery action bound to the requested revision for each typed index failure and keeps raw cursor data private.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3"
       }
     },
@@ -6444,7 +6447,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-historical-identity": {
@@ -6455,7 +6458,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-historical-log-expiry": {
@@ -6466,7 +6469,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-first-observed": {
@@ -6477,7 +6480,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-package-signal": {
@@ -6488,7 +6491,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-oversized-evidence": {
@@ -6499,7 +6502,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "context-intervening-goals": {
@@ -6520,7 +6523,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-invalid-selection": {
@@ -6531,7 +6534,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-source-location": {
@@ -6542,7 +6545,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-source-bounds": {
@@ -6553,7 +6556,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "ci-source-quota": {
@@ -6564,7 +6567,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "merge-freshness": {
@@ -6607,7 +6610,7 @@
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/public_github.py": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
         "gateway/v14/batch.py": "456f39855e0b84329b47b225e83496f8ab3f12d64244dd050be5483a75bb1283",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "public-file-bounded-cooldown": {
@@ -6620,7 +6623,7 @@
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/public_github.py": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
         "gateway/v14/batch.py": "456f39855e0b84329b47b225e83496f8ab3f12d64244dd050be5483a75bb1283",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "branch-review-path-fence": {
@@ -6802,7 +6805,7 @@
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f"
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
       }
     },
     "diagnostic-incident-correlation": {
@@ -8261,7 +8264,7 @@
       "sha256": {
         "gateway/benchmarks/continuity_authority_qualification.py": "4fbf1755b260383cf6325aef197181c8e995181f99334c9ee7b9a247210fd684",
         "gateway/v14/engineering.py": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
         "gateway/v14/engineering_workspace.py": "1f5e7e3c0c03d19bf9f3124214b9f5bc73804781f9997aae1757a2328017cf22",
         "gateway/v14/workspace_guidance.py": "97b06c30660ee4e28750a94e37b10e7bd7fdda2e02db69112a59c79cd2d3d6ed",
@@ -8896,7 +8899,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
         "gateway/v14/engineering.py": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
       }
     },
@@ -8908,7 +8911,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
         "gateway/v14/engineering.py": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550",
-        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25",
         "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
       }
     },
@@ -8976,6 +8979,37 @@
         "gateway/tests/test_gateway_v14_engineering_memory.py": "41b34c7456739bc28b5cf7ab09925c7247f564bd759f2d81c47cd9f55b132813",
         "gateway/v14/engineering_backup.py": "f98cef973ff1b42d3e978445f9952a5bbbfaed396f1f9fff92b3257df36288e7",
         "gateway/v14/engineering_archive_stream.py": "98c02d8e0cce68f2c2879140de4936cd12e51da253eeed8fdd8eb2d42cb5303a"
+      }
+    },
+    "copilot-request-receipts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_copilot_tasks.py",
+      "case": "test_physical_requests_retain_encrypted_owner_scoped_receipts_after_restart",
+      "scope": "Production Copilot actor, repository, source-ref and task-submission requests retain encrypted timing/status receipts under the real durable Copilot task and owner. Bounded pagination survives service recreation without polling the provider; task payloads, credentials and authorization headers are absent.",
+      "sha256": {
+        "gateway/tests/test_gateway_copilot_tasks.py": "90e51fc65a1256b96845f9524331ce99d63d687c4c489bbd9980355b7d1c23c7",
+        "gateway/v14/copilot_tasks.py": "c78ed566ffd8a78cf3102c2f0a36d7e4521048cde3cf689945b86e1dbbffdabd"
+      }
+    },
+    "copilot-request-route": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_copilot_tasks.py",
+      "case": "test_request_receipt_route_is_owner_scoped_and_never_polls_provider",
+      "scope": "The production Gateway HTTP route returns bounded physical-request receipts only to the retained Copilot task owner, rejects foreign and invalid pages, and performs no provider request while reading diagnostics.",
+      "sha256": {
+        "gateway/tests/test_gateway_copilot_tasks.py": "90e51fc65a1256b96845f9524331ce99d63d687c4c489bbd9980355b7d1c23c7",
+        "gateway/v14/copilot_tasks.py": "c78ed566ffd8a78cf3102c2f0a36d7e4521048cde3cf689945b86e1dbbffdabd",
+        "gateway/v14/engineering_routes.py": "838970eaac375f8ca5172cabe1a2005ab725bfdc6abae5d5743fee5f56645c25"
+      }
+    },
+    "copilot-request-unknown": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_copilot_tasks.py",
+      "case": "test_progress_never_reports_cloud_execution_for_uncertain_or_rejected_submission",
+      "scope": "A lost Copilot POST response retains a dispatched unsuccessful receipt without private transport detail, remains reconciliation-required, and is never replayed as either a confirmed task or a fresh submission.",
+      "sha256": {
+        "gateway/tests/test_gateway_copilot_tasks.py": "90e51fc65a1256b96845f9524331ce99d63d687c4c489bbd9980355b7d1c23c7",
+        "gateway/v14/copilot_tasks.py": "c78ed566ffd8a78cf3102c2f0a36d7e4521048cde3cf689945b86e1dbbffdabd"
       }
     }
   },

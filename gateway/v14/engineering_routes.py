@@ -282,6 +282,14 @@ def install_engineering_routes(app, service):
             return await thread_call(service.copilot.status, principal(request), task_id)
         return await execute(run)
 
+    @app.get('/gateway/engineering/copilot/tasks/{task_id}/requests')
+    @app.get('/v1/gateway/engineering/copilot/tasks/{task_id}/requests')
+    async def copilot_request_receipts(task_id: str, request: Request, after: int = 0, limit: int = 100):
+        async def run():
+            return await thread_call(service.copilot.request_receipts, principal(request), task_id,
+                                     after=after, limit=limit)
+        return await execute(run)
+
     @app.post('/gateway/engineering/repository-operations')
     @app.post('/v1/gateway/engineering/repository-operations')
     async def repository_operation_create(request: Request):

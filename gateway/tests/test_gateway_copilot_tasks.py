@@ -216,6 +216,69 @@ class CopilotTaskTests(unittest.TestCase):
         self.assertIn('Review the returned changes', observed['progress']['message'])
         self.assertEqual(1, len(self.backend.posts()))
 
+    def test_physical_requests_retain_encrypted_owner_scoped_receipts_after_restart(self):
+        created = self.tasks.submit('owner', self.payload)
+        self.tasks.tick(created['id'])
+        page = self.tasks.request_receipts('owner', created['id'])
+        rows = page['requests']
+        self.assertEqual('github.copilot-task-requests.v1', page['schema'])
+        self.assertEqual(['ACTOR_CHECK', 'REPOSITORY_PREFLIGHT', 'SOURCE_REF_PREFLIGHT', 'TASK_SUBMISSION'],
+                         [row['started']['request_role'] for row in rows])
+        self.assertEqual(len(self.backend.calls), len(rows))
+        self.assertEqual(len(rows), len({row['started']['physical_request_id'] for row in rows}))
+        for row in rows:
+            self.assertEqual(created['id'], row['started']['task_id'])
+            self.assertEqual(row['started']['physical_request_id'], row['finished']['physical_request_id'])
+            self.assertGreaterEqual(row['started']['queue_wait_ms'], 0)
+            self.assertGreaterEqual(row['finished']['transport_and_decode_ms'], 0)
+            self.assertTrue(row['finished']['dispatched'])
+            self.assertTrue(row['finished']['success'])
+            self.assertFalse(row['completion_authority'])
+        serialized = json.dumps(rows)
+        for private in (self.payload['prompt'], self.backend.token_value, 'Authorization', 'https://'):
+            self.assertNotIn(private, serialized)
+        encrypted = self.store.tx(lambda db: [tuple(row) for row in db.execute(
+            'SELECT started,finished FROM engineering_copilot_request_receipts')])
+        self.assertNotIn('/repos/', json.dumps(encrypted))
+        self.assertNotIn(self.backend.token_value, json.dumps(encrypted))
+
+        calls = len(self.backend.calls)
+        reopened = self.restart()
+        first = reopened.request_receipts('owner', created['id'], limit=2)
+        remainder = reopened.request_receipts('owner', created['id'], after=first['after'])
+        self.assertTrue(first['has_more'])
+        self.assertFalse(remainder['has_more'])
+        self.assertEqual(rows, first['requests'] + remainder['requests'])
+        self.assertEqual(calls, len(self.backend.calls))
+        for options in ({'limit': 0}, {'limit': 101}, {'limit': True},
+                        {'after': -1}, {'after': True}, {'after': '1'}):
+            with self.subTest(options=options), self.assertRaises(CopilotTaskError) as invalid:
+                reopened.request_receipts('owner', created['id'], **options)
+            self.assertEqual('COPILOT_RECEIPT_PAGE_INVALID', invalid.exception.code)
+        with self.assertRaises(CopilotTaskError) as foreign:
+            reopened.request_receipts('other', created['id'])
+        self.assertEqual(404, foreign.exception.status)
+        self.service.authorized = lambda task: False
+        with self.assertRaises(PermissionError):
+            reopened.request_receipts('owner', created['id'])
+
+    def test_request_receipt_route_is_owner_scoped_and_never_polls_provider(self):
+        created = self.tasks.submit('tailnet:owner', self.payload)
+        self.tasks.tick(created['id'])
+        calls = len(self.backend.calls)
+        with self.client() as client:
+            result = client.get('/v1/gateway/engineering/copilot/tasks/' + created['id'] + '/requests',
+                                headers=self.headers(), params={'limit': 2})
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual(2, len(result.json()['requests']))
+            denied = client.get('/gateway/engineering/copilot/tasks/' + created['id'] + '/requests',
+                                headers=self.headers('other'))
+            self.assertEqual(404, denied.status_code)
+            invalid = client.get('/gateway/engineering/copilot/tasks/' + created['id'] + '/requests',
+                                 headers=self.headers(), params={'limit': 0})
+            self.assertEqual(400, invalid.status_code)
+        self.assertEqual(calls, len(self.backend.calls))
+
     def test_progress_never_reports_cloud_execution_for_uncertain_or_rejected_submission(self):
         created = self.tasks.submit('owner', self.payload)
         self.backend.on_post = lambda: (_ for _ in ()).throw(requests.Timeout('synthetic lost response'))
@@ -224,6 +287,12 @@ class CopilotTaskTests(unittest.TestCase):
         self.assertEqual('RECONCILE_REQUIRED', unknown['progress']['phase'])
         self.assertFalse(unknown['progress']['remote_task_confirmed'])
         self.assertIn('unconfirmed', unknown['progress']['message'])
+        submission = self.tasks.request_receipts('owner', created['id'])['requests'][-1]
+        self.assertEqual('TASK_SUBMISSION', submission['started']['request_role'])
+        self.assertTrue(submission['finished']['dispatched'])
+        self.assertFalse(submission['finished']['success'])
+        self.assertIsNone(submission['finished']['status'])
+        self.assertNotIn('synthetic lost response', json.dumps(submission))
         self.tasks.tick(created['id'])
         self.assertEqual(1, len(self.backend.posts()))
         self.backend.on_post = None

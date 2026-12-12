@@ -849,8 +849,11 @@
           "depends_on": [
             "B03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "task-plan-complexity-estimate"
+          ],
+          "implementation_scope": "The normal Gateway task-plan selection emits a bounded deterministic LOW/MODERATE/HIGH structural estimate before model or worker dispatch, using accepted requirements, observed paths, expected and unobserved behavior cases, downstream packages and the admitted worker role. It is not an elapsed-time, provider-quality or resource-availability measurement."
         },
         {
           "id": "C07",
@@ -859,8 +862,11 @@
           "depends_on": [
             "B03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "task-plan-capability-forecast"
+          ],
+          "implementation_scope": "The same pre-dispatch selection forecasts bounded internal capability categories and authorization gates for the selected worker role. The forecast is retained in the coordination receipt, reports authorization_observed false and grants no tool, credential, mutation or completion authority; actual catalog and grant owners still admit dispatch."
         },
         {
           "id": "C08",
@@ -17559,6 +17565,26 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-passive-index-sync-2026-12-11/positive-receipt.json",
         "sha256": "575329483eb037813d5cb688ebbb3f5a8aaa224f803f9e334576a7dd96d70ff3"
+      }
+    },
+    "task-plan-complexity-estimate": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_selected_work_forecasts_complexity_tools_and_grants_before_dispatch",
+      "scope": "The normal plan selector produces a stable bounded structural complexity estimate before dispatch and emits NONE when exact retained evidence removes the dispatch.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "cd5fe8c312f92d4a17ebc729751b58cc42d898417a64c91611815df8f4bdc17e",
+        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
+      }
+    },
+    "task-plan-capability-forecast": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_selected_work_forecasts_complexity_tools_and_grants_before_dispatch",
+      "scope": "The selected package forecasts role-specific tool categories and authorization gates without observing or granting authority, and the source-bound coordination receipt retains the same forecast.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "cd5fe8c312f92d4a17ebc729751b58cc42d898417a64c91611815df8f4bdc17e",
+        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
       }
     }
   },

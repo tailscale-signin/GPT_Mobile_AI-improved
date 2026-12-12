@@ -7,6 +7,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionMotionTest {
+    @Test fun syncLineTransitionAlwaysTakes140MillisecondsRegardlessOfWordDeadline() {
+        for (wordMs in listOf(1, 60, 100, 320, 420, 10_000)) {
+            val motion = VoiceCaptionMotion(2f, fixedTransition = true)
+            motion.retarget(3f, 0, animate = true, durationMs = wordMs)
+            assertEquals(VoiceCaptionMotionSample(2f, 0f), motion.sample(0))
+            assertEquals(2.5f, motion.sample(70_000_000).position, .0001f)
+            assertTrue(motion.moving(139_000_000))
+            assertEquals(VoiceCaptionMotionSample(3f, 0f), motion.sample(140_000_000))
+            assertFalse(motion.moving(140_000_000))
+        }
+    }
+
+    @Test fun syncRetargetUsesTheCurrentPositionWithoutInheritedVelocity() {
+        for (direction in listOf(-1f, 1f)) {
+            val motion = VoiceCaptionMotion(0f, fixedTransition = true)
+            motion.retarget(direction, 0, animate = true)
+            val changedAt = 50_000_000L
+            val before = motion.sample(changedAt)
+            assertTrue(abs(before.velocity) > 0f)
+            motion.retarget(.75f * direction, changedAt, animate = true, durationMs = 1)
+            assertEquals(VoiceCaptionMotionSample(before.position, 0f), motion.sample(changedAt))
+            assertTrue(motion.moving(changedAt + 139_000_000))
+            assertEquals(VoiceCaptionMotionSample(.75f * direction, 0f), motion.sample(changedAt + 140_000_000))
+        }
+    }
+
+    @Test fun syncMissedLinesArePlacedOnceWithoutAnimatingHistoricalTargets() {
+        val motion = VoiceCaptionMotion(0f, fixedTransition = true)
+        motion.retarget(1f, 0, animate = true)
+        motion.retarget(6f, 50_000_000, animate = true)
+        assertEquals(VoiceCaptionMotionSample(6f, 0f), motion.sample(50_000_000))
+        assertFalse(motion.moving(50_000_000))
+        motion.retarget(6f, 100_000_000, animate = true)
+        assertEquals(VoiceCaptionMotionSample(6f, 0f), motion.sample(120_000_000))
+        motion.retarget(7f, 150_000_000, animate = true)
+        assertEquals(6.5f, motion.sample(220_000_000).position, .0001f)
+    }
+
+    @Test fun syncClockCallbacksCannotCompressOrRestartTheTransition() {
+        for (hz in listOf(60, 90, 120, 165)) {
+            val motion = VoiceCaptionMotion(0f, fixedTransition = true)
+            motion.retarget(1f, 0, animate = true)
+            for (frame in 1..(hz / 10)) {
+                val now = frame * 1_000_000_000L / hz
+                val expected = motion.sample(now)
+                motion.retarget(1f, now, animate = true, durationMs = 1)
+                motion.refreshClock(now, 1)
+                assertEquals(expected, motion.sample(now))
+            }
+            assertEquals(.5f, motion.sample(70_000_000).position, .0001f)
+            assertEquals(VoiceCaptionMotionSample(1f, 0f), motion.sample(140_000_000))
+        }
+    }
+
+    @Test fun syncReducedMotionPlacesTheCurrentLineImmediately() {
+        val motion = VoiceCaptionMotion(2f, fixedTransition = true)
+        motion.retarget(3f, 0, animate = false)
+        assertEquals(VoiceCaptionMotionSample(3f, 0f), motion.sample(0))
+        assertFalse(motion.moving(0))
+    }
+
+    @Test fun syncEmphasisHasOneSolidWordOrAnUnboldedPhraseOrCompletedStyle() {
+        assertEquals(listOf(VoiceCaptionHighlight(8..12, true, 1f)), captionReplyHighlights(8..12, 0..20, 0..3))
+        assertEquals(listOf(VoiceCaptionHighlight(0..20, false, .65f)), captionReplyHighlights(null, 0..20, 0..3))
+        assertEquals(listOf(VoiceCaptionHighlight(0..3, false, .4f)), captionReplyHighlights(null, null, 0..3))
+        assertTrue(captionReplyHighlights(null, null, null).isEmpty())
+    }
+
     @Test fun expiredAudioObservationFreezesScrollAndColourAtTheSameBoundary() {
         val motion = VoiceCaptionMotion(0f)
         val highlights = VoiceCaptionHighlights()

@@ -32,16 +32,28 @@ pocket_alignment::Result RunNeighborhood(const std::vector<float> &logits,
                                              first_word, end_word, rate, input, [] {});
 }
 
+pocket_alignment::Result RunPrefix(const std::vector<float> &logits,
+                                  const std::vector<int32_t> &targets,
+                                  const std::vector<int32_t> &owners,
+                                  bool final_audio = false, int rate = 16000,
+                                  int leading_context = 0) {
+  const int frames = static_cast<int>(logits.size() / 12);
+  const int input = (400 + (frames - 1) * 320) * rate / 16000;
+  return pocket_alignment::AlignPrefix(logits.data(), frames, 12, targets, owners,
+                                       rate, input, [] {}, leading_context, final_audio);
+}
+
 // Independent exhaustive oracle for tiny paths: enumerate every valid state
 // sequence, including required blank states between identical target labels.
-double Oracle(const std::vector<float> &logits, const std::vector<int32_t> &target) {
+double Oracle(const std::vector<float> &logits, const std::vector<int32_t> &target,
+              bool open_prefix = false) {
   const int frames = static_cast<int>(logits.size() / 12);
   std::vector<int> labels(target.size() * 2 + 1, 0);
   for (size_t i = 0; i < target.size(); ++i) labels[2 * i + 1] = target[i];
   double best = -std::numeric_limits<double>::infinity();
   std::function<void(int, int, double)> visit = [&](int t, int state, double score) {
     if (t == frames) {
-      if (state >= static_cast<int>(labels.size()) - 2) best = std::max(best, score);
+      if (open_prefix || state >= static_cast<int>(labels.size()) - 2) best = std::max(best, score);
       return;
     }
     const float *row = logits.data() + t * 12;
@@ -259,6 +271,98 @@ void OriginalDomainClipping() {
   Check(OriginalSample(400, 16000, 128000, true) == 128000, "16 kHz source end clipping changed");
 }
 
+void OpenPrefix() {
+  const std::vector<int32_t> targets{5, 5, 4, 6, 7, 4, 8, 9};
+  const std::vector<int32_t> owners{0, 0, -1, 1, 1, -1, 2, 2};
+  // The first complete word and the beginning of the next are heard. The model
+  // cannot manufacture the unseen final letter or any future source word.
+  const std::vector<int> partial{0, 5, 0, 5, 0, 4, 0, 6, 0, 0, 0, 0, 0, 0};
+  const auto prefix = RunPrefix(Peaks(partial), targets, owners);
+  Check(prefix.status == "ALIGNED", "open CTC must admit an acoustically complete prefix");
+  Check(prefix.starts == std::vector<int32_t>({360, 1000}) &&
+        prefix.ends == std::vector<int32_t>({680, 1320}),
+        "partial and future source words leaked into the live prefix");
+  Check(prefix.agreement == 1 && prefix.path_gap < .001f,
+        "partial known-source speech must remain acoustically constrained");
+  Check(Run(Peaks(partial), targets, owners).status == "TEXT_MISMATCH",
+        "fixture must distinguish open prefix from complete-window forced alignment");
+  const auto scaled = RunPrefix(Peaks(partial), targets, owners, false, 24000);
+  Check(scaled.status == "ALIGNED", "prefix did not map to post-tempo 24 kHz samples");
+  for (size_t i = 0; i < prefix.starts.size(); ++i) {
+    Check(scaled.starts[i] == prefix.starts[i] * 3 / 2, "prefix start used analysis frames");
+    Check(scaled.ends[i] == prefix.ends[i] * 3 / 2, "prefix end used analysis frames");
+  }
+  Check(RunPrefix(Peaks({0, 5, 0, 5, 0}), targets, owners).status == "PREFIX_PENDING",
+        "a live edge without sufficient real right context must wait");
+  const auto final = RunPrefix(Peaks({0, 5, 0, 5, 0}), targets, owners, true);
+  Check(final.status == "ALIGNED" && final.starts.size() == 2,
+        "final PCM must release only the complete prefix, never force future words");
+  Check(RunPrefix(Peaks({0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0}), targets, owners).status == "PREFIX_PENDING",
+        "one repeated label is not the complete repeated-letter word");
+  Check(RunPrefix(Peaks(std::vector<int>(20, 0)), targets, owners).status == "PREFIX_PENDING",
+        "silence cannot advance a source prefix");
+  const auto mismatch = RunPrefix(Peaks({0, 11, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0}), targets, owners);
+  Check(mismatch.status != "ALIGNED" && mismatch.starts.empty(),
+        "unrelated speech cannot publish a known-source prefix");
+  const auto complete = RunPrefix(Peaks({0, 5, 0, 5, 4, 6, 0, 7, 4, 8, 0, 9, 0}), targets, owners, true);
+  Check(complete.status == "ALIGNED" && complete.starts.size() == targets.size(),
+        "final complete source must retain all real token bounds");
+  const auto clipped = RunPrefix(Peaks({5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0}), targets, owners, false, 16000, 640);
+  Check(clipped.status != "ALIGNED" && clipped.starts.empty(), "an anchored prefix cannot invent a clipped word onset");
+  std::vector<int32_t> too_many, too_many_owners;
+  for (int word = 0; word < 9; ++word) {
+    if (word > 0) { too_many.push_back(4); too_many_owners.push_back(-1); }
+    too_many.push_back(5); too_many_owners.push_back(word);
+  }
+  Check(RunPrefix(Peaks(std::vector<int>(40, 0)), too_many, too_many_owners).status == "INVALID_TARGET",
+        "open-prefix known-source work must remain bounded to eight words");
+  Check(RunPrefix(Peaks(std::vector<int>(301, 0)), {5}, {0}).status == "AUDIO_LIMIT",
+        "open-prefix PCM cannot exceed the six-second retained ring");
+  const std::vector<int32_t> hyphen{5, 6, 4, 7, 8}, hyphen_owners{0, 0, -1, 0, 0};
+  Check(RunPrefix(Peaks({0, 5, 0, 6, 0, 4, 0, 0, 0, 0, 0, 0, 0}), hyphen, hyphen_owners).status == "PREFIX_PENDING",
+        "an internal lexical separator cannot turn half a word into a prefix");
+  const auto hyphenated = RunPrefix(Peaks({0, 5, 0, 6, 4, 7, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0}), hyphen, hyphen_owners);
+  Check(hyphenated.status == "ALIGNED" && hyphenated.starts.size() == 5,
+        "a complete hyphenated source word must retain its internal token occupancy");
+  const auto repeated_word = RunPrefix(Peaks({0, 5, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0}),
+                                       {5, 6, 4, 5, 6}, {0, 0, -1, 1, 1});
+  Check(repeated_word.status == "ALIGNED" && repeated_word.starts.size() == 2,
+        "the first exact source anchor cannot be reassigned to an unheard repeated word");
+  const auto anchored_repeat = RunPrefix(Peaks({0, 5, 0, 6, 0, 0, 0, 5, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0}),
+                                        {5, 6, 4, 5, 6}, {0, 0, -1, 1, 1}, false, 16000, 2280);
+  Check(anchored_repeat.status == "ALIGNED" && anchored_repeat.starts == std::vector<int32_t>({2280, 2920}),
+        "leading context stole an earlier repeated occurrence before the real acoustic anchor");
+  bool cancelled = false;
+  const auto logits = Peaks(partial);
+  try {
+    pocket_alignment::AlignPrefix(logits.data(), partial.size(), 12, targets, owners,
+                                   16000, 4560, [] { throw std::runtime_error("cancelled"); });
+  } catch (const std::runtime_error &error) { cancelled = std::string(error.what()) == "cancelled"; }
+  Check(cancelled, "open-prefix cancellation did not interrupt the lattice");
+}
+
+// The independent recursive oracle accepts every legal terminal state. Include
+// shorter-than-transcript audio, repetitions, and endings inside a future word.
+void ExhaustivePrefixScores() {
+  int examples = 0;
+  for (int length = 1; length <= 4; ++length) {
+    for (int pattern = 0; pattern < (1 << length); ++pattern) {
+      std::vector<int32_t> targets(length), owners(length, 0);
+      for (int i = 0; i < length; ++i) targets[i] = 5 + ((pattern >> i) & 1);
+      for (int frames = 1; frames <= 6; ++frames) {
+        std::vector<float> logits(frames * 12);
+        for (size_t i = 0; i < logits.size(); ++i)
+          logits[i] = static_cast<float>((i * 17 + pattern * 7) % 23) / 7 - 3;
+        const auto actual = RunPrefix(logits, targets, owners, true);
+        Check(std::abs(actual.path_score - Oracle(logits, targets, true)) < 2e-6,
+              "open-prefix score differs from exhaustive free-terminal oracle");
+        ++examples;
+      }
+    }
+  }
+  Check(examples == 180, "missing independent open-prefix oracle examples");
+}
+
 void InvalidInputAndCancellation() {
   using pocket_alignment::ValidTargets;
   Check(ValidTargets({5, 4, 6, 4, 7}, {0, -1, 0, -1, 1}, 12), "hyphen word owner rejected");
@@ -291,10 +395,13 @@ int main() {
     StreamingContext();
     KnownSourceNeighborhood();
     ExhaustiveNeighborhoodScores();
+    OpenPrefix();
+    ExhaustivePrefixScores();
     InvalidInputAndCancellation();
     std::cout << "PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, "
                  "word mismatch, bounded streaming context, 35 exhaustive known-source paths, "
-                 "partial known neighbors, occurrence ambiguity, malformed targets and cancellation\n";
+                 "partial known neighbors, 180 exhaustive open-prefix paths, live right context, "
+                 "unfinished words, occurrence ambiguity, malformed targets and cancellation\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceCaption
@@ -10,6 +11,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun pocketPrecisionDowngradeClearsAWordEvenWhenItsPhraseStartsEarlier() {
+        var observer: TimedSpokenRangeObserver? = null
+        val segments = mutableListOf<String>()
+        var completed: (() -> Unit)? = null
+        val audio = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Unexpected microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Expected streaming")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit): VoiceReplyPlayback {
+                completed = complete
+                return object : VoiceReplyPlayback {
+                    override fun enqueue(text: String) {
+                        segments += text
+                    }
+                    override fun finish() = Unit
+                }
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val session = VoiceSession(audio, { error("Unexpected prompt") }, {})
+        session.access(true, false, true)
+        assertTrue(session.beginMessage("pocket-sync", manual = true))
+        session.reply("pocket-sync", "One two three.")
+        val utterance = segments.single()
+        val timed = requireNotNull(observer)
+        val originalWord = VoiceCaptionTiming(
+            "current", 100, 300, 200, 1_000, 1, true,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, captionSyncPrecision = CaptionPrecision.WORD_ALIGNED
+        )
+        timed(0, utterance, 4..6, originalWord)
+        assertEquals(4..6, session.state.spokenRange)
+        timed(
+            0,
+            utterance,
+            IntRange.EMPTY,
+            originalWord.copy(
+                presentedFrame = 110,
+                observedAtNanos = 2,
+                captionSyncPrecision = CaptionPrecision.REACQUIRING,
+                captionSyncClockEpoch = 1
+            )
+        )
+        assertNull(session.state.spokenRange)
+        timed(0, utterance, 0..2, originalWord.copy(presentedFrame = 150, observedAtNanos = 3, captionSyncClockEpoch = 1))
+        assertEquals(0..2, session.state.spokenRange)
+        val word = originalWord.copy(observedAtNanos = 4, captionSyncClockEpoch = 1)
+        timed(0, utterance, 4..6, word)
+        val phrase = word.copy(observedAtNanos = 5, captionSyncPrecision = CaptionPrecision.PHRASE_ONLY, captionSyncPhraseRange = 0..12)
+        timed(0, utterance, 0..12, phrase)
+        assertNull(session.state.spokenRange)
+        assertEquals(CaptionPrecision.PHRASE_ONLY, session.captionCursors.value.timing?.captionSyncPrecision)
+        assertEquals(0..12, session.captionCursors.value.timing?.captionSyncPhraseRange)
+        val held = word.copy(observedAtNanos = 6, completedWordRange = 4..6, captionSyncHeldWord = true)
+        timed(0, utterance, IntRange.EMPTY, held)
+        assertEquals(4..6, session.captionCursors.value.timing?.completedWordRange)
+        val terminal = held.copy(observedAtNanos = 7, playing = false, captionSyncPrecision = CaptionPrecision.TEXT_ONLY, captionSyncCompleted = true)
+        timed(0, utterance, IntRange.EMPTY, terminal)
+        requireNotNull(completed).invoke()
+        assertEquals(VoicePhase.PAUSED, session.state.phase)
+        assertEquals(true, session.captionCursors.value.timing?.captionSyncCompleted)
+        assertEquals(4..6, session.captionCursors.value.timing?.completedWordRange)
+        session.close()
+    }
+
     @Test fun firstAcousticCueCanBelongToALaterRepeatedSegment() {
         val segments = mutableListOf<String>()
         var observer: TimedSpokenRangeObserver? = null

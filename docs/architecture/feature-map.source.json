@@ -283,6 +283,77 @@
       }
     },
     {
+      "id": "pocket-caption-sync",
+      "title": "Pocket streaming caption synchronization",
+      "terms": [
+        "Pocket captions",
+        "captions speeding up",
+        "caption sync",
+        "phrase captions",
+        "caption Follow",
+        "word highlight timing",
+        "caption clock recovery"
+      ],
+      "paths": [
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionIdentity.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionClockSnapshot.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionCue.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSession.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSnapshot.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionFrameMapping.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionStartupBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSync.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSyncProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSyncMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt"
+      ],
+      "tests": [
+        "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSessionTest.kt",
+        "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionResourcesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSyncTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionPrefixTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSyncProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate.sh test"
+      ],
+      "documents": [
+        "docs/architecture/pocket-caption-sync.md"
+      ],
+      "invariants": [
+        "Pocket Caption Sync consumes final presented-PCM observations; estimates never become live word emphasis. Phrase emphasis needs explicit source/audio ownership, otherwise retain static text.",
+        "One immutable snapshot selects the current word directly. Fixed 140 ms line transitions reset velocity, skip missed lines and never compress to a word deadline; manual reading resumes only with Follow.",
+        "Portable caption-core cannot depend on Android, Compose or app data/UI ownership. Host simulations establish deterministic behavior only; acoustic accuracy and useful live coverage require independent device qualification."
+      ],
+      "routing": {
+        "role": "presentation",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSync.kt",
+        "proof": "Identity-bound presented PCM frames and accepted source-mapped word boundaries",
+        "admission": "Active Pocket playback identity, final PCM frame domain and qualified boundary provenance",
+        "decline": "Static text or an explicit audio-owned phrase when word or clock evidence is unavailable",
+        "positive_fixture": "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSessionTest.kt#thirtySecondsGeneratedInstantlyDoesNotAdvanceThirtySecondsOfWords",
+        "negative_fixture": "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSessionTest.kt#twiceAsFastSdkEstimatesNeverBecomeWordHighlights",
+        "plugins": [
+          "voice_chat"
+        ],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
       "id": "voice-pronunciation-vocabulary",
       "title": "Voice vocabulary and saved pronunciations",
       "terms": [

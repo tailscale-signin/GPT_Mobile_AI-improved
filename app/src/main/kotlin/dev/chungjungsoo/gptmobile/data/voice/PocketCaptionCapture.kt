@@ -6,7 +6,7 @@ import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** A rolling analysis copy follows emitted PCM; its eight-second limit never holds playback. */
+/** Bounded analysis copies follow accepted post-tempo PCM independently of playback. */
 internal class PocketCaptionCapture(
     private val sourceWordTiming: Boolean,
     private val submit: (String, Int, Long, FloatArray, Int, Int) -> Unit,
@@ -14,7 +14,9 @@ internal class PocketCaptionCapture(
     private val acousticContextFrames: Int = 0,
     private val sealedPhrase: Boolean = false,
     private val submitNeighborhood: ((PocketCaptionWindow) -> Unit)? = null,
-    private val submitCompleteSource: ((PocketCaptionWindow) -> Unit)? = null
+    private val submitCompleteSource: ((PocketCaptionWindow) -> Unit)? = null,
+    private val submitPrefix: ((PocketCaptionWindow) -> Unit)? = null,
+    private val sourceSealed: Boolean = false
 ) : AutoCloseable {
     private val source = CaptionSource()
     private var samples = FloatArray(0)
@@ -34,8 +36,13 @@ internal class PocketCaptionCapture(
     @Volatile private var submittedFrame = 0L
     private val accepted = AtomicReference<PocketCaptionAnchor?>()
     private val recovering = AtomicBoolean()
+    private var sourceComplete = false
+    private var producerClosed = false
+    private var prefixRequests = 0
+    private var lastPrefixFrame = 0L
+    private var lastPrefix: PrefixIdentity? = null
 
-    /** Feedback does not acquire the PCM producer's monitor or touch its retained audio. */
+    /** Acoustic evidence advances the source anchor; recopying a bounded prefix never runs inference. */
     fun aligned(window: PocketCaptionWindow, cues: List<VoiceWordCue>) {
         val last = cues.lastOrNull { it.finalEnd && it.provenance == VoiceWordCueProvenance.FORCED_ALIGNMENT } ?: return
         if (last.startByte < window.targetStartByte ||
@@ -47,12 +54,23 @@ internal class PocketCaptionCapture(
         ) {
             return
         }
-        val anchor = PocketCaptionAnchor(last.endByte, last.endFrame, window.estimatedTargetEndFrame)
+        val anchor = PocketCaptionAnchor(last.endByte, last.endFrame, window.estimatedTargetEndFrame, last.startByte, last.startFrame)
         while (true) {
             val previous = accepted.get()
             if (previous != null && (anchor.sourceEndByte <= previous.sourceEndByte || anchor.frame < previous.frame)) return
             if (accepted.compareAndSet(previous, anchor)) {
                 recovering.set(false)
+                // At EOS there may be no later PCM callback. Keep only the bounded
+                // retained ring alive until its worker-owned prefix requests retire.
+                if (submitPrefix != null) {
+                    try {
+                        synchronized(this) { if (!closed) drainPrefix(force = true) }
+                    } catch (_: OutOfMemoryError) {
+                        unavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
+                    } catch (_: RuntimeException) {
+                        unavailable(PocketCaptionStatus.INVALID_TIMING)
+                    }
+                }
                 return
             }
         }
@@ -80,11 +98,11 @@ internal class PocketCaptionCapture(
     }
 
     /** Called only after the corresponding PCM has been accepted by the playback timeline. */
-    fun accept(chunk: VoicePcmChunk) {
+    @Synchronized fun accept(chunk: VoicePcmChunk) {
         if (finished || closed) return
         if (chunk.samples.isNotEmpty()) {
-            val window = PocketCaptionPolicy.MAX_PHRASE_FRAMES
-            val limit = if (sealedPhrase) 4 * window else window
+            val window = if (submitPrefix != null) PocketCaptionPolicy.MAX_PREFIX_FRAMES else PocketCaptionPolicy.MAX_PHRASE_FRAMES
+            val limit = if (sealedPhrase && submitPrefix == null) 4 * window else window
             val needed = (frames + chunk.samples.size).coerceAtMost(limit.toLong()).toInt()
             if (samples.size < needed) {
                 val old = samples
@@ -100,10 +118,17 @@ internal class PocketCaptionCapture(
             frames += count
             offset += count
         }
-        if (!sourceWordTiming) return
-        for (cue in chunk.wordCues) {
-            if (cue.finalEnd && cue.endByte > submittedByte && cue.startByte >= submittedByte) words[cue.startByte] = cue
+        if (sourceWordTiming) {
+            for (cue in chunk.wordCues) {
+                if (cue.finalEnd && cue.endByte > submittedByte && cue.startByte >= submittedByte) words[cue.startByte] = cue
+            }
         }
+        if (submitPrefix != null) {
+            drainPrefix()
+            while (words.size > PocketCaptionPolicy.MAX_RECOGNIZED_WORDS) words.pollFirstEntry()
+            return
+        }
+        if (!sourceWordTiming) return
         drainReady(final = false)
         // Corrupt or excessively delayed metadata cannot accumulate an unbounded index.
         while (words.size > PocketCaptionPolicy.MAX_RECOGNIZED_WORDS) {
@@ -111,6 +136,108 @@ internal class PocketCaptionCapture(
             submittedByte = maxOf(submittedByte, dropped.endByte)
             unavailable(PocketCaptionStatus.AUDIO_LIMIT)
         }
+    }
+
+    /** A whole-source anchor and real PCM are sufficient; SDK word estimates are optional. */
+    private fun drainPrefix(force: Boolean = false) {
+        val publish = submitPrefix ?: return
+        if (closed || sourceTruncated || frames <= 0 || !force && frames - lastPrefixFrame < PocketCaptionPolicy.PREFIX_STEP_FRAMES) return
+        val anchor = accepted.get()
+        if (anchor != null) words.headMap(anchor.sourceEndByte).clear()
+        val sourceStart = anchor?.sourceStartByte ?: 0
+        val startFrame = ((anchor?.startFrame ?: 0) - acousticContextFrames).coerceAtLeast(0)
+        if (startFrame < frames - samples.size || frames - startFrame > PocketCaptionPolicy.MAX_PREFIX_FRAMES) {
+            if (!recoverPrefixFromHints()) unavailable(PocketCaptionStatus.AUDIO_LIMIT)
+            return
+        }
+        // Decode a bounded exact byte slice. A delta's unfinished last word is not
+        // a stable source target; known sealed text may include all upcoming words.
+        var sourceEnd = minOf(source.size(), sourceStart + SOURCE_CONTEXT_BYTES)
+        while (sourceEnd < source.size() && sourceEnd > sourceStart && source.isContinuation(sourceEnd)) sourceEnd--
+        val nearby = text(sourceStart, sourceEnd) ?: return
+        val knownEnd = (sourceSealed || sourceComplete) && sourceEnd == source.size()
+        val candidates = SOURCE_WORD.findAll(nearby).take(PocketCaptionPolicy.MAX_PHRASE_WORDS).takeWhile { match ->
+            match.range.last + 1 < nearby.length || knownEnd
+        }.toList()
+        val first = candidates.firstOrNull() ?: return
+        val last = candidates.takeWhile { it.range.last + 1 - first.range.first <= PocketCaptionPolicy.MAX_PHRASE_CHARACTERS }.lastOrNull()
+        if (last == null) {
+            unavailable(PocketCaptionStatus.TEXT_LIMIT)
+            return
+        }
+        val firstCharacter = first.range.first
+        val endCharacter = last.range.last + 1
+        val value = nearby.substring(firstCharacter, endCharacter)
+        val startByte = sourceStart + nearby.substring(0, firstCharacter).toByteArray(Charsets.UTF_8).size
+        val endByte = startByte + value.toByteArray(Charsets.UTF_8).size
+        val finalSource = finished &&
+            sourceComplete &&
+            (
+                endByte == source.size() ||
+                    source.size() - endByte <= SOURCE_CONTEXT_BYTES &&
+                    text(endByte, source.size())?.isBlank() == true
+                )
+        val identity = PrefixIdentity(startByte, endByte, startFrame, frames, finalSource)
+        if (identity == lastPrefix) return
+        val count = (frames - startFrame).toInt()
+        val owned = copyPcm(startFrame, count)
+        lastPrefix = identity
+        lastPrefixFrame = frames
+        prefixRequests++
+        try {
+            publish(
+                PocketCaptionWindow(
+                    value,
+                    startByte,
+                    startFrame,
+                    owned,
+                    ((anchor?.startFrame ?: 0) - startFrame).toInt(),
+                    0,
+                    openPrefix = true,
+                    finalSource = finalSource
+                )
+            )
+        } catch (failure: Throwable) {
+            prefixRequests--
+            owned.fill(0f)
+            throw failure
+        }
+    }
+
+    /** SDK coordinates select a bounded search only; the native neighborhood must prove every cue. */
+    private fun recoverPrefixFromHints(): Boolean {
+        if (!sourceWordTiming || submitNeighborhood == null) return false
+        val retainedStart = (frames - samples.size).coerceAtLeast(0)
+        val context = VOICE_PCM_SAMPLE_RATE / 2
+        val candidate = words.values.firstOrNull { cue ->
+            cue.startFrame - context >= retainedStart &&
+                cue.endFrame <= frames &&
+                (finished || cue.endFrame + context <= frames)
+        } ?: return false
+        // These are search cursors, never accepted acoustic anchors. Lost text is
+        // left unaligned. A matching known neighborhood may establish a new anchor.
+        submittedByte = maxOf(submittedByte, candidate.startByte)
+        submittedFrame = maxOf(submittedFrame, candidate.startFrame)
+        words.headMap(submittedByte).clear()
+        recovering.set(true)
+        drainReady(final = finished)
+        return true
+    }
+
+    private fun copyPcm(startFrame: Long, count: Int): FloatArray {
+        val owned = FloatArray(count)
+        val offset = (startFrame % samples.size).toInt()
+        val first = minOf(owned.size, samples.size - offset)
+        samples.copyInto(owned, 0, offset, offset + first)
+        if (first < owned.size) samples.copyInto(owned, first, 0, owned.size - first)
+        return owned
+    }
+
+    /** Releases each request owned by prefix capture, including a bounded recovery search. */
+    @Synchronized fun releasedPrefix() {
+        check(prefixRequests > 0)
+        prefixRequests--
+        if (producerClosed && prefixRequests == 0) clear()
     }
 
     private fun drainReady(final: Boolean) {
@@ -196,6 +323,11 @@ internal class PocketCaptionCapture(
         synchronized(this) {
             if (finished || closed) return
             finished = true
+            this.sourceComplete = sourceComplete
+            if (submitPrefix != null) {
+                drainPrefix(force = true)
+                return
+            }
         }
         finishPending()
         if (sourceComplete) reconcileCompleteSource()
@@ -297,21 +429,28 @@ internal class PocketCaptionCapture(
             completeMandatoryWindow = endByte to endFrame
         }
         val submitWindow = if (completeSource) submitCompleteSource else submitNeighborhood
-        if (submitWindow != null) {
-            submitWindow.invoke(
-                PocketCaptionWindow(
-                    neighborhood?.second ?: text,
-                    neighborhood?.first ?: startByte,
-                    startFrame,
-                    owned,
-                    leadingContextFrames,
-                    trailingContextFrames,
-                    neighborhood?.let { PocketCaptionNeighborhood(startByte - it.first, endByte - it.first) },
-                    estimatedTargetEndFrame
+        if (submitPrefix != null) prefixRequests++
+        try {
+            if (submitWindow != null) {
+                submitWindow.invoke(
+                    PocketCaptionWindow(
+                        neighborhood?.second ?: text,
+                        neighborhood?.first ?: startByte,
+                        startFrame,
+                        owned,
+                        leadingContextFrames,
+                        trailingContextFrames,
+                        neighborhood?.let { PocketCaptionNeighborhood(startByte - it.first, endByte - it.first) },
+                        estimatedTargetEndFrame
+                    )
                 )
-            )
-        } else {
-            submit(text, startByte, startFrame, owned, leadingContextFrames, trailingContextFrames)
+            } else {
+                submit(text, startByte, startFrame, owned, leadingContextFrames, trailingContextFrames)
+            }
+        } catch (failure: Throwable) {
+            if (submitPrefix != null) prefixRequests--
+            owned.fill(0f)
+            throw failure
         }
     }
 
@@ -370,12 +509,16 @@ internal class PocketCaptionCapture(
         }
     }
 
-    override fun close() {
-        synchronized(this) {
-            closed = true
-            source.clear()
-        }
+    @Synchronized override fun close() {
+        producerClosed = true
+        if (submitPrefix == null || prefixRequests == 0) clear()
+    }
+
+    private fun clear() {
+        closed = true
+        source.clear()
         samples.fill(0f)
+        samples = FloatArray(0)
         words.clear()
     }
 
@@ -390,7 +533,9 @@ internal class PocketCaptionCapture(
     }
 
     /** Only complete acoustic success advances this anchor; queue/drop estimates never do. */
-    private data class PocketCaptionAnchor(val sourceEndByte: Int, val frame: Long, val estimatedFrame: Long?)
+    private data class PocketCaptionAnchor(val sourceEndByte: Int, val frame: Long, val estimatedFrame: Long?, val sourceStartByte: Int, val startFrame: Long)
+
+    private data class PrefixIdentity(val startByte: Int, val endByte: Int, val startFrame: Long, val endFrame: Long, val finalSource: Boolean)
 
     private companion object {
         const val SOURCE_CONTEXT_BYTES = 512

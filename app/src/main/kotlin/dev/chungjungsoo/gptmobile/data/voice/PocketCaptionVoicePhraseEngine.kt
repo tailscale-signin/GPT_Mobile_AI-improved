@@ -19,7 +19,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput,
     private val acousticContextFrames: Int = 0,
     private val maxPendingCaptionWindows: Int = 1,
-    private val phraseClock: Boolean = false
+    private val phraseClock: Boolean = false,
+    private val openPrefixAlignment: Boolean = false
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
@@ -54,7 +55,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     override val executionEvidence: VoiceSpeechExecutionEvidence?
         get() = delegate.executionEvidence?.let { evidence ->
             val current = attempt
-            val receipt = "caption_status=${captionStatus.name};caption_words=${current?.alignedWords ?: 0};caption_segments=${current?.timedSegments ?: 0};caption_ms=${current?.alignmentMs ?: 0}"
+            val receipt = "caption_status=${captionStatus.name};caption_words=${current?.alignedWords ?: 0};caption_segments=${current?.timedSegments ?: 0};caption_ms=${current?.alignmentMs ?: 0};caption_capability=${if (openPrefixAlignment) "OPEN_PREFIX" else "COMPLETE_WINDOW"}"
             evidence.copy(discoverySummary = listOfNotNull(evidence.discoverySummary, receipt).joinToString(";"))
         }
 
@@ -121,7 +122,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             delegate.synthesisLanguageTag,
             enabled,
             captionImplementationId,
-            captionModelSha256
+            captionModelSha256,
+            if (openPrefixAlignment) PocketCaptionAlignmentCapability.OPEN_PREFIX.name else PocketCaptionAlignmentCapability.COMPLETE_WINDOW.name
         )
         attempt = current
         val replayPhrase = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
@@ -140,7 +142,6 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         checkActive = { checkAttempt(ticket) },
                         completed = completed@{ result, elapsed ->
                             checkAttempt(ticket)
-                            if (!current.completed(result, elapsed, completeSource)) return@completed
                             val cues = result.cues.map { cue ->
                                 cue.copy(
                                     startByte = cue.startByte + window.startByte,
@@ -149,10 +150,21 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                                     endFrame = cue.endFrame + window.startFrame
                                 )
                             }
+                            if (!current.completed(result.copy(cues = cues), elapsed, completeSource)) return@completed
                             if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status)
                             checkAttempt(ticket)
+                            if (window.openPrefix && cues.isEmpty()) return@completed
                             replayPhrase?.remember(cues, window.startFrame, window.samples)
-                            onCaptionUpdate(VoiceCaptionUpdate(window.targetStartByte, window.targetEndByte, window.startFrame, window.endFrame, cues, current.evidence()))
+                            onCaptionUpdate(
+                                VoiceCaptionUpdate(
+                                    if (window.openPrefix) cues.first().startByte else window.targetStartByte,
+                                    if (window.openPrefix) cues.last().endByte else window.targetEndByte,
+                                    if (window.openPrefix) cues.first().startFrame else window.startFrame,
+                                    if (window.openPrefix) cues.last().endFrame else window.endFrame,
+                                    cues,
+                                    current.evidence()
+                                )
+                            )
                         },
                         discarded = {
                             if (ticket == generation.get() && !cancelled.get()) {
@@ -165,7 +177,10 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         neighborhood = window.neighborhood,
                         retryAfterSpeechYield = capture.sourceFinished,
                         sourceOwner = current,
-                        completeSource = completeSource
+                        completeSource = completeSource,
+                        openPrefix = window.openPrefix,
+                        finalSource = window.finalSource,
+                        released = { if (openPrefixAlignment) capture.releasedPrefix() }
                     )
                 )
             }
@@ -180,7 +195,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 submitNeighborhood = { submit(it) },
                 // Completion authority comes only from the capture's retained-source
                 // checks; it is never accepted from a native or presentation update.
-                submitCompleteSource = { submit(it, completeSource = true) }
+                submitCompleteSource = { submit(it, completeSource = true) },
+                submitPrefix = if (openPrefixAlignment) ({ submit(it) }) else null,
+                sourceSealed = text != null
             )
             capture
         } else {
@@ -339,7 +356,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         val languageTag: String?,
         enabled: Boolean,
         private val captionImplementationId: String?,
-        private val captionModelSha256: String?
+        private val captionModelSha256: String?,
+        private val capability: String? = null
     ) {
         @Volatile var status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
             private set
@@ -354,6 +372,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             private set
 
         private var completeSourceAccepted = false
+        private val acceptedWords = HashSet<Pair<Int, Int>>()
 
         @Synchronized fun completed(result: PocketCaptionAlignment, elapsedMs: Long, completeSource: Boolean): Boolean {
             alignmentMs += elapsedMs
@@ -362,10 +381,10 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             val accepted = result.status == PocketCaptionStatus.ALIGNED && result.cues.isNotEmpty()
             if (completeSource && accepted) {
                 completeSourceAccepted = true
-                alignedWords = result.cues.size
-            } else {
-                alignedWords += result.cues.size
+                acceptedWords.clear()
             }
+            result.cues.forEach { acceptedWords += it.startByte to it.endByte }
+            alignedWords = acceptedWords.size
             // An optional final rejection is diagnostic evidence, not permission
             // to clear earlier verified partial captions with an empty full range.
             return !completeSource || accepted
@@ -382,7 +401,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
 
         @Synchronized fun evidence(): VoiceCaptionAlignmentEvidence? =
             if (id > 0 && captionImplementationId != null && captionModelSha256 != null) {
-                VoiceCaptionAlignmentEvidence(id, captionImplementationId, captionModelSha256, languageTag, status.name, alignedWords, timedSegments, alignmentMs)
+                VoiceCaptionAlignmentEvidence(id, captionImplementationId, captionModelSha256, languageTag, status.name, alignedWords, timedSegments, alignmentMs, capability)
             } else {
                 null
             }

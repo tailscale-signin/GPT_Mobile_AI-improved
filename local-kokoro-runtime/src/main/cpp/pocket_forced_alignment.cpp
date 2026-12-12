@@ -153,7 +153,8 @@ class Session {
 
   NativeResult Align(std::vector<float> samples, int sample_rate,
                      const std::vector<int32_t> &targets, const std::vector<int32_t> &owners,
-                     int leading_context, int trailing_context, int first_word, int end_word) {
+                     int leading_context, int trailing_context, int first_word, int end_word,
+                     bool open_prefix, bool final_audio) {
     std::lock_guard<std::mutex> serial(execution_mutex_);
     auto run = std::make_shared<ActiveRun>();
     {
@@ -173,6 +174,11 @@ class Session {
       return result;
     }
     const bool neighborhood = first_word >= 0 || end_word >= 0;
+    if (open_prefix && (neighborhood || trailing_context != 0 ||
+        *std::max_element(owners.begin(), owners.end()) >= pocket_alignment::kMaximumPrefixWords)) {
+      result.alignment.status = "INVALID_TARGET";
+      return result;
+    }
     auto source = pocket_alignment::Neighborhood{};
     source.end_token = static_cast<int>(targets.size());
     if (neighborhood) {
@@ -199,7 +205,8 @@ class Session {
       result.alignment.status = "INVALID_AUDIO";
       return result;
     }
-    if (samples.size() > static_cast<size_t>(sample_rate * kMaximumSeconds)) {
+    const int maximum_seconds = open_prefix ? pocket_alignment::kMaximumPrefixSeconds : kMaximumSeconds;
+    if (samples.size() > static_cast<size_t>(sample_rate * maximum_seconds)) {
       result.alignment.status = "AUDIO_LIMIT";
       return result;
     }
@@ -238,7 +245,7 @@ class Session {
     const int expected_frames = 1 + (result.analysis_frames - pocket_alignment::kReceptiveField) / pocket_alignment::kFrameStride;
     const std::vector<int32_t> required(targets.begin() + source.first_token,
                                          targets.begin() + source.end_token);
-    if (pocket_alignment::MinimumEmissionFrames(required) > expected_frames) return result;
+    if (!open_prefix && pocket_alignment::MinimumEmissionFrames(required) > expected_frames) return result;
     run->Check();
     // Match the publisher's whole-utterance zero-mean/unit-variance input.
     // Center before squaring to avoid cancellation for nearly constant PCM.
@@ -279,7 +286,9 @@ class Session {
             "CAPTION_ALIGNMENT_OUTPUT_SCHEMA");
     result.emission_frames = expected_frames;
     const auto alignment_started = Clock::now();
-    result.alignment = neighborhood ?
+    result.alignment = open_prefix ?
+        pocket_alignment::AlignPrefix(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
+            targets, owners, sample_rate, result.input_frames, [&] { run->Check(); }, leading_context, final_audio) : neighborhood ?
         pocket_alignment::AlignNeighborhood(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
             targets, owners, first_word, end_word, sample_rate, result.input_frames, [&] { run->Check(); }) :
         pocket_alignment::Align(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
@@ -323,7 +332,8 @@ extern "C" JNIEXPORT jobject JNICALL
 Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlong handle, jfloatArray mono,
                                                      jint sample_rate, jintArray token_ids, jintArray word_indices,
                                                      jint leading_context, jint trailing_context,
-                                                     jint first_word, jint end_word) {
+                                                     jint first_word, jint end_word,
+                                                     jboolean open_prefix, jboolean final_audio) {
   try {
     auto model = Borrow(handle);
     NativeResult rejected;
@@ -370,7 +380,8 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlon
     env->GetIntArrayRegion(word_indices, 0, count, owners.data());
     if (env->ExceptionCheck()) return nullptr;
     return JavaResult(env, model->Align(std::move(samples), sample_rate, targets, owners,
-                                      leading_context, trailing_context, first_word, end_word));
+                                      leading_context, trailing_context, first_word, end_word,
+                                      open_prefix == JNI_TRUE, final_audio == JNI_TRUE));
   } catch (const std::exception &error) { Failure(env, error); return nullptr; }
 }
 

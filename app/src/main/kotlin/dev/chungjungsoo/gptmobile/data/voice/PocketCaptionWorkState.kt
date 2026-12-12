@@ -8,7 +8,9 @@ internal data class PocketCaptionWorkSnapshot(
     val pendingWindows: Int = 0,
     val nativeInFlight: Boolean = false,
     val cancellationRequested: Boolean = false,
-    val inferenceCancellationSupported: Boolean? = null
+    val inferenceCancellationSupported: Boolean? = null,
+    /** True only while a usable alignment owner is actually resident. */
+    val modelResident: Boolean = false
 )
 
 /** Optional typed observer carried through the existing cancellation callback to the actual JNI boundary. */

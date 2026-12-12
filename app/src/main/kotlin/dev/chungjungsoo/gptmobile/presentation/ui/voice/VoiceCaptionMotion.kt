@@ -57,8 +57,11 @@ internal class VoiceCaptionAnimationLease(private val setPlaying: (Boolean, Long
     }
 }
 
-/** A retargetable Hermite trajectory. Velocity is in lines/second; no row is replaced mid-flight. */
-internal class VoiceCaptionMotion(position: Float) {
+/**
+ * A cosmetic line transition. Pocket Sync never borrows a word's duration or the
+ * previous transition's velocity; missed lines are placed directly, without a queue.
+ */
+internal class VoiceCaptionMotion(position: Float, private val fixedTransition: Boolean = false) {
     private var from = position
     private var velocity = 0f
     private var startedNanos = 0L
@@ -88,10 +91,18 @@ internal class VoiceCaptionMotion(position: Float) {
         }
         if (position == target) return
         val current = sample(nowNanos)
+        if (fixedTransition && abs(position - current.position) > 1f) {
+            seek(position, nowNanos)
+            return
+        }
         from = current.position
-        velocity = current.velocity
+        velocity = if (fixedTransition) 0f else current.velocity
         target = position
         startedNanos = pausedNanos ?: nowNanos
+        if (fixedTransition) {
+            durationNanos = 140_000_000.0
+            return
+        }
         val requestedNanos = durationMs.coerceIn(60, 420) * 1_000_000.0
         val distance = position.toDouble() - current.position
         // With zero arrival velocity, a forward Hermite curve is monotonic when |v| * T <= 3 * |distance|.
@@ -106,6 +117,7 @@ internal class VoiceCaptionMotion(position: Float) {
 
     /** A newer presentation clock can bring arrival forward without restarting a settled line. */
     fun refreshClock(nowNanos: Long, remainingWordMs: Int) {
+        if (fixedTransition) return
         val now = pausedNanos ?: nowNanos
         val remaining = durationNanos - (now - startedNanos).coerceAtLeast(0)
         val requested = remainingWordMs.coerceIn(60, 420) * 1_000_000.0
@@ -156,6 +168,14 @@ internal fun captionReflowPosition(previous: List<VoiceCaptionLine>, current: Li
 }
 
 internal data class VoiceCaptionHighlight(val range: IntRange, val active: Boolean, val colour: Float)
+
+/** A snapshot replaces emphasis in one draw; there is no queue of historical words. */
+internal fun captionReplyHighlights(active: IntRange?, phrase: IntRange?, completed: IntRange?): List<VoiceCaptionHighlight> = when {
+    active != null -> listOf(VoiceCaptionHighlight(active, true, 1f))
+    phrase != null -> listOf(VoiceCaptionHighlight(phrase, false, .65f))
+    completed != null -> listOf(VoiceCaptionHighlight(completed, false, .4f))
+    else -> emptyList()
+}
 
 /** Fast speech and late UI observations must not spend another quarter second catching up. */
 internal fun captionWordMotionDurationMs(startFrame: Long, endFrame: Long, presentedFrame: Long, sampleRate: Int): Int {

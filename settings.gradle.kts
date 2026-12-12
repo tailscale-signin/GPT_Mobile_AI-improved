@@ -63,3 +63,4 @@ include(":local-gguf-runtime")
 include(":local-kokoro-runtime")
 
 include(":core-domain")
+include(":caption-core")

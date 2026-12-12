@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Optional acoustic work owns copied audio; neither submission nor synthesis waits for it. */
 internal class PocketCaptionWorker(
@@ -23,10 +24,31 @@ internal class PocketCaptionWorker(
         val neighborhood: PocketCaptionNeighborhood? = null,
         val retryAfterSpeechYield: Boolean = false,
         val sourceOwner: Any? = null,
-        val completeSource: Boolean = false
+        val completeSource: Boolean = false,
+        val openPrefix: Boolean = false,
+        val finalSource: Boolean = false,
+        private val released: () -> Unit = {}
     ) {
         val privacy = ConversationPrivacyContext.capture()
         var retriedAfterSpeechYield = false
+        var softDeadlineNanos: Long? = null
+        var expired = false
+        private val erased = AtomicBoolean()
+        private val delivered = AtomicBoolean()
+
+        fun complete(result: PocketCaptionAlignment, elapsedMs: Long) {
+            if (delivered.compareAndSet(false, true)) runCatching { completed(result, elapsedMs) }
+        }
+
+        fun discard() {
+            if (delivered.compareAndSet(false, true)) runCatching(discarded)
+        }
+
+        fun release() {
+            if (!erased.compareAndSet(false, true)) return
+            samples.fill(0f)
+            runCatching(released)
+        }
     }
 
     private val state = Object()
@@ -46,7 +68,7 @@ internal class PocketCaptionWorker(
     private var nativeInFlight = false
 
     fun snapshot(): PocketCaptionWorkSnapshot = synchronized(state) {
-        PocketCaptionWorkSnapshot(phase, pending.size, nativeInFlight, interrupted || yielded, aligner?.supportsNativeCancellation)
+        PocketCaptionWorkSnapshot(phase, pending.size, nativeInFlight, interrupted || yielded, aligner?.supportsNativeCancellation, aligner != null && cleanupFailure == null && !stopping)
     }
 
     init {
@@ -57,7 +79,8 @@ internal class PocketCaptionWorker(
     fun updatePlayback(state: VoiceCaptionPlaybackState) {
         synchronized(this.state) {
             playback = state
-            if (activeAlignment != null && (interrupted || yielded || state.synthesisPending && state.bufferedMs <= speechReserve(state))) {
+            val expired = running?.let { isExpired(it) } == true
+            if (activeAlignment != null && (interrupted || yielded || expired || state.synthesisPending && state.bufferedMs <= speechReserve(state))) {
                 if (!interrupted) yielded = true
                 phase = PocketCaptionWorkPhase.CANCELLATION_PENDING
                 // Cancellation can race the JNI call publishing its ActiveRun. Repeat
@@ -70,28 +93,47 @@ internal class PocketCaptionWorker(
 
     /** Bounded PCM copies in source order. Under overload, discard the oldest waiting window. */
     fun submit(request: Request) {
-        val dropped: Request?
+        val dropped = mutableListOf<Request>()
+        var rejected = false
         synchronized(state) {
             if (stopping || cleanupFailure != null) {
-                request.samples.fill(0f)
-                request.discarded()
-                return
-            }
-            dropped = if (pending.size == maxPendingWindows) pending.removeFirst() else null
-            pending.addLast(request)
-            if (running == null) phase = PocketCaptionWorkPhase.QUEUED
-            if (thread == null) {
-                thread = Thread(::run, "PocketCaptionAlignment").apply {
-                    isDaemon = true
-                    priority = Thread.MIN_PRIORITY
-                    start()
+                rejected = true
+            } else {
+                // A soft queue-lead deadline limits wasted CPU only. Source windows
+                // use local post-tempo frames; global presentation/trim coordinates
+                // are validated by the caption session, never inferred here.
+                if (request.openPrefix) {
+                    playback?.let { current ->
+                        val now = nanoTime()
+                        val ageMs = current.observedAtNanos?.let { (now - it).coerceAtLeast(0) / 1_000_000 } ?: 0
+                        val leadMs = (current.bufferedMs - ageMs).coerceAtLeast(250)
+                        request.softDeadlineNanos = now + leadMs.coerceAtMost(60_000) * 1_000_000
+                    }
+                    while (pending.isNotEmpty()) dropped += pending.removeFirst()
+                } else if (pending.size == maxPendingWindows) {
+                    dropped += pending.removeFirst()
                 }
+                pending.addLast(request)
+                if (running == null) phase = PocketCaptionWorkPhase.QUEUED
+                if (thread == null) {
+                    thread = Thread(::run, "PocketCaptionAlignment").apply {
+                        isDaemon = true
+                        priority = Thread.MIN_PRIORITY
+                        start()
+                    }
+                }
+                state.notifyAll()
             }
-            state.notifyAll()
         }
-        dropped?.let {
-            it.samples.fill(0f)
-            it.discarded()
+        if (rejected) {
+            request.release()
+            request.discard()
+        }
+        dropped.forEach {
+            it.release()
+            // A newer prefix owns the same retained source/audio and supersedes
+            // this waiting copy. This is coalescing, not an acoustic rejection.
+            if (!(request.openPrefix && it.openPrefix && request.sourceOwner != null && request.sourceOwner === it.sourceOwner)) it.discard()
         }
     }
 
@@ -144,7 +186,7 @@ internal class PocketCaptionWorker(
             activeAlignment?.cancel()
             state.notifyAll()
         }
-        dropped.forEach { it.samples.fill(0f) }
+        dropped.forEach { it.release() }
     }
 
     private fun run() {
@@ -180,13 +222,15 @@ internal class PocketCaptionWorker(
     // a try/finally can duplicate this block; cleanup failure must always reach the owner.
     private fun finishWorker() {
         if (synchronized(state) { cleanupFailure == null }) retireAligner()
-        synchronized(state) {
-            pending.forEach { it.samples.fill(0f) }
+        val dropped = synchronized(state) {
+            val remaining = pending.toList()
             pending.clear()
             running = null
             if (cleanupFailure == null) phase = PocketCaptionWorkPhase.RETIRED
             state.notifyAll()
+            remaining
         }
+        dropped.forEach { it.release() }
     }
 
     private fun process(request: Request): Boolean {
@@ -235,7 +279,13 @@ internal class PocketCaptionWorker(
                 started = nanoTime()
                 working = true
                 try {
-                    if (request.neighborhood != null) {
+                    if (request.openPrefix) {
+                        if (current.supportsOpenPrefix) {
+                            current.alignPrefix(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.finalSource, guard)
+                        } else {
+                            PocketCaptionAlignment(PocketCaptionStatus.PHRASE_TIMING)
+                        }
+                    } else if (request.neighborhood != null) {
                         current.alignNeighborhood(request.text, request.samples, request.languageTag, request.neighborhood, guard)
                     } else {
                         current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames, guard)
@@ -246,7 +296,7 @@ internal class PocketCaptionWorker(
             }
             checkRequest(request)
             if (result.status in setOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.NATIVE_ERROR) && !retireAligner()) return false
-            request.completed(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
+            request.complete(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
             if (request.completeSource && request.sourceOwner != null && result.status == PocketCaptionStatus.ALIGNED && result.cues.isNotEmpty()) {
                 val superseded = synchronized(state) {
                     val covered = pending.filter { it.sourceOwner === request.sourceOwner }
@@ -255,7 +305,7 @@ internal class PocketCaptionWorker(
                 }
                 // These windows are now covered, not a backlog failure. Erase their
                 // owned PCM without downgrading the accepted final caption status.
-                superseded.forEach { it.samples.fill(0f) }
+                superseded.forEach { it.release() }
             }
         } catch (_: CancellationException) {
             val currentYield = synchronized(state) {
@@ -277,6 +327,7 @@ internal class PocketCaptionWorker(
                 retainedForRetry = synchronized(state) {
                     if (request.retryAfterSpeechYield &&
                         !request.retriedAfterSpeechYield &&
+                        !request.expired &&
                         pending.isEmpty() &&
                         !interrupted &&
                         !stopping &&
@@ -293,7 +344,7 @@ internal class PocketCaptionWorker(
                 if (!retainedForRetry) {
                     runCatching {
                         request.checkActive()
-                        request.discarded()
+                        request.discard()
                     }
                 }
             }
@@ -314,7 +365,7 @@ internal class PocketCaptionWorker(
             completeFailure(request, PocketCaptionStatus.NATIVE_ERROR, started)
         } finally {
             if (working) recordWork(started, sequence)
-            if (!retainedForRetry) request.samples.fill(0f)
+            if (!retainedForRetry) request.release()
             synchronized(state) {
                 running = null
                 if (cleanupFailure == null) {
@@ -333,8 +384,17 @@ internal class PocketCaptionWorker(
     private fun checkRequest(request: Request) {
         request.checkActive()
         synchronized(state) {
+            if (isExpired(request)) {
+                yielded = true
+                throw CancellationException("Pocket caption soft queue-lead deadline expired")
+            }
             if (stopping || interrupted || yielded) throw CancellationException("Pocket caption work yielded")
         }
+    }
+
+    private fun isExpired(request: Request): Boolean {
+        if (request.softDeadlineNanos?.let { nanoTime() >= it } == true) request.expired = true
+        return request.expired
     }
 
     private fun nativeGuard(request: Request) = PocketCaptionWorkGuard(
@@ -419,7 +479,7 @@ internal class PocketCaptionWorker(
     private fun completeFailure(request: Request, status: PocketCaptionStatus, started: Long) {
         runCatching {
             request.checkActive()
-            request.completed(PocketCaptionAlignment(status), (nanoTime() - started).coerceAtLeast(0) / 1_000_000)
+            request.complete(PocketCaptionAlignment(status), (nanoTime() - started).coerceAtLeast(0) / 1_000_000)
         }
     }
 

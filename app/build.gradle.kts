@@ -161,6 +161,7 @@ configurations.configureEach {
 dependencies {
     implementation(project(":local-gguf-runtime"))
     implementation(project(":core-domain"))
+    implementation(project(":caption-core"))
     // Heap dumps are an explicit developer session; never included in release builds.
     if (providers.gradleProperty("leakDetection").orNull == "true") debugImplementation(libs.leakcanary.android)
     implementation(libs.slf4j.api)

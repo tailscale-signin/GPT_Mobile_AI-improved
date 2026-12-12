@@ -230,13 +230,13 @@
     "continuation-qualified-dependencies": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
-      "scope": "28 ownership/dependency lexical controls, plus the production checker over current Kotlin sources. Independent review verified every grandfathered qualified reference at immutable fa4fbcab; compiler-confirmed quote/template bypasses now have negative controls.",
-      "limitations": "Finite lexical owners and explicit imports/references only; no compiler-resolved symbol, generated/native/reflection/runtime or universal authority proof.",
+      "receipt": "docs/repairs/evidence/pocket-caption-sync-2026-12-12/architecture/receipt.json",
+      "scope": "29 current ownership/dependency lexical tests, including caption-core platform/import restrictions and the canonical CaptionSession owner, plus the production checker over the current app, core-domain and caption-core Kotlin sources and declared early test gate. This is a fresh host retest of the changed portable-module enforcement.",
+      "limitations": "Finite lexical owners and explicit imports/references only; no compiler-resolved symbol, generated/native/reflection/runtime or universal authority proof. No Android, device, provider, empirical caption timing or full acceptance/release qualification.",
       "source_binding": {
-        "scripts/check_architecture_owners.py": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3",
-        "scripts/tests/test_architecture_owners.py": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3",
-        "docs/architecture/authority-boundaries.json": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37"
+        "scripts/check_architecture_owners.py": "ad8a5826f000b7d0e046ed1e229a96736920bf86c1cd6d4e7dd8d2dad8b2ac9d",
+        "scripts/tests/test_architecture_owners.py": "e4719987e98f0d844cd3b3040ca7757e57824964269c80027a18d1dd02636b97",
+        "docs/architecture/authority-boundaries.json": "0429e231bf3d1fdddada63fa4005ed97330bbccfd61031abe1eb745dec9b0f41"
       }
     },
     "continuation-artifact-seek-sql": {

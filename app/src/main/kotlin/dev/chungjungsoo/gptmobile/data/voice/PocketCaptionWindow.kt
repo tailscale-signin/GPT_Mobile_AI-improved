@@ -9,7 +9,10 @@ internal data class PocketCaptionWindow(
     val leadingContextFrames: Int,
     val trailingContextFrames: Int,
     val neighborhood: PocketCaptionNeighborhood? = null,
-    val estimatedTargetEndFrame: Long = startFrame + samples.size - trailingContextFrames
+    val estimatedTargetEndFrame: Long = startFrame + samples.size - trailingContextFrames,
+    val openPrefix: Boolean = false,
+    /** Both the exact selected source and its synthesis region have ended. */
+    val finalSource: Boolean = false
 ) {
     val endFrame: Long get() = startFrame + samples.size
     val targetStartByte: Int get() = startByte + (neighborhood?.targetStartByte ?: 0)

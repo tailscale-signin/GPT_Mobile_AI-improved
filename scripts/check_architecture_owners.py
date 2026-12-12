@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 POLICY = Path('docs/architecture/authority-boundaries.json')
 APP = 'app/src/main/kotlin'
 DOMAIN = 'core-domain/src/commonMain'
+CAPTIONS = 'caption-core/src/commonMain'
+PORTABLE = (DOMAIN, CAPTIONS)
 UI = 'dev.chungjungsoo.gptmobile.presentation.'
 IDENTIFIER = r'(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\r\n]+`)'
 QUALIFIED_NAME = IDENTIFIER + r'(?:\s*\.\s*(?:' + IDENTIFIER + r'|\*))+'
@@ -139,7 +141,7 @@ def validate(policy: dict, root: Path = ROOT) -> None:
     if policy.get('schema_version') != 1:
         raise ValueError('Unsupported authority boundary schema')
     sources = {p.relative_to(root).as_posix(): code_only(p.read_text())
-               for folder in (APP, DOMAIN) for p in (root / folder).rglob('*.kt')}
+               for folder in (APP, *PORTABLE) for p in (root / folder).rglob('*.kt')}
     owners = policy.get('owners', [])
     if not owners or len({owner['symbol'] for owner in owners}) != len(owners):
         raise ValueError('Authority owners must be explicit and unique')
@@ -166,7 +168,7 @@ def validate(policy: dict, root: Path = ROOT) -> None:
     observed, observed_qualified = set(), set()
     for path, source in sources.items():
         imports, references = qualified_dependencies(source)
-        if path.startswith(DOMAIN + '/'):
+        if any(path.startswith(folder + '/') for folder in PORTABLE):
             if any(item.startswith(('android.', 'androidx.', 'dagger.', 'dev.chungjungsoo.gptmobile.data.', UI)) for item in imports | references):
                 raise ValueError('Portable domain references a platform or application layer: ' + path)
         if '/gptmobile/data/' in path:

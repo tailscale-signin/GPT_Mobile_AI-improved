@@ -57,7 +57,9 @@ internal data class VoiceCaptionAlignmentEvidence(
     val status: String,
     val alignedWords: Int,
     val fallbackSegments: Int,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    /** Selected endpoint contract, independent of pack availability and acoustic success. */
+    val capability: String? = null
 )
 
 /** Accepted PCM and measured speech delivery reserve; optional analysis yields before either runs out. */
@@ -67,7 +69,12 @@ internal data class VoiceCaptionPlaybackState(
     /** False once queued text has rendered and the producer is idle or finished. */
     val synthesisPending: Boolean,
     /** An idle producer may receive more text; cold model construction still needs a speech reserve. */
-    val replyPending: Boolean = synthesisPending
+    val replyPending: Boolean = synthesisPending,
+    /** Actual output coordinates; local pre-trim capture windows never infer this offset. */
+    val presentedFrame: Long? = null,
+    val observedAtNanos: Long? = null,
+    /** Frames accepted by successful output-device writes. */
+    val acceptedFrame: Long? = null
 )
 
 /** Safe to poll while native work is running; elapsed times belong to this attempt and phase. */

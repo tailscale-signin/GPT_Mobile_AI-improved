@@ -86,9 +86,9 @@ class VoiceSpeechPlaybackProtocolTest {
 
     @Test fun olderPlaybackRemainsReadableWithoutQualifyingTheRetainedPresentationClock() {
         val current = configuration()
-        assertEquals(11, current.playbackProtocolVersion)
+        assertEquals(12, current.playbackProtocolVersion)
         assertTrue(current.currentProtocol)
-        for (previousVersion in listOf(8, 9, 10)) {
+        for (previousVersion in listOf(8, 9, 10, 11)) {
             val historical = current.copy(playbackProtocolVersion = previousVersion)
             val plan = VoiceSpeechPlaybackProtocol.plans(historical).single()
             val currentPlan = VoiceSpeechPlaybackProtocol.plans(current).single()

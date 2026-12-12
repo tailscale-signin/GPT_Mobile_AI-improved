@@ -551,7 +551,7 @@ jobs:
           date -u +%Y-%m-%dT%H:%M:%SZ > app-audit-test-started.txt
           # Qualification needs fresh test/session receipts. Reuse compilation,
           # but do not restore the actual test or coverage reports from cache.
-          python3 scripts/build_metrics.py --label unit-tests --output build/reports/profile/unit-metrics.json -- python3 scripts/gradle_retry.py -- :core-domain:jvmTest --rerun :app:testDebugUnitTest --rerun :app:jacocoTestReport --rerun --no-daemon --info 2>&1 | tee test.log || (echo "=== TEST FAILURE LOG ===" && tail -n 100 test.log && exit 1)
+          python3 scripts/build_metrics.py --label unit-tests --output build/reports/profile/unit-metrics.json -- python3 scripts/gradle_retry.py -- :core-domain:jvmTest --rerun :caption-core:jvmTest --rerun :app:testDebugUnitTest --rerun :app:jacocoTestReport --rerun --no-daemon --info 2>&1 | tee test.log || (echo "=== TEST FAILURE LOG ===" && tail -n 100 test.log && exit 1)
           python3 scripts/check_jacoco_coverage.py app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
 
       - name: Collect named audit qualification and measured coverage
@@ -560,6 +560,7 @@ jobs:
           python3 scripts/collect_app_audit_qualification.py
           --junit-dir app/build/test-results/testDebugUnitTest
           --junit-dir core-domain/build/test-results/jvmTest
+          --junit-dir caption-core/build/test-results/jvmTest
           --started-at-file app-audit-test-started.txt
           --require-engine6
           --require-engine7
@@ -585,6 +586,7 @@ jobs:
           --coverage app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           --junit-dir app/build/test-results/testDebugUnitTest
           --junit-dir core-domain/build/test-results/jvmTest
+          --junit-dir caption-core/build/test-results/jvmTest
           --started-at-file app-audit-test-started.txt
           --output build/reports/changed-behavior.json --enforce
 
@@ -607,6 +609,7 @@ jobs:
             junit_args=(
               --junit-dir app/build/test-results/testDebugUnitTest
               --junit-dir core-domain/build/test-results/jvmTest
+              --junit-dir caption-core/build/test-results/jvmTest
               --qualification app-audit-source-qualification.json
               --fail-on-candidate-regression
             )
@@ -643,6 +646,7 @@ jobs:
             app/schemas/dev.chungjungsoo.gptmobile.data.research.feature.ResearchDatabase/*.json
             app/build/test-results/testDebugUnitTest/*.xml
             core-domain/build/test-results/jvmTest/*.xml
+            caption-core/build/test-results/jvmTest/*.xml
             app/build/reports/unified-runtime-paired.json
             build/reports/unified-reliability-v2/reconciliation.json
             app-audit-test-started.txt
@@ -669,7 +673,10 @@ jobs:
         uses: mikepenz/action-junit-report@a9170d5795813c01ab4901ffb045b52bab4ab09d # v6.5.0
         if: always()
         with:
-          report_paths: "app/build/test-results/testDebugUnitTest/*.xml"
+          report_paths: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            core-domain/build/test-results/jvmTest/*.xml
+            caption-core/build/test-results/jvmTest/*.xml
           annotate_only: true
           check_name: "Unit Test Results"
           fail_on_failure: true
@@ -775,6 +782,7 @@ jobs:
             build/reports/profile/*-metrics.json
             build/reports/configuration-cache-verification/*.log
             core-domain/build/test-results/jvmTest/*.xml
+            caption-core/build/test-results/jvmTest/*.xml
           if-no-files-found: ignore
           retention-days: 7
 

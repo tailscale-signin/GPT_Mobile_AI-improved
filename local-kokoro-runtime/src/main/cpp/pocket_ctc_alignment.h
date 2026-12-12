@@ -22,9 +22,14 @@ constexpr int kFrameOffset = (kReceptiveField - kFrameStride) / 2;
 constexpr int kMaximumSeconds = 8;
 constexpr int kMaximumTargets = 512;
 constexpr int kMaximumNeighborhoodWords = 8;
+constexpr int kMaximumPrefixWords = 8;
+constexpr int kMaximumPrefixSeconds = 6;
 constexpr int kVocabularySize = 10288;
 constexpr int kBlank = 0;
 constexpr int kSpace = 4;
+// Require 160 ms of real right-hand acoustic context before publishing a live
+// prefix. This is an admission guard, not a claim of human boundary accuracy.
+constexpr int kPrefixStabilityFrames = 8;
 
 struct Result {
   std::string status = "NO_PATH";
@@ -142,7 +147,8 @@ inline Result Align(const float *logits, int frames, int vocabulary,
                     const std::vector<int32_t> &owners, int input_rate,
                     int input_frames, const std::function<void()> &check_active,
                     int leading_context = 0, int trailing_context = 0,
-                    int first_word = -1, int end_word = -1) {
+                    int first_word = -1, int end_word = -1,
+                    bool open_prefix = false, bool final_audio = false) {
   Result result;
   if (!ValidTargets(targets, owners, vocabulary)) {
     result.status = "INVALID_TARGET";
@@ -159,6 +165,15 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     return result;
   }
   const bool neighborhood = first_word >= 0 || end_word >= 0;
+  if (open_prefix && (neighborhood || trailing_context != 0 ||
+      *std::max_element(owners.begin(), owners.end()) >= kMaximumPrefixWords)) {
+    result.status = "INVALID_TARGET";
+    return result;
+  }
+  if (open_prefix && input_frames > input_rate * kMaximumPrefixSeconds) {
+    result.status = "AUDIO_LIMIT";
+    return result;
+  }
   Neighborhood source;
   source.first_token = 0;
   source.end_token = static_cast<int>(targets.size());
@@ -178,7 +193,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
   }
   const std::vector<int32_t> required(targets.begin() + source.first_token,
                                        targets.begin() + source.end_token);
-  if (MinimumEmissionFrames(required) > frames) return result;
+  if (!open_prefix && MinimumEmissionFrames(required) > frames) return result;
 
   const int states = static_cast<int>(targets.size()) * 2 + 1;
   const float negative = -std::numeric_limits<float>::infinity();
@@ -226,12 +241,16 @@ inline Result Align(const float *logits, int frames, int vocabulary,
           previous[s] = row[labels[s]] - normalizer;
       } else {
         previous[0] = (leading_edge ? maximum : row[kBlank]) - normalizer;
-        previous[1] = row[targets[0]] - normalizer;
+        previous[1] = open_prefix && leading_edge ? negative : row[targets[0]] - normalizer;
       }
       continue;
     }
     std::fill(current.begin(), current.end(), negative);
     for (int s = 0; s < states; ++s) {
+      // Prefix context ends at an already accepted acoustic onset. Earlier
+      // speech may explain state zero, but cannot steal the source occurrence,
+      // including when the neighboring word has exactly the same spelling.
+      if (open_prefix && leading_edge && s > 0) continue;
       float best = previous[s];
       uint8_t step = 0;
       if (s > 0 && previous[s - 1] > best) { best = previous[s - 1]; step = 1; }
@@ -244,7 +263,11 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     previous.swap(current);
   }
   int state = previous[states - 1] >= previous[states - 2] ? states - 1 : states - 2;
-  if (neighborhood) {
+  if (open_prefix) {
+    // The partial audio may stop before ANY future target. Unlike complete-target
+    // alignment, no trailing word is forced onto the currently available PCM.
+    state = static_cast<int>(std::max_element(previous.begin(), previous.end()) - previous.begin());
+  } else if (neighborhood) {
     state = 2 * (source.end_token - 1) + 1;
     for (int s = state + 1; s < states; ++s)
       if (previous[s] > previous[state]) state = s;
@@ -270,13 +293,44 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     }
     state -= back[static_cast<size_t>(t) * states + state];
   }
-  if (neighborhood) {
+  if (neighborhood || open_prefix) {
     // Compare against every known label actually traversed, including any partial
     // edge word. Unexplained interior or edge speech still pays the full path gap.
     lexical.clear();
     for (size_t i = 0; i < targets.size(); ++i)
       if (targets[i] != kSpace && counts[i] > 0) lexical.push_back(targets[i]);
     result.agreement = TextAgreement(lexical, greedy);
+  }
+  int stable_words = 0;
+  if (open_prefix) {
+    const int stable_end = final_audio ? frames : frames - kPrefixStabilityFrames;
+    int end_token = 0;
+    const int words = *std::max_element(owners.begin(), owners.end()) + 1;
+    for (int word = 0; word < words; ++word) {
+      bool complete = true;
+      int last = -1;
+      for (size_t i = 0; i < owners.size(); ++i) {
+        if (owners[i] != word) continue;
+        if (counts[i] == 0 || starts[i] >= ends[i] || ends[i] > stable_end) complete = false;
+        last = static_cast<int>(i);
+      }
+      if (!complete || last < 0) break;
+      // Internal separators (for example a lexical hyphen) are part of this
+      // word's constrained path too. A partially traversed word is never emitted.
+      for (int i = end_token; i <= last; ++i) if (counts[i] == 0) complete = false;
+      if (!complete) break;
+      end_token = last + 1;
+      stable_words = word + 1;
+    }
+    if (stable_words == 0) {
+      result.status = "PREFIX_PENDING";
+      return result;
+    }
+    source.end_token = end_token;
+    if (leading_context > 0 && starts.front() == 0) {
+      result.status = "BOUNDARY_TRUNCATED";
+      return result;
+    }
   }
   if (leading_context > 0 || trailing_context > 0) {
     const auto decode = [&](int first, int end) {
@@ -301,7 +355,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     const auto contains_target = [&](const std::vector<int32_t> &text) {
       return std::search(text.begin(), text.end(), lexical.begin(), lexical.end()) != text.end();
     };
-    if (contains_target(decode(0, first)) || contains_target(decode(end, frames))) {
+    if (!open_prefix && (contains_target(decode(0, first)) || contains_target(decode(end, frames)))) {
       result.status = "TEXT_MISMATCH";
       return result;
     }
@@ -318,7 +372,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     }
   }
   result.minimum_word_score = 1;
-  for (int w = neighborhood ? first_word : 0; w < (neighborhood ? end_word : words); ++w) {
+  for (int w = neighborhood ? first_word : 0; w < (open_prefix ? stable_words : neighborhood ? end_word : words); ++w) {
     if (word_counts[w] == 0) return result;
     result.minimum_word_score = std::min(result.minimum_word_score,
         static_cast<float>(std::exp(word_log_scores[w] / word_counts[w])));
@@ -372,6 +426,23 @@ inline Result AlignNeighborhood(const float *logits, int frames, int vocabulary,
   }
   return Align(logits, frames, vocabulary, targets, owners, input_rate, input_frames,
                check_active, 0, 0, first_word, end_word);
+}
+
+/**
+ * Open-ended known-source CTC. A single bounded lattice may terminate at any
+ * target state; only complete words with real right context are returned. The
+ * caller supplies the next source prefix at an established acoustic anchor,
+ * never an arbitrary transcript suffix inferred from elapsed wall-clock time.
+ * Rebuilding the bounded lattice allows ordinary batch acoustic encoders to
+ * support incremental source/audio without pretending they retain encoder state.
+ */
+inline Result AlignPrefix(const float *logits, int frames, int vocabulary,
+                          const std::vector<int32_t> &targets,
+                          const std::vector<int32_t> &owners, int input_rate,
+                          int input_frames, const std::function<void()> &check_active,
+                          int leading_context = 0, bool final_audio = false) {
+  return Align(logits, frames, vocabulary, targets, owners, input_rate, input_frames,
+               check_active, leading_context, 0, -1, -1, true, final_audio);
 }
 }  // namespace pocket_alignment
 #endif  // GPTMOBILE_POCKET_CTC_ALIGNMENT_H_

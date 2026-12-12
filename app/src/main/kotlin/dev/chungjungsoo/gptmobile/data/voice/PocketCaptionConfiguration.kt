@@ -41,7 +41,8 @@ internal class PocketCaptionConfiguration(
         // Every shared CTC consumer needs surrounding PCM; the SDK's estimated word
         // boundaries cannot be used as acoustic cuts, including in English.
         acousticContextFrames = if (forced) VOICE_PCM_SAMPLE_RATE / 4 else 0,
-        maxPendingCaptionWindows = if (forced) 3 else 1,
-        phraseClock = phraseClock
+        maxPendingCaptionWindows = 1,
+        phraseClock = phraseClock,
+        openPrefixAlignment = forced
     )
 }

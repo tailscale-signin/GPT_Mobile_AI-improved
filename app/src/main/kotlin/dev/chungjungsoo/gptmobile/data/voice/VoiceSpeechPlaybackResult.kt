@@ -12,6 +12,7 @@ internal fun isValidVoiceCaptionAlignmentEvidence(value: VoiceCaptionAlignmentEv
         value.implementationId.matches(CAPTION_ALIGNMENT_IMPLEMENTATION) &&
         value.modelSha256.matches(CAPTION_ALIGNMENT_MODEL) &&
         (value.languageTag == null || value.languageTag.matches(CAPTION_ALIGNMENT_LANGUAGE)) &&
+        (value.capability == null || value.capability in setOf("COMPLETE_WINDOW", "OPEN_PREFIX")) &&
         value.status in VOICE_CAPTION_ALIGNMENT_STATUSES &&
         value.alignedWords in 0..VoiceSpeechCaptionManifest.MAX_WORDS &&
         value.fallbackSegments in 0..VoiceSpeechCaptionManifest.MAX_WORDS &&
@@ -147,7 +148,8 @@ internal data class VoiceSpeechPlaybackResult(
     val captionSynthesisSegmentCues: Int? = null,
     val captionForcedAlignmentTimingWords: Int? = null,
     val captionAlignmentEvidence: List<VoiceCaptionAlignmentEvidence> = emptyList(),
-    val captionAlignmentEvidenceTruncated: Boolean = false
+    val captionAlignmentEvidenceTruncated: Boolean = false,
+    val captionSync: VoiceCaptionSyncMetrics? = null
 ) {
     val captionManifestValid: Boolean
         get() = protocolVersion == VoiceSpeechPlaybackProtocol.VERSION &&
@@ -209,6 +211,7 @@ internal interface VoicePlaybackMeasurementObserver {
     fun captionClockCrossed(segment: Int, range: IntRange) = Unit
     fun captionTimingObserved(segment: Int, range: IntRange, provenance: VoiceWordCueProvenance, revision: Int = 0) = Unit
     fun captionAlignmentObserved(evidence: VoiceCaptionAlignmentEvidence) = Unit
+    fun captionSyncObserved(evidence: VoiceCaptionSyncMetrics) = Unit
     fun firstAudioTrackWrite() = Unit
     fun trackPlayRequested() = Unit
     fun reserveCompleted(phase: String, elapsedMs: Long, targetMs: Long, acceptedMs: Long, exitReason: String) = Unit
@@ -239,6 +242,7 @@ internal class VoiceSpeechPlaybackMeasurement(
     private val captionAlignmentStatuses = linkedSetOf<String>()
     private val captionAlignmentAttempts = linkedMapOf<Long, VoiceCaptionAlignmentEvidence>()
     private var captionAlignmentEvidenceTruncated = false
+    private var captionSync: VoiceCaptionSyncMetrics? = null
     private var firstPcm: Long? = null
     private var firstQueued: Long? = null
     private var firstPresented: Long? = null
@@ -271,6 +275,7 @@ internal class VoiceSpeechPlaybackMeasurement(
     private var regressions = 0
     private var violations = 0
     private var lastCaptionFrame: Long? = null
+    private var lastCaptionTiming: VoiceCaptionTiming? = null
     private var cancellationRequested: Long? = null
     private var cancellationTargetReached: Boolean? = null
     private var stoppedAt: Long? = null
@@ -495,6 +500,11 @@ internal class VoiceSpeechPlaybackMeasurement(
         }
     }
 
+    @Synchronized override fun captionSyncObserved(evidence: VoiceCaptionSyncMetrics) {
+        if (stoppedAt != null || !evidence.valid) return
+        captionSync = evidence
+    }
+
     /** Cumulative snapshots are replaced, never summed once per PCM packet or converted into word cues. */
     @Synchronized override fun captionAlignmentObserved(evidence: VoiceCaptionAlignmentEvidence) {
         if (stoppedAt != null || !isValidVoiceCaptionAlignmentEvidence(evidence)) return
@@ -504,6 +514,7 @@ internal class VoiceSpeechPlaybackMeasurement(
                 previous.implementationId != evidence.implementationId ||
                     previous.modelSha256 != evidence.modelSha256 ||
                     previous.languageTag != evidence.languageTag ||
+                    previous.capability != evidence.capability ||
                     previous.alignedWords > evidence.alignedWords ||
                     previous.fallbackSegments > evidence.fallbackSegments ||
                     previous.elapsedMs > evidence.elapsedMs
@@ -556,9 +567,17 @@ internal class VoiceSpeechPlaybackMeasurement(
     @Synchronized fun caption(timing: VoiceCaptionTiming, segment: Int? = null, range: IntRange? = null) {
         if (stoppedAt != null) return
         captions++
-        if (lastCaptionFrame?.let { timing.presentedFrame < it } == true) regressions++
+        if (lastCaptionFrame?.let { timing.presentedFrame < it } == true &&
+            lastCaptionTiming?.let(timing::allowsClockRecoveryAfter) != true
+        ) {
+            regressions++
+        }
         if (timing.wordEndFrame < timing.wordStartFrame || timing.presentedFrame > timing.bufferedEndFrame) violations++
         lastCaptionFrame = timing.presentedFrame
+        lastCaptionTiming = timing
+        // Phrase/static/reacquiring snapshots are presentation updates, not
+        // evidence that a source word was heard or highlighted at its onset.
+        if (timing.captionSyncPrecision != null && !timing.showsSpokenWord()) return
         if (segment != null && range != null && !range.isEmpty()) {
             val span = VoiceSpeechCaptionSpan(segment, range.first, range.last)
             if (timing.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT) {
@@ -653,6 +672,7 @@ internal class VoiceSpeechPlaybackMeasurement(
             captionAlignmentStatuses = captionAlignmentStatuses.toSet(),
             captionAlignmentEvidence = captionAlignmentAttempts.values.toList(),
             captionAlignmentEvidenceTruncated = captionAlignmentEvidenceTruncated,
+            captionSync = captionSync,
             captionTimingRevisions = timingRevisions.takeIf { timingWords.isNotEmpty() },
             outputRouteIdentity = outputRouteIdentity,
             outputRouteIdentityChanges = outputRouteIdentityChanges.takeIf { outputRouteObserved }

@@ -128,6 +128,16 @@ class AppAuditInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'new Gradle module'):
             inventory.document(self.root)
 
+    def test_portable_caption_module_is_indexed_without_counting_test_sources(self):
+        self.write('settings.gradle.kts', 'include(":app", ":caption-core")\n')
+        source = self.write('caption-core/src/commonMain/kotlin/CaptionSession.kt', 'class CaptionSession\n')
+        self.write('caption-core/src/jvmTest/kotlin/CaptionSessionTest.kt', 'class CaptionSessionTest\n')
+        first = inventory.document(self.root)
+        self.assertEqual(1, first['file_count'])
+        self.assertEqual('voice_and_media', first['files'][0]['area_id'])
+        source.write_text('class CaptionSession { val changed = true }\n')
+        self.assertNotEqual(first['source_digest'], inventory.document(self.root)['source_digest'])
+
     def test_validator_digest_binds_compiler_and_boundary_but_not_unrelated_sources(self):
         base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/'
         self.write(base + 'ToolArgumentValidator.kt', 'boundary')

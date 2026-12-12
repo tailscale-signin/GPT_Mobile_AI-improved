@@ -1,0 +1,1 @@
+PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, word mismatch, bounded streaming context, 35 exhaustive known-source paths, partial known neighbors, 180 exhaustive open-prefix paths, live right context, unfinished words, occurrence ambiguity, malformed targets and cancellation

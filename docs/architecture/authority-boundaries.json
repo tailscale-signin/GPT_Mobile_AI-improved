@@ -3,6 +3,12 @@
   "scope": "Static Kotlin ownership, import and explicit qualified-reference boundaries. Compiler symbol resolution, dynamic calls, generated code, native code and empirical qualification are independent checks.",
   "owners": [
     {
+      "symbol": "CaptionSession",
+      "path": "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSession.kt",
+      "authority": "Pocket caption timeline, playback-bound precision and immutable render snapshots; observes host audio frames without owning playback",
+      "exclusive_mutations": []
+    },
+    {
       "symbol": "AgentPersistenceDao",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
       "authority": "Canonical assistant message writes, owner fences, run checkpoints and final publication",

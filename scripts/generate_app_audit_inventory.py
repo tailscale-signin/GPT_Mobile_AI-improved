@@ -14,6 +14,7 @@ KOTLIN = Path('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAudi
 PRODUCTION_ROOTS = (
     'app/src/main', 'local-gguf-runtime/src/main', 'local-kokoro-runtime/src/main',
     'core-domain/src/commonMain', 'core-domain/src/jvmMain',
+    'caption-core/src/commonMain', 'caption-core/src/jvmMain',
     'gateway', 'authentication', 'mcp',
 )
 EXTENSIONS = {'.kt', '.java', '.c', '.cpp', '.h', '.hpp', '.cs', '.xaml', '.py', '.ps1', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.html', '.css', '.xml', '.sql', '.cmake'}
@@ -57,6 +58,7 @@ def source_area(path):
     value = path.as_posix()
     for prefix, area in (
         ('local-kokoro-runtime/', 'voice_and_media'), ('local-gguf-runtime/', 'native_bridge'), ('core-domain/', 'portable_domain'),
+        ('caption-core/', 'voice_and_media'),
         ('gateway/', 'gateway_software'), ('authentication/', 'authentication_service'),
         ('mcp/', 'external_integrations'), ('app/src/main/res/', 'accessibility_and_localization'),
         ('app/src/main/assets/', 'chat_ui'), ('app/src/main/java/', 'native_bridge'),
@@ -135,7 +137,7 @@ def production_paths(root):
     if settings.exists():
         modules = {name for group in re.findall(r'\binclude\s*\(([^)]*)\)', settings.read_text())
                    for name in re.findall(r'"(:[A-Za-z0-9_:-]+)"', group)}
-        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':macrobenchmark'}:
+        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark'}:
             raise ValueError('A new Gradle module requires explicit production inventory roots')
     paths = set()
     for folder in PRODUCTION_ROOTS:

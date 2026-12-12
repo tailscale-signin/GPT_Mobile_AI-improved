@@ -2,7 +2,7 @@ package dev.melo.kokoro;
 
 /** Known-text CTC alignment of the actual Pocket PCM; never uses ASR emission points as word ends. */
 public final class PocketForcedAlignment implements AutoCloseable {
-    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced3-known-source";
+    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced4-open-prefix";
     public static final int SAMPLE_RATE = 16000;
     public static final int FRAME_STRIDE = 320;
     public static final int RECEPTIVE_FIELD = 400;
@@ -10,11 +10,15 @@ public final class PocketForcedAlignment implements AutoCloseable {
     public static final int FRAME_OFFSET = (RECEPTIVE_FIELD - FRAME_STRIDE) / 2;
     public static final int MAX_SECONDS = 8;
     public static final int MAX_TARGET_TOKENS = 512;
+    public static final int MAX_PREFIX_SECONDS = 6;
+    public static final int MAX_PREFIX_WORDS = 8;
+    /** Supported separately from the complete-window endpoint contract. */
+    public enum Capability { COMPLETE_WINDOW, OPEN_PREFIX }
     static { System.loadLibrary("timed_kokoro"); }
 
     public static final class Result {
         public final String status;
-        /** Half-open bounds in the original input sample domain, one pair per target token. */
+        /** Half-open original input bounds: required tokens, or only an accepted complete prefix. */
         public final int[] tokenStartFrames, tokenEndFrames;
         /** Geometric mean of the aligned token's acoustic posterior, not calibrated certainty. */
         public final float[] tokenScores;
@@ -65,7 +69,7 @@ public final class PocketForcedAlignment implements AutoCloseable {
      * estimates of the acoustic boundaries; they are not a sample-accuracy guarantee.
      */
     public synchronized Result align(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices) {
-        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, 0, 0, -1, -1);
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, 0, 0, -1, -1, false, false);
     }
 
     /**
@@ -75,7 +79,7 @@ public final class PocketForcedAlignment implements AutoCloseable {
      */
     public synchronized Result alignWindow(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
                                            int leadingContextFrames, int trailingContextFrames) {
-        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, leadingContextFrames, trailingContextFrames, -1, -1);
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, leadingContextFrames, trailingContextFrames, -1, -1, false, false);
     }
 
     /**
@@ -93,7 +97,27 @@ public final class PocketForcedAlignment implements AutoCloseable {
         if (firstRequiredWord < 0 || endRequiredWord <= firstRequiredWord)
             throw new Failure("CAPTION_ALIGNMENT_INVALID_TARGET");
         return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices,
-                0, 0, firstRequiredWord, endRequiredWord);
+                0, 0, firstRequiredWord, endRequiredWord, false, false);
+    }
+
+    public boolean supports(Capability capability) {
+        return capability == Capability.COMPLETE_WINDOW || capability == Capability.OPEN_PREFIX;
+    }
+
+    /**
+     * Aligns partial audio to at most eight upcoming known source words without
+     * forcing unheard future tokens. The CTC lattice may end at any target state;
+     * returned arrays stop after the last complete word with 160 ms of real right
+     * context. PREFIX_PENDING returns no token bounds. A finalized source and its
+     * finalized synthesis region may set finalSource to release the right guard.
+     * PCM is bounded to six seconds. The caller owns the established source/audio
+     * anchor and must not derive it from character count or playback wall time.
+     */
+    public synchronized Result alignPrefix(float[] mono, int sampleRate, int[] tokenIds,
+                                           int[] wordIndices, int leadingContextFrames,
+                                           boolean finalSource) {
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices,
+                leadingContextFrames, 0, -1, -1, true, finalSource);
     }
 
     /** Only the currently active call is cancelled. An idle cancel does not poison the next call. */
@@ -133,7 +157,8 @@ public final class PocketForcedAlignment implements AutoCloseable {
     private static native long nativeCreate(String modelPath, int threads);
     private static native Result nativeAlign(long handle, float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
                                              int leadingContextFrames, int trailingContextFrames,
-                                             int firstRequiredWord, int endRequiredWord);
+                                             int firstRequiredWord, int endRequiredWord,
+                                             boolean openPrefix, boolean finalSource);
     private static native void nativeCancel(long handle);
     private static native void nativeDelete(long handle);
 }

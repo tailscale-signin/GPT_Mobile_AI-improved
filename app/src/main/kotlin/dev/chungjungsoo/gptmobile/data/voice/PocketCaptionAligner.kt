@@ -4,9 +4,14 @@ import ai.moonshine.voice.JNI
 import ai.moonshine.voice.TranscriberOption
 import java.io.File
 
+/** Endpoint contracts are independent of whether the acoustic encoder retains state. */
+internal enum class PocketCaptionAlignmentCapability { COMPLETE_WINDOW, OPEN_PREFIX }
+
 internal interface PocketCaptionAlignmentEngine : AutoCloseable {
     /** A false value means cancellation can suppress publication, but cannot interrupt native inference. */
     val supportsNativeCancellation: Boolean get() = false
+    val capabilities: Set<PocketCaptionAlignmentCapability> get() = setOf(PocketCaptionAlignmentCapability.COMPLETE_WINDOW)
+    val supportsOpenPrefix: Boolean get() = PocketCaptionAlignmentCapability.OPEN_PREFIX in capabilities
     fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment
 
     /** A warm multilingual engine may select a different output language before every reply. */
@@ -29,6 +34,16 @@ internal interface PocketCaptionAlignmentEngine : AutoCloseable {
         samples: FloatArray,
         languageTag: String?,
         neighborhood: PocketCaptionNeighborhood,
+        checkActive: () -> Unit
+    ): PocketCaptionAlignment = PocketCaptionAlignment(PocketCaptionStatus.PHRASE_TIMING)
+
+    /** Partial PCM is never sent through a complete-target implementation as a fallback. */
+    fun alignPrefix(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        leadingContextFrames: Int,
+        finalSource: Boolean,
         checkActive: () -> Unit
     ): PocketCaptionAlignment = PocketCaptionAlignment(PocketCaptionStatus.PHRASE_TIMING)
 

@@ -98,6 +98,22 @@ class ArchitectureOwnerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Portable domain'):
                 self.check()
 
+    def test_caption_core_has_the_same_portable_boundary_and_canonical_owner(self):
+        path = CHECK.CAPTIONS + '/CaptionSession.kt'
+        self.write(path, 'package fixture\nclass CaptionSession {}')
+        self.policy['owners'].append({'symbol': 'CaptionSession', 'path': path,
+                                      'authority': 'Observed playback caption state', 'exclusive_mutations': []})
+        self.check()
+        for source in ('import android.media.AudioTrack', 'val owner = dev.chungjungsoo.gptmobile.data.Owner()',
+                       'import androidx.compose.runtime.State', 'import dev.chungjungsoo.gptmobile.presentation.ui.View'):
+            with self.subTest(source=source):
+                self.write(CHECK.CAPTIONS + '/Adapter.kt', source)
+                with self.assertRaisesRegex(ValueError, 'Portable domain'):
+                    self.check()
+        self.write(CHECK.CAPTIONS + '/Adapter.kt', 'class CaptionSession {}')
+        with self.assertRaisesRegex(ValueError, 'one definition'):
+            self.check()
+
     def test_new_reverse_import_requires_review_and_retired_edge_cannot_linger(self):
         target = 'dev.chungjungsoo.gptmobile.presentation.ui.OwnerView'
         original = (self.root / self.path).read_text()

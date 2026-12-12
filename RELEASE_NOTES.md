@@ -637,7 +637,7 @@ Real CPU JNI checks pass 14 public recordings across seven languages, plus misma
 - Keep Pocket CPU, multilingual and compiled GPU/NPU captions on the emitted-audio timeline while preserving native synthesis boundaries and incremental input. Missing or mismatched alignment keeps synthesis timing or a whole-phrase caption.
 - Offer the optional English word timing pack for CPU Pocket as well as compiled Pocket. Keep phrase cues separate from per-word benchmark evidence and preserve legacy report imports.
 
-Pocket output without an available, accepted alignment keeps native synthesis estimates or audio-timed phrase captions. Optional English and multilingual alignment runs in the background and never gates speech delivery. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+Pocket Caption Sync never promotes SDK estimates to precise words. Missing acoustic or clock evidence uses exact phrase ownership or static text. A single resident-aligner startup allowance is limited to 250 ms; analysis does not delay mid-stream audio. Physical word-boundary accuracy, all-audible-word coverage, long-session drift, Bluetooth latency and GPU/NPU execution remain unmeasured by host regressions.
 
 ## First-run voice language choices
 
@@ -909,3 +909,16 @@ Qualification uses exact source identities. Controlled host memory-pressure regr
 ## Additional scoped qualification limitations
 
 - Open-issue cohort disposition is administrative action; the check-inventory regression is added but not executed in this sweep. External provider, privacy, device and original run outcomes are not certified.
+
+## Pocket Caption Sync plugin
+
+- Replace Pocket's live caption owner with a deterministic session driven by final PCM and successfully written output frames. SDK estimates cannot become word highlights; uncertain clocks use explicit phrase or text precision.
+- Add true open-prefix acoustic alignment for incomplete Pocket audio, bounded rolling capture, one active/one pending analysis window, exact replay/source identities, and direct recovery from late results without catch-up animation.
+- Keep five-line captions, hold the last supported word through natural pauses, retain subdued explicit completion, use fixed 140 ms line motion, and preserve manual Follow and reduced motion.
+- Record protocol-12 plugin counters and provider capability separately from acoustic accuracy. Add the portable core to required PR/release test jobs.
+
+Implementation contract and physical targets: [Pocket Caption Sync](docs/architecture/pocket-caption-sync.md). Regression receipts are source-bound and do not establish physical-device synchronization, real-model accuracy or release readiness. The existing exact-head Android, main, signing and scoped-publication gates remain unchanged.
+
+### Concurrent evidence scope
+
+The retained December 12 diagnostic and Gateway receipts describe their recorded sources and declared host boundaries. Historical baseline failures are intentional controls. The desktop receipt-v3 has source inputs that differ from the combined release candidate and is not current-head qualification. These records do not establish full Android, installed Windows-to-phone, live authorized GitHub/provider, or physical-device qualification; exact-head required workflows remain mandatory.

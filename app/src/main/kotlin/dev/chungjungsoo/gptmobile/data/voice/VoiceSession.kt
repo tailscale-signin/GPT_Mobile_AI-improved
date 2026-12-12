@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 
 /** Main-thread input for one reply. stop() on the owning VoiceAudio cancels the stream. */
@@ -315,7 +316,21 @@ class VoiceSession(
         if (completedSpokenReply) finishPlaybackObservation(VoicePlaybackOutcome.COMPLETED, "completed")
         diagnosticTrace.retain()
         if (state.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) update(state.copy(phase = VoicePhase.PAUSED))
-        if (foreground && (autoContinue || (completedSpokenReply || completedTextOnlyReply) && listenAfterSpokenReply && automaticListeningAvailable())) resume() else pause()
+        if (foreground && (autoContinue || (completedSpokenReply || completedTextOnlyReply) && listenAfterSpokenReply && automaticListeningAvailable())) {
+            resume()
+        } else {
+            val completedCaption = captionTiming?.takeIf { completedSpokenReply && it.captionSyncCompleted }
+            val completedProjection = state.playbackCaption
+            val presentationId = state.captionPresentationId
+            pause()
+            // Natural completion retires every audio callback, then restores only
+            // the explicit visual receipt for the same presentation. User stops,
+            // new captures and new playback still clear caption ownership.
+            if (completedCaption != null && state.phase == VoicePhase.PAUSED && state.captionPresentationId == presentationId) {
+                captionTiming = completedCaption
+                update(state.copy(playbackCaption = completedProjection))
+            }
+        }
     }
     fun tick() {
         if (state.phase != VoicePhase.CLOSED && state.retryAtMillis > 0 && now() >= state.retryAtMillis) {
@@ -538,16 +553,20 @@ class VoiceSession(
         if (reportFailure && !expectedSilence && next.phase == VoicePhase.ERROR && state.phase != VoicePhase.ERROR) {
             diagnosticProbe.reportFailure(errorCode, error, voiceFailureFields() + failureFields)
         }
+        val retainCompletedCaption = captionTiming?.captionSyncCompleted == true &&
+            next.phase == VoicePhase.PAUSED &&
+            next.captionPresentationId == state.captionPresentationId &&
+            next.reply == state.reply
         state = next.copy(
             awaitingReply = waiting,
             hasDraft = draftPending,
             submittedDraftRequestId = submittedDraft?.requestId,
-            playbackCaption = next.playbackCaption?.takeIf { next.phase == VoicePhase.SPEAKING },
+            playbackCaption = if (retainCompletedCaption) next.playbackCaption ?: state.playbackCaption else next.playbackCaption?.takeIf { next.phase == VoicePhase.SPEAKING },
             spokenRange = next.spokenRange?.takeIf { next.phase == VoicePhase.SPEAKING && next.reply.startsWith(state.reply) }
         )
         val visible = state.presentationState()
         inputLevel.value = VoiceInputLevel(state.level, state.hasAudioLevel)
-        if (state.phase != VoicePhase.SPEAKING) captionTiming = null
+        if (state.phase != VoicePhase.SPEAKING && !retainCompletedCaption) captionTiming = null
         captionCursor.value = VoiceCaptionCursor(state.spokenRange, state.playbackCaption, captionTiming, state.captionPresentationId)
         mutableState.value = state
         if (presentation.value != visible) {
@@ -1045,6 +1064,7 @@ class VoiceSession(
         var activeUtterance = -1
         var lastRangeStart = -1
         var lastTiming: VoiceCaptionTiming? = null
+        var lastWordTiming: VoiceCaptionTiming? = null
         val mappedUtterances = mutableMapOf<Int, Pair<String, Int>>()
         val sourceStart = captionSearchFrom
         captionTiming = null
@@ -1062,6 +1082,7 @@ class VoiceSession(
                 activeUtterance = -1
                 lastRangeStart = -1
                 lastTiming = null
+                lastWordTiming = null
                 playbackCaption = null
                 captionSearchFrom = sourceStart
                 captionTiming = null
@@ -1091,6 +1112,59 @@ class VoiceSession(
                 // callback must not move the highlight forward or clear it.
                 // preparePlayback and the explicit source reset release ownership.
                 if (timing != null && previousTiming != null && !timing.isCurrentAfter(previousTiming)) return
+                if (timing?.captionSyncPrecision != null) {
+                    // Precision downgrades carry no word range but must still withdraw
+                    // an earlier highlight. Exact source ownership is checked for every
+                    // state, including static text, phrase tint and terminal retention.
+                    if (projectCaptionSync(utterance, 0, range, timing) == null) return
+                    val observed = (range.takeUnless(IntRange::isEmpty) ?: timing.completedWordRange)
+                        .takeIf { timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED }
+                    val backward = observed != null && (index < activeUtterance || index == activeUtterance && observed.first < lastRangeStart)
+                    val wordReference = lastWordTiming ?: previousTiming
+                    val correction = wordReference != null &&
+                        (timing.allowsClockRecoveryAfter(wordReference) || timing.captionSyncLateReacquisition && timing.showsSpokenWord())
+                    val enqueued = segment?.takeIf { it.second >= 0 }
+                    if (backward && (!correction || (mappedUtterances[index] ?: enqueued)?.first != utterance)) return
+                    if (index != activeUtterance || utteranceStart < 0) {
+                        val final = streamComplete || !waiting
+                        val original = VoiceSpeechText.forPlayback(state.reply, final = final, includeDetails = includeSpeechDetails)
+                        val projected = speechBuffer.spokenLead(original, final)
+                        val prior = (enqueued ?: mappedUtterances[index])?.takeIf {
+                            it.first == utterance && projected.regionMatches(it.second, utterance, 0, utterance.length)
+                        }
+                        val start = prior?.second ?: projected.indexOf(utterance, startIndex = captionSearchFrom).takeIf {
+                            it >= captionSearchFrom && projected.substring(captionSearchFrom, it).all(Char::isWhitespace)
+                        } ?: -1
+                        if (start < 0) return
+                        playbackCaption = projected.takeIf { it != state.reply }
+                        utteranceStart = start
+                        mappedUtterances[index] = utterance to start
+                        activeUtterance = index
+                        lastRangeStart = -1
+                    }
+                    val mapped = projectCaptionSync(utterance, utteranceStart, range, timing) ?: return
+                    captionTiming = mapped.timing
+                    lastTiming = timing
+                    if (mapped.spokenRange != null && timing.showsSpokenWord()) lastWordTiming = timing
+                    if (observed != null) {
+                        lastRangeStart = observed.first
+                        captionSearchFrom = maxOf(captionSearchFrom, utteranceStart + utterance.length)
+                    }
+                    if (mapped.spokenRange == null) {
+                        publishCaptionCompletion(playbackCaption)
+                    } else {
+                        if (timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED && timing.showsSpokenWord()) {
+                            playbackProgress?.observed(playbackCaption ?: state.reply, mapped.spokenRange, timing)
+                        }
+                        if (mapped.spokenRange == state.spokenRange && playbackCaption == state.playbackCaption) {
+                            captionCursor.value = VoiceCaptionCursor(mapped.spokenRange, playbackCaption, captionTiming, state.captionPresentationId)
+                        } else {
+                            diagnosticProbe.captionAlignment("EXACT_RANGE")
+                            update(state.copy(spokenRange = mapped.spokenRange, playbackCaption = playbackCaption))
+                        }
+                    }
+                    return
+                }
                 val completed = range.isEmpty()
                 val observedRange = if (completed) timing?.completedWordRange else range
                 if (observedRange == null || observedRange.isEmpty()) {

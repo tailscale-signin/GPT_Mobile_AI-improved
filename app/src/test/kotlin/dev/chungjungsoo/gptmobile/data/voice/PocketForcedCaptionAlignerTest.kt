@@ -13,6 +13,56 @@ import org.junit.Test
 
 /** Controlled native results verify the boundary contract, not a model's acoustic accuracy. */
 class PocketForcedCaptionAlignerTest {
+    @Test fun openPrefixReturnsOnlyWholeSourceWordsWithoutForcingFutureTokens() {
+        val fixture = Fixture { samples, _, _, _ -> forcedCaptionResult(4, samples.size) }
+        fixture.open().use { engine ->
+            assertTrue(engine.supportsOpenPrefix)
+            assertTrue(PocketCaptionAlignmentCapability.COMPLETE_WINDOW in engine.capabilities)
+            val source = "  CAFE\u0301 prêt bientôt"
+            val result = engine.alignPrefix(source, FloatArray(24_000), "fr-FR", 2_400, false) {}
+            assertEquals(PocketCaptionStatus.ALIGNED, result.status)
+            assertEquals(listOf("CAFE\u0301"), result.cues.map { source.toByteArray().copyOfRange(it.startByte, it.endByte).decodeToString() })
+            assertEquals(listOf(2_400 to false), fixture.prefixes)
+            assertTrue(fixture.contexts.isEmpty())
+        }
+    }
+
+    @Test fun incompleteNativePrefixAndTrailingSeparatorCannotEscapeSourceValidation() {
+        for (count in listOf(0, 2, 5, 6, 10)) {
+            val fixture = Fixture { samples, _, _, _ -> forcedCaptionResult(count, samples.size) }
+            fixture.open().use { engine ->
+                val result = engine.alignPrefix("café prêt", FloatArray(24_000), "fr-FR", 0, false) {}
+                assertEquals("count=$count", PocketCaptionStatus.INVALID_TIMING, result.status)
+                assertTrue(result.cues.isEmpty())
+            }
+        }
+    }
+
+    @Test fun pendingPrefixDoesNotFallBackToBatchAlignmentAndCapabilityMustBeExplicit() {
+        val pending = Fixture { samples, _, _, _ -> forcedCaptionResult(0, samples.size, status = "PREFIX_PENDING") }
+        pending.open().use { engine ->
+            assertEquals(PocketCaptionStatus.BUFFERING, engine.alignPrefix("hello later", FloatArray(24_000), "en-US", 0, false) {}.status)
+            assertEquals(1, pending.calls)
+        }
+        val legacy = Fixture(prefixSupported = false)
+        legacy.open().use { engine ->
+            assertFalse(engine.supportsOpenPrefix)
+            assertEquals(PocketCaptionStatus.PHRASE_TIMING, engine.alignPrefix("hello later", FloatArray(24_000), "en-US", 0, false) {}.status)
+            assertEquals(0, legacy.calls)
+        }
+    }
+
+    @Test fun prefixSourceAndAudioBoundsAreEnforcedBeforeNativeAndFinalSourceIsExplicit() {
+        val fixture = Fixture()
+        fixture.open().use { engine ->
+            assertEquals(PocketCaptionStatus.TEXT_LIMIT, engine.alignPrefix("a b c d e f g h i", FloatArray(24_000), "en-US", 0, false) {}.status)
+            assertEquals(PocketCaptionStatus.AUDIO_LIMIT, engine.alignPrefix("hello", FloatArray(144_001), "en-US", 0, false) {}.status)
+            assertEquals(0, fixture.calls)
+            assertEquals(PocketCaptionStatus.ALIGNED, engine.alignPrefix("hello", FloatArray(24_000), "en-US", 0, true) {}.status)
+            assertEquals(listOf(0 to true), fixture.prefixes)
+        }
+    }
+
     @Test fun knownNeighborhoodPublishesOnlyCompleteCentralWordsWithOriginalByteOwnership() {
         val text = "avant café prêt après"
         val start = "avant ".toByteArray().size
@@ -218,6 +268,7 @@ class PocketForcedCaptionAlignerTest {
     }
 
     private class Fixture(
+        private val prefixSupported: Boolean = true,
         private val result: (FloatArray, Int, IntArray, IntArray) -> PocketForcedAlignment.Result = { samples, _, tokens, _ -> forcedCaptionResult(tokens.size, samples.size) }
     ) {
         var released = false
@@ -225,6 +276,7 @@ class PocketForcedCaptionAlignerTest {
         var calls = 0
         val contexts = mutableListOf<Pair<Int, Int>>()
         val neighborhoods = mutableListOf<Pair<Int, Int>>()
+        val prefixes = mutableListOf<Pair<Int, Boolean>>()
         var neighborhoodOwners = emptyList<Int>()
         var closed = 0
         var failClose = false
@@ -238,6 +290,7 @@ class PocketForcedCaptionAlignerTest {
         ) {
             opens++
             object : PocketForcedCaptionNativeApi {
+                override val supportsOpenPrefix: Boolean get() = prefixSupported
                 override fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray): PocketForcedAlignment.Result {
                     calls++
                     return result(samples, sampleRate, tokens, words)
@@ -252,6 +305,10 @@ class PocketForcedCaptionAlignerTest {
                     val first = words.indexOfFirst { it == firstRequiredWord }
                     val end = words.indexOfLast { it == endRequiredWord - 1 } + 1
                     return align(samples, sampleRate, tokens.copyOfRange(first, end), words.copyOfRange(first, end).map { if (it < 0) -1 else it - firstRequiredWord }.toIntArray())
+                }
+                override fun alignPrefix(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, finalSource: Boolean): PocketForcedAlignment.Result {
+                    prefixes += leadingContextFrames to finalSource
+                    return align(samples, sampleRate, tokens, words)
                 }
                 override fun cancel() = Unit
                 override fun close() {

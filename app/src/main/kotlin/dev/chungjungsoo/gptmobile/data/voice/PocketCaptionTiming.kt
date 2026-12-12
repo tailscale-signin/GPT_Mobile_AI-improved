@@ -17,11 +17,13 @@ internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
 /** Acoustic analysis windows are bounded independently of the uninterrupted synthesis stream. */
 internal object PocketCaptionPolicy {
-    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v13-final-coalescing"
+    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v14-open-prefix"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8
     const val MAX_PHRASE_FRAMES = 8 * VOICE_PCM_SAMPLE_RATE
+    const val MAX_PREFIX_FRAMES = 6 * VOICE_PCM_SAMPLE_RATE
+    const val PREFIX_STEP_FRAMES = VOICE_PCM_SAMPLE_RATE / 4
     const val OUTPUT_PACKET_FRAMES = VOICE_PCM_SAMPLE_RATE / 4
     const val MAX_RECOGNIZED_WORDS = 128
     private val nonWhitespace = Regex("\\S+")

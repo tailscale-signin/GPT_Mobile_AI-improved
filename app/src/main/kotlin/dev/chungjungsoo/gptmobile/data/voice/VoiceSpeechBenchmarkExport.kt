@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionClockQuality
+import dev.chungjungsoo.gptmobile.caption.CaptionDiagnostics
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -806,6 +809,7 @@ private fun playbackJson(r: VoiceSpeechPlaybackResult, configuration: VoiceSpeec
                         put("implementationId", evidence.implementationId)
                         put("modelSha256", evidence.modelSha256)
                         nullable("languageTag", evidence.languageTag)
+                        nullable("capability", evidence.capability)
                         put("status", evidence.status)
                         put("alignedWords", evidence.alignedWords)
                         put("fallbackSegments", evidence.fallbackSegments)
@@ -816,6 +820,22 @@ private fun playbackJson(r: VoiceSpeechPlaybackResult, configuration: VoiceSpeec
         }
     )
     put("captionAlignmentEvidenceTruncated", r.captionAlignmentEvidenceTruncated)
+    put(
+        "captionSync",
+        r.captionSync?.let { metrics ->
+            buildJsonObject {
+                put("pluginId", PocketCaptionSync.PLUGIN_ID)
+                put("version", metrics.version)
+                put("precision", metrics.precision.name)
+                put("clockQuality", metrics.clockQuality.name)
+                put("finalizedFrames", metrics.finalizedFrames)
+                put("writtenFrames", metrics.writtenFrames)
+                put("presentedFrames", metrics.presentedFrames)
+                put("counters", buildJsonObject { metrics.counters().forEach { (name, value) -> put(name, value) } })
+                put("scope", "INTERNAL_SCHEDULING_ONLY_ACOUSTIC_ACCURACY_AND_AUDIBLE_WORD_COVERAGE_REQUIRE_LABELLED_AUDIO")
+            }
+        } ?: JsonNull
+    )
     put("captionAlignmentEvidenceScope", "LATEST_CUMULATIVE_SNAPSHOT_PER_ATTEMPT_CONFIGURED_MODEL_IDENTITY_IS_NOT_ALIGNMENT_SUCCESS_OR_KERNEL_ATTRIBUTION")
     nullable("captionTimingRevisions", r.captionTimingRevisions)
     put("captionTimingSourceScope", "SOURCE_RANGE_PROVENANCE_REVISIONS_COUNTED_SEPARATELY_NOT_ACOUSTIC_VALIDATION")
@@ -1239,10 +1259,32 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
                 status = evidence.string("status"),
                 alignedWords = evidence.boundedLong("alignedWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
                 fallbackSegments = evidence.boundedLong("fallbackSegments", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
-                elapsedMs = evidence.boundedLong("elapsedMs", 3_600_000)
+                elapsedMs = evidence.boundedLong("elapsedMs", 3_600_000),
+                capability = evidence.optionalString("capability")
             ).also { require(isValidVoiceCaptionAlignmentEvidence(it)) }
         }.also { require(it.map { evidence -> evidence.attemptId }.distinct().size == it.size) },
     captionAlignmentEvidenceTruncated = r.optionalBoolean("captionAlignmentEvidenceTruncated") ?: false,
+    captionSync = r["captionSync"]?.takeUnless { it == JsonNull }?.jsonObject?.let { metrics ->
+        require(metrics.string("pluginId") == PocketCaptionSync.PLUGIN_ID)
+        val counters = metrics.getValue("counters").jsonObject
+        fun count(name: String): Long = counters.boundedLong(name, 1_000_000_000)
+        VoiceCaptionSyncMetrics(
+            version = metrics.boundedLong("version", PocketCaptionSync.VERSION.toLong()).toInt(),
+            precision = CaptionPrecision.valueOf(metrics.string("precision")),
+            clockQuality = CaptionClockQuality.valueOf(metrics.string("clockQuality")),
+            finalizedFrames = metrics.boundedLong("finalizedFrames", VoiceIncrementalStreamLimits.MAX_FRAMES),
+            writtenFrames = metrics.boundedLong("writtenFrames", VoiceIncrementalStreamLimits.MAX_FRAMES),
+            presentedFrames = metrics.boundedLong("presentedFrames", VoiceIncrementalStreamLimits.MAX_FRAMES),
+            diagnostics = CaptionDiagnostics(
+                acceptedWords = count("acceptedWords"), preOnsetWords = count("preOnsetWords"),
+                lateAlignmentWords = count("lateAlignmentWords"), expiredAlignmentWords = count("expiredAlignmentWords"),
+                rejectedEstimates = count("rejectedEstimates"), rejectedEvents = count("rejectedEvents"),
+                rejectedTiming = count("rejectedTiming"), conflictingCues = count("conflictingCues"),
+                clockReacquisitions = count("clockReacquisitions"), skippedHistoricalWords = count("skippedHistoricalWords"),
+                evictedCues = count("evictedCues")
+            )
+        ).also { require(it.valid) }
+    },
     captionTimingRevisions = r.optionalBoundedLong("captionTimingRevisions", 100_000)?.toInt(),
     outputRouteIdentity = r.optionalString("outputRouteIdentity")?.also { require(isVoiceOutputRouteIdentity(it)) },
     outputRouteIdentityChanges = r.optionalBoundedLong("outputRouteIdentityChanges", 100_000)?.toInt(),

@@ -195,6 +195,47 @@ public final class PocketForcedAlignmentNativeIntegration {
         return new int[]{start, end};
     }
 
+    /** A real-model contract control; complete-window coordinates select a crop, not accuracy truth. */
+    private static void openPrefix(PocketForcedAlignment model, Fixture fixture,
+                                   PocketForcedAlignment.Result complete,
+                                   Map<Integer, Integer> vocabulary, List<String> records) throws Exception {
+        require(model.supports(PocketForcedAlignment.Capability.COMPLETE_WINDOW)
+            && model.supports(PocketForcedAlignment.Capability.OPEN_PREFIX), "Endpoint capabilities are not explicit");
+        int words = Math.min(PocketForcedAlignment.MAX_PREFIX_WORDS, fixture.target.words.length);
+        if (words < 2) return;
+        Target known = target(String.join(" ", Arrays.copyOf(fixture.target.words, words)), vocabulary);
+        int cut = Math.min(Math.min(fixture.wave.samples.length, fixture.wave.rate * PocketForcedAlignment.MAX_PREFIX_SECONDS),
+            wordInterval(complete, fixture.target, 0)[1] + fixture.wave.rate / 4);
+        if (cut >= wordInterval(complete, fixture.target, words - 1)[0]) return;
+        Wave partial = new Wave(Arrays.copyOf(fixture.wave.samples, cut), fixture.wave.rate);
+        PocketForcedAlignment.Result result = model.alignPrefix(partial.samples, partial.rate,
+            known.tokens, known.owners, 0, false);
+        int count = result.tokenStartFrames.length;
+        Target accepted = known;
+        if (result.status.equals("ALIGNED")) {
+            require(count > 0 && count < known.tokens.length, "Partial PCM forced a future known-source token");
+            int last = known.owners[count - 1];
+            require(last >= 0, "Open prefix ended on a separator");
+            for (int i = count; i < known.owners.length; ++i)
+                require(known.owners[i] != last, "Open prefix published an unfinished source word");
+            accepted = new Target(Arrays.copyOf(known.tokens, count), Arrays.copyOf(known.owners, count),
+                Arrays.copyOf(known.words, last + 1));
+            bounds(result, partial, accepted);
+            require(result.tokenEndFrames[count - 1] <= cut - partial.rate * 160 / 1000,
+                "Live prefix omitted its real acoustic right context");
+        } else {
+            require(count == 0 && result.tokenEndFrames.length == 0 && result.tokenScores.length == 0,
+                "Pending or rejected prefix exposed candidate spans");
+        }
+        records.add("{\"wav\":" + json(fixture.path.getFileName().toString())
+            + ",\"sourceWavSha256\":" + json(digest(fixture.path))
+            + ",\"knownSource\":" + json(String.join(" ", known.words))
+            + ",\"cropBasis\":\"COMPLETE_ALIGNMENT_CONTROL_NOT_GROUND_TRUTH\""
+            + ",\"sourceStartFrame\":0,\"sourceEndFrame\":" + cut
+            + ",\"finalSource\":false,\"result\":" + record("open_prefix_partial_pcm", result, accepted) + "}");
+        require(result.status.equals("ALIGNED"), "Real partial PCM did not yield a stable complete prefix: " + result.status);
+    }
+
     private static String contextAttempt(String audioSha256, Target known, Target required,
                                          int first, int end, int startFrame, int endFrame,
                                          PocketForcedAlignment.Result result) throws Exception {
@@ -466,6 +507,14 @@ public final class PocketForcedAlignmentNativeIntegration {
         int[] tooLong = new int[513];
         Arrays.fill(tooLong, 5);
         rejected(model.align(original.samples, original.rate, tooLong, new int[513]), "INVALID_TARGET");
+        Target shortPrefix = target("go later", vocabulary);
+        var oversizedPrefix = model.alignPrefix(new float[96001], 16000, shortPrefix.tokens, shortPrefix.owners, 0, false);
+        rejected(oversizedPrefix, "AUDIO_LIMIT");
+        require(oversizedPrefix.inferenceMicros == 0, "Six-second prefix guard reached inference");
+        Target excessivePrefix = target("go go go go go go go go go", vocabulary);
+        var oversizedSource = model.alignPrefix(original.samples, original.rate, excessivePrefix.tokens, excessivePrefix.owners, 0, false);
+        rejected(oversizedSource, "INVALID_TARGET");
+        require(oversizedSource.inferenceMicros == 0, "Eight-word prefix guard reached inference");
 
         float[] noise = new float[original.samples.length];
         Random random = new Random(82713);
@@ -576,6 +625,7 @@ public final class PocketForcedAlignmentNativeIntegration {
         List<String> records = new ArrayList<>(), controls = new ArrayList<>(), failures = new ArrayList<>();
         List<String> comparisons = new ArrayList<>(), projectionChecks = new ArrayList<>(), rolling = new ArrayList<>();
         List<String> reconciliations = new ArrayList<>();
+        List<String> prefixes = new ArrayList<>();
         long started = System.nanoTime();
         try (var model = new PocketForcedAlignment(modelPath.toAbsolutePath().toString(), 2)) {
             long loadMicros = (System.nanoTime() - started) / 1000;
@@ -590,6 +640,11 @@ public final class PocketForcedAlignmentNativeIntegration {
                         rollingNeighborhoods(model, fixture, result, vocabulary, rolling, reconciliations);
                     } catch (AssertionError failure) {
                         failures.add(fixture.path.getFileName() + ":rolling_source:" + failure.getMessage());
+                    }
+                    try {
+                        openPrefix(model, fixture, result, vocabulary, prefixes);
+                    } catch (AssertionError failure) {
+                        failures.add(fixture.path.getFileName() + ":open_prefix:" + failure.getMessage());
                     }
                 }
                 else failures.add(fixture.path.getFileName() + ":" + result.status);
@@ -633,11 +688,12 @@ public final class PocketForcedAlignmentNativeIntegration {
                     + "],\n\"controls\":[" + String.join(",\n", controls)
                     + "],\n\"rollingNeighborhoods\":[" + String.join(",\n", rolling)
                     + "],\n\"sealedReconciliations\":[" + String.join(",\n", reconciliations)
+                    + "],\n\"openPrefixControls\":[" + String.join(",\n", prefixes)
                     + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
                     + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
             }
         }
         System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "
-            + "known-source rolling evidence and sealed-source reconciliation, source-domain timing, cancellation recovery and closed-handle checks.");
+            + "known-source rolling evidence, open-prefix PCM controls and sealed-source reconciliation, source-domain timing, cancellation recovery and closed-handle checks.");
     }
 }

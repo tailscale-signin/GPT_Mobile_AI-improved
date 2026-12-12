@@ -93,18 +93,24 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
 private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier) {
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
-    val phrase = spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
     var highlightHold by remember { mutableStateOf(VoiceCaptionHighlightHold()) }
     val nextHighlight = highlightHold.observe(caption, words, spokenRange, timing, speaking)
     if (nextHighlight != highlightHold) SideEffect { highlightHold = nextHighlight }
+    val captionSync = nextHighlight.captionSync
+    val phrase = if (captionSync) {
+        caption.playbackPhrase(timing)?.takeIf { speaking }
+    } else {
+        spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
+    }
     val active = when {
-        speaking -> nextHighlight.range
+        speaking && timing?.captionSyncCompleted != true -> nextHighlight.range
         caption.live && caption.speaker == "You" -> recognition?.timings?.lastOrNull()?.range ?: words.lastOrNull()
         else -> null
     }
     var lastSpoken by remember { mutableIntStateOf(-1) }
-    val focus = if (timing?.requireVerifiedWordTiming == true) phrase ?: active else active ?: phrase
-    if (speaking && focus != null) SideEffect { lastSpoken = focus.first }
+    val completed = nextHighlight.range?.takeIf { captionSync && timing?.captionSyncCompleted == true }
+    val focus = completed ?: if (timing?.requireVerifiedWordTiming == true) phrase ?: active else active ?: phrase
+    if ((speaking || completed != null) && focus != null) SideEffect { lastSpoken = focus.first }
     val base = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = TextAlign.Center)
     val density = LocalDensity.current
@@ -130,7 +136,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             }
         }
         val lastLine = lines.lastIndex.coerceAtLeast(0)
-        val offset = caption.focusOffset(focus, lastSpoken, speaking)
+        val offset = caption.focusOffset(focus, lastSpoken, speaking, staticTranscript = captionSync)
         val liveLine = lines.lineForOffset(offset.coerceIn(0, caption.text.length))
         val lineHeight = with(density) { base.lineHeight.toPx() }
         val ribbonHeight = lineHeight * (2f * captionLineDisplacement(2f) + captionLineScale(2f))
@@ -138,15 +144,18 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         var reader by remember { mutableStateOf(VoiceCaptionReader()) }
         var returningToLive by remember { mutableStateOf(false) }
         val target = reader.position(liveLine, lastLine)
-        val motion = remember { VoiceCaptionMotion(target) }
+        val drawnPosition = remember { mutableFloatStateOf(target) }
+        val motion = remember(captionSync) { VoiceCaptionMotion(drawnPosition.floatValue, fixedTransition = captionSync) }
         val highlights = remember { VoiceCaptionHighlights() }
         val motionLease = remember(motion) { VoiceCaptionAnimationLease(motion::playing) }
-        val drawnPosition = remember { mutableFloatStateOf(target) }
         val frameNanos = remember { mutableLongStateOf(0L) }
         // Draw reply emphasis immediately from the last observed word. Its end marker
         // holds that word through gaps; only a new observation changes the highlight.
         val reply = caption.speaker == "AI reply"
-        val replyHighlights by rememberUpdatedState(remember(active) { active?.let { listOf(VoiceCaptionHighlight(it, true, 1f)) }.orEmpty() })
+        val phraseEmphasis = phrase?.takeIf { captionSync }
+        val replyHighlights by rememberUpdatedState(
+            remember(active, phraseEmphasis, completed) { captionReplyHighlights(active, phraseEmphasis, completed) }
+        )
         val visibleHighlights = remember(reply, highlights) {
             { if (reply) replyHighlights else highlights.visible(frameNanos.longValue) }
         }
@@ -157,7 +166,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             val next = (before + pixels / scrollStep).coerceIn(0f, lastLine.toFloat())
             if (next != before) {
                 returningToLive = false
-                reader = reader.scroll(next, lastLine)
+                reader = reader.scroll(next, lastLine, resumeAtEnd = !captionSync)
                 motion.seek(next, frameNanos.longValue)
                 drawnPosition.floatValue = next
             }
@@ -165,7 +174,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         }
 
         val scrolling = rememberScrollableState(::move)
-        LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing) {
+        LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing, captionSync) {
             var now = withFrameNanos { it }
             val manualMotion = !reader.following || returningToLive
             val playbackMoving = when {
@@ -173,7 +182,13 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                 caption.speaker == "AI reply" && lastSpoken >= 0 && !speaking -> false
                 else -> timing?.playing != false
             }
-            motionLease.observe(playbackMoving, timing?.observedAtNanos?.takeUnless { manualMotion }, now)
+            if (captionSync) {
+                // Audio already selected this line. Its short cosmetic transition
+                // neither needs fresh clock ticks nor advances the word cursor.
+                motion.playing(true, now)
+            } else {
+                motionLease.observe(playbackMoving, timing?.observedAtNanos?.takeUnless { manualMotion }, now)
+            }
             if (previousLines !== lines) {
                 val current = motion.sample(now).position
                 val mapped = captionReflowPosition(previousLines, lines, current)
@@ -181,12 +196,12 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                 reader = reader.reanchor(mapped)
                 previousLines = lines
             }
-            val wordMs = timing?.let { captionWordMotionDurationMs(it.wordStartFrame, it.wordEndFrame, it.frameAt(now), it.sampleRate) } ?: 320
+            val wordMs = if (captionSync) 140 else timing?.let { captionWordMotionDurationMs(it.wordStartFrame, it.wordEndFrame, it.frameAt(now), it.sampleRate) } ?: 320
             motion.retarget(reader.position(liveLine, lastLine), now, animate && reader.following, wordMs)
-            if (timing != null && reader.following && animate) motion.refreshClock(now, wordMs)
+            if (!captionSync && timing != null && reader.following && animate) motion.refreshClock(now, wordMs)
             if (!reply) highlights.update(active, now, now, animate)
             do {
-                motionLease.frame(now)
+                if (!captionSync) motionLease.frame(now)
                 frameNanos.longValue = now
                 drawnPosition.floatValue = motion.sample(now).position.coerceIn(0f, lastLine.toFloat())
                 if (!motion.moving(now) && !highlights.animating(now)) break
@@ -255,13 +270,13 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                         modifier = Modifier.testTag("voice_caption_return_to_live"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text("Return to live", color = accent, style = MaterialTheme.typography.labelLarge)
+                        Text(if (captionSync) "Follow" else "Return to live", color = accent, style = MaterialTheme.typography.labelLarge)
                     }
                 } else if (!recognition?.timings.isNullOrEmpty()) {
                     TextButton(onClick = { timingSnapshot = recognition }, modifier = Modifier.testTag("voice_recognition_show_timing")) {
                         Text("Timing", color = accent, style = MaterialTheme.typography.labelLarge)
                     }
-                } else if (speaking && timing?.requireVerifiedWordTiming == true && !timing.allowsWordHighlight()) {
+                } else if (!captionSync && speaking && timing?.requireVerifiedWordTiming == true && !timing.allowsWordHighlight()) {
                     Text(
                         if (timing.acousticWordTimingSelected) "Waiting for verified word timing" else "Word timing pack unavailable",
                         style = MaterialTheme.typography.labelSmall,

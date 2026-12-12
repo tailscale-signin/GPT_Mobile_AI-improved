@@ -93,13 +93,20 @@ internal object GeminiAdaptiveEffort {
         val thinking = generation["thinkingConfig"] as? JsonObject ?: return generation
         if (thinking["includeThoughts"] != JsonPrimitive(true)) return generation
         val existing = thinking["thinkingBudget"]
-        if (existing == JsonPrimitive(0) || thinking.containsKey("thinkingLevel")) return generation
+        val previous = (existing as? JsonPrimitive)
+            ?.takeUnless { it.isString }
+            ?.content?.toLongOrNull()
+        require(existing == null || (previous != null && (previous == -1L || previous == 0L || previous >= 512L))) {
+            "GEMINI_ADAPTIVE_BUDGET_INVALID: no inference was sent."
+        }
+        require(existing == null || !thinking.containsKey("thinkingLevel")) {
+            "GEMINI_ADAPTIVE_CONTROLS_CONFLICT: no inference was sent."
+        }
+        if (previous == 0L || thinking.containsKey("thinkingLevel")) return generation
         val reserve = maxOf(1024L, minimumVisibleTokens).coerceAtMost(cap)
         // A later admission may shrink the available output again. It must not
         // restore optional reasoning already removed by a preceding admission.
-        val previousBudget = (existing as? JsonPrimitive)
-            ?.takeUnless { it.isString }
-            ?.content?.toLongOrNull()?.takeIf { it > 0 }
+        val previousBudget = previous?.takeIf { it > 0 }
         val budget = minOf(target.toLong(), previousBudget ?: Long.MAX_VALUE, cap / 2, cap - reserve)
             .takeIf { it >= 512 } ?: 0L
         return JsonObject(generation + ("thinkingConfig" to JsonObject(thinking + ("thinkingBudget" to JsonPrimitive(budget)))))

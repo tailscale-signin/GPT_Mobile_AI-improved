@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "e02747c6befc2b38d876d71517564c93a1612498470e0aaa9cb996acd67ef675"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "44a7ebfca3ff18325a2e4e3cbab82e76b118cb0da3a5553aaf536632ef9d82a8"
+    val sourceDigest: String = "46767aa3dc7ba2803858ff343e140f9ea49b156ef623f702d51627840bcc8804"
     val fileCount: Int = 3764
-    val lineCount: Int = 663841
+    val lineCount: Int = 663848
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -32,7 +32,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 121, 29153),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 5045),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
-        AppAuditSourceArea("model_providers", "Model providers and adapters", 78, 11132),
+        AppAuditSourceArea("model_providers", "Model providers and adapters", 78, 11139),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 42, 4322),
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15238),
         AppAuditSourceArea("gateway_client", "Android gateway client", 42, 7566),

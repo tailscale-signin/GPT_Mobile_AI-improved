@@ -56,6 +56,31 @@ class GeminiAdaptiveEffortTest {
         assertNull(budget(applyOutputAllowance(source, "GOOGLE", 4096)))
     }
 
+    @Test fun malformedOwnedBudgetsCannotBecomePositiveOptionalReasoning() {
+        fun wire(fields: String) = Json.parseToJsonElement(
+            """{"generationConfig":{"thinkingConfig":{"includeThoughts":true,$fields}}}"""
+        ) as JsonObject
+        fun budget(root: JsonObject) = ((root["generationConfig"] as JsonObject)["thinkingConfig"] as JsonObject)["thinkingBudget"]
+        for (invalid in listOf("\"0\"", "null", "true", "-2", "1", "511", "512.5", "{}")) {
+            val root = wire("\"thinkingBudget\":$invalid")
+            val error = runCatching { applyOutputAllowance(root, "GOOGLE", 4096, 8192) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertTrue(error?.message.orEmpty().contains("GEMINI_ADAPTIVE_BUDGET_INVALID"))
+            assertEquals(budget(root), budget(applyOutputAllowance(root, "GOOGLE", 4096)))
+        }
+        val mixed = wire("\"thinkingBudget\":0,\"thinkingLevel\":\"LOW\"")
+        val error = runCatching { applyOutputAllowance(mixed, "GOOGLE", 4096, 8192) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("GEMINI_ADAPTIVE_CONTROLS_CONFLICT"))
+        assertEquals(JsonPrimitive(2048), budget(applyOutputAllowance(wire("\"thinkingBudget\":-1"), "GOOGLE", 4096, 8192)))
+        for (zero in listOf("0", "-0")) {
+            val root = wire("\"thinkingBudget\":$zero")
+            assertEquals(budget(root), budget(applyOutputAllowance(root, "GOOGLE", 4096, 8192)))
+        }
+        val level = wire("\"thinkingLevel\":\"LOW\"")
+        assertNull(budget(applyOutputAllowance(level, "GOOGLE", 4096, 8192)))
+    }
+
     @Test fun explicitOnCannotSilentlyBecomeZeroAfterFinalOutputAdmission() {
         val source = Json.parseToJsonElement(
             """{"generationConfig":{"thinkingConfig":{"includeThoughts":true},"responseJsonSchema":{"type":"object"}},"tools":[]}"""

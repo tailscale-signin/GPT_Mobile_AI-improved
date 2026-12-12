@@ -19,7 +19,7 @@ def tools(job):
         'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence',
         'agent_status', 'agent_events', 'agent_artifacts', 'agent_import', 'requirements', 'skills', 'skill', 'workflow_step',
         'workflow_batch', 'workflow_batch_status', 'workflow_batch_step', 'progress', 'revert_preview',
-        'compile_module', 'lint_changed_files', 'check_patch'}
+        'compile_module', 'lint_changed_files', 'check_patch', 'github_surface', 'repository_assets'}
     return {'profile': 'default', 'actions': sorted(actions), 'missing_tools': [],
             'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
 
@@ -45,6 +45,17 @@ def instruction(job):
         'read takes path, start_line and line_count (1–200). Read exact cited ranges before editing, including every incomplete applicable instruction. '
         'instructions with paths loads path-specific conventions. Use hunks:[{start_line:1,old:exact old text,new:replacement}] for repeated anchors. ')
     add({'checks'}, 'checks lists approved checks. ')
+    add({'repository_assets'},
+        'repository_assets with operation inventory discovers exact-source submodules, LFS declarations and dependency manifests. '
+        'Use operation submodules to reconcile gitlinks with .gitmodules; lfs_attributes/lfs_configuration/manifest inspect an observed path; '
+        'lfs_pointer inspects one observed source file for an object identifier and size. Continue with next_offset as offset. '
+        'External content is never fetched or executed. Attribute rules are lexical observations; manifest coverage and unresolved specifications stay explicit. ')
+    add({'github_surface'},
+        'github_surface with operation capabilities advertises named read-only GitHub inspections for this repository. '
+        'Select an advertised operation, unique capture_id and any required identifier; follow its exact next_cursor as cursor with the same arguments. '
+        'Retained result_ref contains every projected row when the preview is bounded; use next_result_offset as result_offset with that same page cursor to read the rest. '
+        'Pagination completeness is not an atomic snapshot or acceptance proof. '
+        'A missing or denied security capability is unavailable, never an empty alert inventory. ')
     add({'discover_tests'},
         'discover_tests lists cases and approved_check_indices; page its exact next_cursor as cursor, including within large files. ')
     add({'check'},

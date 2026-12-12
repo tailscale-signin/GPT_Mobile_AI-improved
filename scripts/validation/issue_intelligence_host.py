@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Execute whole issue-intelligence owners and the real inspection routes against test transports.
+
+This scope excludes Android networking, authorization and durable task acceptance.
+Unused commit and branch-policy boundaries throw if invoked. Cursor hashing and URL
+encoding are copied verbatim from the current production owners and hash-bound.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--dependencies", type=Path, action="append", required=True)
+    args = parser.parse_args()
+    root = args.repo.resolve()
+    output = args.out.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    sources = output / "sources"
+    sources.mkdir(exist_ok=True)
+    base = root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github"
+    test = root / "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github"
+    names = [
+        "kotlin-compiler-embeddable-2.4.20.jar", "kotlin-stdlib-2.4.20.jar",
+        "kotlin-reflect-1.6.10.jar", "kotlin-script-runtime-2.4.20.jar",
+        "kotlinx-coroutines-core-jvm-1.11.0.jar", "kotlinx-serialization-core-jvm-1.11.0.jar",
+        "kotlinx-serialization-json-jvm-1.11.0.jar", "annotations-23.0.0.jar",
+        "junit-4.13.2.jar", "hamcrest-core-1.3.jar",
+    ]
+    jars = []
+    for name in names:
+        matches = [match for directory in args.dependencies for match in directory.rglob(name)]
+        if not matches:
+            raise SystemExit(f"Missing pinned dependency: {name}")
+        jars.append(matches[0].resolve())
+    cp = ":".join(map(str, jars))
+    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery"]]
+    files += [test / f"{name}.kt" for name in ["GitHubIssueTriageTest", "GitHubIssueIntelligenceTest"]]
+    slices = []
+
+    def line(filename, marker):
+        path = base / filename
+        matches = [row for row in path.read_text().splitlines() if marker in row]
+        if len(matches) != 1:
+            raise SystemExit(f"Ambiguous source declaration: {filename} {marker}")
+        slices.append((path, matches[0]))
+        return matches[0]
+
+    boundaries = """package dev.chungjungsoo.gptmobile.data.github
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import kotlinx.serialization.json.*
+internal object GitHubWorkspaceClient {
+""" + line("GitHubWorkspaceClient.kt", "fun segment(value:") + "\n}\n"
+    boundaries += "internal object GitHubRepositoryStateStore {\n" + line("GitHubRepositoryStateStore.kt", "fun digest(value:") + "\n}\n"
+    boundaries += """internal class GitHubRequestRejected(val status: Int): Exception() {
+    fun policyObservationFor(path: String): JsonObject? = error("Unused HTTP policy failure boundary")
+}
+internal object GitHubStatusPolicyEvidence {
+    fun completeRuleRows(value: JsonObject): Boolean = error("Unused branch-policy boundary")
+}
+internal object GitHubCommitDetail {
+    fun present(value: JsonObject, page: Int, perPage: Int, includePatches: Boolean): JsonObject = error("Unused commit boundary")
+}
+"""
+    port = sources / "InspectionBoundaries.kt"
+    port.write_text(boundaries)
+    contract = base / "GitHubApiContract.kt"
+    failure = "internal class GitHubApiContractFailure" + contract.read_text().split("internal class GitHubApiContractFailure", 1)[1]
+    slices.append((contract, failure))
+    failure_file = sources / "ContractFailure.kt"
+    failure_file.write_text("package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n" + failure)
+    compiled_files = files + [port, failure_file]
+    digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    receipt = {
+        "scope": __doc__,
+        "source_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
+        "source_sha256": {str(path.relative_to(root)): digest(path) for path in files},
+        "declaration_slices": [{"path": str(path.relative_to(root)), "source_sha256": digest(path), "declaration_sha256": hashlib.sha256(code.encode()).hexdigest()} for path, code in slices],
+        "ports": {"InspectionBoundaries.kt": boundaries},
+        "dependencies": {path.name: digest(path) for path in jars},
+    }
+    compiled = subprocess.run([
+        "java", "-Xmx512m", "-cp", cp, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-classpath", cp,
+        "-d", str(output / "tests.jar"), *map(str, compiled_files),
+    ], capture_output=True, text=True)
+    (output / "compile.log").write_text(compiled.stdout + compiled.stderr)
+    receipt["compile_exit"] = compiled.returncode
+    tested = None
+    if compiled.returncode == 0:
+        tested = subprocess.run([
+            "java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + cp, "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest",
+        ], capture_output=True, text=True)
+    receipt["junit_exit"] = tested.returncode if tested else None
+    logs = tested.stdout + tested.stderr if tested else compiled.stdout + compiled.stderr
+    (output / "junit.log").write_text(logs)
+    (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print(logs)
+    return compiled.returncode or (tested.returncode if tested else 1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

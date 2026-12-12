@@ -64,8 +64,8 @@ def expanded_budget(maximum, files, required):
     return limit
 
 
-def save(db, namespace, snapshot, maximum, retained=None):
-    """Insert only new immutable fragments; caller commits root and summary too."""
+def save(db, namespace, snapshot, maximum, retained=None, *, replace_existing=False):
+    """Reuse authenticated fragments; explicit repair can replace fresh matches."""
     schema(db)
     existing = {key: (size, stored) for key, size, stored in db.execute(
         'SELECT digest,byte_length,length(CAST(payload AS BLOB)) FROM code_graph_fragments WHERE scope=?', (namespace,))}
@@ -74,15 +74,16 @@ def save(db, namespace, snapshot, maximum, retained=None):
     total = len(encoded(metadata).encode()) + len(',"fragments":{}')
     limit = maximum
     stored_bytes = 0
-    inserted, written = 0, 0
+    inserted, replaced, written = 0, 0, 0
     writer = None
     for path, fragment in snapshot['fragments'].items():
         if path not in snapshot['manifest']:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
         blob = snapshot['manifest'][path]['sha']
         authenticated = retained.get(path) if retained else None
-        if (authenticated is not None and authenticated[0] is fragment and authenticated[1] == blob
-                and authenticated[2]['digest'] in existing):
+        reusable = (authenticated is not None and authenticated[0] is fragment and authenticated[1] == blob
+                    and authenticated[2]['digest'] in existing)
+        if reusable:
             descriptor = authenticated[2]
         else:
             compact_fragment(fragment)
@@ -97,7 +98,7 @@ def save(db, namespace, snapshot, maximum, retained=None):
             raise IndexFailure('INDEX_STORAGE_CAPACITY')
         if total > limit:
             limit = expanded_budget(maximum, len(snapshot['manifest']), total)
-        if key in existing:
+        if key in existing and (not replace_existing or reusable):
             size, stored = existing[key]
             if size != length:
                 raise IndexFailure('INDEX_STORAGE_INTEGRITY')
@@ -106,10 +107,13 @@ def save(db, namespace, snapshot, maximum, retained=None):
         if writer is None:
             writer = EngineeringCipher.records(db, create=True)
         payload = writer.encrypt('graph-fragment:' + namespace + ':' + key, packed(raw))
-        db.execute('INSERT INTO code_graph_fragments VALUES(?,?,?,?)', (namespace, key, len(raw), payload))
+        db.execute('INSERT INTO code_graph_fragments VALUES(?,?,?,?) '
+                   'ON CONFLICT(scope,digest) DO UPDATE SET byte_length=excluded.byte_length,payload=excluded.payload',
+                   (namespace, key, len(raw), payload))
+        replaced += int(key in existing)
+        inserted += int(key not in existing)
         existing[key] = len(raw), len(payload)
         stored_bytes += len(payload)
-        inserted += 1
         written += len(payload.encode())
     root = {'storage_version': 2, 'snapshot': metadata, 'fragment_refs': descriptors}
     raw_root = encoded(root).encode()
@@ -123,7 +127,7 @@ def save(db, namespace, snapshot, maximum, retained=None):
     db.executemany('INSERT INTO code_graph_fragment_refs VALUES(?,?,?)',
                    [(namespace, snapshot['sha'], key) for key in current - prior])
     return packed(raw_root), {'format': 'ENCRYPTED_FRAGMENTS_V2', 'inserted_fragments': inserted,
-                              'reused_fragments': len(descriptors) - inserted, 'fragment_write_bytes': written,
+                              'replaced_fragments': replaced, 'reused_fragments': len(descriptors) - inserted - replaced, 'fragment_write_bytes': written,
                               'root_bytes': len(raw_root), 'logical_bytes': total, 'encrypted_fragment_bytes': stored_bytes}
 
 

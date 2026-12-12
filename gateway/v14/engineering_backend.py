@@ -42,6 +42,18 @@ from v14 import github_collection, engineering_ci_failure
 logger = logging.getLogger(__name__)
 
 
+def is_graphql_read(path, method, body):
+    """Conservatively recognize explicit query documents, never mutation facades."""
+    if (path != '/graphql' or method != 'POST' or not isinstance(body, dict)
+            or set(body) - {'query', 'variables', 'operationName'} or not isinstance(body.get('query'), str)):
+        return False
+    # Remove strings and comments before inspecting operation keywords. A query
+    # plus a second mutation is not a read, even when operationName selects it.
+    document = re.sub(r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\])*"|#[^\r\n]*', '', body['query'])
+    return bool(re.match(r'\s*query(?:\s|[({])', document) and
+                not re.search(r'\b(?:mutation|subscription)\b', document))
+
+
 def blob_sha(text):
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
     return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -157,6 +169,8 @@ def prepare_changes(proposal, files, tree, *, head_sha=None):
                 continue
         result.append({'path': path, 'expected_blob_sha': expected, 'content': content,
                        'mode': tree.get(path, {}).get('mode', '100644')})
+    from v14.engineering_secret_scan import require_safe_publication
+    require_safe_publication(result, proposal.get('summary'))
     return result
 
 
@@ -382,12 +396,15 @@ class GitHubEngineeringBackend:
                     logger.warning('Unable to retain GitHub auxiliary request evidence')
 
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
-            expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None,
+            expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None, result_projection=None,
             physical_observer=None):
-        if read_only and (method not in {'GET', 'HEAD'} or body is not None):
+        graphql_read = is_graphql_read(path, method, body)
+        mutating = method not in {'GET', 'HEAD'} and not graphql_read
+        if read_only and (mutating or body is not None and not graphql_read):
             raise PermissionError('Read-only GitHub access cannot dispatch a mutation')
+        if result_projection is not None and (mutating or not callable(result_projection) or text):
+            raise ValueError('A result projection requires a structured read-only GitHub operation')
         started = time.monotonic()
-        mutating = method not in {'GET', 'HEAD'} and not (path == '/graphql' and isinstance(body, dict) and str(body.get('query', '')).lstrip().startswith(('query(', 'query ')))
         job_actor = job.get('data', {}).get('actor_id') if job else None
         if expected_actor is not None:
             if type(expected_actor) is not int or expected_actor <= 0:
@@ -410,6 +427,14 @@ class GitHubEngineeringBackend:
 
         def recorded(value, status, success):
             nonlocal response_recorded, physical_recorded
+            if result_projection is not None:
+                # Security collections can contain credentials, webhook payloads
+                # and arbitrary diagnostic bodies. Apply the internal reviewed
+                # projection before evidence persistence or model delivery.
+                value = result_projection(value) if success else {
+                    'http_status': status, 'error': 'GITHUB_READ_UNAVAILABLE',
+                    **{key: value[key] for key in ('transport_error', 'response_error')
+                       if isinstance(value, dict) and key in value}}
             response_recorded = True
             if text and isinstance(value, str) and path.endswith('/logs'):
                 value = engineering_ci_failure.log_excerpt(value)
@@ -1439,6 +1464,11 @@ class GitHubEngineeringBackend:
                 raise ValueError('Exact patch has no passing isolated validation receipt')
             if validation.get('scope', 'complete') != 'complete':
                 raise ValueError('Exploratory checks cannot authorize publication')
+            # Recheck retained/native/hook-generated candidates at the actual
+            # upload boundary; a model review or old scan cannot authorize bytes.
+            from v14.engineering_secret_scan import require_safe_publication
+            secret_scan = require_safe_publication(data['changes'], data['summary'])
+            secret_scan['patch_identity'] = validation['patch_identity']
             current = self.ref(job, job['request']['branch'])
             if current is not None and current != data['head_sha']:
                 raise ValueError('Working branch moved before publication')
@@ -1465,7 +1495,8 @@ class GitHubEngineeringBackend:
                 self.api(root + '/git/refs/heads/' + quote(job['request']['branch'], safe=''), 'PATCH', {'sha': commit['sha'], 'force': False}, job)
             if self.ref(job, job['request']['branch']) != commit['sha']:
                 raise ValueError('Published head was not confirmed')
-            return {'head_sha': commit['sha'], 'commits': data.get('commits', []) + [commit['sha']]}
+            return {'head_sha': commit['sha'], 'commits': data.get('commits', []) + [commit['sha']],
+                    'generated_secret_scan': secret_scan}
         if phase == 'OPEN_PR':
             retained = self.find_pr(job)
             if retained:

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pull_request": 2651,
+  "delivery_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "904664ff1b8b04a4a67ea51f2cc4f1fa2df10a4e",
+  "working_branch": "work/gateway20-completion-dec11",
+  "intent": "Complete the remaining Gateway 20 / Intelligence Engine 10 requirements, preserve concurrent work, qualify the integrated candidate, merge only after current required checks and policies pass, qualify merged main, and verify publication.",
+  "state": "DRAFT_CANDIDATE_READY_QUALIFICATION_BLOCKED",
+  "starting_progress": {
+    "implementation_identified": 207,
+    "partial": 193,
+    "total_requirements": 400,
+    "historical_scenarios_passed": 11,
+    "total_mandatory_scenarios": 18
+  },
+  "workstreams": [
+    "Intent compilation, planning, issue intelligence and overlapping tool facades",
+    "GitHub API collections and expanded repository capabilities",
+    "Durable persistence, recovery, security and runtime integration",
+    "Current-head CI, mandatory qualification and release evidence"
+  ],
+  "observed_limits": [
+    "No Android device is attached to the available adb transport.",
+    "Existing bounded untrusted-data host qualification does not establish a complete successful model task.",
+    "Historical scenario receipts do not qualify a changed integrated candidate."
+  ],
+  "merge_verified": false,
+  "publication_verified": false,
+  "observed_remote_head": "94766bec7fe67b0d60a24d3a435dbb73933848a4",
+  "preserved_remote_commits": [
+    "01d0bd7a3887817ad94f2bde4c98cb4aa7574bb6",
+    "eeaee1ca7ee6deb9e40b5ce5495e1edc27a913eb",
+    "d88721f87623867b80c8a12a9f32cfd53ec91780",
+    "c858f2f23d659719fb773dff26e11ec7e4975db1",
+    "61d60b7f0fac6d4388155055b40b846b5f91a7a8",
+    "03612bd9c2e35912793a9eaa962e43091f8ffb23",
+    "d98e831bf078ace8db199cbd8a0861a02ff105d1",
+    "4b0d168b7981edc7777f4e2ee923d92619fae23a",
+    "6c2c0b3a9f2b19a39fc45378fe330b0ca5d9a5e6",
+    "b821df2990efb729bef3955a786de3aa55ad16d8",
+    "92d9aff5a83bb5ca84067fcd2a9ea96251e09163",
+    "4a4e2aac0ee6ea44cebee474a0e85e5987071fb5",
+    "da18c1950321b2fb16b08587e6f28b1111eb6bcb",
+    "0d419ca4f85bee7b2db02002454f419348f380a5",
+    "783a021fe11fd17b541dcec4c59a8b3945666199",
+    "30dccc318e169a6792c4bcfd269f7945eed87926",
+    "11fb4549b2f4d62bf39511b4a934afa428f89e33",
+    "8872421ae8247a76290c69531118e933dc343872",
+    "a31309c5c546a1677384fb090d615ac74779ce59",
+    "94766bec7fe67b0d60a24d3a435dbb73933848a4"
+  ],
+  "implemented_in_this_candidate": [
+    "Encrypted incremental changed-block backup and verified parent-chain restore",
+    "Encrypted atomic ownership transition history and bounded owner-authorized reads",
+    "Atomic journal compatibility checks and migration",
+    "Explicit verified-source reconstruction of corrupt derived graph indexes",
+    "Exact generated-candidate secret scanning before Git publication",
+    "Named REST/GraphQL GitHub inspection surfaces with protected captures",
+    "Account-bound organization repository discovery and saved-result reuse",
+    "Pinned submodule, LFS and static dependency discovery with private URL projection",
+    "Issue investigation queues, explicit repair-only scope, planner and acceptance corrections",
+    "Unique authorized tool alias resolution preserving explicit connection suffixes",
+    "Stateless GitHub token format handling, complete token redaction, memory exclusion and generated-credential admission",
+    "Guarded native milestone and issue dependency management through the existing persistent mutation journal, exact approval and qualified pagination owners"
+  ],
+  "remaining_work": [
+    "178 requirements remain partial in the reviewed ledger; broader implementation is still required",
+    "Seven mandatory scenario outcomes remain unqualified; historical passes do not qualify this changed candidate",
+    "Full Android compilation and native facade/approval integration remain blocked by unknown cgroup headroom and insufficient observed RAM under the unchanged 8,960 MiB gate.",
+    "Exact pushed-head required CI, review policies, main qualification and signed publication remain outstanding"
+  ],
+  "validation_boundary": "Complete canonical Gateway selection after graph integration: 2971 passed, 40 skipped, 7 browser passed, 661 source inputs unchanged. Full authentication service: 277 passed. Canonical host fast: 1410 passed, 7 skipped. Scoped JVM populations: 52 original+20 token+27 management+26 refreshed memory;11 management reruns overlap the original population and 9 original issue-intelligence bindings remain historical. All 79 changed Kotlin files pass pinned ktlint. Full Android admission remains UNKNOWN under the 8,960 MiB requirement; no new mandatory scenario or release qualification.",
+  "current_progress": {
+    "implementation_identified": 222,
+    "partial": 178,
+    "requirements_with_evidence": 204,
+    "host_evidence_records": 512,
+    "components": 121,
+    "new_mandatory_scenario_passes": 0,
+    "current_host_evidence_records": 503,
+    "historical_host_evidence_records": 9
+  },
+  "active_followups": [
+    "Durable managed-host credential suspension under development in an isolated worktree",
+    "Read back exact pushed tree and required CI without treating a draft checkpoint as release qualification"
+  ]
+}

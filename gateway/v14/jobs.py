@@ -1,10 +1,11 @@
 """Terminal-state guard and explicit locally approved legacy ownership migration."""
 import json
+import math
 from copy import deepcopy
 import re
 from collections import deque
 import time
-from v14.journal import preflight, record_schema, schema_version
+from v14.journal import JOURNAL_TABLES, journal_columns, preflight, record_schema, schema_version
 from gateway_v13_runtime import GatewayContractError
 
 TERMINAL = {"completed", "failed", "cancelled", "canceled", "interrupted"}
@@ -311,42 +312,35 @@ def upgrade_legacy_journal(conn):
     existing journal. Run before its cleanup/recovery, in one rollbackable
     transaction. Unknown core schemas fail closed rather than discarding data.
     """
-    schemas = {
-        "gateway_jobs": ({"job_id", "public_json", "result_json", "status", "updated_at"},
-                         ("created_at", "finished_at"), "public_json"),
-        "gateway_events": ({"job_id", "sequence", "event_json"}, ("created_at",), "event_json"),
-    }
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         version = schema_version(conn)
-        for table, (required, optional, payload_column) in schemas.items():
-            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for table, specification in JOURNAL_TABLES.items():
+            columns = journal_columns(conn, table, legacy=not version)
             if not columns:
-                continue  # The retained initializer creates new tables.
-            if not required.issubset(columns):
-                raise ValueError(f"Unsupported {table} schema: missing {', '.join(sorted(required - columns))}")
-            missing = [column for column in optional if column not in columns]
-            if version and missing:
-                raise ValueError('Versioned journal schema does not match its declared version')
+                if version:
+                    raise ValueError('Versioned journal is missing a declared core table')
+                # Publish the version and both core tables atomically, including
+                # a brand-new database interrupted before runtime restoration.
+                conn.execute(specification['create'])
+                continue
+            missing = [column for column in specification['legacy_optional'] if column not in columns]
             for column in missing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} REAL")
             if not missing:
                 continue
-            keys = ("job_id", "sequence") if table == "gateway_events" else ("job_id",)
-            rows = conn.execute(f"SELECT {', '.join(keys)}, {payload_column} FROM {table}").fetchall()
-            for row in rows:
-                try:
-                    payload = json.loads(row[len(keys)] or "{}")
-                except (ValueError, TypeError):
-                    continue
-                if not isinstance(payload, dict):
-                    continue
-                for column in missing:
-                    value = payload.get(column)
-                    if isinstance(value, (int, float)) and not isinstance(value, bool):
-                        where = " AND ".join(f"{key}=?" for key in keys)
-                        conn.execute(f"UPDATE {table} SET {column}=? WHERE {where}",
-                                     (value, *[row[i] for i in range(len(keys))]))
+            keys, payload = specification['key'], specification['payload']
+            # Extract only scalar timestamps in SQLite. Never load retained
+            # prompts/results for every historical job into Python at startup.
+            expressions = [f"CASE WHEN json_valid({payload}) THEN CASE WHEN json_type({payload}, '$.{column}') "
+                           f"IN ('integer','real') THEN json_extract({payload}, '$.{column}') END END" for column in missing]
+            cursor = conn.execute(f"SELECT {', '.join([*keys, *expressions])} FROM {table}")
+            while rows := cursor.fetchmany(256):
+                for index, column in enumerate(missing, len(keys)):
+                    updates = [(row[index], *row[:len(keys)]) for row in rows
+                               if isinstance(row[index], (int, float)) and math.isfinite(row[index])]
+                    where = ' AND '.join(f'{key}=?' for key in keys)
+                    conn.executemany(f'UPDATE {table} SET {column}=? WHERE {where}', updates)
         record_schema(conn)
 
 

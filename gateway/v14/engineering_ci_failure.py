@@ -11,7 +11,7 @@ from v14.github_api_governor import GitHubApiGovernor
 
 
 FAILED = {'failure', 'timed_out', 'action_required', 'startup_failure', 'cancelled'}
-CREDENTIAL = re.compile(r'(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)', re.I)
+CREDENTIAL = re.compile(r'(?:ghs_[A-Za-z0-9._-]+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)', re.I)
 
 
 def log_excerpt(value):

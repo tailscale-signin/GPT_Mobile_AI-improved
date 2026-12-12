@@ -1,0 +1,21 @@
+{
+  "observed_remote_source": "30dccc318e169a6792c4bcfd269f7945eed87926",
+  "workflow_run": 48918465813,
+  "job": 150451358809,
+  "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48918465813/job/150451358809",
+  "observed_failure": "AdaptiveWebSearch.kt:206:72: Newline expected before operand in multiline condition (standard:condition-wrapping)",
+  "changed_source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+  "before_sha256": "5f88188812868216c29babf3801c4d9041d5115019dbb9a22577ef553c8cd467",
+  "after_sha256": "1ac347ca0b6b9fffeba0b55895597d8da6344c5134531c1d03f16b89a3909cd1",
+  "formatter_version": "ktlint1.3.1",
+  "formatter_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+  "format_exit": 0,
+  "check_exit": 0,
+  "checked_source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "1ac347ca0b6b9fffeba0b55895597d8da6344c5134531c1d03f16b89a3909cd1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt": "6bff8f44c6e34aa20999013073e298c291f44aa68f1475984e3f9d9751de15dd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt": "de3f76373341ac87d74d8264571b6f75c550f5e6972fc7628f89b45ce7f01e99",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt": "9547717109a3fbcdf2f8a72398a45b5089745904d2fb085af819475838fde878"
+  },
+  "scope": "Formatting-only correction and pinned formatter verification. Does not claim full Android behavior or fresh hosted CI success."
+}

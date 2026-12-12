@@ -292,7 +292,7 @@ SAFE_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_$]{0,63}")
 SAFE_ATTACHMENT_NAME = re.compile(r"[^\x00-\x1f\x7f]{1,100}")
 SAFE_ATTACHMENT_HASH = re.compile(r"[a-f0-9]{64}")
 SECRET = re.compile(
-    r"(?i)\b(?:bearer\s+[^\s,;]+|(?:gh[pousr]_|github_pat_|sk-|hf_|xox[baprs]-)[a-z0-9_-]{8,}"
+    r"(?i)\b(?:bearer\s+[^\s,;]+|ghs_[a-z0-9._-]+|(?:gh[pousr]_|github_pat_|sk-|hf_|xox[baprs]-)[a-z0-9_-]{8,}"
     r"|(?:authorization|api[_ -]?key|password|(?:access|refresh)[_ -]?token|client[_ -]?secret)\s*[:=]\s*[^\s,;]+)"
 )
 RETRY_LEASE = 120

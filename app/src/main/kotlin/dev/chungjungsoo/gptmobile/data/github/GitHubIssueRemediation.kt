@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntent.WorkKind
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,75 +16,23 @@ internal object GitHubIssueRemediation {
     private const val SCHEMA = "github.issue-remediation-cohort.v1"
     private const val MAX_ISSUES = 256
     const val INVENTORY_REQUIREMENT = "Freeze the complete observed open-issue cohort before reporting this bulk repair complete"
-    private val bulk = Regex("(?i)(?:the\\s+)?(?:all|every|each|open|remaining|repository)\\s+(?:[a-z-]+\\s+){0,2}issues?\\b")
-    private val command = Regex("(?im)(?:^|[.!?;\\n,]|\\band(?:\\s+then)?|\\bthen|\\balso)\\s*(?:please\\s+)?(?:(?:can|could|would|will) you (?:please )?|i (?:want|need|would like) you to )?((?:fix|repair|resolve|close)(?:\\s+(?:(?:and|then)\\s+)*(?:fix|repair|resolve|close))*)\\s+")
-    private val pronoun = Regex("(?i)^(?:them(?:\\s+all)?|all(?:\\s+of\\s+them)?)\\b")
-    private val quoted = Regex("(?s)```.*?(?:```|\\z)|~~~.*?(?:~~~|\\z)|`[^`\\r\\n]*`|\"[^\"\\r\\n]*\"|“[^”]*”|‘[^’]*’|(?<![\\p{L}\\p{N}])'[^'\\r\\n]*'|(?m)^\\s*>[^\\r\\n]*")
-    private val repairVerb = Regex("(?i)\\b(?:fix|repair|resolve)\\b")
-    private val conditionalRepair = Regex("(?i)^\\s*,?\\s*(?:only\\s+)?(?:once|after|when)\\s+(?:(?:(?:they|these(?:\\s+issues?)?|those(?:\\s+issues?)?|the\\s+issues?)\\s+(?:are|is|have\\s+been|has\\s+been)\\s+)?(?:fixed|repaired|resolved)|(?:(?:you|we)\\s+)?(?:fix(?:ing)?|repair(?:ing)?|resolv(?:e|ing))\\s+(?:them(?:\\s+all)?|all\\s+of\\s+them|(?:the\\s+)?(?:issues?|(?:all|every|each|open|remaining)\\s+(?:open\\s+)?issues?)))\\b(?=\\s*(?:$|[.!?,;]|and\\b|then\\b))")
-    private const val REPOSITORY_QUALIFIER = "\\s+(?:in|on|for)\\s+(?:(?:repository\\s+)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)|(?:the|this|our|my|current|selected)\\s+(?:github\\s+)?repo(?:sitory)?\\b)"
-    private val repositoryQualifier = Regex("(?i)^$REPOSITORY_QUALIFIER")
-    private val issueClause = Regex("(?i)^\\s*(?:please\\s+)?(?:(?:can|could|would|will) you (?:please )?|i (?:want|need|would like) you to )?((?:review|inspect|examine|list|fix|repair|resolve|close)(?:\\s+(?:(?:and|then)\\s+)*(?:review|inspect|examine|list|fix|repair|resolve|close))*)\\s+((?:the\\s+)?(?:(?:all|every|each)(?:\\s+(?:open|remaining))?|open|remaining|repository)\\s+issues?\\b|them(?:\\s+all)?\\b|all(?:\\s+of\\s+them)?\\b)(?:$REPOSITORY_QUALIFIER)?")
-    private val issueSeparator = Regex("(?i)^(?:\\s*[,;.]?\\s*(?:and(?:\\s+then)?|then|also)\\s+|\\s*[,;.\\n]\\s*)")
-
-    private enum class WorkKind { REPAIR_AND_CLOSE, CLOSURE_ONLY }
-
     data class Context(val cohort: JsonObject, val previous: List<JsonObject> = emptyList()) {
         val groups: List<JsonObject> get() = (cohort["groups"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 
         // Older snapshots retain their original repair obligations.
         val closureOnly: Boolean get() = cohort["work_kind"] == JsonPrimitive(WorkKind.CLOSURE_ONLY.name)
+        val closureRequired: Boolean get() = cohort["work_kind"] != JsonPrimitive(WorkKind.REPAIR_ONLY.name)
     }
 
     fun requested(task: String): Boolean = workKind(task) != null
 
-    private fun workKind(task: String): WorkKind? {
-        val request = GitHubTaskContinuity.request(task).replace(quoted, " ")
-        val directives = command.findAll(request).filter { found ->
-            val objectText = request.substring(found.range.last + 1)
-            bulk.find(objectText)?.range?.first == 0 ||
-                pronoun.containsMatchIn(objectText) &&
-                bulk.containsMatchIn(request.substring(0, found.range.first))
-        }.toList()
-        if (directives.isEmpty()) return null
-        val repair = directives.any { directive ->
-            if (repairVerb.containsMatchIn(directive.groupValues[1])) return@any true
-            val objectText = request.substring(directive.range.last + 1)
-            val target = bulk.find(objectText)?.takeIf { it.range.first == 0 } ?: pronoun.find(objectText) ?: return@any false
-            val qualifiedTail = objectText.substring(target.range.last + 1)
-            val tail = repositoryQualifier.find(qualifiedTail)?.let { qualifiedTail.substring(it.range.last + 1) } ?: qualifiedTail
-            // The condition must immediately qualify these issues. A later fix
-            // of an unrelated file, or quoted example text, is not repair intent.
-            conditionalRepair.containsMatchIn(tail.take(512))
-        }
-        return if (repair) WorkKind.REPAIR_AND_CLOSE else WorkKind.CLOSURE_ONLY
-    }
+    fun repairsRequested(task: String): Boolean = workKind(task) in setOf(WorkKind.REPAIR_AND_CLOSE, WorkKind.REPAIR_ONLY)
 
-    /** Consume the whole obligation; extra criteria or conditions cannot inherit issue-only acceptance. */
-    fun issueOnlyObligation(requirement: String, repository: String): Boolean {
-        var remaining = GitHubTaskContinuity.request(requirement).trim().removePrefix("- ").trimEnd('.', '!', '?').trim()
-        var issueTarget = false
-        var action = false
-        while (remaining.isNotBlank()) {
-            val clause = issueClause.find(remaining) ?: return false
-            val target = clause.groupValues[2]
-            if (Regex("(?i)\\bissues?$").containsMatchIn(target)) {
-                issueTarget = true
-            } else if (!issueTarget) {
-                return false
-            }
-            if (clause.groupValues[3].isNotBlank() && !repository.equals(clause.groupValues[3], true)) return false
-            val clauseAction = Regex("(?i)\\b(?:fix|repair|resolve|close)\\b").containsMatchIn(clause.groupValues[1])
-            action = action || clauseAction
-            remaining = remaining.substring(clause.range.last + 1)
-            if (clauseAction) conditionalRepair.find(remaining)?.let { remaining = remaining.substring(it.range.last + 1) }
-            if (remaining.isBlank()) return issueTarget && action
-            val separator = issueSeparator.find(remaining) ?: return false
-            remaining = remaining.substring(separator.range.last + 1)
-            if (remaining.isBlank()) return false
-        }
-        return false
-    }
+    fun closureRequested(task: String): Boolean = workKind(task) in setOf(WorkKind.REPAIR_AND_CLOSE, WorkKind.CLOSURE_ONLY)
+
+    private fun workKind(task: String) = GitHubIssueIntent.kind(task)
+
+    fun issueOnlyObligation(requirement: String, repository: String): Boolean = GitHubIssueIntent.issueOnlyObligation(requirement, repository)
 
     /** A fresh, unfiltered, single-page empty inventory can answer an issue-only repair directly. */
     fun emptyIntakeReport(
@@ -167,7 +116,7 @@ internal object GitHubIssueRemediation {
             cohort["binding"] == JsonPrimitive(binding) &&
             cohort["repository"] == JsonPrimitive(repository) &&
             cohort["request_digest"] == JsonPrimitive(GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task))) &&
-            (cohort["work_kind"] == null || cohort["work_kind"] == workKind(task)?.let { JsonPrimitive(it.name) }) &&
+            matchingWorkKind(cohort, task) &&
             (cohort["groups"] as? JsonArray)?.let { groups ->
                 groups.size <= MAX_ISSUES &&
                     groups.all { row ->
@@ -175,6 +124,12 @@ internal object GitHubIssueRemediation {
                     } &&
                     groups.map { (it as JsonObject)["id"] }.distinct().size == groups.size
             } == true
+
+    private fun matchingWorkKind(cohort: JsonObject, task: String): Boolean {
+        val current = workKind(task) ?: return false
+        val saved = cohort["work_kind"] ?: return current != WorkKind.REPAIR_ONLY
+        return saved == JsonPrimitive(current.name)
+    }
 
     /** Complete page chains only; a later refresh cannot extend or shrink the accepted cohort. */
     fun freeze(task: String, binding: String, repository: String, receipts: Map<String, JsonObject>): JsonObject? {
@@ -266,6 +221,8 @@ internal object GitHubIssueRemediation {
 
     fun requirement(group: JsonObject, context: Context): String = if (context.closureOnly) {
         "Close issue #${number(group["issue_number"])} in ${context.cohort.text("repository")} and verify its final state."
+    } else if (!context.closureRequired) {
+        "Repair issue #${number(group["issue_number"])} in ${context.cohort.text("repository")}: diagnose the report, publish a fix or targeted diagnostic improvement, and verify tests at that revision. Issue closure is excluded by the accepted request."
     } else {
         "Resolve issue #${number(group["issue_number"])} in ${context.cohort.text("repository")}: diagnose the report, publish a fix or targeted diagnostic improvement, verify tests at that revision, and verify closure."
     }
@@ -304,7 +261,16 @@ internal object GitHubIssueRemediation {
         }
         val incomplete = rows.firstOrNull { it["acceptance_state"] != JsonPrimitive(GitHubAcceptanceLedger.State.PASS.name) }
         return if (incomplete == null) {
-            GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, if (context.closureOnly) "Every issue in the frozen cohort has an authorized guarded closure and a verified subsequent live readback" else "Every frozen issue has verified diagnosis, change, tests and closure")
+            GitHubRequestCompletion.Assessment(
+                GitHubAcceptanceLedger.State.PASS,
+                if (context.closureOnly) {
+                    "Every issue in the frozen cohort has an authorized guarded closure and a verified subsequent live readback"
+                } else if (context.closureRequired) {
+                    "Every frozen issue has verified diagnosis, change, tests and closure"
+                } else {
+                    "Every frozen issue has verified diagnosis, change and tests; closure was excluded by the accepted request"
+                }
+            )
         } else {
             GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.entries.first { it.name == incomplete.text("acceptance_state") }, incomplete.text("acceptance"))
         }
@@ -427,20 +393,54 @@ internal object GitHubIssueRemediation {
         val closureMapping = JsonObject(mapping + ("operation_receipts" to JsonArray(guardedOperations.map(::JsonPrimitive))))
         val closed = GitHubOperationAcceptance.evaluate("Close issue #$issue in $repository", closureMapping, receipts.filterValues(::good), now)
         val closure = GitHubRequestCompletion.Assessment(closed?.state ?: GitHubAcceptanceLedger.State.NOT_TESTED, closed?.reason ?: "Link the guarded close operation and subsequent live readback")
-        val stages = if (context.closureOnly) linkedMapOf("CLOSURE" to closure) else linkedMapOf("DIAGNOSIS" to diagnosis, "CHANGE" to change, "TEST" to tests, "CLOSURE" to closure)
+        val excludedClosures = if (context.closureRequired) {
+            emptyMap()
+        } else {
+            receipts.filterValues { receipt ->
+                receipt["trusted"] == JsonPrimitive(true) &&
+                    receipt["binding"] == JsonPrimitive(binding) &&
+                    receipt.text("repository").equals(repository, true) &&
+                    receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                    native(receipt)?.let { args ->
+                        args.text("action") == "update_issue" && number(args["issue_number"]) == issue && args["state"] == JsonPrimitive("closed")
+                    } == true
+            }
+        }
+        val exclusion = when {
+            excludedClosures.values.any { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.COMPLETED } ->
+                GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.FAIL, "A completed issue closure contradicts the accepted keep-open instruction")
+            excludedClosures.values.any { GitHubExecutionLedger.receiptState(it) !in setOf(GitHubExecutionLedger.ReceiptState.PRECHECK_REJECTED, GitHubExecutionLedger.ReceiptState.REJECTED, GitHubExecutionLedger.ReceiptState.CANCELLED) } ->
+                GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Reconcile or retire the retained closing operation before verifying the accepted closure prohibition")
+            else -> GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, "No completed or unresolved issue-closing operation appears in this task's retained receipts")
+        }
+        val stages = if (context.closureOnly) {
+            linkedMapOf("CLOSURE" to closure)
+        } else {
+            linkedMapOf("DIAGNOSIS" to diagnosis, "CHANGE" to change, "TEST" to tests).apply {
+                if (context.closureRequired) put("CLOSURE", closure) else put("CLOSURE_EXCLUSION", exclusion)
+            }
+        }
         val state = when {
             stages.values.all { it.state == GitHubAcceptanceLedger.State.PASS } -> GitHubAcceptanceLedger.State.PASS
             stages.values.any { it.state == GitHubAcceptanceLedger.State.FAIL } -> GitHubAcceptanceLedger.State.FAIL
             stages.values.any { it.state == GitHubAcceptanceLedger.State.BLOCKED } -> GitHubAcceptanceLedger.State.BLOCKED
             else -> GitHubAcceptanceLedger.State.NOT_TESTED
         }
-        val evidenceRoles = if (context.closureOnly) listOf("operation_receipts", "verification_receipts") else listOf("implementation_receipts", "test_receipts", "operation_receipts", "verification_receipts")
+        val evidenceRoles = if (context.closureOnly) {
+            listOf("operation_receipts", "verification_receipts")
+        } else if (context.closureRequired) {
+            listOf("implementation_receipts", "test_receipts", "operation_receipts", "verification_receipts")
+        } else {
+            listOf("implementation_receipts", "test_receipts")
+        }
         val evidence = diagnosisIds + evidenceRoles.flatMap { ids(mapping, it) }.filter { receipts[it]?.let(::good) == true }
         return buildJsonObject {
             put("id", id)
             put("requirement", requirement)
             put("issue_group", group.getValue("id"))
             put("issue_number", issue)
+            put("issue_closure_required", context.closureRequired)
+            if (!context.closureRequired) put("issue_closure_constraint_receipts", JsonArray(excludedClosures.keys.sorted().map(::JsonPrimitive)))
             if (!context.closureOnly) {
                 put("issue_revisions", revisions)
                 put("issue_test_revision_scope", "PUBLISHED_FIX_REVISION; overall task and release acceptance still require the current repository head")
@@ -456,7 +456,7 @@ internal object GitHubIssueRemediation {
                     revisions.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                     if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else change.state,
                     if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else tests.state,
-                    closure.state,
+                    if (context.closureRequired) closure.state else GitHubAcceptanceLedger.State.NOT_TESTED,
                     receipts.values.filter(::good),
                     GitHubRuntimeIdentity.current(),
                     now
@@ -485,7 +485,16 @@ internal object GitHubIssueRemediation {
                 }
             )
             put("acceptance_state", state.name)
-            put("acceptance", stages.values.firstOrNull { it.state != GitHubAcceptanceLedger.State.PASS }?.reason ?: if (context.closureOnly) "Guarded issue closure and its subsequent live readback are verified" else "Diagnosis, concrete code action, exact-revision tests and issue closure are independently verified")
+            put(
+                "acceptance",
+                stages.values.firstOrNull { it.state != GitHubAcceptanceLedger.State.PASS }?.reason ?: if (context.closureOnly) {
+                    "Guarded issue closure and its subsequent live readback are verified"
+                } else if (context.closureRequired) {
+                    "Diagnosis, concrete code action, exact-revision tests and issue closure are independently verified"
+                } else {
+                    "Diagnosis, concrete code action and exact-revision tests are verified; closure was excluded by the accepted request"
+                }
+            )
             put("receipt_ids", JsonArray(evidence.sorted().map(::JsonPrimitive)))
             put("missing_evidence_ids", JsonArray(emptyList()))
             put("acceptance_evaluator_branch", if (context.closureOnly) "OPERATION_ACCEPTANCE" else "REVISION_TEST_ACCEPTANCE")

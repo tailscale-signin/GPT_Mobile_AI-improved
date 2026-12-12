@@ -38,6 +38,75 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [34])
 @OptIn(ExperimentalCoroutinesApi::class)
 class GitHubRepositoryApprovalTest {
+    @Test fun issueManagementRequiresExactApprovalDespiteWorkspaceAndRememberedGrants() = runTest {
+        for (action in listOf("create_milestone", "update_milestone", "add_dependency", "remove_dependency")) {
+            val fixture = Fixture(workspaceApproved = true)
+            val args = issueManagementArguments(action)
+            val definition = GitHubOperationTool.definition("github_issue")
+            fixture.trust.allowProvider(fixture.connection)
+            fixture.trust.allow(fixture.connection, "github")
+            val waiting = async {
+                fixture.manager.authorizeOrThrow(fixture.connection.connectionUid, "run", "call", "github_issue__native", args, definition.inputSchema, nativeGitHub = true)
+            }
+            runCurrent()
+            val pending = requireNotNull(fixture.state().value)
+            assertTrue(pending.requiresExactConfirmation)
+            assertFalse(pending.isReplayableGitHubRead)
+            assertFalse(pending.isRepositoryLifecycleApproval)
+            fixture.manager.alwaysAllow(pending.id)
+            fixture.manager.alwaysAllowProvider(pending.id)
+            fixture.manager.allowInConversation(pending.id)
+            assertEquals("PENDING", fixture.state().value?.state)
+            assertFalse(waiting.isCompleted)
+            fixture.manager.decide(pending.id, true)
+            assertTrue(waiting.await())
+            assertEquals(1, fixture.claims)
+        }
+    }
+
+    @Test fun issueManagementCannotEscalateReadOnlyPolicyOrMissingApprovalTrust() = runTest {
+        for (fixture in listOf(Fixture(policy = "READ_ONLY", workspaceApproved = true), Fixture(workspaceApproved = true, includeTrust = false))) {
+            for (action in listOf("create_milestone", "update_milestone", "add_dependency", "remove_dependency")) {
+                assertFalse(
+                    fixture.manager.authorize(
+                        fixture.connection.connectionUid,
+                        "run",
+                        "call",
+                        "github_issue__native",
+                        issueManagementArguments(action),
+                        GitHubOperationTool.definition("github_issue").inputSchema,
+                        nativeGitHub = true
+                    )
+                )
+            }
+            assertTrue(fixture.pending.value.isEmpty())
+            assertEquals(0, fixture.claims)
+        }
+    }
+
+    private fun issueManagementArguments(action: String) = buildJsonObject {
+        put("action", action)
+        put("owner", "selected-owner")
+        put("repo", "selected-repository")
+        put("expected_repository_id", 100)
+        if (action == "create_milestone") put("title", "Release")
+        if (action == "update_milestone") {
+            put("milestone_number", 3)
+            put("expected_milestone_id", 7001)
+            put("expected_updated_at", "2026-12-12T12:00:00Z")
+            put("description", "")
+        }
+        if (action in setOf("add_dependency", "remove_dependency")) {
+            put("issue_number", 7)
+            put("expected_issue_id", 5001)
+            put("expected_updated_at", "2026-12-12T12:00:00Z")
+            put("blocking_issue_number", 8)
+            put("expected_blocking_issue_id", 6002)
+            put("expected_blocking_updated_at", "2026-12-12T12:00:00Z")
+            put("expected_dependencies_sha256", "a".repeat(64))
+        }
+    }
+
     @Test fun allNativeLifecycleWritesRequireOneExactDecisionDespiteEveryOrdinaryGrant() = runTest {
         for (action in listOf("create", "fork", "import", "clone")) {
             val fixture = Fixture(workspaceApproved = true)

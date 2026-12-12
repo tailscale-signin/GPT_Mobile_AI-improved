@@ -10,6 +10,12 @@ class IndexFailure(ValueError):
         'INDEX_MEMORY_PRESSURE': ('index_admission', 'WAIT_FOR_HOST_MEMORY'),
         'INDEX_STORAGE_CAPACITY': ('index_storage', 'REDUCE_INDEX_STORAGE'),
         'INDEX_STORAGE_INTEGRITY': ('index_storage', 'RESTORE_VERIFIED_INDEX'),
+        'INDEX_REBUILD_NOT_REQUIRED': ('index_storage', 'INSPECT_INDEX_CHECKPOINT'),
+        'INDEX_REBUILD_SCHEMA_UNSUPPORTED': ('index_storage', 'UPDATE_GATEWAY_SCHEMA'),
+        'INDEX_REBUILD_KEY_UNVERIFIED': ('index_storage', 'RESTORE_PROTECTED_INDEX_KEY'),
+        'INDEX_REBUILD_CHANGED': ('index_storage', 'REFRESH_INDEX_REBUILD'),
+        'INDEX_REBUILD_SOURCE_INVALID': ('index_source', 'VERIFY_PINNED_SOURCE'),
+        'INDEX_REBUILD_INCOMPLETE': ('index_source', 'RETRY_VERIFIED_REBUILD'),
     }
 
     def __init__(self, code, *, cursor=None, needed_bytes=None):

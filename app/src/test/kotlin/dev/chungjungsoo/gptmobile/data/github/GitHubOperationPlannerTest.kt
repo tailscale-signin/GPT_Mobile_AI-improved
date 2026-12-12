@@ -9,6 +9,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationPlannerTest {
+    @Test fun resolvingEveryIssuePlansItsRepairAndClosureEvidence() {
+        val steps = GitHubOperationPlanner.plan("Resolve every issue").filterIsInstance<JsonObject>()
+        val ids = steps.map { it["id"] }
+        for (step in listOf("list_issues", "issue_context", "issue_diagnosis", "stage_patch", "commit_staged_patch", "issue_fix_verification", "issue_closure", "issue_closure_verify")) {
+            assertTrue(step, JsonPrimitive(step) in ids)
+        }
+        val close = steps.single { it["id"] == JsonPrimitive("issue_closure") }
+        assertEquals(JsonPrimitive("issue_fix_verification"), (close["depends_on"] as kotlinx.serialization.json.JsonArray).single())
+    }
+
+    @Test fun closureOnlyDoesNotAcquireRepairObligationsFromThePlan() {
+        val steps = GitHubOperationPlanner.plan("Close all issues").filterIsInstance<JsonObject>()
+        val ids = steps.map { it["id"] }
+        for (step in listOf("stage_patch", "commit_staged_patch", "issue_diagnosis", "issue_fix_verification")) {
+            assertFalse(step, JsonPrimitive(step) in ids)
+        }
+        val close = steps.single { it["id"] == JsonPrimitive("issue_closure") }
+        assertEquals(JsonPrimitive("issue_context"), (close["depends_on"] as kotlinx.serialization.json.JsonArray).single())
+        assertTrue(JsonPrimitive("issue_closure_verify") in ids)
+        assertFalse(steps.single { it["id"] == JsonPrimitive("list_issues") }.toString().contains("Repair the reports"))
+    }
+
+    @Test fun issueConstraintsCannotBecomeExtraClosureOrRepairSteps() {
+        val repairOnly = GitHubOperationPlanner.plan("Fix all issues but do not close them.").filterIsInstance<JsonObject>().map { it["id"] }
+        assertTrue(JsonPrimitive("issue_fix_verification") in repairOnly)
+        assertFalse(JsonPrimitive("issue_closure") in repairOnly)
+        assertFalse(JsonPrimitive("issue_closure_verify") in repairOnly)
+        for (request in listOf("Resolve all issues, do not fix.", "Read-only: fix all issues")) {
+            val ids = GitHubOperationPlanner.plan(request).filterIsInstance<JsonObject>().map { it["id"] }
+            assertFalse(request, JsonPrimitive("stage_patch") in ids)
+            assertFalse(request, JsonPrimitive("issue_closure") in ids)
+        }
+    }
+
     @Test fun implementationCoverageQuestionDoesNotAdoptPastedMutationInstructions() {
         val request = """
             Would you say the below has all the implemented changes and if not what would be recommended?

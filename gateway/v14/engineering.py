@@ -455,6 +455,21 @@ class EngineeringStore:
         return self.read(lambda db: [json.loads(row[0]) for row in db.execute(
             'SELECT data FROM engineering_events WHERE job_id=? AND revision>? AND revision<=? ORDER BY revision LIMIT 201', (job_id, after, through))])
 
+    def _record_owner(self, db, job_id, kind, before=None, after=None):
+        from v14.engineering_ownership import record
+        process_id = (getattr(self.runtime, 'gateway_instance_id', None)
+                      or getattr(getattr(self.runtime, 'gateway_service', None), 'instance_id', None))
+        return record(db, job_id, kind, before_lease=before, after_lease=after,
+                      now=self.now(), process_id=process_id)
+
+    def ownership_history(self, job_id, principal, after=-1):
+        from v14.engineering_ownership import page
+        def read(db):
+            if db.execute('SELECT 1 FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone() is None:
+                return None
+            return page(db, job_id, after)
+        return self.read(read)
+
     def create(self, principal, request, *, admission=None, recovery_of=None):
         if recovery_of is not None:
             self.assert_claim(recovery_of)
@@ -600,6 +615,7 @@ class EngineeringStore:
             job.update(title=short_title(job['request']['objective']), queued_at=now, started_at=None)
             db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,0,?,NULL,?)',
                        (job['id'], principal, request['request_id'], request_hash, 'PLAN', now, json.dumps(job)))
+            self._record_owner(db, job['id'], 'ADMITTED')
             if recovery_of is not None:
                 self._record_recovery(db, recovery_of, job, origin=recovery_of['data'].get('post_merge'))
             self.event(db, job, 'PLAN', 0, now)
@@ -897,7 +913,11 @@ class EngineeringStore:
     def recover(self):
         # The composition root holds the process-wide state-directory lock.
         def recover(db):
-            db.execute('UPDATE engineering_jobs SET lease=NULL')
+            leased = db.execute('SELECT id,lease FROM engineering_jobs WHERE lease IS NOT NULL')
+            while rows := leased.fetchmany(32):
+                for identifier, lease in rows:
+                    db.execute('UPDATE engineering_jobs SET lease=NULL WHERE id=? AND lease=?', (identifier, lease))
+                    self._record_owner(db, identifier, 'RECOVERED', before=lease)
             self._confirm_cancellation(db, recovering=True)
         self.tx(recover)
 
@@ -917,6 +937,7 @@ class EngineeringStore:
             db.execute('UPDATE engineering_jobs SET lease=?,data=? WHERE id=? AND lease IS NULL', (lease, json.dumps(job), job_id))
             db.execute('INSERT INTO engineering_owner_epochs VALUES(?,1) ON CONFLICT(job_id) DO UPDATE SET epoch=epoch+1', (job_id,))
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job_id,)).fetchone()[0]
+            self._record_owner(db, job_id, 'CLAIMED', after=lease)
             receipt = db.execute('SELECT status FROM engineering_receipts WHERE job_id=? AND revision=?', (job_id, job['revision'])).fetchone()
             recovering = receipt is not None
             db.execute('INSERT OR IGNORE INTO engineering_receipts VALUES(?,?,?, ?,?,NULL)',
@@ -1106,6 +1127,7 @@ class EngineeringStore:
                 # without publishing the output that lost to cancellation.
                 self._confirm_cancellation(db, job['id'], job.get('_owner_epoch'))
                 return False  # Cancel/revoke won the race; never resurrect it.
+            self._record_owner(db, job['id'], 'RELEASED', before=lease)
             WorkspaceCommands.complete_transaction(db, job, self.now())
             self.conversations.engineering_projection(db, job, phase)
             if job.get('recovery_of') and phase != job['state']:
@@ -1266,6 +1288,8 @@ class EngineeringStore:
                 raise ValueError('Unsupported job action')
             batch_control(job, state, action)
             db.execute('UPDATE engineering_jobs SET data=?,state=?,revision=revision+1,next_at=?,lease=NULL WHERE id=?', (json.dumps(job), state, self.now(), job_id))
+            if row[3] is not None:
+                self._record_owner(db, job_id, 'REVOKED', before=row[3])
             self.event(db, job, state, job['revision'] + 1, self.now())
             self.conversations.engineering_projection(db, job, state)
             if action == 'cancel':
@@ -1292,6 +1316,8 @@ class EngineeringStore:
                         batch_control(child, child_state, 'cancel')
                         db.execute('UPDATE engineering_jobs SET data=?,state=?,revision=revision+1,next_at=?,lease=NULL WHERE id=?',
                                    (json.dumps(child), child_state, self.now(), child['id']))
+                        if child_row[3] is not None:
+                            self._record_owner(db, child['id'], 'REVOKED', before=child_row[3])
                         self.event(db, child, child_state, child['revision'] + 1, self.now())
                         self.conversations.engineering_projection(db, child, child_state)
                     if not found:
@@ -1321,6 +1347,7 @@ class EngineeringStore:
             batch_control(job, 'CANCELLED', 'cancellation_confirmed')
             changed = db.execute("UPDATE engineering_jobs SET state='CANCELLED',revision=revision+1,lease=NULL,data=? WHERE id=? AND state='CANCELLING' AND revision=?", (json.dumps(job), job['id'], job['revision']))
             if changed.rowcount:
+                self._record_owner(db, job['id'], 'STOP_CONFIRMED')
                 self.event(db, job, 'CANCELLED', job['revision'] + 1, now)
                 self.conversations.engineering_projection(db, job, 'CANCELLED')
 

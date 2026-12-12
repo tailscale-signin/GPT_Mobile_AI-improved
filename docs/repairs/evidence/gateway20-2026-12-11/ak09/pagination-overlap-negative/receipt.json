@@ -1,0 +1,129 @@
+{
+  "scope": "Compile whole organization-discovery and pagination owners with focused tests.\n\nWhole portable owners execute with exact current SHA-256 and operation-family\ndeclaration slices from Android-dependent files. This qualifies local traversal\nand checkpoint behavior only; Android transport, credential-store integration,\nmodel facade, durable storage and device execution remain separate app gates.\n",
+  "source_revision": "b0d0fe16f5bd6b6ed43fe84d39eba47d21d1fcbf",
+  "source_state": "Whole-file and exact declaration hashes identify compiled working-tree bytes; source_revision identifies the starting commit.",
+  "runner_sha256": "48f665513bf0a50114921f2f1e33bda0a3a5fb45b1d0edd2011e7af093afdd9e",
+  "mutation": "bypass-overlap",
+  "whole_files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscovery.kt",
+      "source_sha256": "594f509c35e43213365f3828ee234d59d17ba73d83833f0607c8943ad8df9285",
+      "compiled_sha256": "594f509c35e43213365f3828ee234d59d17ba73d83833f0607c8943ad8df9285"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
+      "source_sha256": "824921318a74d48a1f31ac2d6c57097258c10a17148345cf1fe30bec6751e3d7",
+      "compiled_sha256": "824921318a74d48a1f31ac2d6c57097258c10a17148345cf1fe30bec6751e3d7"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/WeakIdentityObservations.kt",
+      "source_sha256": "c9432a9de784e47fa85c99ac9d67cbfb361a5e6586a0dcbf7e8e44316939d31e",
+      "compiled_sha256": "c9432a9de784e47fa85c99ac9d67cbfb361a5e6586a0dcbf7e8e44316939d31e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonPage.kt",
+      "source_sha256": "a85a2c995b17b0145779cdd18a50b9e244c753f86b6f5137abd9dd3da1bee393",
+      "compiled_sha256": "a85a2c995b17b0145779cdd18a50b9e244c753f86b6f5137abd9dd3da1bee393"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt",
+      "source_sha256": "0eb1ee6994b5bf5d49fa875ba5e72e9d085c35899a305587f831f7aad769323a",
+      "compiled_sha256": "0eb1ee6994b5bf5d49fa875ba5e72e9d085c35899a305587f831f7aad769323a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestQuery.kt",
+      "source_sha256": "4a4fd64245e3b1b4e7abdd84b7a82c919a65446da408b48effcf173208cad947",
+      "compiled_sha256": "4a4fd64245e3b1b4e7abdd84b7a82c919a65446da408b48effcf173208cad947"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt",
+      "source_sha256": "2e40dc05834a3b684ce073a47477562b30d297b091f1bf44f67acb03432803d3",
+      "compiled_sha256": "2e40dc05834a3b684ce073a47477562b30d297b091f1bf44f67acb03432803d3"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+      "source_sha256": "7d9bec523d3152abea0b0c37910756c9c1ccef3ca84b6084d829961f256ed61b",
+      "compiled_sha256": "e9462bdecd0119f72d99c2d783465716d2364162a29df443430e23213f0d53c7"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOrganizationPaginationBoundaryTest.kt",
+      "source_sha256": "c82232636a3d21d9121b905983b6631f877606cbc7d7cae3594984b0c4c9e488",
+      "compiled_sha256": "c82232636a3d21d9121b905983b6631f877606cbc7d7cae3594984b0c4c9e488"
+    }
+  ],
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+      "source_sha256": "dad81d2cb922550ee52a2956cdec7e0d982ee78c30c408126a85b8c3d09b6640",
+      "declaration_sha256": "2f6dcd441f8e20bfa70add854cbaf0298c6f6facce03b991f4aa9fa01f81bf14",
+      "compiled_sha256": "35bdcf157bbafefba3eae4528c1581945cc74e225ad253ae0dd55c99de6f1730",
+      "declarations": "fun digest(value: String): String = MessageDigest.getInstance(\"SHA-256\").digest(value.encodeToByteArray()).toHexString()"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+      "source_sha256": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+      "declaration_sha256": "82e0a6489a3729dd7fade0c2653494c321831a42314955c64cce1b60d5953c2c",
+      "compiled_sha256": "1804494e4a59f3e697193104e3b65197edb5ff82e0fcd1c2af3ee6d204363a09",
+      "declarations": "internal fun String.githubOperationFamily(): String = when (val name = substringBefore(\"__\")) {\n    \"github_context_inspect\" -> \"github_context\"\n    \"github_pr_inspect\" -> \"github_pr\"\n    else -> name\n}"
+    }
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "test_cases": [
+    "resolvedFirstPageAndIssuedContinuationShareOneCoverageTraversal",
+    "partialOverlapAcrossOrganizationPagesInvalidatesCompleteCoverage",
+    "changedBindingAccountOrganizationOrPageSizeCannotBorrowEarlierCoverage",
+    "restoredCoverageRequiresTheSameAccountBindingAndOrganizationIdentity",
+    "liveFirstPageRefreshSupersedesAnInFlightContinuationUnderTheResolvedAlias"
+  ],
+  "compile_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/2.4.20/23b042894dcabe39edd0f8bd30b7be0f25fe9933/kotlin-compiler-embeddable-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.20/94c1451890d164aed65d43b3db0b7ecef7c183e7/kotlin-stdlib-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect/1.6.10/1cbe9c92c12a94eea200d23c2bbaedaf3daf5132/kotlin-reflect-1.6.10.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime/2.4.20/c5d2fe2964e557067ce970573bbc7ffa74f57cf4/kotlin-script-runtime-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/1.11.0/3d57dc678bd8d72a60e7adf0eca5c54e3f4f4b79/kotlinx-coroutines-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-core-jvm/1.11.0/c1905c9bf7452b045d5af9248835abe64ddad6bf/kotlinx-serialization-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-json-jvm/1.11.0/e7e045e99e56f07599bb9ccb708c2190e2af0606/kotlinx-serialization-json-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/23.0.0/8cc20c07506ec18e0834947b84a864bfc094484e/annotations-23.0.0.jar:/tmp/melo-deps/junit-4.13.2.jar:/tmp/melo-deps/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/2.4.20/23b042894dcabe39edd0f8bd30b7be0f25fe9933/kotlin-compiler-embeddable-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.20/94c1451890d164aed65d43b3db0b7ecef7c183e7/kotlin-stdlib-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect/1.6.10/1cbe9c92c12a94eea200d23c2bbaedaf3daf5132/kotlin-reflect-1.6.10.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime/2.4.20/c5d2fe2964e557067ce970573bbc7ffa74f57cf4/kotlin-script-runtime-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/1.11.0/3d57dc678bd8d72a60e7adf0eca5c54e3f4f4b79/kotlinx-coroutines-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-core-jvm/1.11.0/c1905c9bf7452b045d5af9248835abe64ddad6bf/kotlinx-serialization-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-json-jvm/1.11.0/e7e045e99e56f07599bb9ccb708c2190e2af0606/kotlinx-serialization-json-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/23.0.0/8cc20c07506ec18e0834947b84a864bfc094484e/annotations-23.0.0.jar:/tmp/melo-deps/junit-4.13.2.jar:/tmp/melo-deps/hamcrest-core-1.3.jar",
+    "-d",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/tests.jar",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubComparisonPage.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubInventoryQuery.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubOperationFamily.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubOrganizationDiscovery.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubOrganizationPaginationBoundaryTest.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubPaginationBoundary.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubPullFileInventory.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubPullRequestQuery.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubRepositoryStateStore.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/GitHubRestPagination.kt",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/source/WeakIdentityObservations.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/tmp/gateway20-ak09-pagination-overlap-negative-final/tests.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/2.4.20/23b042894dcabe39edd0f8bd30b7be0f25fe9933/kotlin-compiler-embeddable-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.20/94c1451890d164aed65d43b3db0b7ecef7c183e7/kotlin-stdlib-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect/1.6.10/1cbe9c92c12a94eea200d23c2bbaedaf3daf5132/kotlin-reflect-1.6.10.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime/2.4.20/c5d2fe2964e557067ce970573bbc7ffa74f57cf4/kotlin-script-runtime-2.4.20.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/1.11.0/3d57dc678bd8d72a60e7adf0eca5c54e3f4f4b79/kotlinx-coroutines-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-core-jvm/1.11.0/c1905c9bf7452b045d5af9248835abe64ddad6bf/kotlinx-serialization-core-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-serialization-json-jvm/1.11.0/e7e045e99e56f07599bb9ccb708c2190e2af0606/kotlinx-serialization-json-jvm-1.11.0.jar:/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/23.0.0/8cc20c07506ec18e0834947b84a864bfc094484e/annotations-23.0.0.jar:/tmp/melo-deps/junit-4.13.2.jar:/tmp/melo-deps/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOrganizationPaginationBoundaryTest"
+  ],
+  "test_exit": 1,
+  "negative_control_expected_tests": [
+    "partialOverlapAcrossOrganizationPagesInvalidatesCompleteCoverage"
+  ],
+  "negative_control_detected": true
+}

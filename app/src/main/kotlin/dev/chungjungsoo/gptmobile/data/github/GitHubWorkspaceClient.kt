@@ -92,6 +92,17 @@ class GitHubWorkspaceClient(
     private val credentialLock = Any()
     private fun requestCredential() = synchronized(credentialLock) { GitHubRequestCredential(token, authenticationRejected, refAvailability) }
 
+    private fun organizationDiscoveryBinding(credential: GitHubRequestCredential): String =
+        GitHubRepositoryStateStore.digest("organization-discovery-v1|${apiOrigins.rest}|$connectionUid|$durableIdentity|${credential.token}")
+
+    internal suspend fun validateSavedOrganizationDiscovery(sourceIdentity: JsonObject) {
+        if (!GitHubOrganizationDiscovery.isSavedSource(sourceIdentity)) return
+        refreshCredential()
+        val credential = requestCredential()
+        check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected for this saved organization inventory." }
+        GitHubOrganizationDiscovery.requireSavedBinding(sourceIdentity, organizationDiscoveryBinding(credential))
+    }
+
     companion object {
         const val API_VERSION = "2026-03-10"
 
@@ -109,9 +120,9 @@ class GitHubWorkspaceClient(
             }
         }
         private val json = Json { ignoreUnknownKeys = true }
-        val readActions = GitHubCollaboration.reads + GitHubInspection.actions + GitHubCopilotTasks.reads + (GitHubRepositoryLifecycle.actions - GitHubRepositoryLifecycle.writes) + setOf(
+        val readActions = GitHubCollaboration.reads + GitHubIssueManagement.reads + GitHubInspection.actions + GitHubCopilotTasks.reads + (GitHubRepositoryLifecycle.actions - GitHubRepositoryLifecycle.writes) + setOf(
             "list_commits", "list_open_pull_requests", "get_commit_detail", "get_commit_status_summary",
-            "get_account", "list_repositories", "list_installations", "list_installation_repositories", "get_repository", "list_branches", "browse_files",
+            "get_account", "list_repositories", "list_organization_repositories", "list_installations", "list_installation_repositories", "get_repository", "list_branches", "browse_files",
             "read_code", "get_branch_head", "get_pull_request_files", "get_commit_checks", "compare_refs",
             "repo_status", "repo_map", "repo_docs", "find_symbol", "find_references", "find_tests", "related_files",
             "changed_since", "pr_context", "pr_headers", "issue_headers", "rate_limit_status", "plan_change", "write_capabilities",
@@ -119,7 +130,7 @@ class GitHubWorkspaceClient(
             "list_releases", "get_release", "get_release_by_tag", "list_tags", "release_status", "get_pull_request_comments", "pull_request_reviews",
             "resolve_context", "task_context", "index_status", "build_index", "workflow_catalog", "search_repository", "read_ranges", "ci_failure_digest", "efficiency", "recovery_context"
         )
-        val writeActions = GitHubCollaboration.writes + GitHubRepositoryLifecycle.writes + GitHubCopilotTasks.writes + setOf(
+        val writeActions = GitHubCollaboration.writes + GitHubIssueManagement.writes + GitHubRepositoryLifecycle.writes + GitHubCopilotTasks.writes + setOf(
             "commit_files", "stage_patch", "commit_staged_patch",
             "create_tag", "create_issue", "update_issue", "delete_branch", "delete_fixture_branch",
             "create_release",
@@ -330,6 +341,22 @@ class GitHubWorkspaceClient(
         require(perPage in 1..100) { "per_page must be between 1 and 100." }
         val pagination = "per_page=$perPage&page=$page"
         if (action == "get_account") return request("/user", authenticated = true)
+        if (action == GitHubOrganizationDiscovery.ACTION) {
+            require(initialRepositoryContext == null) { "Organization discovery requires an account context outside the selected repository job." }
+            val credential = requestCredential()
+            return GitHubOrganizationDiscovery.inspect(
+                args,
+                accountBinding = organizationDiscoveryBinding(credential),
+                read = { requestUntracked(it, HttpMethod.Get, null, authenticated = true, forceLiveRead = true) },
+                pagination = restPagination::fields,
+                requireCurrent = {
+                    refreshCredential()
+                    require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                        "The selected GitHub connection changed during organization discovery. Restart with the current account."
+                    }
+                }
+            )
+        }
         if (action == "list_installations") {
             val result = request("/user/installations?$pagination", authenticated = true).jsonObject
             return pageResult(result["installations"] ?: JsonArray(emptyList()), page, perPage, "id", "account", "app_slug", "permissions", "repository_selection", "suspended_at")
@@ -615,6 +642,7 @@ class GitHubWorkspaceClient(
                 },
                 graphQl = { query, variables -> graphQl(query, variables) }
             )
+            in GitHubIssueManagement.reads, in GitHubIssueManagement.writes -> issueManagement(root, action, args)
             "create_issue", "update_issue" -> issueMutation(root, action, args)
             "create_release" -> createRelease(root, args)
             "update_release" -> updateRelease(root, args)
@@ -628,6 +656,41 @@ class GitHubWorkspaceClient(
             "commit_files" -> commitFiles(root, args)
             else -> error("Unsupported workspace action: $action")
         }
+    }
+
+    private suspend fun issueManagement(root: String, action: String, args: JsonObject): JsonObject {
+        val credential = requestCredential()
+        val mutating = action in GitHubIssueManagement.writes
+        if (mutating) {
+            require(persistentState && credential.token.isNotBlank() && listOf(durableIdentity, connectionUid, conversationId, taskId).all { it.isNotBlank() }) {
+                "Issue management requires an authenticated, retained account/connection/conversation/task scope."
+            }
+            initialRepositoryContext?.let { selected ->
+                require(root.equals("/repos/${selected.owner}/${selected.repo}", true)) { "This operation is bound to the selected repository." }
+            }
+        }
+        val requireCurrent: suspend () -> Unit = {
+            refreshCredential()
+            require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                "The selected GitHub connection changed during issue management. Restart discovery with the current account."
+            }
+        }
+        return GitHubIssueManagement.execute(
+            root, action, args, apiOrigins.rest,
+            read = { requestUntracked(it, HttpMethod.Get, null, authenticated = mutating, forceLiveRead = true) },
+            write = { path, method, body, replayOnly ->
+                request(path, method, body, authenticated = true, beforeMutation = {
+                    requireCurrent()
+                    if (replayOnly) throw GitHubRequestRejected(0, "A retained issue management operation cannot dispatch another mutation.")
+                }).jsonObject
+            },
+            retained = { path, method, body ->
+                hasRetainedRequestClaim("http.${method.value}", requestIdentity(path, method, body)) ||
+                    hasRetainedRequestClaim("http.${method.value}", legacyRequestIdentity(path, body))
+            },
+            pagination = restPagination::fields,
+            requireCurrent = requireCurrent
+        )
     }
 
     private suspend fun executeRepositoryLifecycle(action: String, args: JsonObject): JsonElement {
@@ -2781,7 +2844,8 @@ class GitHubWorkspaceClient(
         path: String,
         method: HttpMethod = HttpMethod.Get,
         body: JsonObject? = null,
-        authenticated: Boolean = false
+        authenticated: Boolean = false,
+        beforeMutation: (suspend () -> Unit)? = null
     ): JsonElement {
         if (method == HttpMethod.Get) return requestUntracked(path, method, body, authenticated)
         require(token.isNotBlank()) { "A GitHub credential is required." }
@@ -2802,7 +2866,7 @@ class GitHubWorkspaceClient(
                 }
                 retained
             } else {
-                requestUntracked(path, method, body, authenticated)
+                requestUntracked(path, method, body, authenticated, beforeMutation = beforeMutation)
             }
         }.jsonObject
         if (result["execution"]?.jsonObject?.get("status")?.jsonPrimitive?.content != "COMPLETED") {

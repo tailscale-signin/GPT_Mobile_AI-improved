@@ -24,6 +24,7 @@ from v14.config import Config
 from v14.copilot_tasks import API_VERSION, CopilotTaskError, CopilotTasks
 from v14.engineering import EngineeringStore
 from v14.engineering_backend import GitHubEngineeringBackend
+from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_routes import install_engineering_routes
 from v14.github_api_governor import GitHubApiGovernor
 from v14.identity import Admission
@@ -261,6 +262,31 @@ class CopilotTaskTests(unittest.TestCase):
         self.service.authorized = lambda task: False
         with self.assertRaises(PermissionError):
             reopened.request_receipts('owner', created['id'])
+
+    def test_missing_receipt_key_cannot_be_recreated_by_another_subsystem(self):
+        created = self.tasks.submit('owner', self.payload)
+        self.tasks.tick(created['id'])
+        receipts = self.tasks.request_receipts('owner', created['id'])
+        self.assertEqual(4, len(receipts['requests']))
+        calls = len(self.backend.calls)
+        key = self.store.tx(EngineeringCipher.key_path)
+        original_key = key.read_bytes()
+        key.unlink()
+
+        with self.assertRaisesRegex(ValueError, 'Engineering key is missing'):
+            self.store.tx(lambda db: EngineeringCipher.encrypt(db, 'different-subsystem', 'private value'))
+        self.assertFalse(key.exists())
+        reopened = self.restart()
+        with self.assertRaises(ValueError):
+            reopened.request_receipts('owner', created['id'])
+        reopened.tick(created['id'])
+        self.assertEqual(calls, len(self.backend.calls))
+        self.assertFalse(key.exists())
+
+        key.touch(mode=0o600)
+        key.write_bytes(original_key)
+        self.assertEqual(receipts, reopened.request_receipts('owner', created['id']))
+        self.assertEqual(calls, len(self.backend.calls))
 
     def test_request_receipt_route_is_owner_scoped_and_never_polls_provider(self):
         created = self.tasks.submit('tailnet:owner', self.payload)

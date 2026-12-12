@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import struct
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -246,13 +245,22 @@ def apply_incremental_archive(base_snapshot, stream, destination, password, deri
         sequence += 1
         return value
 
+    # Authenticate before creating a target or copying a potentially large
+    # parent. An unchanged delta starts with its completion manifest instead.
+    first = frame(CHUNK_BYTES + 8 if changed else MAX_HEADER_BYTES)
     descriptor = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
-        with os.fdopen(descriptor, 'w+b') as output, base_snapshot.open('rb') as base:
-            shutil.copyfileobj(base, output, CHUNK_BYTES)
+        with os.fdopen(descriptor, 'wb') as output, base_snapshot.open('rb') as base:
+            remaining = min(base_size, target_size)
+            while remaining:
+                block = base.read(min(CHUNK_BYTES, remaining))
+                if not block:
+                    raise ValueError('Verified parent changed during reconstruction')
+                output.write(block)
+                remaining -= len(block)
             previous = -1
-            for _ in range(changed):
-                payload = frame(CHUNK_BYTES + 8)
+            for ordinal in range(changed):
+                payload = first if ordinal == 0 else frame(CHUNK_BYTES + 8)
                 if len(payload) < 8:
                     raise ValueError('Invalid incremental backup chunk')
                 index, block = int.from_bytes(payload[:8], 'big'), payload[8:]
@@ -264,7 +272,7 @@ def apply_incremental_archive(base_snapshot, stream, destination, password, deri
                 output.write(block)
                 previous = index
             output.truncate(target_size)
-            manifest = json.loads(frame(MAX_HEADER_BYTES))
+            manifest = json.loads(frame(MAX_HEADER_BYTES) if changed else first)
             key = base64.b64decode(manifest.get('engineering_key', ''), validate=True) if isinstance(manifest, dict) else b''
             if (not isinstance(manifest, dict) or manifest.get('complete') is not True
                     or manifest.get('base_database_bytes') != base_size

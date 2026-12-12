@@ -9,7 +9,9 @@ from pathlib import Path
 GENERIC = 1
 LOCAL_MACHINE = 2
 NOT_FOUND = 1168
-MAX_TOKEN_BYTES = 512
+# CREDENTIALW permits 5 * 512 bytes. Stateless ghs_ tokens are about 520
+# characters; keep credentials opaque and bounded by the native store.
+MAX_TOKEN_BYTES = 5 * 512
 
 
 class Credential(ctypes.Structure):

@@ -203,7 +203,8 @@ internal class GitHubOperationTool(
             }
         }
         val normalized = try {
-            if ("view_cursor" in arguments || operation == "github_repository") arguments else (backend as? GitHubTool)?.normalizeOperationRepository(arguments) ?: arguments
+            val accountDiscovery = operation == "github_context" && arguments["action"] == JsonPrimitive("organization_repositories")
+            if ("view_cursor" in arguments || operation == "github_repository" || accountDiscovery) arguments else (backend as? GitHubTool)?.normalizeOperationRepository(arguments) ?: arguments
         } catch (invalid: IllegalArgumentException) {
             return argumentPrecheck(callId, invalid.message.orEmpty(), "GITHUB_REPOSITORY_INPUT_REJECTED")
         }
@@ -420,8 +421,11 @@ internal class GitHubOperationTool(
                     )
                 )
             }
+            if (saved.executionReceipt?.let(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery::isSavedSource) == true) {
+                savedViewAuthorizationFailure(callId, saved.executionReceipt)?.let { return it }
+            }
             val retained = retainSavedView(saved, checkpoint, cursor)
-            savedViewAuthorizationFailure(callId)?.let { return it }
+            savedViewAuthorizationFailure(callId, retained.executionReceipt)?.let { return it }
             return retained
         }
         // Explicit repository overrides must be complete; both absent uses the pinned task context.
@@ -1019,6 +1023,9 @@ internal class GitHubOperationTool(
             null
         }
         val retained = retainSavedView(if (frontier == null) saved else saved.copy(executionReceipt = JsonObject(saved.executionReceipt.orEmpty() + ("search_frontier" to frontier))), checkpoint)
+        if (retained.executionReceipt?.let(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery::isSavedSource) == true) {
+            savedViewAuthorizationFailure(callId, retained.executionReceipt)?.let { return it.copy(dispatched = retained.dispatched, executionReceipt = retained.executionReceipt) }
+        }
         val cursor = dev.chungjungsoo.gptmobile.data.agent.GitHubReplayRecovery.sourceRestoreCursor(callId)
         val captured = checkpoint?.second
         if (cursor == null || captured == null || retained.isError || !immutableRead(definition.name, arguments) || restorePinnedSource == null) return retained
@@ -1192,8 +1199,9 @@ internal class GitHubOperationTool(
         )
     }
 
-    private suspend fun savedViewAuthorizationFailure(callId: String): AgentToolResult? = try {
+    private suspend fun savedViewAuthorizationFailure(callId: String, sourceIdentity: JsonObject? = null): AgentToolResult? = try {
         validateSavedViewAccess()
+        sourceIdentity?.let { (backend as? GitHubTool)?.validateSavedResultSource(it) }
         null
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
@@ -1263,6 +1271,7 @@ internal class GitHubOperationTool(
                     "checks" -> "get_commit_status_summary"
                     "repository" -> "repository_details"
                     "repositories" -> "search_repositories"
+                    "organization_repositories" -> "list_organization_repositories"
                     "recovery" -> "recovery_context"
                     else -> return null
                 }
@@ -1343,6 +1352,8 @@ internal class GitHubOperationTool(
                     "context" -> "issue_context"
                     "comments" -> "issue_comments"
                     "history" -> "issue_events"
+                    in dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions ->
+                        dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions.getValue(requested)
                     in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions -> "issue_$requested"
                     "create" -> "create_issue"
                     "update" -> "update_issue"
@@ -1368,7 +1379,8 @@ internal class GitHubOperationTool(
                 Regex("(?<![a-z0-9_])" + Regex.escape(name) + "(?:__[a-z0-9_-]+)?(?![a-z0-9_])").containsMatchIn(text)
             }
             val issueRequest = Regex("\\b(?:list|show|inspect|read|create|update|close|reopen|triage)\\s+(?:(?:the|all|open|closed|github|repository)\\s+)*issues?\\b|\\bissue\\s*#?\\d+\\b").containsMatchIn(text)
-            if (explicitlyNamed.isEmpty() && !isGitHubTask(text) && !issueRequest && !Regex("\\b(code|source|ci|pr)\\b").containsMatchIn(text)) return emptySet()
+            val milestoneRequest = Regex("\\bmilestones?\\b").containsMatchIn(text)
+            if (explicitlyNamed.isEmpty() && !isGitHubTask(text) && !issueRequest && !milestoneRequest && !Regex("\\b(code|source|ci|pr)\\b").containsMatchIn(text)) return emptySet()
             val selected = linkedSetOf("github_context", "github_search", "github_read")
             if (dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.intent(task) != null) selected += "github_repository"
             selected += explicitlyNamed
@@ -1377,7 +1389,7 @@ internal class GitHubOperationTool(
             if (Regex("\\b(fix(?:es|ed|ing)?|repair(?:s|ed|ing)?|correct(?:ions?|ed|ing)?|patch(?:es|ed|ing)?|edit(?:s|ed|ing)?|changes?|implement(?:ation|ed|ing)?|rebuild|redesign|rewrite|upgrade)\\b").containsMatchIn(text)) selected += "github_stage_patch"
             if (Regex("\\b(commit|committing|push|pushing|branch)\\b").containsMatchIn(text)) selected += "github_commit"
             if (Regex("\\b(write|writing|create files?|edit(?:s|ed|ing)?|modify|changes?|fix(?:es|ed|ing)?|repair(?:s|ed|ing)?|correct(?:ions?|ed|ing)?|add(?:ed|ing)?|updat(?:e|ed|ing)|delet(?:e|ed|ing)|remove files?|commit|committing|push|pushing|patch(?:es|ed|ing)?|implement(?:ation|ed|ing)?|rebuild|redesign|rewrite|upgrade|apply changes)\\b").containsMatchIn(text)) selected += "github_write"
-            if (Regex("\\bissues?\\b").containsMatchIn(text) || issueRequest) selected += "github_issue"
+            if (Regex("\\bissues?\\b").containsMatchIn(text) || issueRequest || milestoneRequest) selected += "github_issue"
             if (Regex("""\b(?:(?:pre-?)?releases?|tags?|tagging|tagged)\b""").containsMatchIn(text)) selected += "github_release"
             if (Regex("\\b(watch|monitor|subscribe|ci|checks)\\b").containsMatchIn(text)) selected += "github_watch_checks"
             return selected
@@ -1483,8 +1495,23 @@ internal class GitHubOperationTool(
                     properties["default_branch_only"] = field("boolean")
                 }
                 "github_context" -> {
-                    properties["action"] = choice("resolve", "status", "index", "changes", "efficiency", "capabilities", "branches", "branch", "branch_dependencies", "commits", "commit", "commit_search", "checks", "repository", "repositories", "recovery")
+                    properties["action"] = choice("resolve", "status", "index", "changes", "efficiency", "capabilities", "branches", "branch", "branch_dependencies", "commits", "commit", "commit_search", "checks", "repository", "repositories", "organization_repositories", "recovery")
+                    properties["organization"] = buildJsonObject {
+                        put("type", "string")
+                        put("pattern", "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+                        put("description", "Exact organization login for account repository discovery; preserve the returned account and organization IDs on subsequent pages.")
+                    }
+                    for (identity in listOf("expected_account_id", "expected_organization_id")) {
+                        properties[identity] = buildJsonObject {
+                            put("type", "integer")
+                            put("minimum", 1)
+                        }
+                    }
                     properties["ref"] = field("string")
+                    properties["expected_account_binding"] = buildJsonObject {
+                        put("type", "string")
+                        put("pattern", "^[a-f0-9]{64}$")
+                    }
                     properties["branch"] = field("string")
                     properties["query"] = field("string")
                     properties["base_sha"] = field("string")
@@ -1865,7 +1892,7 @@ internal class GitHubOperationTool(
                     properties["per_page"] = integer(1, 100, default = 30)
                 }
                 "github_issue" -> {
-                    properties["action"] = JsonObject(choice("list", "headers", "context", "comments", "history", "create", "update", *dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toTypedArray()) + ("description" to JsonPrimitive("Use list to discover issues. headers/context/comments/history read one observed issue and require issue_number; state=open alone is a list filter.")))
+                    properties["action"] = JsonObject(choice("list", "headers", "context", "comments", "history", "create", "update", *dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toTypedArray(), *dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions.keys.toTypedArray()) + ("description" to JsonPrimitive("Use list to discover issues, milestones for milestone IDs, and dependencies/dependents for both relationship directions. Management writes require observed identity and revision guards.")))
                     properties["issue_number"] = buildJsonObject {
                         put("type", "integer")
                         put("minimum", 1)
@@ -1877,6 +1904,14 @@ internal class GitHubOperationTool(
                     properties["sort"] = choice("created", "updated", "comments")
                     properties["direction"] = choice("asc", "desc")
                     properties["state"] = choice("open", "closed", "all")
+                    listOf("milestone_number", "expected_repository_id", "expected_milestone_id", "expected_issue_id", "blocking_issue_number", "expected_blocking_issue_id").forEach {
+                        properties[it] = buildJsonObject {
+                            put("type", "integer")
+                            put("minimum", 1)
+                            put("maximum", Long.MAX_VALUE)
+                        }
+                    }
+                    listOf("description", "due_on", "expected_blocking_updated_at", "expected_dependencies_sha256").forEach { properties[it] = field("string") }
                 }
             }
             if (operation in setOf("github_pr", "github_issue")) {
@@ -1896,7 +1931,7 @@ internal class GitHubOperationTool(
             if (operation in setOf("github_context", "github_ci", "github_pr", "github_read", "github_issue")) properties["response_detail"] = choice("compact", "full")
             val description = when (operation) {
                 "github_repository" -> "Create a repository, fork upstream, import an independent snapshot/history, or clone on the gateway. Explicit destination_owner, destination_repo, owner_type and visibility are required for remote creation; source_owner/source_repo stay separate. Import requires source_ref and copy_mode. Snapshot copies the exact file tree without history; history, Git LFS and local clone require a qualified Git gateway. Status uses expected_repository_id for native creation or operation_id for a gateway transfer, plus operation from the retained receipt. Asynchronous acceptance alone is not completion. Creation never changes the selected workspace."
-                "github_context" -> "Changes:base_sha; fixture recovery:base_sha=origin,commit_sha=head."
+                "github_context" -> "Changes:base_sha; fixture recovery:base_sha=origin,commit_sha=head. organization_repositories takes an exact organization login outside a repository-bound job; copy returned continuation IDs and paging."
                 "github_search" -> "Search pinned code, paths (mode=paths), or live is:issue/is:pr. Follow source_read_call."
                 "github_read" -> "Read ranges or evidence_id. For paths follow source_read_call, then source_coverage.next_action."
                 "github_stage_patch" -> "Stage an exact replacement with target_file, search_snippet and replacement_snippet, or SHA-checked edits. Reads the pinned blob and rejects ambiguous anchors. Returns immutable version/stage_id and preserves publication receipts. Supply restore_stage_id alone to select its saved version. If the branch advanced, use restore_stage_id, branch and the new expected_head_sha to revalidate unchanged files without publishing. Review the returned stage ID before committing."
@@ -1905,7 +1940,7 @@ internal class GitHubOperationTool(
                 "github_pr" -> "Canonical pull-request tool (also known as github_pull_request). Copilot is enabled by default in saved, bound GitHub conversations unless a current plugin or conversation preference disables it. Availability alone never starts cloud work. copilot_create_task requires request_id,prompt,base_ref,expected_base_sha; the preview Agent tasks API requires an eligible Copilot account and Agent tasks write permission. Explain the delegated task before submission and report observed acceptance, execution state and returned artifacts without claiming unverified results. Native direct mode needs no Gateway; the selected Gateway can manage standalone continuation. copilot_task_status resumes by task_id/request_id or gateway_job_id on the original Gateway; copilot_tasks discovers remote tasks read-only. Never replay uncertain creation or switch owners. GitHub cloud work continues when the app closes; remote completion does not prove CI, exact-head acceptance or merge authority. Copilot Agent Merge: agent_merge_status reads enrollment; agent_merge_enable/update require current expected_head_sha and permitted allowed_actions; agent_merge_disable stops watching. Copilot credits are billed separately. No Agent Merge tool automatically merges a PR. Start with {\"action\":\"list\"} when the PR number is unknown. For one known PR use {\"action\":\"context\",\"pull_number\":<observed positive number>}. Prefer headers for title/state/head/base only; ordinary context for files/checks and include_health=true for merge readiness. ${dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.PR_INVENTORY_GUIDANCE} Use github_watch_checks once for ongoing CI; do not repeatedly poll from the model. Writes require the current expected head SHA. Use ready/draft for explicit draft transitions. threads returns observed thread IDs for resolve_thread/reopen_thread; follow pageInfo using after. edit_comment and edit_review_comment require expected_comment_updated_at. enable_auto_merge queues GitHub auto-merge under repository rules and does not prove a completed merge."
                 "github_ci" -> "For repository summaries, inspect the selected branch/head and recent relevant runs; traverse full history only when requested. For CI diagnosis, resolve and pin the selected head, then inspect completed failed runs at each run's latest attempt. Skipped notification workflows are not failed builds; a complete empty failure query is a valid finding. Discover workflows, then runs (100/page), then jobs using run_id. Runs filters use status; returned runs include conclusion. job/logs require job_id; artifacts requires run_id. status inspects run_id/job_id or selected commit/ref checks. Empty collections are valid. definitions reads pinned YAML outlines. Logs use start_line/end_line/start_offset continuations, with positive ordered line bounds spanning at most 2000 lines. dispatch requires a discovered workflow_id and explicit ref; a run_id is not a workflow_id. rerun/rerun_failed_jobs retries failed jobs only; rerun_all retries the full completed run. Never cancel an active run to force a retry. Follow continuation_call exactly."
                 "github_watch_checks" -> "Watch a PR by pr_number, a run by run_id, or all checks by all_checks=true with an exact commit_sha. Omit wait_timeout_seconds for background updates in a saved chat; supply 1..30 for bounded inline reads and polling, returning an observed outcome or pending timeout without creating a subscription. Optional follow_pr=true follows new PR revisions."
-                "github_issue" -> "Discover issues with action=list and optional state=open (PRs excluded). action=headers reads ONE observed issue and requires issue_number; it is not an inventory or listing action. After listing, use headers for title/state/updated_at, or context/comments/history when needed. Create/update requires exact approval; update needs expected_updated_at. Timeline is not a full body-edit history."
+                "github_issue" -> "Discover issues with action=list (PRs excluded). headers/context/comments/history require an observed issue_number. Milestones: use milestones/milestone, then create_milestone/update_milestone with expected_repository_id; update also requires milestone_number, expected_milestone_id and expected_updated_at. Optional fields: title, description, state=open/closed, due_on=UTC YYYY-MM-DDTHH:MM:SSZ. Dependencies: dependencies reads blocked-by, dependents reads blocking. add_dependency/remove_dependency require same-repository issue_number and blocking_issue_number, their expected_issue_id/expected_blocking_issue_id and expected_updated_at/expected_blocking_updated_at, plus expected_repository_id and expected_dependencies_sha256 from the complete dependencies inventory. Management writes require exact approval. Unknown writes stay fenced; a saved successful HTTP receipt can be checked with fresh readback without sending again. Timeline is not a full body-edit history."
                 else -> "Inspect release notes (detail), tags/annotations (tag), paginated tags/list, create_tag or explicitly publish the selected release."
             } + when (operation) {
                 "github_read", "github_search" ->

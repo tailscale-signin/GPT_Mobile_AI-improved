@@ -75,6 +75,41 @@ class StreamingHistoryTests(unittest.TestCase):
             self.store.tx(lambda db: EngineeringCipher.encrypt(db, 'new', 'new value'))
         self.assertFalse(self.database.with_suffix('.engineering.key').exists())
 
+    def test_cold_backup_expansion_obeys_disk_and_time_limits_before_archive_publication(self):
+        from v14.engineering_archive_stream import file_digest
+        from v14.engineering_cold_history import iter_artifact_chunks
+        job, content, reference, archive = self.seed()
+        compact(archive, self.database, 'long private password')
+        original = file_digest(self.database)
+        with closing(sqlite3.connect(self.database)) as db:
+            page_size = db.execute('PRAGMA page_size').fetchone()[0]
+            compacted_bytes = db.execute('PRAGMA page_count').fetchone()[0] * page_size
+        bounded = self.root / 'disk-bounded.enc'
+        with patch('v14.engineering_archive_stream.MAX_DATABASE_BYTES', compacted_bytes + 4 * page_size):
+            with self.assertRaises(sqlite3.DatabaseError):
+                backup(self.database, bounded, 'long private password')
+        self.assertFalse(bounded.exists())
+        self.assertEqual(original, file_digest(self.database))
+        self.assertFalse(list(self.root.glob('.engineering-snapshot-*')))
+
+        clock, observed = [0.], []
+        def timed_chunks(*args, **kwargs):
+            for row in iter_artifact_chunks(*args, **kwargs):
+                observed.append(row[0])
+                if len(observed) == 2:
+                    clock[0] = 601.
+                yield row
+        timed = self.root / 'time-bounded.enc'
+        with patch('v14.engineering_backup.time.monotonic', side_effect=lambda: clock[0]), \
+                patch('v14.engineering_cold_history.iter_artifact_chunks', timed_chunks):
+            with self.assertRaisesRegex(ValueError, 'disk or time bound'):
+                backup(self.database, timed, 'long private password')
+        self.assertEqual([0, 1], observed)
+        self.assertFalse(timed.exists())
+        self.assertFalse(list(self.root.glob('.engineering-snapshot-*')))
+        self.assertEqual(original, file_digest(self.database))
+        self.assertEqual(content, EngineeringArtifacts(self.store).json_value(job, reference))
+
     def test_explicit_parent_metadata_update_rehydrates_same_identity_and_keeps_portable_backups(self):
         job, content, reference, archive = self.seed()
         compact(archive, self.database, 'long private password')

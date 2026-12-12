@@ -377,12 +377,16 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertFalse(destination.exists())
 
     def test_backup_verification_keeps_terminal_leased_and_nonterminal_counts_distinct(self):
+        # Use an actual private sentinel, distinct from public schema words
+        # such as the engineering_ownership_history table name.
+        principal = 'private-backup-principal-e7d4c8'
+        self.job['principal'] = principal
         self.memory.remember(self.job, 'code', {'content': 'private'})
         def seed(db):
             for index, (state, lease) in enumerate((('COMPLETED', None), ('FAILED', None), ('READ', 'lease'), ('NEEDS_INPUT', None))):
                 identifier = f'job-{index}'
                 db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
-                           (identifier, 'owner', identifier, 'digest', state, 1, 1000., lease, '{}'))
+                           (identifier, principal, identifier, 'digest', state, 1, 1000., lease, '{}'))
         self.store.tx(seed)
         archive = self.root / 'counts.enc'
         backup(self.database, archive, 'long private password')
@@ -393,7 +397,7 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertEqual(1, receipt['leased_job_count'])
         self.assertEqual(64, len(receipt['database_sha256']))
         self.assertNotIn('job-0', json.dumps(receipt))
-        self.assertNotIn('owner', json.dumps(receipt))
+        self.assertNotIn(principal, json.dumps(receipt))
 
     def test_archive_registration_credits_exact_terminal_rows_only_and_is_idempotent(self):
         self.memory.remember(self.job, 'code', {'content': 'private'})

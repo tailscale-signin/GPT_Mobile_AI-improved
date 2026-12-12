@@ -3073,7 +3073,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt",
@@ -3088,10 +3089,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt"
       ],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
+        "docs/repairs/gateway20-facade-resolution-2026-12-11.md"
       ],
       "commands": [],
       "invariants": [
@@ -3106,7 +3109,8 @@
         "General/web-only chat gains no repo scope from workspace selection; explicit/mixed repo requests retain engineering admission.",
         "Persisted definitions/schema costs optimize preparation, never authority. Resolve current connection/profile/model/privacy before dispatch.",
         "Separate complete local catalogs from bounded model schemas; config changes cannot expose revoked executors.",
-        "Explicit child selection leaves absent parent neutral in allowlists, grants no siblings, and cannot override chat/workspace/plugin denials."
+        "Explicit child selection leaves absent parent neutral in allowlists, grants no siblings, and cannot override chat/workspace/plugin denials.",
+        "Resolve an explicit connection alias only within that suffix. Ambiguous current tool names require exact selection and cannot trigger repeated cold acquisition or imply equivalent account authority."
       ],
       "routing": {
         "role": "user_control",
@@ -3662,7 +3666,7 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
         "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry.",
         "Suite 16 binds fixture v3 and visible-output policy; historical schemas and scores remain versioned. Physical serialized reasoning controls retain attempt identity but never imply provider compliance.",
         "Strict planned success, workflow completion, recovery and qualified timing retain separate denominators. Unknown cost/settings stay unknown; normalized export preserves arbitrary provider JSON and overlapping evidence identity."
@@ -3905,7 +3909,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4348,11 +4352,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4403,7 +4407,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Pinned local CPU speech: retained F3/M1 with original frontend; separate F07/M02 wave-head graph and 0.4.6 frontend; bounded phrases, duration captions, one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked.",
@@ -4839,6 +4843,413 @@
         "decline": "Keep unavailable or foreign references closed and preserve the original saved bytes",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt#everySelectedReferenceFitsTheCatalogEvenWithMaximumAttachmentFanout",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt#nonzeroForeignSnapshotOwnerCannotEnterThePageOrOpenMetadata",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-durable-history",
+      "title": "Encrypted Gateway snapshots and ownership history",
+      "terms": [
+        "incremental backup",
+        "ownership history",
+        "encrypted restore",
+        "journal schema migration"
+      ],
+      "paths": [
+        "gateway/v14/engineering_backup.py",
+        "gateway/v14/engineering_incremental_backup.py",
+        "gateway/v14/engineering_cold_history.py",
+        "gateway/v14/engineering_ownership.py",
+        "gateway/v14/engineering.py",
+        "gateway/v14/engineering_routes.py",
+        "gateway/v14/journal.py",
+        "gateway/v14/engineering_archive_stream.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_incremental_backup.py",
+        "gateway/tests/test_gateway_streaming_history.py",
+        "gateway/tests/test_gateway_engineering_ownership.py",
+        "gateway/tests/test_gateway_journal_compatibility.py",
+        "gateway/tests/test_gateway_v14_engineering_memory.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 gateway/check_gateway.py"
+      ],
+      "documents": [
+        "gateway/README.md",
+        "docs/repairs/gateway20-durable-state-2026-12-11.md"
+      ],
+      "invariants": [
+        "Incremental restores require every ordered authenticated parent and the original encryption identity. Restore preserves unresolved operations and never dispatches work.",
+        "Ownership metadata commits with its lease transition, contains no bearer leases and grants no authority. Upgraded jobs retain an explicit incomplete-history origin.",
+        "Schema checks reject incompatible keys, affinities and unsupported versions before recovery; migration and metadata publication are atomic.",
+        "Cold expansion obeys the same disk and time limits as the initial snapshot. Failed publication preserves source and parents.",
+        "Both committed incremental archive formats and CLI forms share ordered-chain verification and atomic restore; same-key foreign installations are rejected by either writer."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/engineering_backup.py",
+        "proof": "Authenticated ordered snapshot chain and encrypted ownership observations",
+        "admission": "Explicit offline backup or current authenticated task owner for history reads",
+        "decline": "Reject unknown parents, corrupt history, incompatible schemas and foreign task owners",
+        "positive_fixture": "gateway/tests/test_gateway_engineering_ownership.py#test_incremental_backup_restores_observed_history_and_original_owner_identity",
+        "negative_fixture": "gateway/tests/test_gateway_incremental_backup.py#test_wrong_parent_corruption_truncation_and_trailing_data_never_publish_restore",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-generated-secret-scan",
+      "title": "Credential scanning before generated source publication",
+      "terms": [
+        "generated secret scan",
+        "private configuration upload",
+        "credential commit",
+        "private key header"
+      ],
+      "paths": [
+        "gateway/v14/engineering_secret_scan.py",
+        "gateway/v14/engineering_backend.py",
+        "scripts/scan_secrets.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_generated_secret_scan.py",
+        "scripts/tests/test_secret_history_integrity_inputs.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 gateway/check_gateway.py"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md"
+      ],
+      "invariants": [
+        "Scan exact reconstructed and retained candidate bytes, filenames and commit prose before any GitHub upload; prior review or validation cannot waive a detected credential.",
+        "Detection uses explicit shared high-confidence rules and case-insensitive private basenames; a passing receipt proves neither credential liveness nor universal secret absence.",
+        "Allow credential removal and placeholder templates while retaining digest-bound scan provenance and no raw sensitive matches."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/engineering_secret_scan.py",
+        "proof": "Bounded exact candidate scan with safe digest and count metadata",
+        "admission": "Existing task authority and unchanged review, validation and source identity gates",
+        "decline": "Reject detected credentials without exposing matched bytes or unsafe filenames",
+        "positive_fixture": "gateway/tests/test_gateway_generated_secret_scan.py#test_safe_publication_retains_digest_bound_receipt_and_exact_atomic_tree",
+        "negative_fixture": "gateway/tests/test_gateway_generated_secret_scan.py#test_retained_candidate_is_scanned_again_even_after_a_previous_pass",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-github-surface",
+      "title": "Resumable GitHub repository surface inspections",
+      "terms": [
+        "repository alerts",
+        "webhook delivery",
+        "deployment status",
+        "project items",
+        "discussion comments",
+        "package inspection",
+        "Git LFS",
+        "submodule declarations",
+        "dependency manifests"
+      ],
+      "paths": [
+        "gateway/v14/workspace_github_surface.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_checkpoint.py",
+        "gateway/v14/github_collection.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_repository_assets.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_github_surface.py",
+        "gateway/tests/test_gateway_engineering_rest_evidence.py",
+        "gateway/tests/test_gateway_repository_assets.py"
+      ],
+      "commands": [
+        "python3 gateway/check_gateway.py"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-github-surface-2026-12-11.md"
+      ],
+      "invariants": [
+        "Named read operations bind account, job, repository, source, credential and query. Revalidate current access before delivering retained private data.",
+        "Project secret-scanning and webhook data before persistence. Atomically save encrypted pages, pins and scoped cursors.",
+        "Incomplete or erroneous collections cannot become empty success. Oversized previews advance while retaining the complete projected evidence.",
+        "Collection traversal completeness does not establish an atomic snapshot, issue resolution, mutation authority or end-to-end acceptance.",
+        "Inspect external declarations only at the pinned source; gitlinks, reported locations, static dependencies and unresolved dynamic manifests stay distinct. Never execute hooks or fetch declared targets."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/workspace_github_surface.py",
+        "proof": "Scoped authenticated collection pages and explicit traversal completeness",
+        "admission": "Current admitted job owner and live account plus repository access",
+        "decline": "Reject changed scope, unsupported queries, foreign records and lost authorization",
+        "positive_fixture": "gateway/tests/test_gateway_github_surface.py#test_thousands_of_rows_keep_exact_inventory_through_process_restore",
+        "negative_fixture": "gateway/tests/test_gateway_github_surface.py#test_artifact_pins_and_cursor_roll_back_together_when_checkpoint_fails",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "github-issue-investigation",
+      "title": "Issue investigation queues and repair scope preservation",
+      "terms": [
+        "issue duplicate candidates",
+        "issue dependency queue",
+        "repair without closing",
+        "resolve every issue",
+        "reported failure signatures"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntentTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-intent-issues-2026-12-11.md"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "invariants": [
+        "Reported priorities, dependencies, failure signatures and source links are bounded unverified observations, never proof of repair or mutation authority.",
+        "A saved repair-only work kind retains the accepted keep-open restriction. Broader or incompatible legacy cohorts cannot be restored as equivalent authority.",
+        "Planner hints and issue inventory do not establish task completion. Diagnosis, published changes and exact-revision tests retain independent verification."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntent.kt",
+        "proof": "Original request scope, observed issue identity and independently checked phase receipts",
+        "admission": "Current task binding and independently authorized issue actions",
+        "decline": "Preserve contradictory scope, missing proof and unknown mutations as unresolved work",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntentTest.kt#repairOnlyBindingSurvivesSerializationAndRejectsBroaderLegacyWorkKinds",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntentTest.kt#reviewOfAPastedReportDoesNotBecomeBulkRepairAuthority",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "github-organization-discovery",
+      "title": "Account-bound organization repository discovery",
+      "terms": [
+        "organization repositories",
+        "account discovery",
+        "saved organization binding",
+        "organization pagination"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOrganizationPaginationBoundaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOrganizationDiscoveryIntegrationTest.kt"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-github-surface-2026-12-11.md"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "invariants": [
+        "Account and organization identity, credential scope and page size stay bound across pages and saved result reuse.",
+        "Repository permissions remain observed fields; they do not authorize any mutation.",
+        "Whole owner host tests do not replace native facade integration, Android or live organization qualification."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscovery.kt",
+        "proof": "Scoped source-bound host observations, with explicit Android and live-provider qualification gaps",
+        "admission": "Current source and account authority; observations grant no write or execution authority",
+        "decline": "Preserve unavailable authority, malformed evidence and incompatible saved state as unresolved",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscoveryTest.kt#thousandsOfRepositoriesRemainReadableThroughExplicitBoundedPages",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscoveryTest.kt#savedOrganizationBindingRejectsChangedOrMissingAuthorityWithoutAdoptingIt",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-derived-index-recovery",
+      "title": "Verified-source recovery of corrupt derived indexes",
+      "terms": [
+        "corrupt repository graph",
+        "rebuild derived index",
+        "fresh source recovery",
+        "graph repair generation"
+      ],
+      "paths": [
+        "gateway/v14/code_graph/recovery.py",
+        "gateway/v14/code_graph/engine.py",
+        "gateway/v14/code_graph/fragments.py",
+        "gateway/v14/code_graph/service.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_graph_recovery.py"
+      ],
+      "documents": [
+        "docs/engineering/gateway-derived-index-recovery.md"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "invariants": [
+        "Repair uses freshly authorized exact commit, tree and blob identities; prior caches are not repair input.",
+        "Observed root, summary and fragment generation must still match inside the replacement transaction.",
+        "Missing or unverifiable keys, healthy snapshots and future schemas are never reset.",
+        "Original engineering jobs, uncertain operations, encrypted evidence and human notes remain unchanged."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/code_graph/recovery.py",
+        "proof": "Scoped source-bound host observations, with explicit Android and live-provider qualification gaps",
+        "admission": "Current source and account authority; observations grant no write or execution authority",
+        "decline": "Preserve unavailable authority, malformed evidence and incompatible saved state as unresolved",
+        "positive_fixture": "gateway/tests/test_gateway_graph_recovery.py#test_missing_fragments_rebuild_from_fresh_blobs_without_touching_original_records",
+        "negative_fixture": "gateway/tests/test_gateway_graph_recovery.py#test_resumed_repair_cannot_overwrite_a_newer_checkpoint",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "github-credential-format-privacy",
+      "title": "Credential privacy and opaque GitHub token compatibility",
+      "terms": [
+        "stateless installation tokens",
+        "dotted GitHub token",
+        "credential redaction",
+        "token memory exclusion",
+        "Windows credential size"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorization.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchValidation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextDetection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt",
+        "authentication/issue_reports.py",
+        "gateway/desktop/github_credentials.py",
+        "gateway/desktop/native/MainWindow.Tools.cs",
+        "gateway/v14/engineering_ci_failure.py",
+        "gateway/v14/engineering_secret_scan.py",
+        "scripts/collect_ci_diagnostics.py",
+        "scripts/github_conformance_core.py"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorizationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchValidationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextMaskReceiptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearningTest.kt",
+        "authentication/test_app.py",
+        "gateway/tests/test_gateway_desktop.py",
+        "gateway/tests/test_gateway_engineering_rest_evidence.py",
+        "gateway/tests/test_gateway_generated_secret_scan.py",
+        "scripts/tests/test_ci_modernization.py",
+        "scripts/tests/test_github_capability_acceptance.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 gateway/check_gateway.py",
+        "python3 -m unittest discover -s authentication -t ."
+      ],
+      "documents": [
+        "docs/repairs/stateless-installation-tokens-2026-12-12.md",
+        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md"
+      ],
+      "invariants": [
+        "Treat credentials as opaque bounded data. A compatible token format does not establish installation identity, issue a token, renew a grant or bypass account validation.",
+        "Redact the complete dotted token before truncation, public report publication, model-visible capture or memory extraction; invalidate older private-span receipts by detector revision.",
+        "Scan newly generated source, paths and commit prose before publication, while preserving credential removal and unchanged-line handling.",
+        "Host fixtures do not establish native Windows credential-manager execution, full Android behavior or live installation-principal support."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/engineering_secret_scan.py",
+        "proof": "Source-bound credential-format, redaction, candidate admission and memory exclusion regressions",
+        "admission": "Existing credential storage limits, accepted task authority and publication gates",
+        "decline": "Refuse credentials in generated changes and preserve unsupported principal or lifecycle states",
+        "positive_fixture": "gateway/tests/test_gateway_desktop.py#test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchValidationTest.kt#statelessInstallationTokensBlockAddedAndDuplicatedLinesWithoutExposingSegments",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "github-issue-management",
+      "title": "Guarded milestone and issue dependency management",
+      "terms": [
+        "create milestone",
+        "update milestone",
+        "add issue dependency",
+        "remove issue dependency",
+        "dependency inventory guard",
+        "retained mutation outcome"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementPaginationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementIntegrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 scripts/validation/issue_management_host.py --help"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-ak02-management-2026-12-12.md"
+      ],
+      "invariants": [
+        "Four named management writes require persistent task scope, exact approval, current credential authority and immutable repository/object identity before dispatch.",
+        "Dependency mutation requires the complete observed set and object revisions; fresh readback verifies the accepted result but cannot provide an atomic remote revision lease.",
+        "Unknown or pending HTTP outcomes stay fenced across retained tasks, restart and concurrent callers; current matching titles or membership cannot authorize replay.",
+        "Milestone pagination retains the selected connection, original filter presence and repository identity; overlap or replacement cannot establish a complete inventory.",
+        "Portable owners do not qualify Android transport, scheduler, Keystore, Room, permission UI or live mutations. Milestone deletion and cross-repository management remain outside this scope."
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
+        "proof": "Retained mutation journal plus immutable preconditions and fresh identity/state readback",
+        "admission": "Exact approved native action with durable retained account, connection, conversation and task scope",
+        "decline": "Stop before dispatch for temporary chats, missing authority, stale object revisions, incomplete sets or unresolved prior writes",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt#dependencyAdditionUsesDatabaseIdAndFreshMembershipReadback",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt#lostResponsesStayFencedEvenWhenRemoteStateMatchesAndArgumentsChange",
         "plugins": [],
         "tools": [],
         "decline_terms": []

@@ -243,7 +243,7 @@ def install_engineering_routes(app, service):
                     'notifications': 'android_background_sync', 'batch_reads': True,
                     'execution_batch': batch_capability(durable=service.store.runtime.GATEWAY_DURABLE_JOBS),
                     'execution_binding_protocol': 1, 'routing_policy': 'SELECTED_ONLY',
-                    'typed_acceptance_protocol': 1,
+                    'typed_acceptance_protocol': 1, 'ownership_history_protocol': 1,
                     'acceptance_dependencies_protocol': 1,
                     'acceptance_types': ['SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'],
                     'post_merge_acceptance_requires_host_producer': True,
@@ -661,6 +661,15 @@ def install_engineering_routes(app, service):
             else:
                 result = await control_call(service.store.control, job_id, owner, action, revision)
             return public_job(result)
+        return await execute(run)
+
+    @app.get('/gateway/engineering/jobs/{job_id}/ownership')
+    @app.get('/v1/gateway/engineering/jobs/{job_id}/ownership')
+    async def ownership_history(job_id: str, request: Request):
+        async def run():
+            result = await thread_call(service.store.ownership_history, job_id, principal(request),
+                                       int(request.query_params.get('after', '-1')))
+            return result if result is not None else JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/evidence')

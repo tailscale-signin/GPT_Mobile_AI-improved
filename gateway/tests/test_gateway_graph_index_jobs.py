@@ -18,6 +18,7 @@ from v14.code_graph.index_errors import IndexFailure
 from v14.code_graph.service import validate
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
+from v14.engineering_memory import EngineeringMemory
 from v14.github_api_governor import GitHubApiRateWait
 
 
@@ -680,6 +681,48 @@ class IndexJobTests(unittest.TestCase):
         # Remove unreachable encrypted rows so teardown can complete without
         # pretending that the original key or job content was recovered.
         self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_index_jobs'))
+
+    def test_receipt_only_missing_key_blocks_another_subsystem_without_losing_receipts(self):
+        self.enqueue()
+        claimed = self.jobs._take()
+        observer = GraphRequestObserver(self.jobs, claimed)
+        request_id = 'ghr_' + '3' * 32
+        observer.started(request_id, method='GET', path='/repos/private-owner/private-repository/git/trees/' + 'a' * 40)
+        observer.finished(request_id, status=200, success=True, transport_and_decode_ms=5)
+        expected_page = self.jobs._transaction(lambda db: self.jobs._request_page(db, claimed, 0, 1))
+        self.jobs._finish(claimed, state='COMPLETED')
+        # Model independently retained receipts after removal of their job. There
+        # is no production graph-job cleanup owner to invoke for this state.
+        self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_index_jobs'))
+        self.assertEqual(0, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM code_graph_index_jobs').fetchone()[0]))
+
+        def retained_receipt(db):
+            return tuple(db.execute('SELECT started,finished FROM code_graph_request_receipts WHERE request_id=?',
+                                    (request_id,)).fetchone())
+
+        original_receipt = self.storage.tx(retained_receipt)
+        self.assertTrue(all(original_receipt))
+        memory = EngineeringMemory(self.storage, self.storage.runtime)
+        memory_job = {'id': 'memory-job', 'revision': 1, 'principal': 'principal',
+                      'request': {'repository': self.request['repository'], 'branch': 'feature', 'model': 'local'},
+                      'data': {'actor_id': self.actor, 'head_sha': self.request['commit_sha']}}
+        self.storage.tx(EngineeringMemory.schema)
+        key = self.storage.tx(EngineeringCipher.key_path)
+        original_key = key.read_bytes()
+        key.unlink()
+        try:
+            with self.assertRaisesRegex(ValueError, 'Engineering key is missing'):
+                memory.remember(memory_job, 'requirements', {'objective': 'private retained requirement'})
+            self.assertFalse(key.exists())
+            self.assertEqual(original_receipt, self.storage.tx(retained_receipt))
+            self.assertEqual(0, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_memory').fetchone()[0]))
+        finally:
+            key.touch(mode=0o600)
+            key.write_bytes(original_key)
+
+        memory.remember(memory_job, 'requirements', {'objective': 'private retained requirement'})
+        self.assertEqual(1, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_memory').fetchone()[0]))
+        self.assertEqual(expected_page, self.jobs._transaction(lambda db: self.jobs._request_page(db, claimed, 0, 1)))
 
     def test_explicit_retry_creates_new_generation_and_no_reset_replay(self):
         self.enqueue()

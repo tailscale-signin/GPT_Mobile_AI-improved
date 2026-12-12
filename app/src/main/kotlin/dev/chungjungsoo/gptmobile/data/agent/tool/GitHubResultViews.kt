@@ -421,7 +421,7 @@ internal class GitHubResultViews(
                 sharedResult = true,
                 dispatched = false,
                 executionReceipt = JsonObject(
-                    savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
+                    sourceIdentity(entry) + savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
                         page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
                         page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
                     }
@@ -499,6 +499,16 @@ internal class GitHubResultViews(
     private fun sourceIdentity(entry: Entry, initialPage: JsonObject? = null): JsonObject = buildJsonObject {
         entry.sourceSha256?.let { put("saved_view_source_sha256", it) }
         entry.sourceCallId?.let { put("saved_view_source_call_id", it) }
+        if (entry.operation == "github_context" &&
+            (
+                entry.context["action"] == JsonPrimitive("organization_repositories") ||
+                    entry.metadata["schema"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.SCHEMA)
+                )
+        ) {
+            put("saved_view_source_action", dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.ACTION)
+            // This is the captured source binding, never a caller-supplied continuation value.
+            entry.metadata["account_binding"]?.let { put("saved_view_account_binding", it) }
+        }
         // A first source response has no view_cursor invocation yet. Retain its
         // exact native identity so replay can prefer its bounded body to old
         // history without treating allocation as proof of model delivery.
@@ -853,7 +863,7 @@ internal class GitHubResultViews(
         continuation.filterKeys { it in properties && it != "action" }.forEach { (key, value) -> values[key] = value }
         if (operation == "github_context") {
             val native = (continuation["action"] as? JsonPrimitive)?.content
-            val action = mapOf("changed_since" to "changes", "list_branches" to "branches", "branch_context" to "branch", "branch_dependencies" to "branch_dependencies", "list_commits" to "commits", "get_commit_detail" to "commit", "search_commits" to "commit_search", "recovery_context" to "recovery", "get_commit_status_summary" to "checks", "search_repositories" to "repositories")[native]
+            val action = mapOf("changed_since" to "changes", "list_branches" to "branches", "branch_context" to "branch", "branch_dependencies" to "branch_dependencies", "list_commits" to "commits", "get_commit_detail" to "commit", "search_commits" to "commit_search", "recovery_context" to "recovery", "get_commit_status_summary" to "checks", "search_repositories" to "repositories", "list_organization_repositories" to "organization_repositories")[native]
             if (action != null) values["action"] = JsonPrimitive(action)
             continuation["base"]?.let { values["base_sha"] = it }
         }
@@ -871,7 +881,10 @@ internal class GitHubResultViews(
             continuation["expected_head"]?.let { values["expected_head_sha"] = it }
         }
         if (operation == "github_issue") {
-            val action = mapOf("list_issues" to "list", "issue_context" to "context", "issue_comments" to "comments", "issue_events" to "history")[(continuation["action"] as? JsonPrimitive)?.content]
+            val action = (
+                mapOf("list_issues" to "list", "issue_context" to "context", "issue_comments" to "comments", "issue_events" to "history") +
+                    dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions.entries.associate { it.value to it.key }
+                )[(continuation["action"] as? JsonPrimitive)?.content]
             if (action != null) values["action"] = JsonPrimitive(action)
         }
         if (operation == "github_repository" && nextAction == JsonPrimitive("repository_lifecycle_status")) values["action"] = JsonPrimitive("status")
@@ -1265,7 +1278,7 @@ internal class GitHubResultViews(
         // require an exact issued alternative selected against the actual budget.
         private const val MIN_RECOVERY_PAGE_BYTES = 1536
         private fun recoveryPageBytes(pageBytes: Int): Int = minOf(pageBytes, MIN_RECOVERY_PAGE_BYTES)
-        private val METADATA = setOf("schema", "owner", "repo", "ref", "commit_sha", "tree_sha", "head_sha", "base_sha", "evidence_id", "complete", "status", "stage_id", "task_id", "execution_id", "id", "number", "sha", "html_url", "url", "run_id", "release_id", "pull_number")
+        private val METADATA = setOf("schema", "account_binding", "owner", "repo", "ref", "commit_sha", "tree_sha", "head_sha", "base_sha", "evidence_id", "complete", "status", "stage_id", "task_id", "execution_id", "id", "number", "sha", "html_url", "url", "run_id", "release_id", "pull_number")
         private val RECEIPTS = setOf("commit", "pull_request", "release", "workflow_run", "receipt", "expected_head_sha")
         val shared = GitHubResultViews()
     }

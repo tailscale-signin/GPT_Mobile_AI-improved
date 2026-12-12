@@ -54,7 +54,7 @@ public partial class MainWindow
     {
         var panel=new StackPanel();var info=Ui.Text("Reading host configuration…",14,"MutedBrush");panel.Children.Add(info);
         var repo=Ui.Field(panel,"Repository to test (owner/name)");panel.Children.Add(Ui.Text("GitHub token",13,"MutedBrush"));
-        var token=new PasswordBox{MaxLength=512,Margin=new Thickness(0,0,0,8)};AutomationProperties.SetName(token,"GitHub token");panel.Children.Add(token);
+        var token=new PasswordBox{MaxLength=2560,Margin=new Thickness(0,0,0,8)};AutomationProperties.SetName(token,"GitHub token");panel.Children.Add(token);
         var copilot=Ui.Toggle(panel,"Supervise explicitly delegated Copilot cloud tasks",false);
         async Task Load(){var result=await Call("workspace-github-read");info.Text=$"Credential source · {result.Text("source","Unconfigured")}   ·   Public maps {(result.Flag("public_maps")?"enabled":"disabled")}";
             copilot.IsChecked=result.Flag("copilot");}

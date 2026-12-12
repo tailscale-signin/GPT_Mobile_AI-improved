@@ -59,6 +59,15 @@ internal class GitHubPaginationBoundary(
     }
 
     private fun key(operation: String, args: JsonObject, result: JsonObject? = null): String {
+        if (operation == "github_issue" && args["action"] == JsonPrimitive("list_milestones")) {
+            val identity = (result?.get("repository_id") ?: args["expected_repository_id"])?.let {
+                mapOf("expected_repository_id" to it)
+            }.orEmpty()
+            return operation + JsonObject((dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.arguments(operation, args) + identity).toSortedMap())
+        }
+        if (operation == "github_context" && args["action"] == JsonPrimitive("list_organization_repositories")) {
+            return operation + dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.queryIdentity(args, result)
+        }
         if (operation == "github_context" && args["action"] == JsonPrimitive("changed_since")) {
             // The first page can use a mutable base ref, while the exact
             // continuation uses its resolved immutable SHA. Both are one
@@ -686,12 +695,14 @@ internal class GitHubPaginationBoundary(
         }
         val all = state.pages.values.flatMapTo(mutableSetOf()) { it.identities }
         val overlap = identities.count { it in earlier }
-        // Offset pages can overlap when branches, pull requests, or check runs move between reads.
+        // Offset pages can overlap when repository inventories or their mutable records move between reads.
         // Even a matching check total cannot establish which rows shared the same observation.
         val commitChecks = isCommitStatus(operation, args) && "check_runs" in collections
         val releaseList = operation == "github_release" && args["action"] == JsonPrimitive("list_releases")
         val commitList = operation == "github_context" && args["action"] == JsonPrimitive("list_commits")
-        if (branchList || tagList || releaseList || commitList || commitChecks || operation == "github_pr" && args["action"] == JsonPrimitive("list_pull_requests")) {
+        val organizationRepositories = operation == "github_context" && args["action"] == JsonPrimitive("list_organization_repositories")
+        val milestoneList = operation == "github_issue" && args["action"] == JsonPrimitive("list_milestones")
+        if (branchList || tagList || releaseList || commitList || organizationRepositories || commitChecks || milestoneList || operation == "github_pr" && args["action"] == JsonPrimitive("list_pull_requests")) {
             if (all.size < state.pages.values.sumOf { it.identities.size }) state.changed = true
         }
         val repeated = identities.isNotEmpty() && overlap == identities.size

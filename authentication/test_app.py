@@ -1580,6 +1580,19 @@ class IssueReportHttpTest(unittest.TestCase):
         self.assertNotIn(b"Playback stopped", self.database.read_bytes())
         self.assertEqual(409, self.submit({**report, "title": "Changed report"}).status_code)
 
+    def test_manual_report_redacts_complete_stateless_installation_tokens(self):
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        legacy = 'ghs_' + 'A' * 36
+        report = self.manual()
+        report['description'] = 'Before ' + token + ' after\nLegacy ' + legacy + ' end'
+        self.assertEqual(200, self.submit(report).status_code)
+        body = self.issued[0]['body']
+        self.assertIn('Before [redacted] after', body)
+        self.assertIn('Legacy [redacted] end', body)
+        for fragment in token.split('.'):
+            self.assertNotIn(fragment, body)
+            self.assertNotIn(fragment.encode(), self.database.read_bytes())
+
     def test_debug_only_accepts_public_fields_and_projected_events(self):
         report = {**self.metadata(), "source": "debug", "feature": "voice", "errorCode": "VOICE_PLAYBACK_FAILED",
                   "errorType": "IllegalStateException", "frames": ["android.media.AudioTrack.play:104"],

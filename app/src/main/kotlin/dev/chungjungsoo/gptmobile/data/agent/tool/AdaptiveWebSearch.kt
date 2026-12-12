@@ -203,10 +203,11 @@ internal object AuthoritativeSearchEvidence {
             .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
         // Mixed assertions in one passage remain ambiguous; a generic mention
         // of "death of" in a correction alone is not an affirmative assertion.
-        return relevant.any { affirmativeLife.containsMatchIn(it) } && relevant.any {
-            explicitDeath.containsMatchIn(it) ||
-                (affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it))
-        }
+        return relevant.any { affirmativeLife.containsMatchIn(it) } &&
+            relevant.any {
+                explicitDeath.containsMatchIn(it) ||
+                    (affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it))
+            }
     }
 
     fun verificationRequested(query: String): Boolean = verificationRequest.containsMatchIn(query)

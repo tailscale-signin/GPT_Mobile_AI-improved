@@ -22,11 +22,12 @@ class EngineeringCipher:
             raise ValueError('Engineering key must not be a symbolic link')
         if not path.exists():
             # Never replace a lost key when ciphertext already exists.
-            for table in ('engineering_memory', 'engineering_embedding_cache', 'engineering_evidence',
+            for table in ('engineering_memory', 'engineering_embedding_cache', 'engineering_evidence', 'engineering_ownership_history',
                           'engineering_workspace_evidence', 'code_graph_snapshots', 'code_graph_snapshot_summaries',
                           'code_graph_fragments', 'code_graph_fragment_refs', 'code_graph_notes', 'code_graph_index_jobs',
-                          'code_graph_watches', 'engineering_artifact_chunks', 'engineering_profile_checks',
-                          'engineering_cold_jobs', 'engineering_cold_artifacts', 'repository_lifecycle_requests'):
+                          'code_graph_request_receipts', 'code_graph_watches', 'engineering_artifact_chunks', 'engineering_profile_checks',
+                          'engineering_cold_jobs', 'engineering_cold_artifacts', 'repository_lifecycle_requests',
+                          'engineering_copilot_request_receipts'):
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() and db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]:
                     raise ValueError('Engineering key is missing; restore the protected key before reading or appending')
             if not create:

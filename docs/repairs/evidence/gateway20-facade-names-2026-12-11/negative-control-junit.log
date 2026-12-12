@@ -1,0 +1,22 @@
+JUnit version 4.13.2
+.E...E.
+Time: 0.029
+There were 2 failures:
+1) explicitConnectionAliasNeverMovesToAnotherScope(dev.chungjungsoo.gptmobile.data.agent.AuthorizedToolNamesTest)
+java.lang.AssertionError: expected null, but was:<github_pr__other_account>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotNull(Assert.java:756)
+	at org.junit.Assert.assertNull(Assert.java:738)
+	at org.junit.Assert.assertNull(Assert.java:748)
+	at dev.chungjungsoo.gptmobile.data.agent.AuthorizedToolNamesTest.explicitConnectionAliasNeverMovesToAnotherScope(AuthorizedToolNamesTest.kt:36)
+2) similarNamesAndActionsDoNotEstablishEquivalence(dev.chungjungsoo.gptmobile.data.agent.AuthorizedToolNamesTest)
+java.lang.AssertionError: expected null, but was:<github_pr__other>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotNull(Assert.java:756)
+	at org.junit.Assert.assertNull(Assert.java:738)
+	at org.junit.Assert.assertNull(Assert.java:748)
+	at dev.chungjungsoo.gptmobile.data.agent.AuthorizedToolNamesTest.similarNamesAndActionsDoNotEstablishEquivalence(AuthorizedToolNamesTest.kt:54)
+
+FAILURES!!!
+Tests run: 5,  Failures: 2
+

@@ -168,3 +168,20 @@ class FailureLogTests(unittest.TestCase):
         self.assertEqual(12000, len(text))
         self.assertEqual(text, receipts[0]['result'])
         self.assertNotIn('synthetic-fixture', json.dumps(receipts))
+
+    def test_dotted_installation_token_is_fully_redacted_across_log_chunks(self):
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        response = Mock(status_code=200, headers={})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.iter_content.return_value = [b'x' * 16000 + b' ', token[:41].encode(), token[41:300].encode(), token[300:].encode()]
+        receipts = []
+        self.backend.record_evidence = lambda job, row: receipts.append(row)
+        self.backend.token = lambda: 'fixture'
+        with patch('requests.request', return_value=response):
+            text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
+        self.assertEqual(12000, len(text))
+        self.assertTrue(text.endswith(' [redacted]'))
+        self.assertEqual(text, receipts[0]['result'])
+        for fragment in token.split('.'):
+            self.assertNotIn(fragment, json.dumps(receipts))

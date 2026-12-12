@@ -15,7 +15,7 @@ ERROR = re.compile(
     r"Process '[^']+' finished with non-zero exit value \d+|"
     r'(?:^|\s)[A-Za-z_$][\w.$]*\s+>\s+.{1,400}\s+FAILED\s*$|'
     r'\b\d+ tests? completed, [1-9]\d* failed\b)', re.I)
-TOKEN = re.compile(r'(?:gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+|(?:token|password|secret|authorization)\s*[:=]\s*\S+)', re.I)
+TOKEN = re.compile(r'(?:ghs_[A-Za-z0-9._-]+|gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+|(?:token|password|secret|authorization)\s*[:=]\s*\S+)', re.I)
 MAX_LOG_BYTES = 8 * 1024 * 1024
 
 

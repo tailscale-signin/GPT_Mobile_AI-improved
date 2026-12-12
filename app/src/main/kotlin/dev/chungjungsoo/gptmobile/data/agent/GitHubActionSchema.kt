@@ -85,6 +85,7 @@ internal object GitHubActionSchema {
             "branch_dependencies" -> "branch fixture_plan engineering_task_id page"
             "commit", "checks" -> "commit_sha ref include_patches page per_page"
             "commit_search", "repositories" -> "query page per_page"
+            "organization_repositories" -> "organization page per_page expected_account_id expected_organization_id expected_account_binding"
             "recovery" -> "stage_id engineering_task_id fixture_plan branch base_sha commit_sha page"
             else -> null
         }
@@ -102,6 +103,12 @@ internal object GitHubActionSchema {
             else -> null
         }
         "github_pr", "github_issue" -> when (action) {
+            "milestones" -> "state page per_page expected_repository_id"
+            "milestone" -> "milestone_number"
+            "dependencies", "dependents" -> "issue_number"
+            "create_milestone" -> "expected_repository_id title description state due_on"
+            "update_milestone" -> "expected_repository_id milestone_number expected_milestone_id expected_updated_at title description state due_on"
+            "add_dependency", "remove_dependency" -> "expected_repository_id issue_number expected_issue_id expected_updated_at blocking_issue_number expected_blocking_issue_id expected_blocking_updated_at expected_dependencies_sha256"
             "list" -> if (operation == "github_issue") "state sort direction page per_page after" else "state head base sort direction page per_page"
             "headers", "context" -> "pull_number issue_number expected_head_sha expected_base_sha include_health include_files include_checks include_patches review_inventory inventory_after_page check_page page per_page"
             "comments", "reviews", "history" -> "pull_number issue_number page per_page after"
@@ -168,7 +175,9 @@ internal object GitHubActionSchema {
             JsonObject(branch + ("required" to JsonArray(((branch["required"] as? JsonArray).orEmpty() + JsonPrimitive("action")).distinct())))
         }
         val required = alternatives.flatMap { (it["required"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.content }.toSet()
-        val keep = names + required + setOf("owner", "repo", "action", "verify_live", "view_cursor", "view_query", "response_detail")
+        val accountDiscovery = operation == "github_context" && action == "organization_repositories"
+        val repositoryFields = if (accountDiscovery) emptySet() else setOf("owner", "repo")
+        val keep = names + required + repositoryFields + setOf("action", "verify_live", "view_cursor", "view_query", "response_detail")
         val properties = original.filterKeys { it in keep }.mapValues { (field, value) ->
             (value as? JsonObject)?.let { JsonObject(it.filterKeys { key -> key != "description" || field == "view_cursor" }) } ?: value
         }.toMutableMap()
@@ -178,6 +187,7 @@ internal object GitHubActionSchema {
             "github_ci" to "runs" -> " Runs filters use status; returned runs include conclusion."
             "github_ci" to "logs" -> " Supply an observed job_id. Line bounds must be positive, ordered and span at most 2000 lines."
             "github_pr" to "context" -> " $PR_INVENTORY_GUIDANCE"
+            "github_context" to "organization_repositories" -> " Supply an exact organization login in the selected account context. Preserve every account and organization continuation binding."
             else -> ""
         }
         return tool.copy(

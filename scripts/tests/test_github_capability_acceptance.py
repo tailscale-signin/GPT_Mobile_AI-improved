@@ -300,6 +300,16 @@ class ReadOnlyApi(FixtureApi):
 
 
 class TransportTests(ConformanceCase):
+    def test_nested_receipts_and_paths_redact_entire_installation_tokens(self):
+        modern = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        for token in (modern, 'ghs_' + 'A' * 36, 'ghp_' + 'A' * 36,
+                      'ghs_' + '123_' + 'A_-' * 2000 + '.' + 'B' * 20 + '.' + 'C' * 20):
+            with self.subTest(length=len(token)):
+                self.assertEqual({'items': [{'message': 'before [REDACTED] after'}]},
+                                 core.redact({'items': [{'message': 'before ' + token + ' after'}]}))
+                path = core.redact_path('/repos/owner/' + token + '?q=' + token)
+                self.assertEqual('/repos/owner/[REDACTED]?q=[REDACTED]', unquote(path))
+
     def test_host_and_android_select_the_same_explicit_api_version(self):
         native = (SCRIPTS.parent / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt').read_text()
         self.assertIn('const val API_VERSION = "' + core.API_VERSION + '"', native)

@@ -814,10 +814,51 @@ class ProgressiveToolCatalog(
         }
     }
 
+    @Synchronized
+    private fun ambiguousSelection(callId: String, arguments: JsonObject): AgentToolResult? {
+        val ambiguous = synchronized(this) {
+            (arguments["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.take(12)
+                .map { it to AuthorizedToolNames.resolve(it, candidates.keys) }.filter { it.second.ambiguous }
+        }
+        if (ambiguous.isNotEmpty()) {
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("state", "PRECHECK_REJECTED")
+                        put("reason_code", "TOOL_FACADE_AMBIGUOUS")
+                        put("dispatched", false)
+                        put("retryable", false)
+                        put("permissions_changed", false)
+                        put("message", "Choose an exact current tool name. Similar names do not establish equivalent accounts, capabilities or permission scopes; repeating this selector cannot resolve the ambiguity.")
+                        put(
+                            "ambiguous_selectors",
+                            JsonArray(
+                                ambiguous.map { (requested, resolution) ->
+                                    buildJsonObject {
+                                        put("requested_name", requested)
+                                        put("alternatives", JsonArray(resolution.alternatives.take(4).map(::JsonPrimitive)))
+                                        put("alternative_count", resolution.alternatives.size)
+                                        put("alternatives_complete", resolution.alternatives.size <= 4)
+                                    }
+                                }
+                            )
+                        )
+                    }
+                ),
+                true,
+                errorCode = "AMBIGUOUS_TOOL_FACADE",
+                dispatched = false
+            )
+        }
+        return null
+    }
+
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val arguments = canonicalArguments(arguments)
         val invalid = ToolArgumentValidator.errors(arguments, definition.inputSchema)
         if (invalid.isNotEmpty()) return ToolArgumentValidator.rejection(callId, definition.name, arguments, definition.inputSchema, invalid, catalog = this)
+        ambiguousSelection(callId, arguments)?.let { return it }
         val query = (arguments["query"] as? JsonPrimitive)?.content.orEmpty().take(4096)
         val repositoryHint = RepositoryToolHint.parse(arguments)
         val names = (arguments["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.take(12).map(::resolveName)
@@ -914,6 +955,7 @@ class ProgressiveToolCatalog(
     )
 
     private fun selectResult(callId: String, arguments: JsonObject): AgentToolResult = synchronized(this) {
+        ambiguousSelection(callId, arguments)?.let { return@synchronized it }
         val query = (arguments["query"] as? JsonPrimitive)?.content.orEmpty().take(4096)
         val repositoryHint = RepositoryToolHint.parse(arguments)
         val names = (arguments["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.take(12).map(::resolveName)
@@ -1292,14 +1334,7 @@ class ProgressiveToolCatalog(
     }
 
     @Synchronized
-    private fun resolveName(name: String): String {
-        candidates.keys.firstOrNull { it.equals(name, true) }?.let { return it }
-        val canonical = when (name.lowercase()) {
-            "github_pull_request", "github_pull_request__github_api" -> "github_pr"
-            else -> name
-        }
-        return candidates.keys.singleOrNull { it == canonical || it.startsWith(canonical + "__") } ?: name
-    }
+    private fun resolveName(name: String): String = AuthorizedToolNames.resolve(name, candidates.keys).name ?: name
 
     private fun window(ordered: List<AgentToolDefinition>): List<AgentToolDefinition> {
         var tokens = 256L

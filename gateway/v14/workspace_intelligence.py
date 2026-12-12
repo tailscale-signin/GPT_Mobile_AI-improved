@@ -8,7 +8,7 @@ from v14.workspace_worker_contracts import disagreements
 
 ACTIONS = frozenset({'worker_wave', 'worker_status', 'worker_cancel', 'task_plan', 'task_plan_status', 'task_plan_complete',
                      'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'tool_profile', 'integration_status', 'integration_call',
-                     'next_edit', 'next_edit_validate'})
+                     'next_edit', 'next_edit_validate', 'github_surface', 'repository_assets'})
 PROFILES = {'plan': 'planner', 'edit': 'editor', 'review': 'reviewer', 'test': 'test worker', 'retrieve': 'retrieval'}
 
 
@@ -181,6 +181,12 @@ def act(backend, job, action):
         raise ValueError('Select a workspace intelligence action at the exact current source revision')
     if kind == 'worker_wave':
         return wave(backend, job, action)
+    if kind == 'github_surface':
+        from v14.workspace_github_surface import act as github_surface
+        return github_surface(backend, job, action)
+    if kind == 'repository_assets':
+        from v14.workspace_repository_assets import act as repository_assets
+        return repository_assets(backend, job, action)
     if kind == 'worker_cancel':
         return cancel(backend, job, action.get('worker_id'))
     if kind == 'worker_status':

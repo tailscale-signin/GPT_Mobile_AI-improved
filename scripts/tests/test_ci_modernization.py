@@ -38,6 +38,16 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertNotIn('private-value', str(report))
         self.assertNotIn('private-token', str(report))
 
+    def test_full_installation_tokens_are_redacted_before_diagnostic_truncation(self):
+        digest = module('collect_ci_diagnostics')
+        modern = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        for token in (modern, 'ghs_' + 'A' * 36, 'ghp_' + 'A' * 36,
+                      'ghs_' + '123_' + 'A_-' * 2000 + '.' + 'B' * 20 + '.' + 'C' * 20):
+            with self.subTest(length=len(token)):
+                report = digest.summarize('error: before ' + token + ' after\n')
+                self.assertEqual('error: before [REDACTED] after', report['first_actionable_failure'])
+                self.assertEqual([{'message': 'error: before [REDACTED] after', 'count': 1}], report['groups'])
+
     def test_native_worker_crash_precedes_generic_gradle_failure(self):
         digest = module('collect_ci_diagnostics')
         signal = '#  SIGSEGV (0xb) at pc=0x00007f59f4e22fcf, pid=6649, tid=6718'

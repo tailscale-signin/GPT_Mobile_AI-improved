@@ -49,6 +49,10 @@ class GitHubIssueTriageTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("Index completes"))), sections["expected_behavior"])
         assertEquals(JsonArray(listOf(JsonPrimitive("- [ ] Resume the same job"))), sections["acceptance_criteria"])
         assertFalse(sections.toString().contains("Unrelated text"))
+        val intelligence = result.getValue("issue_intelligence").jsonObject
+        assertEquals(JsonPrimitive(true), intelligence["body_observed"])
+        assertEquals(JsonPrimitive(false), intelligence["verified_root_cause"])
+        assertEquals(JsonPrimitive(false), intelligence["execution_authority"])
     }
 
     @Test
@@ -101,6 +105,10 @@ class GitHubIssueTriageTest {
             val matches = page.getValue("potential_duplicates").jsonObject
             assertEquals(JsonPrimitive(1), matches["group_count"])
             assertEquals(JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))), matches.getValue("groups").jsonArray.single())
+            val queue = page.getValue("triage_queue").jsonObject
+            assertEquals(JsonPrimitive("OBSERVED_PAGE_ONLY"), queue["scope"])
+            assertEquals(rows.size, queue.getValue("reported_priority_order").jsonArray.size)
+            assertEquals(JsonPrimitive(false), queue["all_issues_triaged"])
         }
     }
 }

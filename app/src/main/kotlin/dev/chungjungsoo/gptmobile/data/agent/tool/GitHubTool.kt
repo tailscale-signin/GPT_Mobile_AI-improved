@@ -195,6 +195,12 @@ class GitHubTool(
         refreshCredential()
     }
 
+    internal suspend fun validateSavedResultSource(sourceIdentity: JsonObject) {
+        if (dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.isSavedSource(sourceIdentity)) {
+            workspaceClient.validateSavedOrganizationDiscovery(sourceIdentity)
+        }
+    }
+
     internal fun operations(): List<GitHubOperationTool> {
         val suffix = modelToolName.removePrefix("github").takeIf { it.startsWith("__") }.orEmpty()
         return GitHubOperationTool.names.map {
@@ -765,7 +771,7 @@ class GitHubTool(
         }
         repositoryScope?.let { selected ->
             val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
-            if (action in setOf("search_repositories", "search_code", "list_repositories") || (action == "build_index" && !selected.prepareIndex)) {
+            if (action in setOf("search_repositories", "search_code", "list_repositories", "list_organization_repositories") || (action == "build_index" && !selected.prepareIndex)) {
                 return AgentToolResult(callId, ToolResultContent.Text("This programmer conversation uses the selected repository only. Use pinned repository search; index preparation requires its workspace option."), true, errorCode = "REPOSITORY_SCOPE_MISMATCH", dispatched = false)
             }
             val sourceRead = repository.first != null && repository.second != null && targetPolicy.suppliedRead(action, "${repository.first}/${repository.second}")
@@ -2546,6 +2552,8 @@ class GitHubTool(
     }
 
     private fun requiredGitHubPermission(action: String): String = when (action) {
+        "create_milestone", "update_milestone" -> "Issues: write or Pull requests: write"
+        "add_issue_dependency", "remove_issue_dependency" -> "Issues: write"
         in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.writes -> if (action.startsWith("issue_")) "Issues: write" else "Pull requests: write (auto-merge also requires Contents: write)"
         "create_issue", "update_issue" -> "Issues: write"
         "create_pull_request", "update_pull_request", "mark_ready_for_review", "convert_pull_request_to_draft", "submit_pull_request_review", "create_pull_request_review", "reply_pull_request_comment" -> "Pull requests: write"

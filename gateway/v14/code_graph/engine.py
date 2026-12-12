@@ -106,7 +106,7 @@ class GraphStore:
             return snapshot['manifest'].get(path)
         return self.store.tx(read)
 
-    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False, retained=None):
+    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False, retained=None, rebuild_guard=None):
         def read(db):
             self.schema(db)
             selectors = ((' AND sha=?', sha) if sha else (' AND sha<>?', exclude_sha) if exclude_sha else ('', None))
@@ -115,6 +115,10 @@ class GraphStore:
             if not row:
                 return None
             value = self._decode_root(db, namespace, row[0], row[1])
+            metadata = value.get('snapshot') if value.get('storage_version') == 2 else value
+            if rebuild_guard is not None and isinstance(metadata, dict) and metadata.get('derived_rebuild'):
+                from .recovery import checkpoint
+                rebuild_guard.update(checkpoint(db, namespace, row[0], MAX_GRAPH_BYTES))
             if value.get('storage_version') == 2:
                 value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES, retained)
             if value.get('schema_version') != SCHEMA_VERSION:
@@ -193,10 +197,14 @@ class GraphStore:
             return None
         return self.store.tx(read)
 
-    def save(self, namespace, snapshot, *, retained=None):
+    def save(self, namespace, snapshot, *, retained=None, rebuild_guard=None):
         def write(db):
             self.schema(db)
-            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES, retained)
+            if rebuild_guard is not None:
+                from .recovery import require_unchanged
+                require_unchanged(db, namespace, snapshot['sha'], rebuild_guard, MAX_GRAPH_BYTES)
+            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES, retained,
+                                                           replace_existing=rebuild_guard is not None)
             payload = EngineeringCipher.encrypt(db, 'graph:' + namespace + ':' + snapshot['sha'], compressed)
             updated = time.time()
             db.execute('INSERT OR REPLACE INTO code_graph_snapshots VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))
@@ -209,6 +217,9 @@ class GraphStore:
                     SELECT scope FROM code_graph_snapshots WHERE scope GLOB 'public:*')""")
             db.execute('DELETE FROM code_graph_snapshot_summaries WHERE (scope,sha) NOT IN (SELECT scope,sha FROM code_graph_snapshots)')
             fragment_storage.collect(db)
+            if rebuild_guard is not None:
+                from .recovery import require_key
+                require_key(db, rebuild_guard)
             return observation
         self.last_storage_write = self.store.tx(write)
 
@@ -381,13 +392,15 @@ def snapshot_metadata(snapshot):
             'limitations': ['Dynamic dispatch and reflection may be unresolved', 'An empty result is not proof of absence',
                             'Processed files are not proof of complete relationship coverage',
                             'Graph links and suggested tests do not establish runtime correctness'],
-            'index_metrics': snapshot.get('index_metrics', {})}
+            'index_metrics': snapshot.get('index_metrics', {}),
+            **({'derived_rebuild': snapshot['derived_rebuild']} if snapshot.get('derived_rebuild') else {})}
 
 
 def snapshot_fingerprint(snapshot):
-    return identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('manifest_extractor'), snapshot.get('tree_frontier', []),
+    fingerprint = identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('manifest_extractor'), snapshot.get('tree_frontier', []),
                     [(p, snapshot['manifest'][p]['sha'], f.get('version'), f['status'], len(f['nodes']), len(f['references']))
                      for p, f in sorted(snapshot['fragments'].items())])
+    return identity(fingerprint, snapshot['derived_rebuild']['generation']) if snapshot.get('derived_rebuild') else fingerprint
 
 
 def index_cursor(namespace, snapshot):

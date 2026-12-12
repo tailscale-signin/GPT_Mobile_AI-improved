@@ -183,23 +183,29 @@ def artifact_chunks(db, artifact_id, job_id, principal, first, last, *, root=Non
     return list(iter_artifact_chunks(db, artifact_id, job_id, principal, first, last, root=root, key=key))
 
 
-def materialize_snapshot(db, root, key):
+def materialize_snapshot(db, root, key, *, checkpoint):
     """Make every new backup self-contained, including previously compacted bytes."""
+    checkpoint()
     if not exists(db, 'engineering_cold_jobs'):
         return
     rows = db.execute('SELECT job_id,marker_json FROM engineering_cold_jobs')
     for job_id, marker in rows:
+        checkpoint()
         current = db.execute('SELECT data FROM engineering_jobs WHERE id=?', (job_id,)).fetchone()
         if current is None or current[0] != marker:
             raise ValueError('Cold snapshot job no longer matches its source')
         value = job_payload(db, marker, root, key)
+        checkpoint()
         db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(value), job_id))
+        checkpoint()
     for artifact_id, job_id, principal in db.execute('SELECT artifact_id,job_id,principal FROM engineering_cold_artifacts'):
+        checkpoint()
         reference = db.execute('SELECT digest,size FROM engineering_artifacts WHERE id=? AND job_id=? AND principal=?', (artifact_id, job_id, principal)).fetchone()
         if reference is None:
             raise ValueError('Cold snapshot artifact lost its retained manifest')
         total, count, digest = 0, 0, hashlib.sha256()
         for sequence, aad, checksum, size, envelope in iter_artifact_chunks(db, artifact_id, job_id, principal, 0, 2**31 - 1, root=root, key=key):
+            checkpoint()
             raw = base64.b64decode(decrypt(key, aad, envelope), validate=True)
             if sequence != count or len(raw) != size or hashlib.sha256(raw).hexdigest() != checksum:
                 raise ValueError('Cold snapshot artifact failed authentication')
@@ -208,10 +214,12 @@ def materialize_snapshot(db, root, key):
             digest.update(raw)
             db.execute('INSERT INTO engineering_artifact_chunks VALUES(?,?,?,?,?,?)',
                        (artifact_id, sequence, aad, checksum, size, envelope))
+            checkpoint()
         if total != reference[1] or digest.hexdigest() != reference[0]:
             raise ValueError('Cold snapshot artifact is incomplete')
     db.execute('DELETE FROM engineering_cold_artifacts')
     db.execute('DELETE FROM engineering_cold_jobs')
+    checkpoint()
 
 
 def compact(archive, database, password):

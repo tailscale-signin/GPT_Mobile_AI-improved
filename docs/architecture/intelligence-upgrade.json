@@ -76,7 +76,7 @@
     "continuation-memory": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/receipt.json",
+      "receipt": "docs/repairs/evidence/intelligence-memory-refresh-2026-12-12/receipt.json",
       "scope": "Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
       "limitations": "Scoped host execution only. Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
       "source_binding": {
@@ -87,7 +87,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGraphRecall.kt": "55a8144e793f6dc488e3b86025883140f0ae2a6796e1554381a5cad9eecc4a30",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/RecurringTopicLearning.kt": "60f3a6ebf9b147a13ebc12151b6935dfca213081d133be22933441e5e5948c19",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "2d1a7b7a9b131270c804610879111315dd6f42844b111d888ce08ce0a6fdb072",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt": "7604865b49c0910a49b1a6ecf8a04ec1d6a204f64254c6180b5ea125f557a368",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt": "79b331b81f82f2d40bd8503da0dec413b2504687659e20d3e2b6c84540944d54",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt": "ac6a53917225404baf7887dcaaa9464207c6c3118a7e0aa920a736a594330cf2",

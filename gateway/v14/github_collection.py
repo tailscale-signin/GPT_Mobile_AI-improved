@@ -5,7 +5,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from requests.utils import parse_header_links
 
 
-def next_query(link, original, query, size, page):
+def next_query(link, original, query, size, page, *, pagination_parameters=frozenset({'page', 'after', 'before'})):
+    if not pagination_parameters or not set(pagination_parameters) <= {'page', 'after', 'before', 'cursor', 'since'}:
+        raise ValueError('Unsupported GitHub pagination parameter contract')
     if not link:
         return None
     entries = parse_header_links(link)
@@ -25,9 +27,9 @@ def next_query(link, original, query, size, page):
     if target.scheme != 'https' or target.netloc != 'api.github.com' or target.fragment or not same_path:
         raise ValueError('GitHub continuation changed its resource')
     params = parse_qsl(target.query, keep_blank_values=True)
-    controls = [(key, value) for key, value in params if key in {'page', 'after', 'before'}]
+    controls = [(key, value) for key, value in params if key in pagination_parameters]
     sizes = [value for key, value in params if key == 'per_page']
-    filters = [(key, value) for key, value in params if key not in {'page', 'after', 'before', 'per_page'}]
+    filters = [(key, value) for key, value in params if key not in set(pagination_parameters) | {'per_page'}]
     if sorted(filters) != sorted(query) or sizes != [str(size)] or len(controls) != 1:
         raise ValueError('GitHub continuation changed its filters')
     key, value = controls[0]

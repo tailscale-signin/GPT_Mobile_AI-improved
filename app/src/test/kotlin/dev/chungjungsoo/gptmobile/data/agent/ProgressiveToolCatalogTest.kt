@@ -24,6 +24,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun ambiguousFacadeSelectionCannotAcquireAnotherConnectionOrChangeTheActiveWindow() = runTest {
+        val names = listOf("reader__first", "reader__second")
+        val definitions = names.map { AgentToolDefinition(it, "Current authorized reader", JsonObject(emptyMap())) }
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(definitions, "continue", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val before = catalog.selected(definitions)
+        repeat(3) {
+            val result = catalog.execute("ambiguous-$it", buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive("reader")))) })
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertEquals("AMBIGUOUS_TOOL_FACADE", result.errorCode)
+            val value = (result.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(false), value["permissions_changed"])
+            val row = value.getValue("ambiguous_selectors").jsonArray.single().jsonObject
+            assertEquals(JsonArray(names.map(::JsonPrimitive)), row["alternatives"])
+            assertEquals(before, catalog.selected(definitions))
+        }
+        assertEquals(0, acquisitions)
+        val exact = catalog.execute(
+            "exact",
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(names.last()))))
+                put("catalog_only", true)
+            }
+        )
+        assertFalse(exact.isError)
+        assertEquals(0, acquisitions)
+    }
+
     @Test fun productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution() = runTest {
         val definition = AgentToolDefinition(
             "reader",

@@ -103,7 +103,8 @@ internal object GitHubOperationArguments {
                 listOf("reply") to listOf("pull_number", "comment_id", "body", "expected_head_sha"),
                 dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions.toList() to listOf("pull_number", "expected_head_sha")
             )
-            "github_issue" -> listOf(listOf("list") to emptyList(), listOf("headers", "context", "comments", "history") to listOf("issue_number"), listOf("create") to listOf("title"), listOf("update") to listOf("issue_number", "expected_updated_at"), dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toList() to listOf("issue_number", "expected_updated_at"))
+            "github_issue" -> listOf(listOf("list") to emptyList(), listOf("headers", "context", "comments", "history") to listOf("issue_number"), listOf("create") to listOf("title"), listOf("update") to listOf("issue_number", "expected_updated_at"), dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toList() to listOf("issue_number", "expected_updated_at")) +
+                dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.requiredFields.map { (action, required) -> listOf(action) to required }
             "github_ci" -> listOf(listOf("failure", "workflows", "definitions", "runs", "status") to emptyList(), listOf("run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel", "jobs") to listOf("run_id"), listOf("job", "logs", "jobs") to listOf("job_id"), listOf("dispatch") to listOf("workflow_id", "ref", "expected_head_sha"))
             else -> return null
         }
@@ -230,6 +231,16 @@ internal object GitHubOperationArguments {
             }
             "github_context" -> {
                 if (text("action") == "repositories") required("query")
+                if (text("action") == "organization_repositories") {
+                    required("organization")
+                    if (!text("organization").matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"))) errors += "organization must be the exact selected organization login"
+                    if ((text("page").toIntOrNull() ?: 1) > 1) required("expected_account_id", "expected_organization_id", "expected_account_binding")
+                    positive("expected_account_id")
+                    positive("expected_organization_id")
+                    unused("query", "owner", "repo", "ref", "branch", "commit_sha", "base_sha", "stage_id")
+                } else {
+                    unused("organization", "expected_account_id", "expected_organization_id", "expected_account_binding")
+                }
                 if ("engineering_task_id" in args) {
                     if (text("action") != "recovery") errors += "engineering_task_id is only used by read-only native approval recovery"
                     unused("fixture_plan", "ref", "stage_id", "branch", "base_sha", "commit_sha")
@@ -454,6 +465,11 @@ internal object GitHubOperationArguments {
                 }
             }
             "github_issue" -> {
+                dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions[text("action")]?.let { native ->
+                    runCatching { dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.validate(native, args) }.exceptionOrNull()?.let {
+                        errors += it.message ?: "Invalid issue management arguments."
+                    }
+                }
                 if (text("action") in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions) required("issue_number", "expected_updated_at")
                 positive("issue_number")
                 when (text("action")) {

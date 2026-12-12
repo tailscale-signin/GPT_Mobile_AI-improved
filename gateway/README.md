@@ -119,6 +119,18 @@ The Windows **Jobs** view pages through retained host work, including jobs from 
 
 From the Gateway directory on the host, use `python -m v14.engineering_backup backup <jobs.db> <archive.enc>` to create a password-encrypted offline snapshot, then `python -m v14.engineering_backup verify <archive.enc>` to authenticate it and check SQLite integrity without restoring or running any job. The verification receipt contains only the snapshot digest, byte and record counts, and terminal/nonterminal/leased job totals. It does not qualify remote operations or prove cleanup. Restore requires a new directory and a stopped Gateway. Verification never deletes the live journal or frees admission capacity by itself.
 
+To retain only changed database blocks after a full backup, supply its archive with `--parent`. Further increments name every preceding archive in chronological order. All archives in a chain use the same password and Gateway encryption identity. Keep the full backup and every parent: an incremental archive cannot be restored by itself.
+
+```powershell
+python -m v14.engineering_backup backup jobs.db full.enc
+python -m v14.engineering_backup backup jobs.db first.enc --parent full.enc
+python -m v14.engineering_backup backup jobs.db second.enc --parent full.enc --parent first.enc
+python -m v14.engineering_backup verify second.enc --parent full.enc --parent first.enc
+python -m v14.engineering_backup restore second.enc restored --parent full.enc --parent first.enc
+```
+
+Changed 64 KiB blocks, their positions, the exact parent identity and the complete resulting snapshot are authenticated. Verification rejects missing, reordered or corrupted parents, incomplete final frames and an altered encryption identity. Chain reconstruction retains at most two private snapshot files and uses bounded memory; each snapshot is limited to 64 GiB and a chain to 32 archives. Create a new full backup to start another chain. Restore publishes the database and protected key together into a new directory only after successful verification. It preserves task identities and uncertain-operation records without starting tasks. History registration and compaction continue to require a standalone full backup.
+
 For admission relief, stop the Gateway, create and verify the encrypted backup, and explicitly run `python -m v14.engineering_backup register <archive.enc> <jobs.db>`. The registration checks the installation identity and encryption key, then credits only exact, unleased terminal job records present in that backup. Changed, active and leased jobs remain uncredited. Repeating registration cannot create duplicate credit. Original job rows, request identities, receipts, transcripts and artifacts remain available. The limit is 4,096 uncredited jobs and 16,384 total retained jobs; registration is not physical disk reclamation, and reaching the absolute limit still stops new admissions.
 
 ### Development workspace output
@@ -150,3 +162,10 @@ Engineering PR inspections expose a `change_review` for the reviewed base and he
 An engineering-authorized client can POST `repository`, `head_sha`, `run_id`, and `attempt` to `/v1/gateway/engineering/ci/diagnosis`. The Gateway uses its configured GitHub connection with read-only access. It reports the observed run conclusion, the first failed step in each selected job, and a bounded diagnostic from that job’s log. The response includes up to five failures and the count omitted. A missing or expired log preserves the failed step and its availability status. A different repository, revision, run, or attempt is rejected. These historical observations do not authorize reruns or merges.
 
 Set `verify_source` to `true` to verify a repository-relative compiler location against the GitHub file content at the selected commit. A verified location includes the blob SHA and a line that exists in that blob. The column comes from the compiler. Unavailable, unsupported, and mismatched source data leave the job diagnosis available.
+
+The incremental `--base` commands (`incremental-backup`, `verify-incremental`,
+and `restore-incremental`) remain supported for archives created by the
+full-base delta writer. Ordered `--parent` verification and restore also read
+those archives, including mixed-format chains. A receipt's `archive_format`
+identifies the encoding. Do not combine `--base` and `--parent`; both writers
+require the same Gateway installation identity and protected encryption key.

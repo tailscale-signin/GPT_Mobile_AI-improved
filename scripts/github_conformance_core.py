@@ -28,7 +28,7 @@ TERMINAL = frozenset({'PASSED', 'FAILED', 'BLOCKED_PREREQUISITE', 'NOT_AUTHORIZE
 SHA = re.compile(r'[a-f0-9]{40}')
 REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 SECRET_KEY = re.compile(r'token|password|secret|authorization|cookie|credential|private.key', re.I)
-TOKEN_VALUE = re.compile(r'(?i)(?:bearer\s+\S+|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+)')
+TOKEN_VALUE = re.compile(r'(?i)(?:bearer\s+\S+|ghs_[A-Za-z0-9._-]+|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+)')
 
 
 def now():

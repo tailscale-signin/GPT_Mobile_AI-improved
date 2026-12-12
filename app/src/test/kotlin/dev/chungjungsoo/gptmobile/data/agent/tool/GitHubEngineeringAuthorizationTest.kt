@@ -40,6 +40,19 @@ class GitHubEngineeringAuthorizationTest {
         assertFalse(json.isBlank())
     }
 
+    @Test fun statelessInstallationTokensCannotEnterANewPatchButCanBeRemoved() {
+        val token = "ghs_" + "12345_" + "header_a-".repeat(16) + "." + "payload_b-".repeat(20) + "." + "signature_c-".repeat(16)
+        val source = "val deploymentHandle = \"$token\""
+        val rejected = runCatching { GitHubEngineeringAuthorization.patchJson(listOf(EngineeringFilePatch("A.kt", "", source))) }.exceptionOrNull()
+        assertTrue(rejected is IllegalArgumentException)
+        assertEquals("Patch contains a credential; remove it before review", rejected?.message)
+        token.split('.').forEach { assertFalse(rejected.toString().contains(it)) }
+        for (after in listOf("", "$source\n// retained")) {
+            val patch = EngineeringFilePatch("A.kt", source, after)
+            assertEquals(listOf(patch), GitHubEngineeringAuthorization.files(GitHubEngineeringAuthorization.patchJson(listOf(patch))))
+        }
+    }
+
     @Test fun deletionSurvivesPersistenceAndCannotReuseReplacementApproval() {
         val deletion = EngineeringFilePatch("empty.txt", "", "", delete = true)
         val json = GitHubEngineeringAuthorization.patchJson(listOf(deletion))

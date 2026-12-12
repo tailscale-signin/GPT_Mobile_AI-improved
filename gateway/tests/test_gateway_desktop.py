@@ -122,12 +122,40 @@ class SettingsTests(unittest.TestCase):
                 save_token(temp, 'credential-fixture-one')
                 self.assertEqual('credential-fixture-one', read_token(temp))
                 self.assertIsNone(read_token(other))
-                save_token(temp, 'credential-fixture-two')
-                self.assertEqual('credential-fixture-two', read_token(temp))
+                token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+                save_token(temp, token)
+                self.assertEqual(token, read_token(temp))
             finally:
                 remove_token(temp)
             self.assertIsNone(read_token(temp))
             self.assertEqual([], list(Path(temp).iterdir()))
+
+    def test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit(self):
+        import ctypes
+        from desktop.github_credentials import Credential, save_token, token_bytes
+
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        self.assertEqual(520, len(token))
+        for value in (token, 'ghs_' + 'A' * 36, 'ghp_' + 'A' * 36, 'github_pat_' + 'A_' * 30,
+                      'ghs_' + 'A' * (2560 - 4)):
+            with self.subTest(length=len(value)):
+                self.assertEqual(value.encode('ascii'), token_bytes(value))
+        for value in (None, 123, '', 'has space', 'line\nfeed', 'tab\tvalue', 'null\x00value', 'delete\x7f',
+                      'unicode-\u00e9', token + '\r\n', 'ghs_' + 'A' * (2561 - 4)):
+            with self.subTest(kind=type(value).__name__), self.assertRaises(ValueError):
+                token_bytes(value)
+
+        captured, records = [], []
+        def write(pointer, flags):
+            record = ctypes.cast(pointer, ctypes.POINTER(Credential)).contents
+            captured.append(ctypes.string_at(record.CredentialBlob, record.CredentialBlobSize))
+            records.append(pointer._obj)
+            return True
+        with tempfile.TemporaryDirectory() as directory, patch('desktop.github_credentials.windows_credentials',
+                return_value=SimpleNamespace(CredWriteW=write)):
+            save_token(directory, token)
+        self.assertEqual([token.encode('ascii')], captured)
+        self.assertEqual(b'\x00' * len(token), ctypes.string_at(records[0].CredentialBlob, records[0].CredentialBlobSize))
 
     def test_debug_mode_is_explicit_and_persists_only_inside_managed_log_directory(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {'GATEWAY_DEBUG_LOG': '/arbitrary/file', 'GATEWAY_DEBUG_MODE': 'true'}):

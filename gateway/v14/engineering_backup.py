@@ -86,18 +86,32 @@ def _database_snapshot(database):
             key = EngineeringCipher.key(source)
             source.backup(snapshot, pages=256, progress=progress, sleep=0.05)
             from v14.engineering_cold_history import materialize_snapshot
-            materialize_snapshot(snapshot, database.parent, key)
+            # Compacted evidence can be much larger than its live tombstones.
+            # Apply the same disk/time budget while expanding it, not only
+            # after the entire private snapshot has already been written.
+            snapshot.execute('PRAGMA max_page_count=' + str(MAX_DATABASE_BYTES // page_size))
+            def check_snapshot():
+                progress(0, 0, snapshot.execute('PRAGMA page_count').fetchone()[0])
+            materialize_snapshot(snapshot, database.parent, key, checkpoint=check_snapshot)
+            check_snapshot()
             if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                 raise ValueError('Database integrity check failed')
+            check_snapshot()
             snapshot.commit()
         yield snapshot_path, key
 
 
-def backup(database, destination, password):
-    """Stream a complete snapshot to authenticated frames without serializing the DB in RAM."""
+def backup(database, destination, password, *, parents=()):
+    """Stream a full snapshot or changes from an ordered verified archive chain."""
     from v14.engineering_archive_stream import write_archive
-    with _database_snapshot(database) as (snapshot_path, key):
-        write_archive(snapshot_path, Path(destination), key, password, derive)
+    from v14.engineering_incremental_backup import validate_parents, write_incremental
+    validate_parents(parents)
+    if parents:
+        with _incremental_snapshots(database, password, parents) as (snapshot, key, parent, _receipt):
+            write_incremental(snapshot, Path(destination), parent, key, password, derive)
+    else:
+        with _database_snapshot(database) as (snapshot_path, key):
+            write_archive(snapshot_path, Path(destination), key, password, derive)
 
 
 def _installation_identity(database):
@@ -109,21 +123,27 @@ def _installation_identity(database):
         return row[0] if row else None
 
 
-def incremental_backup(database, base_archive, destination, password):
-    """Write an authenticated encrypted page delta against one exact full backup."""
-    from v14.engineering_archive_stream import write_incremental_archive
-    with verified_snapshot(base_archive, password) as (base_path, base_key, base_receipt):
+@contextmanager
+def _incremental_snapshots(database, password, parents):
+    """One source/key/installation contract for both committed incremental codecs."""
+    with verified_snapshot(parents[-1], password, parents=parents[:-1]) as (base_path, base_key, base_receipt):
         with _database_snapshot(database) as (target_path, target_key):
             if not hmac.compare_digest(base_key, target_key):
-                raise ValueError('Incremental backup base does not belong to this Gateway')
+                raise ValueError('Incremental parent belongs to another Gateway encryption identity')
             base_identity, target_identity = (_installation_identity(path) for path in (base_path, target_path))
             if not base_identity or base_identity != target_identity:
                 raise ValueError('Incremental backup installation identity does not match this Gateway')
-            delta = write_incremental_archive(base_path, target_path, Path(destination), target_key,
-                                              password, derive)
+            yield target_path, target_key, base_path, base_receipt
+
+
+def incremental_backup(database, base_archive, destination, password):
+    """Compatibility writer for the committed full-base DELTA_V1 byte format."""
+    from v14.engineering_archive_stream import write_incremental_archive
+    with _incremental_snapshots(database, password, (base_archive,)) as (target, key, base, base_receipt):
+        delta = write_incremental_archive(base, target, Path(destination), key, password, derive)
     return {
         'schema': 'gateway.engineering-incremental-backup.v1',
-        'archive_authenticated': True, 'encrypted': True,
+        'archive_authenticated': True, 'encrypted': True, 'archive_format': 'DELTA_V1',
         'base_format_version': base_receipt['format_version'], **delta,
         'remote_outcomes_verified': False,
         'scope': 'AUTHENTICATED_OFFLINE_INCREMENTAL_SNAPSHOT_ONLY'
@@ -131,52 +151,64 @@ def incremental_backup(database, base_archive, destination, password):
 
 
 @contextmanager
-def verified_snapshot(archive, password):
-    """Yield a private verified SQLite file; legacy archives remain readable."""
-    from v14.engineering_archive_stream import MAGIC, decrypt_archive
-    archive = Path(archive)
-    if not archive.is_file() or archive.is_symlink():
-        raise ValueError('Select an existing regular backup file')
+def verified_snapshot(archive, password, *, parents=()):
+    """Yield one private verified snapshot; chain order and each parent identity are mandatory."""
+    from v14.engineering_archive_stream import MAGIC, DELTA_MAGIC, decrypt_archive, apply_incremental_archive
+    from v14.engineering_incremental_backup import MAGIC as INCREMENTAL_MAGIC, decrypt_incremental, validate_parents
+    validate_parents(parents)
+    archives = [Path(item) for item in (*parents, archive)]
+    if len({item.resolve() for item in archives}) != len(archives):
+        raise ValueError('Incremental archive chain contains a repeated archive')
     with tempfile.TemporaryDirectory(prefix='.engineering-verified-') as staging:
-        path = Path(staging) / 'snapshot.db'
-        with archive.open('rb') as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode):
+        previous, key, metadata, version = None, None, {}, None
+        for index, selected in enumerate(archives):
+            if not selected.is_file() or selected.is_symlink():
                 raise ValueError('Select an existing regular backup file')
-            magic = stream.read(len(MAGIC))
-            stream.seek(0)
-            if magic == MAGIC:
-                key = decrypt_archive(stream, path, password, derive)
-            else:
-                binary, key = _read_archive(archive, password)
-                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                with os.fdopen(descriptor, 'wb') as target:
-                    target.write(binary)
+            path = Path(staging) / f'snapshot-{index % 2}.db'
+            with selected.open('rb') as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError('Select an existing regular backup file')
+                magic = stream.read(max(len(MAGIC), len(INCREMENTAL_MAGIC), len(DELTA_MAGIC)))
+                stream.seek(0)
+                if magic.startswith((INCREMENTAL_MAGIC, DELTA_MAGIC)):
+                    if previous is None:
+                        raise ValueError('Incremental backup requires its ordered parent archives')
+                    parent_key, parent_version = key, version
+                    if magic.startswith(INCREMENTAL_MAGIC):
+                        key, metadata = decrypt_incremental(stream, path, previous, parent_key, password, derive)
+                        archive_format = 'CHANGED_BLOCKS_V3'
+                    else:
+                        key, metadata = apply_incremental_archive(previous, stream, path, password, derive)
+                        archive_format = 'DELTA_V1'
+                    if not hmac.compare_digest(parent_key, key):
+                        raise ValueError('Incremental backup key does not match its authenticated base')
+                    metadata.update(incremental=True, base_format_version=parent_version)
+                    version = 3
+                elif previous is not None:
+                    raise ValueError('Only the first archive in a chain may be a full backup')
+                elif magic.startswith(MAGIC):
+                    key = decrypt_archive(stream, path, password, derive)
+                    version, archive_format = 2, 'FULL_V2'
+                else:
+                    binary, key = _read_archive(selected, password)
+                    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    with os.fdopen(descriptor, 'wb') as target:
+                        target.write(binary)
+                    version, archive_format = 1, 'FULL_V1'
+            if previous is not None:
+                previous.unlink()
+            previous = path
         receipt = _snapshot_receipt_path(path)
-        receipt['format_version'] = 2 if magic == MAGIC else 1
+        receipt.update(metadata, format_version=version, archive_format=archive_format, archive_count=len(archives))
         yield path, key, receipt
 
 
 @contextmanager
 def verified_incremental_snapshot(base_archive, delta_archive, password):
-    """Yield the authenticated target reconstructed from an exact full base and page delta."""
-    from v14.engineering_archive_stream import apply_incremental_archive
-    delta_archive = Path(delta_archive)
-    if not delta_archive.is_file() or delta_archive.is_symlink():
-        raise ValueError('Select an existing regular incremental backup file')
-    with verified_snapshot(base_archive, password) as (base_path, base_key, base_receipt):
-        with tempfile.TemporaryDirectory(prefix='.engineering-incremental-verified-') as staging:
-            target = Path(staging) / 'snapshot.db'
-            with delta_archive.open('rb') as stream:
-                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                    raise ValueError('Select an existing regular incremental backup file')
-                key, delta = apply_incremental_archive(base_path, stream, target, password, derive)
-            if not hmac.compare_digest(base_key, key):
-                raise ValueError('Incremental backup key does not match its authenticated base')
-            receipt = _snapshot_receipt_path(target)
-            receipt.update(format_version=3, incremental=True,
-                           base_format_version=base_receipt['format_version'], **delta)
-            yield target, key, receipt
+    """Compatibility alias using the single ordered-chain verification owner."""
+    with verified_snapshot(delta_archive, password, parents=(base_archive,)) as value:
+        yield value
 
 
 def _read_archive(archive, password):
@@ -218,7 +250,8 @@ def _snapshot_receipt_path(path):
         counts = {}
         for table in ('engineering_jobs', 'engineering_receipts', 'engineering_events',
                       'engineering_evidence', 'engineering_model_attempts', 'engineering_recoveries',
-                      'engineering_artifact_chunks', 'gateway_messages'):
+                      'engineering_artifact_chunks', 'engineering_operations',
+                      'engineering_ownership_history', 'gateway_messages'):
             counts[table] = snapshot.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0] if table in tables else 0
         terminal = unsettled = 0
         if 'engineering_jobs' in tables:
@@ -234,16 +267,15 @@ def _snapshot_receipt_path(path):
             'scope': 'AUTHENTICATED_OFFLINE_SNAPSHOT_ONLY'}
 
 
-def verify(archive, password):
+def verify(archive, password, *, parents=()):
     """Read-only verification; never restore, execute, or prune live history."""
-    with verified_snapshot(archive, password) as (_path, _key, receipt):
+    with verified_snapshot(archive, password, parents=parents) as (_path, _key, receipt):
         return receipt
 
 
 def verify_incremental(base_archive, delta_archive, password):
     """Read-only verification of an exact full-base plus incremental target."""
-    with verified_incremental_snapshot(base_archive, delta_archive, password) as (_path, _key, receipt):
-        return receipt
+    return verify(delta_archive, password, parents=(base_archive,))
 
 
 def register_history_archive(archive, database, password):
@@ -328,14 +360,16 @@ def _install_snapshot(snapshot_path, key, directory):
     return directory / 'jobs.db'
 
 
-def restore(archive, directory, password):
-    with verified_snapshot(archive, password) as (snapshot_path, key, _receipt):
+def restore(archive, directory, password, *, parents=()):
+    directory = Path(directory)
+    if directory.exists() or directory.is_symlink():
+        raise ValueError('Restore requires a new destination directory and a stopped gateway')
+    with verified_snapshot(archive, password, parents=parents) as (snapshot_path, key, _receipt):
         return _install_snapshot(snapshot_path, key, directory)
 
 
 def restore_incremental(base_archive, delta_archive, directory, password):
-    with verified_incremental_snapshot(base_archive, delta_archive, password) as (snapshot_path, key, _receipt):
-        return _install_snapshot(snapshot_path, key, directory)
+    return restore(delta_archive, directory, password, parents=(base_archive,))
 
 
 def main():
@@ -346,7 +380,9 @@ def main():
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path, nargs='?')
     parser.add_argument('--base', type=Path,
-                        help='Exact authenticated full backup used by an incremental action')
+                        help='Compatibility full-base alias for incremental actions')
+    parser.add_argument('--parent', type=Path, action='append', default=[],
+                        help='Parent archive, repeated in order from the full backup to the immediate parent')
     args = parser.parse_args()
     verify_action = args.action in ('verify', 'verify-incremental')
     incremental_action = args.action in ('incremental-backup', 'verify-incremental', 'restore-incremental')
@@ -354,27 +390,33 @@ def main():
         parser.error('verify actions take only an archive; other actions require a destination')
     if incremental_action != (args.base is not None):
         parser.error('incremental actions require --base; other actions do not accept it')
+    if args.base is not None and args.parent:
+        parser.error('--base and --parent cannot be combined')
+    if args.parent and args.action in {'register', 'compact'}:
+        parser.error('History registration and compaction require a standalone full backup')
+    from v14.engineering_incremental_backup import validate_parents
+    try:
+        validate_parents(args.parent)
+    except ValueError as error:
+        parser.error(str(error))
+    parents = (args.base,) if incremental_action else args.parent
     password = getpass.getpass('Backup password: ')
     if args.action in ('backup', 'incremental-backup'):
         if password != getpass.getpass('Confirm backup password: '):
             raise ValueError('Passwords did not match')
         if args.action == 'backup':
-            backup(args.source, args.destination, password)
+            backup(args.source, args.destination, password, parents=parents)
         else:
             print(json.dumps(incremental_backup(args.source, args.base, args.destination, password), indent=2))
-    elif args.action == 'verify':
-        print(json.dumps(verify(args.source, password), indent=2))
-    elif args.action == 'verify-incremental':
-        print(json.dumps(verify_incremental(args.base, args.source, password), indent=2))
+    elif verify_action:
+        print(json.dumps(verify(args.source, password, parents=parents), indent=2))
     elif args.action == 'compact':
         from v14.engineering_cold_history import compact
         print(json.dumps(compact(args.source, args.destination, password), indent=2))
     elif args.action == 'register':
         print(json.dumps(register_history_archive(args.source, args.destination, password), indent=2))
-    elif args.action == 'restore-incremental':
-        restore_incremental(args.base, args.source, args.destination, password)
     else:
-        restore(args.source, args.destination, password)
+        restore(args.source, args.destination, password, parents=parents)
 
 
 if __name__ == '__main__':

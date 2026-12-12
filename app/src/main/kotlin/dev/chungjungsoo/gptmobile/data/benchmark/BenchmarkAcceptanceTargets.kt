@@ -5,6 +5,57 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal fun benchmarkAcceptanceTerminalDispatch(sample: BenchmarkSample): Boolean =
+    sample.requestDispatched == true && sample.requestAdmitted != false &&
+        sample.terminalReceived == true && !sample.dispositionOnly
+
+internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean {
+    val units = sample.referenceDecodeTokens ?: return false
+    return sample.outcome == BenchmarkOutcome.PASSED && sample.timingEligible == true &&
+        benchmarkAcceptanceTerminalDispatch(sample) && sample.validation?.gradePassed != false &&
+        sample.timingExclusionReason == null && (sample.firstTextMs ?: -1L) >= 0L &&
+        sample.referenceTokens?.let { it >= units } != false && sample.referenceSpeed != null
+}
+
+internal data class BenchmarkAcceptanceBudgetEvidence(val observedFailures: Int, val qualifiedFailures: Int?)
+
+internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>): BenchmarkAcceptanceBudgetEvidence {
+    var observed = 0
+    var uncertain = false
+    for (sample in samples) {
+        if (sample.failure?.code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED || sample.failureCategory == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED) {
+            observed++
+        } else if (!benchmarkAcceptanceTerminalDispatch(sample) ||
+            sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR) ||
+            sample.answerTruncated
+        ) {
+            uncertain = true
+        }
+    }
+    return BenchmarkAcceptanceBudgetEvidence(observed, observed.takeUnless { uncertain && it == 0 })
+}
+
+internal fun benchmarkAcceptanceUnexpectedUnits(fixture: BenchmarkCase, sample: BenchmarkSample): Int? {
+    if (!benchmarkAcceptanceTerminalDispatch(sample) || !sample.completed || sample.answerTruncated) return null
+    val evidence = sample.intelligenceSemantics ?: return null
+    if (evidence.status != BenchmarkSemanticStatus.GRADED || evidence.fixtureVersion != fixture.fixtureSetVersion ||
+        evidence.answerObservations.keys != fixture.intelligenceQuestions.map { it.id }.toSet()
+    ) {
+        return null
+    }
+    for (observation in evidence.answerObservations.values) {
+        val expectedMatch = when (observation.reason) {
+            null, "UNEXPECTED_JSON_TYPE", "BOX_LABEL_REPRESENTATION_MISMATCH", "NUMERIC_REPRESENTATION_MISMATCH",
+            "UNEXPECTED_UNIT", "FRACTION_REPRESENTATION_MISMATCH", "QUANTITY_REPRESENTATION_MISMATCH" -> true
+            "INCORRECT_OR_AMBIGUOUS_BOX_LABEL", "INCORRECT_VALUE", "INCORRECT_UNIT", "VALUE_OR_FORMAT_MISMATCH", "INVALID_FRACTION" -> false
+            else -> return null
+        }
+        val expectedGrade = observation.reason == null || observation.reason == "UNEXPECTED_JSON_TYPE"
+        if (observation.semanticValueMatch != expectedMatch || observation.originalValueGrade != expectedGrade) return null
+    }
+    return evidence.answerObservations.values.count { it.reason == "UNEXPECTED_UNIT" }
+}
+
 /** Per-run measurements for the December targets. Release authorization and live integration have separate owners. */
 internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOutcomeSummary): JsonObject? {
     if (run.suiteVersion !in 17..BenchmarkSuiteRegistry.VERSION || run.mode !in setOf(BenchmarkMode.STANDARD, BenchmarkMode.DIAGNOSTIC)) return null
@@ -33,7 +84,7 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
                 sample.category == fixture.category &&
                 sample.workload == fixture.workload &&
                 sample.warmup == fixture.warmup &&
-                (sample.outcome != BenchmarkOutcome.PASSED || sample.knownExecuted() && sample.terminalReceived == true && !sample.dispositionOnly)
+                (sample.outcome != BenchmarkOutcome.PASSED || benchmarkAcceptanceTerminalDispatch(sample))
         }
     val planned = manifest.filterNot { it.warmup }
     val engineering = planned.filter { it.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD }
@@ -71,26 +122,21 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
         if (tools > 0) put("firstPassTools", ratio(outcomes.firstPassWorkflowCompleted.toLong(), tools.toLong(), 95, outcomes.firstPassWorkflowObserved == tools))
         val speed = planned.filter { it.category == "speed" }
         if (speed.isNotEmpty()) {
-            put("qualifiedSpeed", ratio(speed.count { samples[it.id]?.timingEligible == true && samples[it.id]?.outcome == BenchmarkOutcome.PASSED }.toLong(), speed.size.toLong(), 100))
+            put("qualifiedSpeed", ratio(speed.count { samples[it.id]?.let(::benchmarkAcceptanceSpeedMeasured) == true }.toLong(), speed.size.toLong(), 100))
         }
-        val failures = run.samples.count { (it.failure?.code ?: it.failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED }
-        put("observedVisibleBudgetFailures", failures)
-        if (bound && (failures > 0 || run.samples.all { it.knownExecuted() && it.terminalReceived == true })) {
-            put("visibleBudgetFailures", failures)
+        val budget = benchmarkAcceptanceBudgetEvidence(run.samples)
+        put("observedVisibleBudgetFailures", budget.observedFailures)
+        if (bound && budget.qualifiedFailures != null) {
+            put("visibleBudgetFailures", budget.qualifiedFailures)
         } else {
             put("visibleBudgetFailures", JsonNull)
         }
         val questionSamples = planned.filter { it.intelligenceQuestions.isNotEmpty() }
-        val observations = questionSamples.flatMap { test -> samples[test.id]?.intelligenceSemantics?.answerObservations?.values.orEmpty() }
-        val completeQuestions = questionSamples.isNotEmpty() &&
-            questionSamples.all { test ->
-                val evidence = samples[test.id]?.intelligenceSemantics
-                evidence != null &&
-                    evidence.fixtureVersion == test.fixtureSetVersion &&
-                    evidence.status == BenchmarkSemanticStatus.GRADED &&
-                    evidence.answerObservations.keys == test.intelligenceQuestions.map { it.id }.toSet() &&
-                    evidence.answerObservations.values.all { it.semanticValueMatch != null }
-            }
-        if (bound && completeQuestions) put("unexpectedUnits", observations.count { it.reason == "UNEXPECTED_UNIT" }) else put("unexpectedUnits", JsonNull)
+        val observations = questionSamples.map { test -> samples[test.id]?.let { benchmarkAcceptanceUnexpectedUnits(test, it) } }
+        if (bound && observations.isNotEmpty() && observations.all { it != null }) {
+            put("unexpectedUnits", observations.filterNotNull().sum())
+        } else {
+            put("unexpectedUnits", JsonNull)
+        }
     }
 }

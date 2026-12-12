@@ -32,6 +32,69 @@ class BenchmarkDecemberContractsTest {
         }
     }
 
+    @Test fun acceptanceSpeedRequiresExplicitTerminalDispatchAndConsistentMeasurements() {
+        val sample = BenchmarkSample(
+            "speed", "Speed", "speed", BenchmarkOutcome.PASSED,
+            firstTextMs = 0, lastTextMs = 1_000, chunks = 2,
+            referenceTokens = 150, referenceDecodeTokens = 100,
+            timingEligible = true, requestDispatched = true, terminalReceived = true
+        )
+        assertTrue(benchmarkAcceptanceSpeedMeasured(sample))
+        val invalid = listOf(
+            sample.copy(requestDispatched = null),
+            sample.copy(requestAdmitted = false),
+            sample.copy(terminalReceived = null),
+            sample.copy(dispositionOnly = true),
+            sample.copy(firstTextMs = -1),
+            sample.copy(lastTextMs = null),
+            sample.copy(chunks = 1),
+            sample.copy(referenceTokens = 99),
+            sample.copy(referenceDecodeTokens = 0),
+            sample.copy(throughputExclusion = "Unqualified timing"),
+            sample.copy(validation = BenchmarkValidationResult("test", false))
+        )
+        invalid.forEach { assertFalse(benchmarkAcceptanceSpeedMeasured(it)) }
+    }
+
+    @Test fun acceptanceBudgetObservesBothFailureFieldsAndWithholdsUncertainZero() {
+        val sample = BenchmarkSample(
+            "case", "Case", "text", BenchmarkOutcome.PASSED,
+            requestDispatched = true, terminalReceived = true
+        )
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(0, 0), benchmarkAcceptanceBudgetEvidence(listOf(sample)))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(0, null), benchmarkAcceptanceBudgetEvidence(listOf(sample.copy(answerTruncated = true))))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(0, null), benchmarkAcceptanceBudgetEvidence(listOf(sample.copy(requestDispatched = null))))
+        val observed = sample.copy(
+            failure = BenchmarkFailure("OTHER", "generation", "Other failure"),
+            failureCategory = BENCHMARK_OUTPUT_BUDGET_EXHAUSTED
+        )
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(observed)))
+        val dual = observed.copy(failure = BenchmarkFailure(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, "generation", "Exhausted"))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(dual, sample.copy(answerTruncated = true))))
+    }
+
+    @Test fun acceptanceUnitTargetRequiresSettledConsistentOriginalGradeAndReason() {
+        val fixture = BenchmarkIntelligenceFixtures.batches(0).first().withTypedIntelligenceFields()
+        val evidence = requireNotNull(benchmarkIntelligenceEvidence(fixture, requireNotNull(fixture.expected), true))
+        val sample = BenchmarkSample(
+            fixture.id, "Semantic", fixture.category, BenchmarkOutcome.PASSED,
+            requestDispatched = true, terminalReceived = true, intelligenceSemantics = evidence
+        )
+        assertEquals(0, benchmarkAcceptanceUnexpectedUnits(fixture, sample))
+        val id = fixture.intelligenceQuestions.first().id
+        fun withObservation(observation: BenchmarkQuestionAnswerObservation) = sample.copy(
+            intelligenceSemantics = evidence.copy(answerObservations = evidence.answerObservations + (id to observation))
+        )
+        assertEquals(1, benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(true, false, "UNEXPECTED_UNIT"))))
+        assertEquals(0, benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_VALUE"))))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(false, false, null))))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(true, true, "UNEXPECTED_UNIT"))))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(true, null, null))))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(answerTruncated = true)))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(terminalReceived = false)))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(intelligenceSemantics = evidence.copy(answerObservations = emptyMap()))))
+    }
+
     @Test fun wrongJsonTypeAndUnexpectedUnitRemainDistinctFromValue() {
         val test = BenchmarkIntelligenceFixtures.batches(0).first().withTypedIntelligenceFields()
         val expected = Json.parseToJsonElement(requireNotNull(test.expected)) as JsonObject

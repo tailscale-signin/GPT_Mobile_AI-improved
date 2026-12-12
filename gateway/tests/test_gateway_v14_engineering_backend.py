@@ -788,6 +788,69 @@ class EngineeringBackendTests(unittest.TestCase):
         self.backend.failure_logs = Mock(return_value=[])
         self.assertEqual('FAILED', self.backend.inspect(self.job)['ci_verdict'])
 
+    def test_explicit_aggregate_state_cannot_be_overridden_by_green_rows(self):
+        from v14.engineering_check_inventory import collect
+
+        api = self.api
+        state = 'FAILURE'
+
+        def with_rollup_state(path, *args, **kwargs):
+            result = api(path, *args, **kwargs)
+            if path == '/graphql':
+                result['data']['repository']['pullRequest']['commits']['nodes'][0]['commit']['statusCheckRollup']['state'] = state
+            return result
+
+        self.backend.api = with_rollup_state
+        # The contradiction must be retained even when the selected check is
+        # outside the bounded preview.
+        self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
+                       for i in range(100)] for page in range(10)] + [[self.check]]
+        for state in ('FAILURE', 'ERROR', 'PENDING', 'EXPECTED'):
+            with self.subTest(state=state):
+                _, inventory = collect(self.backend, self.job)
+                self.assertEqual(1001, inventory['context_count'])
+                self.assertEqual(state, inventory['rollup_state'])
+                self.assertTrue(inventory['aggregate_conflict'])
+                self.assertFalse(inventory['checks_passed'])
+        state = 'SUCCESS'
+        _, inventory = collect(self.backend, self.job)
+        self.assertFalse(inventory['aggregate_conflict'])
+        self.assertTrue(inventory['checks_passed'])
+        state = 'UNRECOGNIZED'
+        with self.assertRaisesRegex(ValueError, 'Unrecognized CI aggregate state'):
+            collect(self.backend, self.job)
+
+    def test_in_progress_check_does_not_project_or_repair_old_conclusion(self):
+        from v14.engineering_check_inventory import collect
+
+        for conclusion in ('SUCCESS', 'FAILURE', 'CANCELLED', 'STARTUP_FAILURE'):
+            with self.subTest(conclusion=conclusion):
+                self.pages = [[dict(self.check, status='IN_PROGRESS', conclusion=conclusion)]]
+                _, inventory = collect(self.backend, self.job)
+                self.assertFalse(inventory['checks_passed'])
+                self.assertEqual('IN_PROGRESS', inventory['checks'][0]['status'])
+                self.assertEqual([], inventory['failed_names'])
+                self.assertEqual(0, inventory['blocked_count'])
+        self.job['request']['acceptance'] = [{'checks': [self.check['name']]}]
+        self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
+                       for i in range(100)] for page in range(2)] + [
+                           [dict(self.check, status='IN_PROGRESS', conclusion='SUCCESS')]]
+        _, inventory = collect(self.backend, self.job)
+        self.assertFalse(inventory['checks_passed'])
+        self.assertEqual(128, len(inventory['checks']))
+        self.assertNotIn(self.check['name'], [row['name'] for row in inventory['checks']])
+
+    def test_expected_status_context_remains_pending(self):
+        from v14.engineering_check_inventory import collect
+
+        self.pages = [[{'__typename': 'StatusContext', 'context': self.check['name'],
+                        'state': 'EXPECTED', 'isRequired': True}]]
+        _, inventory = collect(self.backend, self.job)
+        self.assertFalse(inventory['checks_passed'])
+        self.assertEqual(0, inventory['blocked_count'])
+        self.assertEqual(1, inventory['required_check_policy']['counts']['pending'])
+        self.assertEqual('EXPECTED', inventory['checks'][0]['status'])
+
     def test_empty_check_inventory_differs_from_unavailable_rollup(self):
         self.pages = [[]]
         empty = self.backend.inspect(self.job)['check_inventory']['completeness']

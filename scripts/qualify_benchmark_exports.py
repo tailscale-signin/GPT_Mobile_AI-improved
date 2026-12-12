@@ -139,6 +139,50 @@ def readiness_terminal_evidence(run):
     if ("workload:visible-answer" in required
             and not passed_ids.intersection(f"readiness-visible-answer-{index}" for index in range(4))):
         return False
+    # Full schema readiness requires three fresh observations of one exact
+    # schema and one loaded configuration (local) or wire format (remote).
+    for check_id in required:
+        if not check_id.startswith("json:"):
+            continue
+        digest = check_id[5:]
+        if re.fullmatch("[a-f0-9]{64}", digest) is None:
+            return False
+        modes = readiness.get("schemaModes")
+        mode = modes.get(digest) if isinstance(modes, dict) else None
+        local = run.get("local")
+        if local is True and mode in ("NATIVE_JSON_SAFE_V1", "PROMPT_JSON_VERIFIED_V1"):
+            requested_mode = mode
+        elif local is False and mode in ("NATIVE_JSON_SAFE_V1", "PROVIDER_JSON_OBJECT_V1", "PROMPT_JSON_REMOTE_VERIFIED_V1"):
+            requested_mode = "NATIVE_JSON_SAFE_V1"
+        else:
+            return False
+        expected_ids = {f"readiness-json-{digest[:12]}-{requested_mode.lower()}-{index}" for index in range(3)}
+        matching = [probe for probe in passed if probe["id"] in expected_ids and probe.get("schemaDigest") == digest]
+        if (len(matching) != 3 or {probe["id"] for probe in matching} != expected_ids
+                or any(probe.get("structuredOutputMode") != mode for probe in matching)):
+            return False
+        if local:
+            keys = [probe.get("compatibilityKey") for probe in matching]
+            if not all(isinstance(key, str) and key.strip() and key == keys[0] for key in keys):
+                return False
+        else:
+            formats = []
+            for probe in matching:
+                fields = probe["sample"].get("adapterRequestSettings")
+                if not isinstance(fields, dict) or fields.get("responseSchemaDigest") != digest:
+                    return False
+                wire, contract, fmt = (fields.get(key) for key in ("responseFormatMode", "responseSchemaContract", "responseFormatDigest"))
+                allowed = {"NATIVE_JSON_SAFE_V1": ("JSON_SCHEMA_STRICT", "JSON_SCHEMA"),
+                           "PROVIDER_JSON_OBJECT_V1": ("JSON_OBJECT",),
+                           "PROMPT_JSON_REMOTE_VERIFIED_V1": ("PROMPT_ONLY",)}
+                if wire not in allowed[mode] or contract not in ("CHAT_COMPLETIONS", "OPENAI_RESPONSES", "ANTHROPIC_MESSAGES", "GOOGLE_CONTENT"):
+                    return False
+                if (wire == "PROMPT_ONLY" and fmt is not None or wire != "PROMPT_ONLY"
+                        and (not isinstance(fmt, str) or re.fullmatch("[a-f0-9]{64}", fmt) is None)):
+                    return False
+                formats.append((wire, contract, fmt))
+            if any(value != formats[0] for value in formats):
+                return False
     return bool(passed)
 
 

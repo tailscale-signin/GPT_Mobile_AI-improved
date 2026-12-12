@@ -463,6 +463,47 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 probe["passed"] = False
                 self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
+        digest = "a" * 64
+        mode = "NATIVE_JSON_SAFE_V1"
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        run["local"] = False
+        readiness = run["readiness"]
+        readiness["requiredCheckIds"].append("json:" + digest)
+        readiness["checks"].append(dict(id="json:" + digest, status="PASSED"))
+        readiness["schemaModes"] = {digest: mode}
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+        for index in range(3):
+            probe_id = f"readiness-json-{digest[:12]}-{mode.lower()}-{index}"
+            probe = copy.deepcopy(readiness["probes"][0])
+            probe.update(id=probe_id, schemaDigest=digest, structuredOutputMode=mode)
+            probe["sample"].update(
+                testId=probe_id, attemptId=probe_id + "-attempt",
+                physicalRequestIds=[probe_id + "-physical"],
+                adapterRequestSettings=dict(
+                    responseSchemaDigest=digest, responseFormatMode="JSON_SCHEMA_STRICT",
+                    responseSchemaContract="CHAT_COMPLETIONS", responseFormatDigest="b" * 64))
+            readiness["probes"].append(probe)
+            self.assertEqual(index == 2, qualification.readiness_terminal_evidence(run))
+        for field, value in (("responseSchemaDigest", "c" * 64),
+                             ("responseFormatDigest", "c" * 64),
+                             ("responseFormatMode", "JSON_OBJECT"),
+                             ("responseSchemaContract", "OPENAI_RESPONSES")):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(run)
+                changed["readiness"]["probes"][-1]["sample"]["adapterRequestSettings"][field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        changed = copy.deepcopy(run)
+        changed["readiness"]["probes"][-1] = copy.deepcopy(changed["readiness"]["probes"][-2])
+        self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        run["local"] = True
+        for probe in readiness["probes"][-3:]:
+            probe["compatibilityKey"] = "loaded-configuration"
+        self.assertTrue(qualification.readiness_terminal_evidence(run))
+        readiness["probes"][-1]["compatibilityKey"] = "different-configuration"
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+
     def test_terminal_flag_and_allocated_identity_cannot_replace_dispatch(self):
         for field, value in (("requestDispatched", False), ("requestDispatched", None),
                              ("requestAdmitted", False)):

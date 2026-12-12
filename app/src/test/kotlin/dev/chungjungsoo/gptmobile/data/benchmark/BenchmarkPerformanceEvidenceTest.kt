@@ -379,6 +379,37 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(36.0, retained.single { it.id == "raw_reported_native_decode_rate" }.value!!, .01)
     }
 
+    @Test fun remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct() {
+        val native = NativeInferenceMetrics(100, 20, 72.0, 36.0, decodeDurationMs = 50)
+        val speed = sample(0).copy(category = "speed", localSegments = listOf(LocalInferenceMetrics(native = native)), providerDecodeTokensPerSecond = 25.0)
+        val local = run("local").copy(samples = listOf(speed))
+        val remote = local.copy(id = "remote", local = false, provider = "OPENROUTER")
+        val ids = setOf("raw_native_decode_rate", "raw_reported_native_prefill_rate", "raw_reported_native_decode_rate")
+        fun metrics(run: BenchmarkRun) = benchmarkMetricResults(listOf(run)).associateBy { it.id }
+        val remoteMetrics = metrics(remote)
+        for (id in ids) {
+            val metric = requireNotNull(remoteMetrics[id])
+            assertEquals(false, metric.applicable)
+            assertNull(metric.value)
+            assertEquals(0, metric.denominator)
+            assertEquals(0, metric.runCount)
+            assertEquals(1, metric.exclusions["REMOTE_DEVICE_NATIVE_NOT_APPLICABLE"])
+        }
+        assertEquals(25.0, requireNotNull(remoteMetrics["raw_reported_provider_decode_rate"]?.value), .01)
+        assertEquals(native, remote.samples.single().localSegments.single().native)
+        val localMetrics = metrics(local)
+        assertEquals(true, localMetrics["raw_native_decode_rate"]?.applicable)
+        assertEquals(400.0, requireNotNull(localMetrics["raw_native_decode_rate"]?.value), .01)
+        assertEquals(36.0, requireNotNull(localMetrics["raw_reported_native_decode_rate"]?.value), .01)
+        val unknown = metrics(local.copy(samples = listOf(speed.copy(localSegments = emptyList()))))
+        assertEquals(true, unknown["raw_native_decode_rate"]?.applicable)
+        assertNull(unknown["raw_native_decode_rate"]?.value)
+        val huge = LocalInferenceMetrics(native = native.copy(decodeDurationMs = Long.MAX_VALUE))
+        val overflow = metrics(local.copy(samples = listOf(speed.copy(localSegments = listOf(huge, huge)))))
+        assertNull(overflow["raw_native_decode_rate"]?.value)
+        assertEquals(1, overflow["raw_native_decode_rate"]?.exclusions?.get("NATIVE_ACCUMULATION_OVERFLOW"))
+    }
+
     @Test fun contradictoryNativeDurationsAndOverflowCannotEstablishMeasuredThroughput() {
         val metric = NativeInferenceMetrics(
             100,

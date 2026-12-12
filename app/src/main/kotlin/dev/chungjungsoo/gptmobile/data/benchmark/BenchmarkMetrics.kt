@@ -36,7 +36,9 @@ data class BenchmarkMetricResult(
     val sampleCount: Int? = null,
     val p95: Double? = null,
     val variationPolicy: String? = null,
-    val independentTaskFamilies: Int? = null
+    val independentTaskFamilies: Int? = null,
+    /** Null preserves historical results that did not distinguish applicability from observation. */
+    val applicable: Boolean? = null
 )
 
 internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContexts: Boolean = false): List<BenchmarkMetricResult> {
@@ -113,14 +115,40 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     val rawArrival = samples.filter { it.category == "speed" && it.firstTextMs != null }
     val rawReference = samples.filter { it.category == "speed" && it.rawReferenceSpeed != null }
     val reportedBackend = samples.filter { it.category == "speed" && it.providerDecodeTokensPerSecond?.let { rate -> rate.isFinite() && rate > 0 } == true }
-    val rawNative = samples.filter { it.category == "speed" }.flatMap { sample -> sample.localSegments.mapNotNull { segment -> segment.native?.takeIf { it.decodeTokens >= 0 && (it.decodeDurationMs ?: 0) > 0 }?.let { sample to it } } }
-    val reportedSegments = samples.filter { it.category in setOf("speed", "performance") }.flatMap { sample -> sample.localSegments.mapNotNull { segment -> segment.native?.let { sample to it } } }
+    // Local segments in an imported remote run cannot establish an on-device measurement.
+    // Keep the raw records intact; scope only the derived native metrics.
+    val localRuns = runs.filter { it.local }
+    val localSamples = localRuns.flatMap { it.samples }.filterNot { it.warmup }
+    val remoteTimingCases = runs.filterNot { it.local }.sumOf { run ->
+        run.samples.count { !it.warmup && it.category in setOf("speed", "performance") }
+    }
+    val rawNative = localSamples.filter { it.category == "speed" }.flatMap { sample -> sample.localSegments.mapNotNull { segment -> segment.native?.takeIf { it.decodeTokens >= 0 && (it.decodeDurationMs ?: 0) > 0 }?.let { sample to it } } }
+    val reportedSegments = localSamples.filter { it.category in setOf("speed", "performance") }.flatMap { sample -> sample.localSegments.mapNotNull { segment -> segment.native?.let { sample to it } } }
+    fun nativeScope(metric: BenchmarkMetricResult): BenchmarkMetricResult {
+        val excludedRemote = mapOf("REMOTE_DEVICE_NATIVE_NOT_APPLICABLE" to remoteTimingCases).filterValues { it > 0 }
+        if (runs.isNotEmpty() && localRuns.isEmpty()) {
+            return metric.copy(
+                value = null, numerator = 0, denominator = 0, planned = 0, plannedKnown = false,
+                sourceAttemptIds = emptyList(), uniqueFixtureCount = 0, runCount = 0,
+                exclusions = excludedRemote, applicable = false,
+                population = "not applicable to remote provider execution; provider-reported timing remains separate"
+            )
+        }
+        return metric.copy(
+            sourceRunIds = localRuns.map { it.id },
+            runCount = localRuns.size,
+            exclusions = metric.exclusions + excludedRemote,
+            applicable = true.takeIf { localRuns.isNotEmpty() }
+        )
+    }
     fun reportedNativeRate(id: String, prefill: Boolean): BenchmarkMetricResult {
         val selected = reportedSegments.mapNotNull { (sample, metric) -> (if (prefill) metric.prefillTokensPerSecond else metric.decodeTokensPerSecond).takeIf { it.isFinite() && it > 0 }?.let { sample to it } }
-        return ratio(id, selected.size, selected.size, selected.map { it.first }.distinct()).copy(value = DynamicScoreEngine.median(selected.map { it.second }), unit = if (prefill) "native input tokens/s" else "native output tokens/s", aggregation = "median_of_reported_segment_rates", population = "reported native per-generation segment rates; no derived durations or processed-input counts; raw diagnostics independent of answer grade", policyVersion = "benchmark-reported-native-rates-v1", planned = 0, plannedKnown = false)
+        return nativeScope(
+            ratio(id, selected.size, selected.size, selected.map { it.first }.distinct()).copy(value = DynamicScoreEngine.median(selected.map { it.second }), unit = if (prefill) "native input tokens/s" else "native output tokens/s", aggregation = "median_of_reported_segment_rates", population = "reported native per-generation segment rates; no derived durations or processed-input counts; raw diagnostics independent of answer grade", policyVersion = "benchmark-reported-native-rates-v2", planned = 0, plannedKnown = false)
+        )
     }
-    val nativeDuration = rawNative.sumOf { it.second.decodeDurationMs ?: 0 }
-    val nativeTokens = rawNative.sumOf { it.second.decodeTokens.toLong() }
+    val nativeDuration = runCatching { rawNative.fold(0L) { total, (_, metric) -> Math.addExact(total, requireNotNull(metric.decodeDurationMs)) } }.getOrNull()
+    val nativeTokens = runCatching { rawNative.fold(0L) { total, (_, metric) -> Math.addExact(total, metric.decodeTokens.toLong()) } }.getOrNull()
     return listOf(
         ratio("answer_correctness", graded.count { it.outcome == BenchmarkOutcome.PASSED }, graded.size, graded),
         ratio("validator_factual_value_match", factualCases.count { it.validation?.factualCorrect == true }, factualCases.size, factualCases).copy(
@@ -162,7 +190,19 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
             .copy(policyVersion = "benchmark-provider-timing-v2", population = "provider-reported rates; separate from observed streaming delivery and excluded from normalized speed scoring"),
         reportedNativeRate("raw_reported_native_prefill_rate", true),
         reportedNativeRate("raw_reported_native_decode_rate", false),
-        ratio("raw_native_decode_rate", rawNative.size, rawNative.size, rawNative.map { it.first }.distinct()).copy(policyVersion = "benchmark-raw-timing-v1", value = if (nativeDuration > 0) nativeTokens * 1000.0 / nativeDuration else null, unit = "native tokens/s", aggregation = "sum of segment tokens / sum of measured decode durations", population = "captured non-warmup native timing segments, including failed validation; model tokenizer dependent and not a normalized model score")
+        nativeScope(
+            ratio("raw_native_decode_rate", rawNative.size, rawNative.size, rawNative.map { it.first }.distinct()).copy(
+                policyVersion = "benchmark-raw-native-timing-v2",
+                value = if (nativeDuration != null && nativeDuration > 0 && nativeTokens != null) nativeTokens * 1000.0 / nativeDuration else null,
+                unit = "native tokens/s",
+                aggregation = "sum of segment tokens / sum of measured decode durations",
+                population = "captured non-warmup on-device native timing segments, including failed validation; model tokenizer dependent and not a normalized model score",
+                planned = 0,
+                plannedKnown = false
+            ).let { metric ->
+                if (nativeDuration == null || nativeTokens == null) metric.copy(exclusions = metric.exclusions + ("NATIVE_ACCUMULATION_OVERFLOW" to 1)) else metric
+            }
+        )
     ).sortedBy { if (it.id == "planned_task_success") 0 else 1 } + benchmarkEngineeringMetricResults(runs)
 }
 

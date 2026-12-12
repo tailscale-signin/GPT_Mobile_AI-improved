@@ -931,11 +931,16 @@
       "overlappingDecember9Ids": [
         45
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required."
     },
     {
       "id": 55,
@@ -950,16 +955,19 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required."
     },
     {
       "id": 56,
@@ -1066,7 +1074,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservations.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
       ],
       "regressionTests": [
         "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
@@ -1083,10 +1093,11 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservationsTest.kt::qualifiedSpeedCountRequiresAnActualNoncontradictoryStreamingMeasurement",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::matchedModesRequireCompleteFixtureIdentityAndUniqueSampleOwnership",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required. Partial: unique queue ownership and completed-run observation bounds; exact APK/revision/device qualification and integrated execution still required. Partial December 12: measured speed population excludes missing or contradictory streaming evidence; integrated qualification and matched independent runs remain required. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required. Partial: unique queue ownership and completed-run observation bounds; exact APK/revision/device qualification and integrated execution still required. Partial December 12: measured speed population excludes missing or contradictory streaming evidence; integrated qualification and matched independent runs remain required. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required."
     }
   ],
   "release": {

@@ -151,7 +151,9 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
     Text("Answer accuracy here follows the retained fixture grade policy. Per-question semantic intelligence is reported separately.", style = MaterialTheme.typography.labelSmall)
     Text("Raw reference decode rate: ${benchmarkMetricText(metrics["raw_reference_decode_rate"]?.value, "reference text units/s", 1)} · first visible text ${benchmarkMetricText(metrics["raw_first_visible_text"]?.value, "ms", 0)}", style = MaterialTheme.typography.bodySmall)
     Text("Provider-reported decode rate: ${benchmarkMetricText(metrics["raw_reported_provider_decode_rate"]?.value, "provider tokens/s", 1)}", style = MaterialTheme.typography.bodySmall)
-    Text("Raw native rate (model tokenizer): ${benchmarkMetricText(metrics["raw_native_decode_rate"]?.value, "tokens/s", 1)}", style = MaterialTheme.typography.bodySmall)
+    val nativeRate = metrics["raw_native_decode_rate"]
+    val nativeRateText = if (nativeRate?.applicable == false || run?.local == false) "Not applicable to remote provider execution" else benchmarkMetricText(nativeRate?.value, "tokens/s", 1)
+    Text("Raw native rate (model tokenizer): $nativeRateText", style = MaterialTheme.typography.bodySmall)
     val qualified = result.attemptScore?.takeIf { it.verified }
     Text("Qualified timing for this attempt: ${qualified?.speed?.let { benchmarkMetricText(it, "reference text units/s", 1) } ?: "Not qualified"}", style = MaterialTheme.typography.bodySmall)
     if (qualified == null) Text(result.attemptScore?.explanation ?: "Timing qualification is not available for this attempt and measurement policy.", style = MaterialTheme.typography.bodySmall)
@@ -229,9 +231,14 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
 @Composable
 private fun BenchmarkMetricDetails(metric: BenchmarkMetricResult) {
     val label = if (metric.id == "planned_task_success") "strict planned task success" else metric.id.replace('_', ' ')
-    Text("$label: ${benchmarkMetricText(metric.value, metric.unit)}", style = MaterialTheme.typography.titleSmall)
+    val value = if (metric.applicable == false) "Not applicable" else benchmarkMetricText(metric.value, metric.unit)
+    Text("$label: $value", style = MaterialTheme.typography.titleSmall)
     val planned = if (metric.plannedKnown) metric.planned.toString() else "not recorded"
-    val ratio = if (metric.id == "planned_task_success" && !metric.plannedKnown) "planned population unavailable" else "${metric.numerator}/${metric.denominator}"
+    val ratio = when {
+        metric.applicable == false -> "no applicable population"
+        metric.id == "planned_task_success" && !metric.plannedKnown -> "planned population unavailable"
+        else -> "${metric.numerator}/${metric.denominator}"
+    }
     Text("$ratio · planned $planned · ${metric.population} · ${metric.uniqueFixtureCount} unique fixtures · ${metric.runCount} runs · ${metric.aggregation} · ${metric.policyVersion}", style = MaterialTheme.typography.bodySmall)
     if (metric.sourceCohortIds.isNotEmpty()) Text("Source cohorts: ${metric.sourceCohortIds.joinToString()}", style = MaterialTheme.typography.labelSmall)
     if (metric.exclusions.isNotEmpty()) Text("Excluded: ${metric.exclusions.entries.joinToString { "${it.key.lowercase()} ${it.value}" }}", style = MaterialTheme.typography.bodySmall)

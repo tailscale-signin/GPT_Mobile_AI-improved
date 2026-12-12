@@ -220,6 +220,38 @@ def visible_single_generation_consistent(sample):
             and len(set(known)) <= 1)
 
 
+def visible_successful_debt_evidence(sample, allowance, debt):
+    """Require corroborated final usage for a successful current calibration stage."""
+    complete = ("stop", "eos", "end_turn", "response.completed", "completed")
+    rounds = sample.get("rounds")
+    if (sample.get("outcome") != "PASSED" or sample.get("category") != "speed"
+            or sample.get("workload") != "visible_answer_canary_v1"
+            or sample.get("requestAdmitted") is not True
+            or sample.get("requestDispatched") is not True or sample.get("terminalReceived") is not True
+            or type(sample.get("providerHttpStatus")) is not int or not 200 <= sample["providerHttpStatus"] <= 299
+            or type(sample.get("outputCharacters")) is not int or sample["outputCharacters"] <= 0
+            or any(sample.get(key) is not None for key in ("failure", "failureCategory", "assistedOutcome", "runtimeCleanup"))
+            or any(sample.get(key) is not None and sample.get(key) is not False
+                   for key in ("estimatedTokens", "answerTruncated", "dispositionOnly"))
+            or any(type(sample.get(key, 0)) is not int or sample.get(key, 0) != 0
+                   for key in ("toolCalls", "reconnectAttempts"))
+            or sample.get("runtimeExecutions") not in (None, [])
+            or not isinstance(rounds, list) or len(rounds) != 1 or not isinstance(rounds[0], dict)):
+        return False
+    round_receipt = rounds[0]
+    for receipt in (sample, round_receipt):
+        reason = receipt.get("finishReason")
+        if (not isinstance(reason, str) or reason.lower() not in complete
+                or receipt.get("outputTokenConfidence") != "final_reported"
+                or receipt.get("reasoningTokenConfidence") != "final_reported"
+                or type(receipt.get("reasoningTokens")) is not int or receipt["reasoningTokens"] != debt
+                or type(receipt.get("outputTokens")) is not int or not debt < receipt["outputTokens"] <= allowance):
+            return False
+    return (round_receipt.get("terminalReceived") is True
+            and (round_receipt.get("estimatedOutput") is None or round_receipt.get("estimatedOutput") is False)
+            and sample["outputTokens"] == round_receipt["outputTokens"])
+
+
 def visible_calibration_debt_evidence(stages, budget):
     """Recompute current calibration allowances from independently reported stage debt."""
     if not 2 <= len(stages) <= 4:
@@ -245,7 +277,7 @@ def visible_calibration_debt_evidence(stages, budget):
         if stage.get("passed") is True:
             # Match benchmarkCalibratedReasoningReserve: the successful probe
             # reserves both peak reasoning and observed variability.
-            if peak > ceiling - visible:
+            if not visible_successful_debt_evidence(sample, cap, debt) or peak > ceiling - visible:
                 return False
             reserve = min(ceiling - visible, peak + max(peak, 2 * (peak - low)))
             source = "successful-probe-reasoning-plus-visible-envelope"
@@ -892,11 +924,13 @@ def sample_qualification_projection(sample):
               "dispositionOnly", "timingEligible", "failureCategory",
               "endToEndDurationMs", "admissionWaitMs", "firstTextMs", "lastTextMs", "chunks",
               "referenceDecodeTokens", "referenceTokens", "throughputExclusion",
-              "answerTruncated", "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
+              "answerTruncated", "finishReason", "estimatedTokens", "outputCharacters", "toolCalls", "reconnectAttempts",
+              "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
               "outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
     projection = {field: sample.get(field) for field in fields}
     usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence",
-                    "round", "terminalReceived", "providerTimingTruncated", "reasoningControlsTruncated")
+                    "round", "terminalReceived", "finishReason", "estimatedOutput",
+                    "providerTimingTruncated", "reasoningControlsTruncated")
     rounds = sample.get("rounds")
     if rounds is None:
         rounds = []
@@ -911,6 +945,12 @@ def sample_qualification_projection(sample):
     projection["roundUsage"] = ([project_round(row) for row in rounds]
                                  if isinstance(rounds, list) else rounds)
     projection["providerHttpStatus"] = sample.get("providerHttpStatus")
+    projection["successfulDebtDisqualifiers"] = {
+        "failurePresent": sample.get("failure") is not None,
+        "assistedOutcomePresent": sample.get("assistedOutcome") is not None,
+        "runtimeCleanupPresent": sample.get("runtimeCleanup") is not None,
+        "unexpectedRuntimeExecutions": sample.get("runtimeExecutions") not in (None, []),
+    }
     failure = sample.get("failure")
     projection["failureCode"] = failure.get("code") if isinstance(failure, dict) else failure
     for group, keys in (
@@ -1161,6 +1201,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
+            "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

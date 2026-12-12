@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobStopOutcome
 import dev.chungjungsoo.gptmobile.data.github.gatewayElapsedMillis
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayHistoryQuery
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayHistorySearchField
 import kotlinx.coroutines.delay
 
 @Composable
@@ -64,7 +67,10 @@ internal fun GatewayJobsScreen(model: GatewayJobsViewModel, onOpenConversation: 
         }
     }
     val fresh = state.error == null && state.observedAtElapsed > 0 && elapsedNow - state.observedAtElapsed <= 30_000
-    val displayedRows = if (state.legacy) state.legacyRows else state.rows
+    // Never persist search text or carry a query between accounts, gateways or legacy evidence.
+    var query by remember(state.profileUid, state.gatewayId, state.principalId, state.legacy) { mutableStateOf("") }
+    val scopedRows = if (state.legacy) state.legacyRows else state.rows
+    val displayedRows = remember(scopedRows, query) { GatewayHistoryQuery(query).catalog(scopedRows) { it.summary } }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("header") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -90,6 +96,9 @@ internal fun GatewayJobsScreen(model: GatewayJobsViewModel, onOpenConversation: 
                     TextButton(onClick = { if (state.legacy) model.closeLegacyEvidence() else model.showLegacyEvidence() }) {
                         Text(stringResource(if (state.legacy) R.string.gateway_jobs_current_account else R.string.gateway_jobs_local_evidence))
                     }
+                }
+                if (scopedRows.isNotEmpty() || query.isNotEmpty()) {
+                    GatewayHistorySearchField(query, displayedRows.size, scopedRows.size, !state.legacy && (!state.inventoryComplete || state.hasMore)) { query = it }
                 }
                 if (state.instructionQueued) Text(stringResource(R.string.gateway_jobs_instruction_queued), style = MaterialTheme.typography.bodySmall)
                 state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

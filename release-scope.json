@@ -6000,7 +6000,18 @@
     "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
     "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.log",
     "scripts/release_journal.py",
-    "scripts/tests/test_release_journal.py"
+    "scripts/tests/test_release_journal.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistoryQuery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistorySearchField.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistoryQueryTest.kt",
+    "docs/repairs/evidence/gateway20-history-search-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-history-search-2026-12-12/host.log",
+    "docs/repairs/evidence/gateway20-metadata-refresh-2026-12-12/group-0.json",
+    "docs/repairs/evidence/gateway20-metadata-refresh-2026-12-12/group-0.log",
+    "docs/repairs/evidence/gateway20-metadata-reuse-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-metadata-reuse-2026-12-12/host.log",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayJobsScreen.kt",
+    "app/src/main/res/values/gateway_jobs_strings.xml"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

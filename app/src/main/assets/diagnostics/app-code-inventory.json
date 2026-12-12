@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8db23c138c7ed94de703b86f85a1ca311272f93ab9a9bf8d206fa272838b9a49",
-  "file_count": 3819,
-  "indexed_line_count": 676380,
+  "source_digest": "f628a07e49a1c901d1198d4ff232a2625956910f5121fb08955e0e77cc8e425c",
+  "file_count": 3821,
+  "indexed_line_count": 676490,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -42,14 +42,14 @@
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
-      "file_count": 698,
-      "indexed_line_count": 120774
+      "file_count": 700,
+      "indexed_line_count": 120867
     },
     {
       "id": "accessibility_and_localization",
       "label": "Accessibility, themes and UI resources",
       "file_count": 202,
-      "indexed_line_count": 9312
+      "indexed_line_count": 9317
     },
     {
       "id": "agent_execution",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 356,
-      "indexed_line_count": 130425
+      "indexed_line_count": 130437
     },
     {
       "id": "authentication_service",
@@ -17762,6 +17762,20 @@
       "indexed_lines": 198
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistoryQuery.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "8c8b8762b9bcfc429c33c9b73e501225475b1f400077a8df4ed73f27c96e23ff",
+      "indexed_lines": 42
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistorySearchField.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "b1fbefbaba32e3d11c949d16bb36fff919b6658470f34a7e4ca1b527a8e4c328",
+      "indexed_lines": 31
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GlassBackdrop.kt",
       "area_id": "chat_ui",
       "kind": "source",
@@ -18794,8 +18808,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "d41a61f6a9a9846f4b6c363aff5737b85fce934b7b58cb483f49390b776df99a",
-      "indexed_lines": 493
+      "sha256": "6d250761c3509784982c7a2836b9114a37ef8edc25c69fa2f4ca0bd449e2a3ea",
+      "indexed_lines": 504
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
@@ -20439,8 +20453,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayJobsScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "917cd3ee7a7ee73673a803e8d50e3ee72695df4fb5cfe26e8686277328477690",
-      "indexed_lines": 337
+      "sha256": "d7edff749a86d90038d0a373f27ba005a7a42a8ff97c9bc597a42a4d089c0b80",
+      "indexed_lines": 346
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayJobsViewModel.kt",
@@ -23449,8 +23463,8 @@
       "path": "app/src/main/res/values/gateway_jobs_strings.xml",
       "area_id": "accessibility_and_localization",
       "kind": "ui_resource",
-      "sha256": "527819eea237302923d618b60c29ccd9dadc815813c9a69c06add2ec1b90703e",
-      "indexed_lines": 61
+      "sha256": "849dbd8e461ebf22b6898cb8810dbf54c699f8d887a537e947ed0e2807280da0",
+      "indexed_lines": 66
     },
     {
       "path": "app/src/main/res/values/github_ai_audit_strings.xml",
@@ -25276,8 +25290,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8cdece366d64e2cd88c8d9b2e50aa375dfac2932ff81ab7463face6230d21b39",
-      "indexed_lines": 1135
+      "sha256": "eb3fe4d90cef768969feba683569bc43fca5a88b94b26659f87f26696476a9f4",
+      "indexed_lines": 1147
     },
     {
       "path": "gateway/v14/code_graph/sync.py",

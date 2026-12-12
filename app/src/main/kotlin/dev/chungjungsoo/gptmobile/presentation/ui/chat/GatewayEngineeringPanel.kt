@@ -39,6 +39,8 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.budgetDescription
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayHistoryQuery
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayHistorySearchField
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -58,7 +60,10 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
     var page by remember(chatId) { androidx.compose.runtime.mutableIntStateOf(0) }
     val jobs = remember(state.bindings, chatId) { gatewayChatJobs(state.bindings, chatId) }
     var historyOpen by androidx.compose.runtime.saveable.rememberSaveable(chatId) { mutableStateOf(false) }
-    val displayed = if (historyOpen) jobs.current + jobs.history else jobs.current
+    var historyQuery by remember(chatId, historyOpen) { mutableStateOf("") }
+    val displayed = remember(jobs, historyOpen, historyQuery, chatId) {
+        if (historyOpen) GatewayHistoryQuery(historyQuery).conversation(jobs.current + jobs.history, chatId) else jobs.current
+    }
     val lastPage = (displayed.size - 1).coerceAtLeast(0) / 20
     val currentPage = page.coerceAtMost(lastPage)
     val visible = displayed.drop(currentPage * 20).take(20)
@@ -133,11 +138,17 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                 }
             }
         }
-        if (jobs.history.isNotEmpty()) {
+        if (jobs.history.isNotEmpty() || historyOpen) {
             TextButton(onClick = {
                 historyOpen = !historyOpen
                 page = 0
             }) { Text(if (historyOpen) "Hide earlier jobs" else "Show earlier jobs (${jobs.history.size})") }
+        }
+        if (historyOpen) {
+            GatewayHistorySearchField(historyQuery, displayed.size, jobs.current.size + jobs.history.size, partial = false) {
+                historyQuery = it
+                page = 0
+            }
         }
         if (lastPage > 0) {
             Row {

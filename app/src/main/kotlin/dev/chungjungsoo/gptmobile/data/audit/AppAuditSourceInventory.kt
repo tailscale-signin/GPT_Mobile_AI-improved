@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "e02747c6befc2b38d876d71517564c93a1612498470e0aaa9cb996acd67ef675"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "8db23c138c7ed94de703b86f85a1ca311272f93ab9a9bf8d206fa272838b9a49"
-    val fileCount: Int = 3819
-    val lineCount: Int = 676380
+    val sourceDigest: String = "f628a07e49a1c901d1198d4ff232a2625956910f5121fb08955e0e77cc8e425c"
+    val fileCount: Int = 3821
+    val lineCount: Int = 676490
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,8 +28,8 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9043),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 698, 120774),
-        AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9312),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 700, 120867),
+        AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9317),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 323, 62114),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 121, 29164),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 5045),
@@ -49,7 +49,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 291, 50753),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 356, 130425),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 356, 130437),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3120),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6709),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2905)

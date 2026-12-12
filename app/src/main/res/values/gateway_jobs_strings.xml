@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="gateway_history_search">Search saved jobs</string>
+    <string name="gateway_history_hint">Task, repository, branch or status</string>
+    <string name="gateway_history_clear">Clear</string>
+    <string name="gateway_history_count">%1$d of %2$d saved jobs match</string>
+    <string name="gateway_history_partial">%1$d of %2$d loaded jobs match. More jobs may be available.</string>
     <string name="gateway_jobs_title">Jobs on this gateway</string>
     <string name="gateway_jobs_new_updates">New updates</string>
     <string name="gateway_jobs_working_branch">Working branch: %1$s</string>

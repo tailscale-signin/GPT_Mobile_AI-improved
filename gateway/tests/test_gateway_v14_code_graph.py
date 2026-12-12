@@ -600,6 +600,49 @@ class GraphServiceTests(unittest.TestCase):
         self.assertEqual(4, self.blob_reads)
         self.assertEqual('FOUND', self.call('query', query='private_function')['status'])
 
+    def test_oversized_metadata_reuse_survives_restart_without_claiming_source_coverage(self):
+        from v14.code_graph.extract import MAX_SOURCE_BYTES
+        self.files['large.json'] = 'x' * (MAX_SOURCE_BYTES + 1)
+        self.call('index')
+        self.assertEqual(2, self.blob_reads)
+        self.service = GraphService(self.storage, self.backend)
+        self.request['commit_sha'] = self.head = 'b' * 40
+        self.files['b.py'] += '# revised\n'
+        graph = self.call('index')['graph']
+        self.assertEqual(2, graph['index_metrics']['cache_hits'])
+        self.assertEqual(1, graph['index_metrics']['parsed_files'])
+        self.assertEqual(1, graph['file_statuses']['unsupported'])
+        self.assertFalse(graph['coverage_complete'])
+        self.assertEqual(3, self.blob_reads)
+        self.request['commit_sha'] = self.head = 'c' * 40
+        self.files['large.json'] = '{"value":1}'
+        changed = self.call('index')['graph']
+        self.assertEqual(2, changed['index_metrics']['cache_hits'])
+        self.assertEqual(1, changed['index_metrics']['parsed_files'])
+        self.assertFalse(changed['file_statuses'].get('unsupported'))
+        self.assertEqual(4, self.blob_reads)
+
+    def test_incompatible_or_retryable_metadata_never_substitutes_for_source(self):
+        from v14.code_graph.extract import MAX_SOURCE_BYTES, metadata_fragment
+        path = 'large.json'
+        size = MAX_SOURCE_BYTES + 1
+        fragment = metadata_fragment(path, 'Too large', size)
+        entry = dict(sha='d' * 40, size=size)
+        prior = dict(manifest={path: entry}, fragments={path: fragment})
+        with (patch.object(self.service.store, 'prior_revisions', return_value=['b' * 40]),
+              patch.object(self.service.store, 'load', return_value=prior)):
+            for changes in ({'retryable': True}, {'version': -1}, {'parser': 'unavailable'},
+                            {'status': 'failed'}, {'declared_bytes': size + 1}):
+                with self.subTest(changes=changes):
+                    prior['fragments'][path] = dict(fragment, **changes)
+                    target = dict(sha=self.head, manifest={path: entry}, fragments={})
+                    self.assertFalse(self.service.reuse_fragments('scope', target)['fragments'])
+            prior['fragments'][path] = fragment
+            for changes in ({'sha': 'f' * 40}, {'size': size + 1}, {'size': MAX_SOURCE_BYTES}, {'size': None}):
+                with self.subTest(changes=changes):
+                    target = dict(sha=self.head, manifest={path: dict(entry, **changes)}, fragments={})
+                    self.assertFalse(self.service.reuse_fragments('scope', target)['fragments'])
+
     def test_incremental_update_reuses_blobs_and_removes_deleted_files(self):
         self.call('index')
         self.assertEqual(2, self.blob_reads)

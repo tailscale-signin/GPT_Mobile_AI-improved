@@ -100,6 +100,21 @@ def validate(request):
     return request
 
 
+def reusable_fragment(previous, current, fragment):
+    if (previous['sha'] != current['sha'] or fragment.get('version') != EXTRACTOR_VERSION
+            or fragment.get('retryable') or fragment['status'] == 'failed'):
+        return False
+    if fragment['status'] != 'unsupported':
+        return True
+    # The file-size cutoff is deterministic for an immutable blob. Reuse
+    # only that metadata, retaining its unsupported status and zero bytes.
+    # Missing parsers, failed decoding and unknown sizes need a fresh check.
+    size = current.get('size')
+    return (fragment.get('parser') == 'file.metadata' and fragment.get('retryable') is False
+            and fragment.get('source_bytes') == 0 and type(size) is int and size > MAX_SOURCE_BYTES
+            and previous.get('size') == size == fragment.get('declared_bytes'))
+
+
 class GraphService:
     def __init__(self, store, backend, evidence=None, *, public=False):
         self.store, self.backend, self.evidence = GraphStore(store), backend, evidence
@@ -174,9 +189,7 @@ class GraphService:
                 continue
             for path in missing.intersection(prior['fragments']):
                 fragment = prior['fragments'][path]
-                if (prior['manifest'][path]['sha'] == snapshot['manifest'][path]['sha'] and
-                        fragment.get('version') == EXTRACTOR_VERSION and fragment['status'] not in {'failed', 'unsupported'}
-                        and not fragment.get('retryable')):
+                if reusable_fragment(prior['manifest'][path], snapshot['manifest'][path], fragment):
                     snapshot['fragments'][path] = fragment
                     reused += 1
                     missing.remove(path)
@@ -274,9 +287,8 @@ class GraphService:
             # Refresh the admitted manifest for newly supported build files,
             # without downloading compatible source fragments again.
             for path, fragment in previous['fragments'].items():
-                if (path in snapshot['manifest'] and previous['manifest'][path]['sha'] == snapshot['manifest'][path]['sha']
-                        and fragment.get('version') == EXTRACTOR_VERSION and fragment['status'] not in {'failed', 'unsupported'}
-                        and not fragment.get('retryable')):
+                if path in snapshot['manifest'] and reusable_fragment(
+                        previous['manifest'][path], snapshot['manifest'][path], fragment):
                     snapshot['fragments'][path] = fragment
             snapshot['index_metrics']['cache_hits'] += len(snapshot['fragments'])
         return self.reuse_fragments(namespace, snapshot)

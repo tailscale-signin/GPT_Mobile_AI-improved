@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -41,6 +42,46 @@ class EvidenceTests(unittest.TestCase):
             for statement in ('UPDATE engineering_evidence SET payload=\'{}\'', 'DELETE FROM engineering_evidence'):
                 with self.assertRaises(sqlite3.IntegrityError):
                     store.tx(lambda db: db.execute(statement))
+
+    def test_new_evidence_yield_is_keyed_deduplicated_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                      durable_job_lock=threading.RLock(),
+                                      _durable_connect=lambda: sqlite3.connect(Path(folder) / 'jobs.db'))
+            store = EngineeringStore(runtime, lambda: 2000.)
+            ledger = EvidenceLedger(store)
+            job = {'id': 'yield-job'}
+            first = ledger.append(job, 'github_api', {
+                'physical_request_id': 'ghr_' + 'a' * 32,
+                'result': {'count': 3, 'head': 'b' * 40, 'secret': 'not-indexed'},
+                'success': True,
+            })
+            second = ledger.append(job, 'github_api', {
+                'physical_request_id': 'ghr_' + 'c' * 32,
+                'result': {'count': 3, 'head': 'b' * 40, 'branch': 'main', 'token': 'not-indexed'},
+                'success': True,
+            })
+            third = ledger.append(job, 'github_api', {
+                'result': {'count': 3, 'head': 'b' * 40, 'branch': 'main'},
+                'success': True,
+            })
+            self.assertEqual((2, 2, 'PHYSICAL_REQUEST'),
+                             (first['evidence_yield']['fact_count'], first['evidence_yield']['new_fact_count'],
+                              first['evidence_yield']['operation_id_kind']))
+            self.assertEqual((3, 1), (second['evidence_yield']['fact_count'], second['evidence_yield']['new_fact_count']))
+            self.assertEqual((3, 0, third['receipt_id'], 'EVIDENCE_APPEND'),
+                             (third['evidence_yield']['fact_count'], third['evidence_yield']['new_fact_count'],
+                              third['evidence_yield']['operation_id'], third['evidence_yield']['operation_id_kind']))
+            reopened = EvidenceLedger(EngineeringStore(runtime, lambda: 3000.))
+            operations = reopened.yield_page(job['id'])['operations']
+            self.assertEqual([2, 1, 0], [row['new_fact_count'] for row in operations])
+            self.assertEqual([first['receipt_id'], second['receipt_id'], third['receipt_id']],
+                             [row['receipt_id'] for row in operations])
+            with sqlite3.connect(Path(folder) / 'jobs.db') as db:
+                hashes = [row[0] for row in db.execute('SELECT fact_hash FROM engineering_evidence_fact_index')]
+            self.assertEqual(3, len(hashes))
+            self.assertTrue(all(re.fullmatch(r'[a-f0-9]{64}', value) for value in hashes))
+            self.assertNotIn('main', ''.join(hashes))
 
     def test_real_truncated_github_response_retains_elapsed_time_in_reopened_job_ledger(self):
         from v14.engineering_backend import GitHubEngineeringBackend

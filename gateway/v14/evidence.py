@@ -1,5 +1,6 @@
 """Receipt-level verification independent of model sampling, review and prose."""
 import hashlib
+import hmac
 import json
 import re
 import time
@@ -126,6 +127,43 @@ class EvidenceLedger:
                    'previous_hash TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(job_id,sequence))')
         db.execute("CREATE TRIGGER IF NOT EXISTS engineering_evidence_no_update BEFORE UPDATE ON engineering_evidence BEGIN SELECT RAISE(ABORT, 'Evidence is append-only'); END")
         db.execute("CREATE TRIGGER IF NOT EXISTS engineering_evidence_no_delete BEFORE DELETE ON engineering_evidence BEGIN SELECT RAISE(ABORT, 'Archive the ledger instead of deleting evidence'); END")
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_evidence_fact_index ('
+                   'job_id TEXT NOT NULL, fact_hash TEXT NOT NULL, first_sequence INTEGER NOT NULL, '
+                   'PRIMARY KEY(job_id,fact_hash))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_evidence_yield ('
+                   'job_id TEXT NOT NULL, sequence INTEGER NOT NULL, receipt_id TEXT NOT NULL UNIQUE, '
+                   'operation_id TEXT, operation_id_kind TEXT NOT NULL, fact_count INTEGER NOT NULL, '
+                   'new_fact_count INTEGER NOT NULL, PRIMARY KEY(job_id,sequence))')
+
+    @staticmethod
+    def _operation_identity(payload, receipt_id):
+        if isinstance(payload, dict):
+            for field, kind in (('physical_request_id', 'PHYSICAL_REQUEST'), ('operation_id', 'REMOTE_OPERATION'),
+                                ('request_id', 'REQUEST'), ('tool_call_id', 'TOOL_CALL')):
+                value = payload.get(field)
+                if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value):
+                    return value, kind
+        # The append receipt is an observed local operation identity, not a
+        # fabricated remote request or engineering job identifier.
+        return receipt_id, 'EVIDENCE_APPEND'
+
+    @staticmethod
+    def _measure_yield(db, job_id, sequence, receipt_id, payload):
+        result = payload.get('result') if isinstance(payload, dict) and 'result' in payload else payload
+        observed = facts(result)
+        key = EngineeringCipher.key(db, create=True)
+        identities = [hmac.new(key, canonical([pointer, value]).encode('utf-8'), hashlib.sha256).hexdigest()
+                      for pointer, value in sorted(observed.items())]
+        novel = 0
+        for identity in identities:
+            inserted = db.execute('INSERT OR IGNORE INTO engineering_evidence_fact_index VALUES(?,?,?)',
+                                  (job_id, identity, sequence)).rowcount
+            novel += max(0, inserted)
+        operation_id, operation_kind = EvidenceLedger._operation_identity(payload, receipt_id)
+        db.execute('INSERT INTO engineering_evidence_yield VALUES(?,?,?,?,?,?,?)',
+                   (job_id, sequence, receipt_id, operation_id, operation_kind, len(identities), novel))
+        return {'operation_id': operation_id, 'operation_id_kind': operation_kind,
+                'fact_count': len(identities), 'new_fact_count': novel}
 
     def append(self, job, kind, payload):
         # Private storage only. Headers, credentials and signed redirect URLs are never accepted.
@@ -156,11 +194,29 @@ class EvidenceLedger:
             receipt_id = 'ev_' + digest[:24]
             db.execute('INSERT INTO engineering_evidence VALUES(?,?,?,?,?,?,?,?)',
                        (job['id'], count, receipt_id, observed, kind, encrypted, previous_hash, digest))
+            evidence_yield = self._measure_yield(db, job['id'], count, receipt_id, payload)
             from v14.workspace_evidence import index as index_workspace
             index_workspace(db, job, payload, count, receipt_id)
             return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest,
-                    'payload_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest()}
+                    'payload_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest(),
+                    'evidence_yield': evidence_yield}
         return self.store.tx(save)
+
+    def yield_page(self, job_id, after=-1):
+        if type(after) is not int or after < -1:
+            raise ValueError('Invalid evidence-yield cursor')
+        def read(db):
+            self.schema(db)
+            rows = db.execute('SELECT sequence,receipt_id,operation_id,operation_id_kind,fact_count,new_fact_count '
+                              'FROM engineering_evidence_yield WHERE job_id=? AND sequence>? ORDER BY sequence LIMIT 101',
+                              (job_id, after)).fetchall()
+            visible = rows[:100]
+            return {'operations': [{'sequence': row[0], 'receipt_id': row[1], 'operation_id': row[2],
+                                    'operation_id_kind': row[3], 'fact_count': row[4],
+                                    'new_fact_count': row[5]} for row in visible],
+                    'has_more': len(rows) > 100,
+                    'next_cursor': visible[-1][0] if visible else after}
+        return self.store.tx(read)
 
     def page(self, job_id, after=-1):
         if type(after) is not int or after < -1:

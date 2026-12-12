@@ -1,0 +1,6 @@
+test_new_evidence_yield_is_keyed_deduplicated_and_survives_restart (test_gateway_v14_evidence.EvidenceTests.test_new_evidence_yield_is_keyed_deduplicated_and_survives_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.071s
+
+OK

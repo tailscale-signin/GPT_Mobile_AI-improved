@@ -5144,8 +5144,10 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "evidence-yield-per-operation"
+          ]
         },
         {
           "id": "AG08",
@@ -21315,6 +21317,35 @@
             "sha256": "d2ff481d915b268078c9860ff9d4f8975b8a9b39876aacc5dffc81d02f785596"
           },
           "scope": "Failure diagnosis is separate from accepted restrictions in the real model envelope, so diagnostic text cannot become authorization."
+        }
+      ]
+    },
+    "evidence-yield-per-operation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_evidence.py",
+      "case": "test_new_evidence_yield_is_keyed_deduplicated_and_survives_restart",
+      "scope": "Each evidence append records its observed physical or local operation identity, total bounded facts and newly obtained facts; keyed fact identities deduplicate across restart without exposing retained values.",
+      "sha256": {
+        "gateway/v14/evidence.py": "f700e92f2c17227cb7bd60e9414eaadbce6da2dd8bbc4c2b3bac7ee8c4da6004",
+        "gateway/tests/test_gateway_v14_evidence.py": "0f9b8ace10dd4e7748c1e2f06eb62b09cf32b874383584b9eea5a2e83ebbcfbc",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v2.json",
+        "sha256": "aad6d393c21d288521b52acfd37e3d67342f68f9959e60f74a6e30a6488f5610"
+      },
+      "previous_executions": [
+        {
+          "sha256": {
+            "gateway/v14/evidence.py": "dd99633ebb303be3fff5487b965526786782321bb43f44afd8ba640c10cf09f9",
+            "gateway/tests/test_gateway_v14_evidence.py": "0f9b8ace10dd4e7748c1e2f06eb62b09cf32b874383584b9eea5a2e83ebbcfbc",
+            "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+          },
+          "execution_receipt": {
+            "path": "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v1.json",
+            "sha256": "d4f42cda17fba517127ae3ad268f062ba6bb3efc8e52ae539a79af41c02a8e0e"
+          },
+          "scope": "The first source-bound pass was superseded only by a defensive non-dictionary operation-identity guard."
         }
       ]
     },

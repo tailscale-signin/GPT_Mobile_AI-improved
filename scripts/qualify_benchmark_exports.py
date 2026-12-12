@@ -448,6 +448,47 @@ def fixture_content_bound(fixture, sample):
             and sample.get("fixtureContentHash") == digest)
 
 
+def unexpected_unit_observations(fixture, sample):
+    """Count only settled, consistent observations from the owned diagnostic vocabulary."""
+    if (not terminal_dispatch_evidence(sample) or sample.get("outcome") not in ("PASSED", "FAILED")
+            or (sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False)):
+        return None
+    evidence = sample.get("intelligenceSemantics")
+    if not isinstance(evidence, dict) or evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion"):
+        return None
+    answers = evidence.get("answerObservations")
+    if not isinstance(answers, dict) or set(answers) != {q["id"] for q in fixture["intelligenceQuestions"]}:
+        return None
+    matching_reasons = (None, "UNEXPECTED_JSON_TYPE", "BOX_LABEL_REPRESENTATION_MISMATCH",
+                        "NUMERIC_REPRESENTATION_MISMATCH", "UNEXPECTED_UNIT",
+                        "FRACTION_REPRESENTATION_MISMATCH", "QUANTITY_REPRESENTATION_MISMATCH")
+    nonmatching_reasons = ("INCORRECT_OR_AMBIGUOUS_BOX_LABEL", "INCORRECT_VALUE", "INCORRECT_UNIT",
+                           "VALUE_OR_FORMAT_MISMATCH", "INVALID_FRACTION")
+    for answer in answers.values():
+        if not isinstance(answer, dict):
+            return None
+        match, reason = answer.get("semanticValueMatch"), answer.get("reason")
+        if type(match) is not bool or reason not in (matching_reasons if match else nonmatching_reasons):
+            return None
+        if "originalValueGrade" in answer and answer["originalValueGrade"] is not (reason in (None, "UNEXPECTED_JSON_TYPE")):
+            return None
+    return sum(answer.get("reason") == "UNEXPECTED_UNIT" for answer in answers.values())
+
+
+def semantic_qualification_projection(evidence):
+    """Retain malformed observations too; never collapse them into missing evidence."""
+    if not isinstance(evidence, dict):
+        return evidence
+    answers = evidence.get("answerObservations")
+    return {
+        "status": evidence.get("status"), "fixtureVersion": evidence.get("fixtureVersion"),
+        "answerObservations": {
+            key: {field: value[field] for field in ("semanticValueMatch", "reason", "originalValueGrade") if field in value}
+            if isinstance(value, dict) else value for key, value in answers.items()
+        } if isinstance(answers, dict) else answers,
+    }
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -524,22 +565,9 @@ def inspect_run(run, targets):
     observed = visible_budget_failure_count(samples)
     if observed is None or targets.get("visibleBudgetFailures") != observed:
         checks["visibleBudgetFailures"] = None
-    observations = []
-    complete_questions = False
-    for fixture in measured:
-        questions = fixture.get("intelligenceQuestions") or []
-        if not questions:
-            continue
-        complete_questions = True
-        evidence = by_id[fixture["id"]].get("intelligenceSemantics") or {}
-        answers = evidence.get("answerObservations") or {}
-        if (evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion")
-                or set(answers) != {q.get("id") for q in questions}
-                or any(type(a.get("semanticValueMatch")) is not bool for a in answers.values())):
-            complete_questions = False
-            break
-        observations.extend(answers.values())
-    if not complete_questions or sum(a.get("reason") == "UNEXPECTED_UNIT" for a in observations) != targets.get("unexpectedUnits"):
+    observations = [unexpected_unit_observations(fixture, by_id[fixture["id"]])
+                    for fixture in measured if fixture.get("intelligenceQuestions")]
+    if not observations or any(value is None for value in observations) or sum(observations) != targets.get("unexpectedUnits"):
         checks["unexpectedUnits"] = None
     return checks
 
@@ -606,14 +634,7 @@ def sample_qualification_projection(sample):
                                 "attemptedCalls", "successfulCalls"))):
         receipt = sample.get(group) or {}
         projection[group] = {key: receipt.get(key) for key in keys}
-    evidence = sample.get("intelligenceSemantics") or {}
-    projection["intelligenceSemantics"] = {
-        "status": evidence.get("status"), "fixtureVersion": evidence.get("fixtureVersion"),
-        "answerObservations": {
-            key: {field: value.get(field) for field in ("semanticValueMatch", "reason")}
-            for key, value in (evidence.get("answerObservations") or {}).items()
-        },
-    }
+    projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
     # Call-ID/ordinal and relevance attribution must not change in a completed
     # snapshot, even if the summed successful-call count remains the same.
     call_fields = ("callIdHash", "ordinal", "round", "disposition",
@@ -822,6 +843,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
+            "unitEvidencePolicy": "retained-semantic-observation-v2",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

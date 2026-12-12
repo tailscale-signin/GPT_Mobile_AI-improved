@@ -375,11 +375,57 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertFalse(result["hasMatchedStandardModes"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
 
+    def test_zero_unexpected_units_requires_consistent_terminal_semantic_receipts(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for changes in (
+                dict(semanticValueMatch=False, reason=None),
+                dict(semanticValueMatch=False, reason="UNEXPECTED_UNIT"),
+                dict(semanticValueMatch=True, reason="UNKNOWN_REASON"),
+                dict(semanticValueMatch=True, reason=[]),
+                dict(semanticValueMatch=True, reason=None, originalValueGrade=False),
+                dict(semanticValueMatch=True, reason=None, originalValueGrade=1),
+                dict(semanticValueMatch=True, reason="UNEXPECTED_UNIT", originalValueGrade=True)):
+            with self.subTest(changes=changes):
+                reports = copy.deepcopy(self.three)
+                sample = reports[1]["runs"][0]["samples"][0]
+                answer = next(iter(sample["intelligenceSemantics"]["answerObservations"].values()))
+                answer.update(changes)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["unexpectedUnits"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        for field, value in (("answerTruncated", True), ("terminalReceived", False),
+                             ("intelligenceSemantics", []), ("intelligenceSemantics", "malformed")):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["samples"][0][field] = value
+                self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
+        for malformed in ([], "malformed", {"q0-0": 42}):
+            reports = copy.deepcopy(self.three)
+            reports[1]["runs"][0]["samples"][0]["intelligenceSemantics"]["answerObservations"] = malformed
+            self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
+        reports = copy.deepcopy(self.three)
+        answer = next(iter(reports[1]["runs"][0]["samples"][0]["intelligenceSemantics"]["answerObservations"].values()))
+        answer.update(semanticValueMatch=True, reason="UNEXPECTED_UNIT", originalValueGrade=False)
+        self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
+        reports[1]["perRunMetrics"][0]["acceptanceTargets"]["unexpectedUnits"] = 1
+        result = self.qualify(reports)
+        self.assertIs(result["runs"]["n"]["checks"]["unexpectedUnits"], False)
+        self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
+    def test_completed_export_binds_optional_original_semantic_grade(self):
+        reports = copy.deepcopy(self.three)
+        changed = copy.deepcopy(reports[1])
+        answer = next(iter(changed["runs"][0]["samples"][0]["intelligenceSemantics"]["answerObservations"].values()))
+        answer["originalValueGrade"] = True
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
     def test_completed_export_cannot_change_per_case_semantic_observations(self):
         changed = copy.deepcopy(self.three[1])
         sample = changed["runs"][0]["samples"][0]
         answer = next(iter(sample["intelligenceSemantics"]["answerObservations"].values()))
-        answer["semanticValueMatch"] = False
+        answer.update(semanticValueMatch=False, reason="INCORRECT_VALUE")
         # The unchanged aggregate thresholds do not disclose this changed observation.
         self.assertEqual("MET", self.qualify([self.three[0], changed, self.three[2]])["benchmarkTargetStatus"])
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):

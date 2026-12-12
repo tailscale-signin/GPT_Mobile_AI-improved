@@ -215,6 +215,9 @@ internal object AuthoritativeSearchEvidence {
     fun corroboratedStatus(query: String, sources: List<JsonObject>): String? {
         val subject = Regex("^Is ([\\p{L}][\\p{L} ’'-]{1,90}) (dead|alive)\\??$", RegexOption.IGNORE_CASE)
             .matchEntire(query.trim()) ?: return null
+        // A non-preferred publisher cannot establish a cached answer, but its
+        // subject-relevant contradiction must still prevent automatic replay.
+        if (conflicts(query, sources)) return null
         val name = subject.groupValues[1]
         val headline = Regex("^${Regex.escape(name)} (?:has died|dies|died|is dead|passes away|has passed away)(?: at (?:age )?\\d{1,3})?[.!]?$", RegexOption.IGNORE_CASE)
         val normalized = query.lowercase(Locale.ROOT)

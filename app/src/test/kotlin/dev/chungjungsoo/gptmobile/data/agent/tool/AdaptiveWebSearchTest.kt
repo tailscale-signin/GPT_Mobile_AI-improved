@@ -121,6 +121,24 @@ class AdaptiveWebSearchTest {
         assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(official, unrelated)))
     }
 
+    @Test fun cachedAnswerRejectsSubjectContradictionEvenFromNonPreferredPublisher() {
+        val task = "Is Orion Example dead?"
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family.")
+        val contrary = source("example.org", "Family statement", "Orion Example is still alive, according to a statement from his family.")
+        val unrelated = source("example.org", "Different subject", "Another person is still alive, according to a statement from his family.")
+        val verified = listOf(wire, second)
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(task, verified)).startsWith("Yes."))
+        for (sources in listOf(verified + contrary, listOf(contrary) + verified)) {
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, sources))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is Orion Example alive?", sources))
+        }
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(task, verified + unrelated)).startsWith("Yes."))
+        assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(wire, unrelated)))
+    }
+
     @Test fun cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus() {
         val task = "Is Hulk Hogan dead?"
         val official = source("wwe.com")

@@ -420,11 +420,32 @@ def sample_qualification_projection(sample):
 
 def observed_qualification_digest(run):
     readiness = run.get("readiness") or {}
+    # Bind the actual readiness qualification inputs, not just the resulting
+    # boolean or the sample grades. Storage-local references are not identities.
+    readiness_fields = ("ready", "policy", "executionPolicy", "reuse", "rootFailure",
+                        "scopedBlockedCheckIds", "startedAt", "finishedAt", "requiredCheckIds", "schemaModes")
+    evidence = {field: readiness.get(field) for field in readiness_fields}
+    evidence["checks"] = [{field: check.get(field) for field in ("id", "status")}
+                          if isinstance(check, dict) else check for check in readiness.get("checks") or []]
+    evidence["probes"] = []
+    for probe in readiness.get("probes") or []:
+        if not isinstance(probe, dict):
+            evidence["probes"].append(probe)
+            continue
+        entry = {field: probe.get(field) for field in
+                 ("id", "state", "passed", "schemaDigest", "structuredOutputMode", "compatibilityKey")}
+        sample = probe.get("sample")
+        if isinstance(sample, dict):
+            entry["sample"] = sample_qualification_projection(sample)
+            entry["answerTruncated"] = sample.get("answerTruncated")
+            settings = sample.get("adapterRequestSettings")
+            entry["schemaWire"] = {field: settings.get(field) for field in
+                                   ("responseSchemaDigest", "responseFormatMode", "responseSchemaContract",
+                                    "responseFormatDigest")} if isinstance(settings, dict) else settings
+        evidence["probes"].append(entry)
     projection = {
         "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
-        "readiness": {"ready": readiness.get("ready"),
-                      "samples": [sample_qualification_projection(probe["sample"])
-                                  for probe in readiness.get("probes", []) if probe.get("sample")]},
+        "readiness": evidence,
     }
     encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()

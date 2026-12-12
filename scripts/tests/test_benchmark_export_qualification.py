@@ -660,6 +660,38 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(reports + [changed])
 
+    def test_completed_export_binds_readiness_qualification_inputs(self):
+        reports = copy.deepcopy(self.three)
+        changed = copy.deepcopy(reports[1])
+        run = changed["runs"][0]
+        run["readiness"]["startedAt"] = 0
+        # Both snapshots qualify in isolation; their readiness evidence differs.
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        for history in (reports + [changed], [changed] + reports):
+            with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                self.qualify(history)
+
+        run = reports[1]["runs"][0]
+        original = qualification.observed_qualification_digest(run)
+        for path, value in (
+                (("requiredCheckIds",), ["other"]),
+                (("checks", 0, "status"), "FAILED"),
+                (("probes", 0, "passed"), False),
+                (("probes", 0, "schemaDigest"), "c" * 64),
+                (("probes", 0, "compatibilityKey"), "changed-load"),
+                (("probes", 0, "sample", "answerTruncated"), True),
+                (("probes", 0, "sample", "adapterRequestSettings"), {"responseFormatDigest": "b" * 64})):
+            with self.subTest(path=path):
+                different = copy.deepcopy(run)
+                target = different["readiness"]
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(different))
+        same = copy.deepcopy(run)
+        same["readiness"]["probes"][0]["sample"]["storageRef"] = "export-local-reference"
+        self.assertEqual(original, qualification.observed_qualification_digest(same))
+
     def test_single_profile_requires_independent_sample_ownership(self):
         for field in ("attemptId", "physicalRequestIds"):
             with self.subTest(field=field):

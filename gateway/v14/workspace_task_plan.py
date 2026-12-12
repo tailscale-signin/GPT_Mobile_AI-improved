@@ -235,7 +235,51 @@ def coordination_decision(mode, decision):
     return {'schema': 'github.intelligence-decision.v7', 'owner': 'GATEWAY', 'mode': mode,
             'action': 'REUSE_EVIDENCE' if decision.get('action') == 'task_plan_complete' else 'ACQUIRE',
             'reason': decision['reason'], 'completion_authority': False,
+            'planning_estimate': copy.deepcopy(decision['planning_estimate']),
             'criterion_digests': [hashlib.sha256(key.encode('utf-8')).hexdigest() for key in decision['requirement_ids']]}
+
+
+def planning_estimate(item, expected, unseen, descendants, *, dispatch_required):
+    """Bounded structural forecast made before a worker or model is dispatched.
+
+    Capability and grant names describe gates that a later owner must check. They
+    never create authority, select credentials or prove that a tool is available.
+    """
+    complexity = {'requirement_count': len(item['requirement_ids']), 'source_path_count': len(item['paths']),
+                  'expected_case_count': len(expected), 'unobserved_case_count': len(unseen),
+                  'downstream_package_count': descendants}
+    if not dispatch_required:
+        return {'schema': 'gateway.task-plan-estimate.v1', 'dispatch_required': False,
+                'complexity': dict(level='NONE', score=0, **complexity),
+                'required_tools': [], 'required_grants': [], 'authorization_observed': False,
+                'completion_authority': False}
+    role = item['role']
+    role_tools = {
+        'investigator': {'repository_read', 'source_search'}, 'retrieval': {'repository_read', 'source_search'},
+        'planner': {'repository_read', 'acceptance_plan'}, 'reviewer': {'repository_read', 'verification_read'},
+        'test worker': {'repository_read', 'test_execute'},
+        'implementation worker': {'repository_read', 'patch_prepare', 'test_execute'},
+        'editor': {'repository_read', 'patch_prepare', 'test_execute'},
+    }
+    role_weight = {'investigator': 5, 'retrieval': 5, 'planner': 8, 'reviewer': 10,
+                   'test worker': 14, 'implementation worker': 18, 'editor': 18}[role]
+    tools = set(role_tools[role])
+    if item['paths']:
+        tools.add('source_read')
+    if expected:
+        tools.add('behavior_evidence')
+    grants = {'engineering_scope', 'repository_binding'}
+    if role in {'test worker', 'implementation worker', 'editor'}:
+        grants.add('test_execution')
+    if role in {'implementation worker', 'editor'}:
+        grants.update({'implement_task_scope', 'mutation_approval_at_dispatch'})
+    score = min(100, 8 + 8 * len(item['requirement_ids']) + 2 * len(item['paths'])
+                + 3 * len(expected) + 2 * len(unseen) + 5 * descendants + role_weight)
+    level = 'LOW' if score <= 25 else 'MODERATE' if score <= 55 else 'HIGH'
+    return {'schema': 'gateway.task-plan-estimate.v1', 'dispatch_required': True,
+            'complexity': dict(level=level, score=score, **complexity),
+            'required_tools': sorted(tools), 'required_grants': sorted(grants),
+            'authorization_observed': False, 'completion_authority': False}
 
 
 def covering_receipts(expected, evidence):
@@ -332,6 +376,8 @@ def next_work(job, backend=None):
             decision.update(reason='READY_DEPENDENCIES', role=item['role'], paths=item['paths'][:4],
                             evidence_cases=(sorted(unseen) + sorted(expected & observed_cases))[:8],
                             unobserved_case_count=len(unseen))
+        decision['planning_estimate'] = planning_estimate(
+            item, expected, unseen, downstream(item['id']), dispatch_required=shortest is None)
         priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]), -len(unseen),
                     -len(item['requirement_ids']), len(item['paths']), item['id'])
         decisions.append((priority, decision))

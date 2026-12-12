@@ -275,6 +275,38 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace_task_plan.act(restored, dict(action='task_plan_complete', id='first', receipt_sha256=['proof']))
 
+    def test_selected_work_forecasts_complexity_tools_and_grants_before_dispatch(self):
+        self.job['data']['admission'] = {'policy_sha256': 'policy'}
+        plan = [
+            {'id': 'test-first', 'requirement_ids': ['r1'], 'role': 'test worker', 'paths': ['src/a.py']},
+            {'id': 'edit-after', 'requirement_ids': ['r2'], 'role': 'editor',
+             'paths': ['src/b.py'], 'depends_on': ['test-first']},
+        ]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        decision = workspace_task_plan.next_work(self.job)
+        estimate = decision['planning_estimate']
+        self.assertEqual('gateway.task-plan-estimate.v1', estimate['schema'])
+        self.assertTrue(estimate['dispatch_required'])
+        self.assertEqual({'level': 'MODERATE', 'score': 42, 'requirement_count': 1,
+                          'source_path_count': 1, 'expected_case_count': 1,
+                          'unobserved_case_count': 1, 'downstream_package_count': 1},
+                         estimate['complexity'])
+        self.assertEqual(['behavior_evidence', 'repository_read', 'source_read', 'test_execute'],
+                         estimate['required_tools'])
+        self.assertEqual(['engineering_scope', 'repository_binding', 'test_execution'],
+                         estimate['required_grants'])
+        self.assertFalse(estimate['authorization_observed'])
+        self.assertFalse(estimate['completion_authority'])
+        self.assertEqual(estimate, workspace_task_plan.coordination_decision('ACTIVE', decision)['planning_estimate'])
+
+        self.observe_check('proof', ['test.one'])
+        reused = workspace_task_plan.next_work(self.job)
+        self.assertEqual('task_plan_complete', reused['action'])
+        self.assertFalse(reused['planning_estimate']['dispatch_required'])
+        self.assertEqual('NONE', reused['planning_estimate']['complexity']['level'])
+        self.assertEqual([], reused['planning_estimate']['required_tools'])
+        self.assertEqual([], reused['planning_estimate']['required_grants'])
+
     def test_restarted_plan_checks_admitted_settings_and_reads_legacy_plans(self):
         request = self.job['request']
         request['next_action_policy'] = 'ACTIVE'

@@ -144,6 +144,59 @@ class PublicTreeTests(unittest.TestCase):
             reader.api('/repos/org/repo')
         get.assert_not_called()
 
+    def test_synchronous_public_index_retains_owner_bound_api_archive_and_source_receipts(self):
+        reader = PublicGitHubReader()
+        self.addCleanup(reader.close)
+        service = GraphService(self.store, reader, public=True)
+        commit = 'c' * 40
+        source = b'def public_value(): return 7\n'
+        blob = blob_sha(source)
+
+        def response(status, body=b''):
+            value = Response()
+            value.status_code = status
+            value.headers = {}
+            value._content = body
+            value._content_consumed = True
+            return value
+
+        def read(url, **_kwargs):
+            if url == 'https://api.github.com/repos/org/repo':
+                return response(200, json.dumps({'private': False, 'visibility': 'public',
+                                                 'full_name': 'org/repo'}).encode())
+            if url.endswith('/git/ref/heads/feature'):
+                return response(200, json.dumps({'object': {'sha': commit}}).encode())
+            if url.endswith('/git/trees/' + commit + '?recursive=1'):
+                return response(200, json.dumps({'sha': commit, 'truncated': False, 'tree': [
+                    {'path': 'public.py', 'type': 'blob', 'mode': '100644',
+                     'sha': blob, 'size': len(source)}]}).encode())
+            if url == f'https://codeload.github.com/org/repo/zip/{commit}':
+                return response(404, b'not available')
+            if url == f'https://raw.githubusercontent.com/org/repo/{commit}/public.py':
+                return response(200, source)
+            raise AssertionError(url)
+
+        request_id = 'd9f76ca6-419d-4aa4-98ba-c7acd5019db6'
+        request = {'action': 'index', 'repository': 'org/repo', 'branch': 'feature',
+                   'commit_sha': commit, 'sync_index_request_id': request_id,
+                   'budget_bytes': 64000}
+        with patch('v14.code_graph.public_github.requests.get', side_effect=read):
+            indexed = service.execute('principal', request)
+            self.assertFalse(indexed['has_more'])
+            status = service.execute('principal', {
+                **{key: value for key, value in request.items() if key != 'sync_index_request_id'},
+                'action': 'status', 'confirm_sync_index_request_id': request_id,
+                'sync_request_receipt_after': 0, 'sync_request_receipt_limit': 100})
+        page = status['sync_request_receipts']
+        self.assertEqual(request_id, page['sync_index_request_id'])
+        roles = [row['started']['request_role'] for row in page['requests']]
+        self.assertGreaterEqual(roles.count('ANONYMOUS_GRAPH_API'), 3)
+        self.assertIn('ANONYMOUS_GRAPH_ARCHIVE', roles)
+        self.assertIn('ANONYMOUS_GRAPH_SOURCE', roles)
+        self.assertTrue(all(row['finished'] is not None for row in page['requests']))
+        self.assertFalse(page['completion_authority'])
+        self.assertNotIn('job_id', json.dumps(page))
+
     def test_public_file_retries_interrupted_body_at_the_same_revision_and_offset(self):
         self.enable_public()
         source = b'# trusted source\n' * 600

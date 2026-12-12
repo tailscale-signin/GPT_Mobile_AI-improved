@@ -540,8 +540,15 @@ def sample_qualification_projection(sample):
               "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
               "dispositionOnly", "timingEligible", "failureCategory",
               "endToEndDurationMs", "admissionWaitMs", "firstTextMs", "lastTextMs", "chunks",
-              "referenceDecodeTokens", "referenceTokens", "throughputExclusion")
+              "referenceDecodeTokens", "referenceTokens", "throughputExclusion",
+              "answerTruncated", "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
+              "outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
     projection = {field: sample.get(field) for field in fields}
+    usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
+    rounds = sample.get("rounds") or []
+    projection["roundUsage"] = ([{field: row.get(field) for field in usage_fields}
+                                  if isinstance(row, dict) else row for row in rounds]
+                                 if isinstance(rounds, list) else rounds)
     projection["failureCode"] = (sample.get("failure") or {}).get("code")
     for group, keys in (
             ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
@@ -571,7 +578,8 @@ def observed_qualification_digest(run):
     # Bind the actual readiness qualification inputs, not just the resulting
     # boolean or the sample grades. Storage-local references are not identities.
     readiness_fields = ("ready", "policy", "executionPolicy", "reuse", "rootFailure",
-                        "scopedBlockedCheckIds", "startedAt", "finishedAt", "requiredCheckIds", "schemaModes")
+                        "scopedBlockedCheckIds", "startedAt", "finishedAt", "requiredCheckIds", "schemaModes",
+                        "outputBudgetPolicy", "outputBudgets", "workloadQualificationPolicy")
     evidence = {field: readiness.get(field) for field in readiness_fields}
     evidence["checks"] = [{field: check.get(field) for field in ("id", "status")}
                           if isinstance(check, dict) else check for check in readiness.get("checks") or []]
@@ -594,6 +602,7 @@ def observed_qualification_digest(run):
     projection = {
         "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
         "readiness": evidence,
+        "outputBudgetPolicy": run.get("outputBudgetPolicy"),
     }
     encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()

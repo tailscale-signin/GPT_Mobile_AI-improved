@@ -875,6 +875,64 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         same["readiness"]["probes"][0]["sample"]["storageRef"] = "export-local-reference"
         self.assertEqual(original, qualification.observed_qualification_digest(same))
 
+    def test_completed_export_binds_budget_and_usage_evidence(self):
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        readiness = run["readiness"]
+        policy = "benchmark-visible-answer-v2"
+        run["outputBudgetPolicy"] = readiness["outputBudgetPolicy"] = policy
+        readiness["workloadQualificationPolicy"] = "benchmark-workload-readiness-v5"
+        readiness["outputBudgets"] = {"speed": dict(
+            policy=policy, category="speed", outputTokens=2640,
+            visibleAnswerReserveTokens=880, reasoningReserveTokens=1760,
+            ceilingTokens=4096, binding="route-A")}
+        probe = next(p for p in readiness["probes"] if p["id"] == "readiness-visible-answer-0")
+        check = next(c for c in readiness["checks"] if c["id"] == "workload:visible-answer")
+        probe["sample"].update(
+            outputBudgetPolicy=policy, requestedOutputTokens=2640,
+            effectiveRequestOutputTokens=2640, outputTokens=2500,
+            outputTokenConfidence="final_reported", reasoningTokens=1600,
+            reasoningTokenConfidence="final_reported",
+            rounds=[dict(outputTokens=2500, outputTokenConfidence="final_reported",
+                         reasoningTokens=1600, reasoningTokenConfidence="final_reported")])
+        check["sample"] = copy.deepcopy(probe["sample"])
+        original = qualification.observed_qualification_digest(run)
+        self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
+        for field, value in (("ceilingTokens", 4000), ("binding", "route-B"),
+                             ("reasoningReserveTokens", 1759)):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(reports[1])
+                changed_run = changed["runs"][0]
+                changed_run["readiness"]["outputBudgets"]["speed"][field] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(changed_run))
+                self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+                for history in (reports + [changed], [changed] + reports):
+                    with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                        self.qualify(history)
+        changed = copy.deepcopy(reports[1])
+        changed_run = changed["runs"][0]
+        changed_readiness = changed_run["readiness"]
+        sample = next(p["sample"] for p in changed_readiness["probes"] if p["id"] == probe["id"])
+        sample["reasoningTokens"] = sample["rounds"][0]["reasoningTokens"] = 1599
+        next(c for c in changed_readiness["checks"] if c["id"] == check["id"])["sample"] = copy.deepcopy(sample)
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+        for path, value in (
+                (("outputBudgetPolicy",), "different-policy"),
+                (("readiness", "workloadQualificationPolicy"), "different-policy"),
+                (("readiness", "outputBudgets", "speed", "sourceProbeId"), "other-attempt")):
+            with self.subTest(path=path):
+                changed_run = copy.deepcopy(run)
+                target = changed_run
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(changed_run))
+        same = copy.deepcopy(run)
+        next(p["sample"] for p in same["readiness"]["probes"] if p["id"] == probe["id"])["rounds"][0]["storageRef"] = "local"
+        self.assertEqual(original, qualification.observed_qualification_digest(same))
+
     def test_single_profile_requires_independent_sample_ownership(self):
         for field in ("attemptId", "physicalRequestIds"):
             with self.subTest(field=field):

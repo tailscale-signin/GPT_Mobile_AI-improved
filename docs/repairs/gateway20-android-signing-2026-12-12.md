@@ -13,3 +13,18 @@ The host checks use temporary keys, JDK-signed fixture archives, a stand-in for 
 The release worker retains five ordered records in its release evidence artifact. Preparation binds the repository, source, tag, provenance digest and a fresh attempt. The worker writes an intent before each change to GitHub. Upload verification checks draft status, attestations and every expected asset identity. Before publication the worker rechecks the exact upload receipt. Final verification requires the same release and asset IDs and a published state.
 
 A missing acknowledgement leaves a recorded intent and starts readback of the existing release. A failed verification prevents the next transition. If the runner terminates, inspect the retained evidence and live release before recovery. The filesystem claim protects workers sharing the journal. Separate Actions runs continue to use the existing concurrency policy.
+
+## Recover after the signing runner exits
+
+Use `scripts/reconcile_android_release.py` for a missing acknowledgement after `CREATE_INTENT` or `PUBLISH_INTENT`. It reads GitHub and records one local observation. It cannot dispatch publication, rerun signing, delete a release or change a tag.
+
+Restore the trusted signed artifact to `release-artifacts/` and the matching evidence files to `build/reports/` under a private recovery directory. Use the repository, commit, tag, attempt and SHA-256 of the last intent from the approved workflow evidence. Verify the release ID independently and use the configured signing certificate fingerprint. Supply the rendered source notes when the release used them. A publication with a previously verified notes hash requires the same notes.
+
+```sh
+python3 scripts/reconcile_android_release.py \
+  --root "$RECOVERY_DIR" --repository "$GITHUB_REPOSITORY" --source "$GITHUB_SHA" \
+  --tag "$TAG" --attempt "$PUBLICATION_ATTEMPT" --intent-sha256 "$INTENT_SHA256" \
+  --release-id "$RELEASE_ID" --signer "$SIGNER_SHA256" --expected-notes "$RENDERED_NOTES"
+```
+
+The command checks the complete predecessor chain, downloads the exact assets, verifies their attestations against the signing workflow and commit, and checks the journal again. An existing matching receipt can finish an interrupted checkpoint. A conflicting receipt, changed identity, unresolved release or missing evidence leaves the checkpoint outstanding. A recovered draft still needs the normal authorized publication workflow. Keep the original archive and the new checkpoint together for review.

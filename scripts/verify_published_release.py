@@ -177,7 +177,7 @@ def notes_digest(body):
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-def main():
+def main(argv=None, *, publication_attempt=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--artifacts", type=Path, required=True)
@@ -186,7 +186,7 @@ def main():
     parser.add_argument("--signer-workflow", help="Require cryptographically verified asset provenance from this exact workflow")
     parser.add_argument("--expected-notes", type=Path, help="Require the rendered candidate notes on both release reads")
     parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
         parser.error("Expected an owner/repository identity")
     provenance_path = args.artifacts / "provenance.json"
@@ -242,7 +242,7 @@ def main():
         if expected_notes:
             result["releaseNotesSha256"] = expected_notes
         result["draft"] = current["draft"]
-        if attempt := os.environ.get("PUBLICATION_ATTEMPT"):
+        if attempt := publication_attempt or os.environ.get("PUBLICATION_ATTEMPT"):
             if not re.fullmatch(r"[0-9a-f]{32}", attempt):
                 raise ValueError("Invalid release attempt identifier")
             result["publicationAttempt"] = attempt
@@ -254,7 +254,8 @@ def main():
         result["verificationScope"] = "DOWNLOADED_BYTES_AND_TRUSTED_BUILD_ATTESTATIONS" if attested else "DOWNLOADED_BYTES_AGAINST_LOCAL_BUILD_MANIFEST"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
-    print(result["status"] + " for " + provenance["commit"])
+    if argv is None:
+        print(result["status"] + " for " + provenance["commit"])
 
 
 if __name__ == "__main__":

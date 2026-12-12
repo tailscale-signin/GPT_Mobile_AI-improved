@@ -725,6 +725,14 @@
     "jvm-static-reachability": {
       "source": "gateway/v14/code_graph/jvm_reachability.py",
       "test_suite": "gateway/tests/test_gateway_jvm_reachability.py"
+    },
+    "android-release-readback": {
+      "source": "scripts/reconcile_android_release.py",
+      "test_suite": "scripts/tests/test_reconcile_android_release.py"
+    },
+    "terminal-retention": {
+      "source": "gateway/v14/retained_work_control.py",
+      "test_suite": "gateway/tests/test_gateway_retention_policy.py"
     }
   },
   "areas": {
@@ -4766,12 +4774,12 @@
         {
           "id": "AA10",
           "criterion": "Recover or roll back a release within its authorization.",
-          "component": "postmerge",
+          "component": "android-release-readback",
           "depends_on": [
             "Y08",
             "W10"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "windows-publication-readback",
             "publication-reconciliation-8f39e2b91277",
@@ -4784,8 +4792,18 @@
             "publication-recovery-a75fe2eb38c4",
             "publication-recovery-0463d61c13e8",
             "publication-recovery-902bf5db27fb",
-            "publication-recovery-a6d524170125"
-          ]
+            "publication-recovery-a6d524170125",
+            "android-release-readback-4f57c0624fb1",
+            "android-release-readback-6dbf5b1d602c",
+            "android-release-readback-14c6ff5c3210",
+            "android-release-readback-a6c4c2ef0ad1",
+            "android-release-readback-bb621dfa1b0c",
+            "android-release-readback-86510654a960",
+            "android-release-readback-2ce5a1c8465d",
+            "android-release-readback-83f8bed33884",
+            "android-release-readback-7a1cbe832409"
+          ],
+          "implementation_scope": "Recover an interrupted Android release observation from a retained create or publish intent. Verify its signer, workflow, assets, original source and current release ID before recording the missing checkpoint. This recovery tool grants no remote write, rollback or automatic republication."
         }
       ]
     },
@@ -6664,18 +6682,23 @@
         {
           "id": "AM10",
           "criterion": "Enforce secure task deletion and retention controls.",
-          "component": "controls",
+          "component": "terminal-retention",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "terminal-task-secure-removal",
             "retained-intent-source-retirement",
             "trace-checkpoint-cas",
-            "trace-checkpoint-cas-recheck"
+            "trace-checkpoint-cas-recheck",
+            "hold-dffb2ab4848f",
+            "hold-6278c411c7c4",
+            "hold-f6ed8d88cd7a",
+            "hold-7c335743de00",
+            "hold-381a535af56c"
           ],
-          "implementation_scope": "The authenticated local-supervisor entry point securely removes only an exact reconciled terminal task and its task, evidence, artifact, catalog and conversation projections, preserves unrelated shared turns, retains only a hash-bound idempotency receipt and truncates the SQLite WAL. Raw media, exported diagnostic archives, external backups, Android-owned records and physical-storage erasure remain outside the implemented deletion boundary."
+          "implementation_scope": "A local supervisor can set an installation-bound hold and minimum terminal age for Gateway engineering tasks. A write transaction checks the current policy, ownership, revision, leases, unresolved operations and intent dependencies before explicit removal. The local journal uses secure deletion, compaction and WAL cleanup. External backups, device records and physical storage erasure are outside this control."
         }
       ]
     },
@@ -8565,13 +8588,13 @@
       "scope": "The verifier checks the published release by ID and by tag, resolves the tag to a commit and reads the required asset IDs, sizes and bytes. GitHub and downloads are fixtures.",
       "sha256": {
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "changed-published-assets": {
@@ -8581,13 +8604,13 @@
       "scope": "A replaced remote asset ID or moved tag during download invalidates the result before a published release receipt is written.",
       "sha256": {
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "windows-publication-readback": {
@@ -9377,13 +9400,13 @@
       "scope": "Simulated GitHub release reads and binary asset downloads exercise draft reconciliation, stale notes and an edit during asset verification. No remote release is published.",
       "sha256": {
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "release-requires-implemented-architecture": {
@@ -15493,12 +15516,12 @@
       "sha256": {
         "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
-        "gateway/manifest-v14.json": "382709c41a742dc146141c38130ee87cf0f97c31eb47edcf8d64703932d9cc26",
+        "gateway/manifest-v14.json": "48f052316a3edc033eba76508225c93375483a28e3d788ed77b173d3386842e9",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-stream-reach-20c3e14/combined-ab3e13074.json",
-        "sha256": "faff771fd4e7638834d870ac7a410daa2c8becd798849247c7c4b07fdba229bc"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       }
     },
     "desktop-setup-account-quota": {
@@ -19850,14 +19873,14 @@
       "case": "test_local_supervisor_securely_removes_only_exact_reconciled_terminal_engineering_task",
       "scope": "The production local-supervisor HTTP entry point refuses active, stale and unreconciled engineering tasks; an exact confirmed terminal target loses its task, evidence, artifacts, catalog and conversation projections while retaining a hash-only retry receipt. Shared unrelated turns survive. SQLite logical cleanup and WAL truncation are observed; raw media and backup erasure are explicitly outside this case.",
       "sha256": {
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
-        "gateway/v14/control_settings.py": "163eaca5d84735c64b6ddfe8a27a2afeb1b7e0443fa49a6a3f92799b78423a6e",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
         "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-requalification-2026-12-12/group-2.json",
-        "sha256": "f907f0e457c1f8d04eca46a87e006b6abc7e6cac93987af7a6d6e6aa2abfc553"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       }
     },
     "ci-selective-rerun-policy": {
@@ -22908,13 +22931,13 @@
         "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
         "gateway/v14/engineering_backend.py": "93d8b25af87bc91f43c589d49489e40da32d3699b6859a01c56f5c73c3f0a8e4",
         "gateway/v14/engineering_post_merge_recovery.py": "e3fbe6ff0bf1014a4887b28e4ab53635f2334bd54d3a243bcfb47bda2a0c44c0",
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
-        "sha256": "2c95830765f771becfc9ed05645c96d7febf9caa4a1bfab9cafad2c781182e15"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       },
       "previous_executions": [
         {
@@ -22945,13 +22968,13 @@
         "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
         "gateway/v14/engineering_backend.py": "93d8b25af87bc91f43c589d49489e40da32d3699b6859a01c56f5c73c3f0a8e4",
         "gateway/v14/engineering_post_merge_recovery.py": "e3fbe6ff0bf1014a4887b28e4ab53635f2334bd54d3a243bcfb47bda2a0c44c0",
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
-        "sha256": "2c95830765f771becfc9ed05645c96d7febf9caa4a1bfab9cafad2c781182e15"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       },
       "previous_executions": [
         {
@@ -22982,13 +23005,13 @@
         "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
         "gateway/v14/engineering_backend.py": "93d8b25af87bc91f43c589d49489e40da32d3699b6859a01c56f5c73c3f0a8e4",
         "gateway/v14/engineering_post_merge_recovery.py": "e3fbe6ff0bf1014a4887b28e4ab53635f2334bd54d3a243bcfb47bda2a0c44c0",
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
-        "sha256": "2c95830765f771becfc9ed05645c96d7febf9caa4a1bfab9cafad2c781182e15"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       },
       "previous_executions": [
         {
@@ -23019,13 +23042,13 @@
         "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
         "gateway/v14/engineering_backend.py": "93d8b25af87bc91f43c589d49489e40da32d3699b6859a01c56f5c73c3f0a8e4",
         "gateway/v14/engineering_post_merge_recovery.py": "e3fbe6ff0bf1014a4887b28e4ab53635f2334bd54d3a243bcfb47bda2a0c44c0",
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
-        "sha256": "2c95830765f771becfc9ed05645c96d7febf9caa4a1bfab9cafad2c781182e15"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       },
       "previous_executions": [
         {
@@ -23085,13 +23108,13 @@
         "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
         "gateway/v14/engineering_backend.py": "93d8b25af87bc91f43c589d49489e40da32d3699b6859a01c56f5c73c3f0a8e4",
         "gateway/v14/engineering_post_merge_recovery.py": "e3fbe6ff0bf1014a4887b28e4ab53635f2334bd54d3a243bcfb47bda2a0c44c0",
-        "gateway/v14/retained_work_control.py": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
-        "sha256": "2c95830765f771becfc9ed05645c96d7febf9caa4a1bfab9cafad2c781182e15"
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       },
       "previous_executions": [
         {
@@ -25895,15 +25918,15 @@
       "case": "test_draft_target_must_be_the_exact_immutable_source",
       "scope": "Simulated provider responses with the production publication protocol. Includes uncertain create and publication responses. No live release.",
       "sha256": {
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-reconciliation-8a9ee5358ecd": {
@@ -25912,15 +25935,15 @@
       "case": "test_published_tag_cannot_point_to_a_different_release_id",
       "scope": "Simulated provider responses with the production publication protocol. Includes uncertain create and publication responses. No live release.",
       "sha256": {
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-reconciliation-82d3be648a9a": {
@@ -25929,15 +25952,15 @@
       "case": "test_retargeted_draft_cannot_be_accepted_from_old_collection_data",
       "scope": "Simulated provider responses with the production publication protocol. Includes uncertain create and publication responses. No live release.",
       "sha256": {
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-reconciliation-c0a0c76d4c4b": {
@@ -25946,7 +25969,7 @@
       "case": "test_lost_create_and_publish_acknowledgements_reconcile_without_replay",
       "scope": "Simulated provider responses with the production publication protocol. Includes uncertain create and publication responses. No live release.",
       "sha256": {
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
@@ -25954,8 +25977,8 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-reconciliation-2c83983fe75c": {
@@ -25964,7 +25987,7 @@
       "case": "test_wrong_target_or_asset_bytes_stop_before_publication_despite_old_receipt",
       "scope": "Simulated provider responses with the production publication protocol. Includes uncertain create and publication responses. No live release.",
       "sha256": {
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
@@ -25972,8 +25995,8 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-9665eb5420c3": {
@@ -25985,12 +26008,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-6dc241c3121c": {
@@ -26002,12 +26025,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-a75fe2eb38c4": {
@@ -26019,12 +26042,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-0463d61c13e8": {
@@ -26036,12 +26059,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-902bf5db27fb": {
@@ -26053,12 +26076,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-recovery-a6d524170125": {
@@ -26070,12 +26093,12 @@
         "scripts/recover_release_publication.py": "ed80e85a36d046a843862fa0935dfcacfbe9495e717deb3b405eac603ff4cee4",
         "scripts/tests/test_release_recovery.py": "88050f372aed17faed8b06fb263e2f312ae0eae024d9abfb42642b0db269c0f1",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-journal-f7426e02e5be": {
@@ -26087,13 +26110,13 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
         "scripts/tests/test_release_journal.py": "c0c84fec5a9e930b59803700eae75ac63fb6addbddb296da0dc6c27742021934",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-journal-4487993cf986": {
@@ -26105,13 +26128,13 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
         "scripts/tests/test_release_journal.py": "c0c84fec5a9e930b59803700eae75ac63fb6addbddb296da0dc6c27742021934",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-journal-827b6b64c353": {
@@ -26123,13 +26146,13 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
         "scripts/tests/test_release_journal.py": "c0c84fec5a9e930b59803700eae75ac63fb6addbddb296da0dc6c27742021934",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "publication-journal-bdd574b58899": {
@@ -26141,13 +26164,13 @@
         "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
         "scripts/tests/test_release_journal.py": "c0c84fec5a9e930b59803700eae75ac63fb6addbddb296da0dc6c27742021934",
         ".github/workflows/release-build.yml": "614c3cc1cfeea97a5dd859bf4f9c2e85d71e25ca87bd5f967adbcc9b1a265a87",
-        "scripts/verify_published_release.py": "1680536269bc1976401bde24e9cb5fc2dffc7916bc00f247effb6b193eb27b9f",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
         "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-publication-journal-dafcccb/journal.json",
-        "sha256": "ee021eae0f7beabc279e436cca5d11d39da2ebedabdbc97ab198c99c0cd8b2c9"
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
       }
     },
     "history-termsMatchAcrossFieldsOfOneJobOnly": {
@@ -26741,6 +26764,282 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-selected-job-20c3e14/policy.json",
         "sha256": "4872ecff310848621c260b36e4e33913cad23e4b718d385c5b6b5ab9a3356eb1"
+      }
+    },
+    "android-release-readback-4f57c0624fb1": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_recover_both_lost_responses_without_replaying_a_github_write",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-6dbf5b1d602c": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_wrong_attempt_signer_repository_or_intent_refuses_before_any_network_read",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-14c6ff5c3210": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_missing_or_changed_journal_cannot_authorize_a_later_checkpoint",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-a6c4c2ef0ad1": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_mismatched_attestation_or_replaced_asset_leaves_publication_unverified",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-bb621dfa1b0c": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_out_of_order_publication_never_recovers_a_draft",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-86510654a960": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_pending_publication_never_reissues_a_write_or_overwrites_a_receipt",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-2ce5a1c8465d": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_recover_after_receipt_write_before_checkpoint_without_replacing_original_bytes",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-83f8bed33884": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_approved_notes_survive_recovery_and_cannot_be_omitted_or_replaced",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "android-release-readback-7a1cbe832409": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_reconcile_android_release.py",
+      "case": "test_history_is_rechecked_after_remote_asset_reads",
+      "scope": "Recover the missing draft or published checkpoint of an approved Android signing run from its original intent. Production journal and readback with controlled GitHub and CLI attestation responses. No live publication.",
+      "sha256": {
+        "scripts/reconcile_android_release.py": "7e90458ccf6de7842f7100123cbd21de8aa2b48fdf865911de0d00da3f8d2bae",
+        "scripts/tests/test_reconcile_android_release.py": "3eeae37ed71db4cf06b0b27a7d20bb27ece70d71a826f4c9d906c0889754d9e2",
+        "scripts/release_journal.py": "7a5f2952f1920ca371bbd1ec23b3ade46627bb66727b4e4c16148049f32b8b49",
+        "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+        "scripts/verify_published_release.py": "f45cd80262f26ba84b4f76f36a2e7cdf0dc57e2ea7018f4d9e4b90ab4b14c94b",
+        "scripts/tests/test_published_release.py": "bdfee08f07c2d387e9884f41b184dd6e458f4b8c033859968e2769aca236fdf3",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-reconcile-android-ed63f77/readback.json",
+        "sha256": "11ff83a9f1a40ed810a195b93627f7533cb5c478b13d9ca94a82ea3ede578110"
+      }
+    },
+    "hold-dffb2ab4848f": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_retention_policy.py",
+      "case": "test_hold_blocks_a_previously_confirmed_target_and_survives_reopen",
+      "scope": "Local supervisory HTTP policy and real SQLite terminal-task removal on disposable Gateway data. External media, backup copies and Android records are outside this API.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/tests/test_gateway_retention_policy.py": "bf37f250f5e25df226eca79f401ccffa413031c9105e0db1fd41eddfcf477c1c",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+        "gateway/v14/identity.py": "6d700a9b23580bc79dc27416c0a2661fdc67ea20377ab8085464074e6fe7bcea",
+        "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+        "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
+        "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
+      }
+    },
+    "hold-6278c411c7c4": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_retention_policy.py",
+      "case": "test_minimum_age_begins_on_last_terminal_update_and_cannot_be_overridden",
+      "scope": "Local supervisory HTTP policy and real SQLite terminal-task removal on disposable Gateway data. External media, backup copies and Android records are outside this API.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/tests/test_gateway_retention_policy.py": "bf37f250f5e25df226eca79f401ccffa413031c9105e0db1fd41eddfcf477c1c",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+        "gateway/v14/identity.py": "6d700a9b23580bc79dc27416c0a2661fdc67ea20377ab8085464074e6fe7bcea",
+        "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+        "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
+        "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
+      }
+    },
+    "hold-f6ed8d88cd7a": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_retention_policy.py",
+      "case": "test_one_concurrent_revision_wins_and_earlier_pages_must_refresh",
+      "scope": "Local supervisory HTTP policy and real SQLite terminal-task removal on disposable Gateway data. External media, backup copies and Android records are outside this API.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/tests/test_gateway_retention_policy.py": "bf37f250f5e25df226eca79f401ccffa413031c9105e0db1fd41eddfcf477c1c",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+        "gateway/v14/identity.py": "6d700a9b23580bc79dc27416c0a2661fdc67ea20377ab8085464074e6fe7bcea",
+        "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+        "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
+        "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
+      }
+    },
+    "hold-7c335743de00": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_retention_policy.py",
+      "case": "test_only_local_supervisor_can_change_exact_gateway_policy",
+      "scope": "Local supervisory HTTP policy and real SQLite terminal-task removal on disposable Gateway data. External media, backup copies and Android records are outside this API.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/tests/test_gateway_retention_policy.py": "bf37f250f5e25df226eca79f401ccffa413031c9105e0db1fd41eddfcf477c1c",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+        "gateway/v14/identity.py": "6d700a9b23580bc79dc27416c0a2661fdc67ea20377ab8085464074e6fe7bcea",
+        "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+        "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
+        "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
+      }
+    },
+    "hold-381a535af56c": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_retention_policy.py",
+      "case": "test_unreadable_retention_state_never_falls_back_to_immediate_removal",
+      "scope": "Local supervisory HTTP policy and real SQLite terminal-task removal on disposable Gateway data. External media, backup copies and Android records are outside this API.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+        "gateway/tests/test_gateway_retention_policy.py": "bf37f250f5e25df226eca79f401ccffa413031c9105e0db1fd41eddfcf477c1c",
+        "gateway/v14/control_settings.py": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+        "gateway/v14/identity.py": "6d700a9b23580bc79dc27416c0a2661fdc67ea20377ab8085464074e6fe7bcea",
+        "gateway/v14/engineering.py": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+        "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
+        "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-retention-ed63f77/policy.json",
+        "sha256": "6576770d75abdbeb6c4422a9c19f65fbd2b5a6fddcc29b3cdbca376741fa6197"
       }
     }
   },

@@ -181,7 +181,7 @@ def install_control_settings(app, runtime, state, engineering, config):
     from v14.jobs import DurableCommitError
     retained_controls = RetainedWorkControl(runtime, engineering)
 
-    async def retained_dispatch(request, job_id=None, command_id=None, remove=False):
+    async def retained_dispatch(request, job_id=None, command_id=None, remove=False, retention=False):
         # Host supervision is a separate local authority. Original clients and
         # paired management proxies cannot cancel another caller's retained work.
         user = getattr(request.state, 'principal', None)
@@ -191,14 +191,18 @@ def install_control_settings(app, runtime, state, engineering, config):
             if request.method == 'POST':
                 raw = await request.body()
                 if len(raw) > 8192:
-                    code = 'removal_command_too_large' if remove else 'cancel_command_too_large'
+                    code = 'retention_policy_too_large' if retention else 'removal_command_too_large' if remove else 'cancel_command_too_large'
                     return JSONResponse({'error': {'code': code}}, status_code=413)
                 try:
                     body = json.loads(raw)
                 except (ValueError, UnicodeError):
-                    code = 'invalid_removal_command' if remove else 'invalid_cancel_command'
+                    code = 'invalid_retention_policy' if retention else 'invalid_removal_command' if remove else 'invalid_cancel_command'
                     return JSONResponse({'error': {'code': code}}, status_code=400)
+                if retention:
+                    return await control_call(retained_controls.set_retention_policy, body)
                 result = await control_call(retained_controls.remove if remove else retained_controls.cancel, job_id, body)
+            elif retention:
+                return await control_call(retained_controls.retention_policy)
             elif command_id is not None:
                 result = await control_call(retained_controls.receipt, job_id, command_id)
             elif job_id is None:
@@ -212,11 +216,19 @@ def install_control_settings(app, runtime, state, engineering, config):
             return JSONResponse({'error': {'code': 'retained_work_changed', 'message': 'Read the original job and cancellation command before another action.'}}, status_code=409)
         except (sqlite3.Error, OSError, DurableCommitError):
             return JSONResponse({'error': {'code': 'retained_work_storage_unavailable',
-                'message': 'The stop outcome is unconfirmed. Read the original cancellation command when storage is available.'}}, status_code=503)
+                'message': 'The outcome is unconfirmed. Read the saved control state when storage is available.'}}, status_code=503)
 
     @app.get('/gateway/admin/retained-work')
     async def retained_inventory(request: Request):
         return await retained_dispatch(request)
+
+    @app.get('/gateway/admin/retained-work/policy/retention')
+    async def get_retention_policy(request: Request):
+        return await retained_dispatch(request, retention=True)
+
+    @app.post('/gateway/admin/retained-work/policy/retention')
+    async def set_retention_policy(request: Request):
+        return await retained_dispatch(request, retention=True)
 
     @app.get('/gateway/admin/retained-work/{job_id}')
     async def retained_work(job_id: str, request: Request):

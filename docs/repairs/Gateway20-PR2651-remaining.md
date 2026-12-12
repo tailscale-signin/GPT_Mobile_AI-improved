@@ -1,21 +1,29 @@
 # Gateway 20 and Intelligence Engine 10 qualification gaps
 
-Snapshot of the proposed changes against PR #2651 at `42afca9b37912271c4764611fa874f6c9e2d41e8`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
+Snapshot of the proposed changes against PR #2651 at `ed63f7748145838744bcd0fb0d33512a1342d0f6`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
 
 | Measure | PR base for this patch | With these changes |
 | --- | ---: | ---: |
-| Identified implementations | 343 | 345 |
-| Partial requirements | 57 | 55 |
-| Host evidence records | 877 | 893 |
+| Identified implementations | 345 | 347 |
+| Partial requirements | 55 | 53 |
+| Host evidence records | 893 | 907 |
 | Recorded end-to-end passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 282 have at least one linked host record. All 893 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of the 400 requirements, 282 have at least one linked host record. All 907 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
 
 The Gateway now streams JUnit evidence and Android lint summaries with byte and structure limits. Only requested cases from a fully parsed report can support acceptance. The artifact summary is diagnostic. A report that exceeds its parsing budget can still be retained within the artifact size limit.
 
 For JVM source inspection, call `pc_repository_graph` with `action=static_reachability`, the repository, branch, full commit SHA and an exact JVM descriptor in `symbol`. A private method without a static entry path is a review candidate. Reflection, inlining, native code and other builds may affect reachability. Incomplete compiler coverage, missing source identities, inconsistent edges and exhausted search budgets cannot establish a candidate.
 
 The `github_ci` actions `rerun` and `rerun_failed_jobs` accept an optional `job_id` alongside `run_id`, `run_attempt` and `expected_head_sha`. With that selector, Android clients can request the selected failed or timed-out job and its dependents. The receipt retains the job ID. A mismatched selection cannot fall back to retrying every failure. The Android transport and a live rerun still need qualification.
+
+The Android release worker now has a [read-only recovery command](gateway20-android-signing-2026-12-12.md#recover-after-the-signing-runner-exits) for a lost draft or publication acknowledgement. It records the verified observation locally and never submits a new GitHub write.
+
+## Gateway task retention
+
+A local supervisor can read `GET /gateway/admin/retained-work/policy/retention` and update the same path with `POST`. Send the observed `gateway_id`, the current revision as `expected_revision`, a Boolean `hold`, an integer `minimum_days` from 0 to 36500, and `confirmation` set to `set-engineering-retention`. Refresh after another supervisor changes the policy. The default is no hold and zero days.
+
+This policy prevents early removal of retained engineering tasks. It never removes them automatically. A hold overrides age. The minimum age starts at the last terminal update. The Gateway checks the policy again in the same transaction as the exact task removal. Existing task ownership, revision, lease, lineage and operation checks still apply. Local cleanup covers the SQLite journal. It cannot erase separate backup copies, Android records or the underlying storage medium.
 
 ## Outstanding mandatory scenarios
 
@@ -57,7 +65,6 @@ The `github_ci` actions `rerun` and `rerun_failed_jobs` accept an optional `job_
 | Z04 | Issue intelligence | Group issues with shared root causes. |
 | Z10 | Issue intelligence | Apply authorized issue-closure policy while recording outstanding work. |
 | AA07 | Release publication | Sign APKs and installers within the approved release boundary. |
-| AA10 | Release publication | Recover or roll back a release within its authorization. |
 | AB01 | Authorization and security | Apply centralized authorization before dispatch. |
 | AB02 | Authorization and security | Limit GitHub App permissions to the selected operations. |
 | AC01 | Credentials | Encrypt Gateway credentials at rest. |
@@ -86,7 +93,6 @@ The `github_ci` actions `rerun` and `rerun_failed_jobs` accept an optional `job_
 | AL08 | Extensibility | Qualify distributed engineering workers. |
 | AL09 | Extensibility | Authenticate signed plugin and capability manifests before loading. |
 | AL10 | Extensibility | Test compatibility across all supported operating systems. |
-| AM10 | Evidence and persistence | Enforce secure task deletion and retention controls. |
 | AN01 | Architecture governance | Consolidate duplicated orchestration between Android and Gateway. |
 
 ## Verification

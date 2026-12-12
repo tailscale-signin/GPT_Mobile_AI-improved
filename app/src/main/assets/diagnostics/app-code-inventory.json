@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f47a1e96659141911c070ec675894701194b6838cce11a3c6f2f37a27b28f55a",
+  "source_digest": "dc24aeec4f93155a09eff62a7f9d9ae8faf289214efeab2f87831006274ae540",
   "file_count": 3824,
-  "indexed_line_count": 676850,
+  "indexed_line_count": 676934,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 358,
-      "indexed_line_count": 130645
+      "indexed_line_count": 130729
     },
     {
       "id": "authentication_service",
@@ -25360,8 +25360,8 @@
       "path": "gateway/v14/control_settings.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "163eaca5d84735c64b6ddfe8a27a2afeb1b7e0443fa49a6a3f92799b78423a6e",
-      "indexed_lines": 294
+      "sha256": "e42743440fa4a33735aaacb69d421239113789aa5b0f457d8009d376baba6a81",
+      "indexed_lines": 306
     },
     {
       "path": "gateway/v14/conversation_metadata.py",
@@ -26074,8 +26074,8 @@
       "path": "gateway/v14/retained_work_control.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "43b9b1ea206778ff3dde3aacf90b5467649bb78ace709e110624b52a361d69e2",
-      "indexed_lines": 537
+      "sha256": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
+      "indexed_lines": 609
     },
     {
       "path": "gateway/v14/scheduled_engineering.py",

@@ -7,6 +7,7 @@ and the original job. It never restarts work or repeats an uncertain stop.
 from contextlib import nullcontext
 import hashlib
 import json
+import math
 import re
 
 JOB_ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
@@ -72,6 +73,62 @@ class RetainedWorkControl:
                 owners.add(row[0])
         return next(iter(owners)) if len(owners) == 1 else None
 
+    @staticmethod
+    def _retention_policy(db):
+        row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_retention'").fetchone()
+        if row is None:
+            return dict(revision=0, hold=False, minimum_days=0)
+        try:
+            policy = json.loads(row[0])
+            if (not isinstance(policy, dict) or set(policy) != {'revision', 'hold', 'minimum_days'}
+                    or type(policy['revision']) is not int or policy['revision'] < 1
+                    or type(policy['hold']) is not bool or type(policy['minimum_days']) is not int
+                    or not 0 <= policy['minimum_days'] <= 36500):
+                raise ValueError()
+            return policy
+        except (ValueError, TypeError, RecursionError) as error:
+            raise RetainedWorkError('retention_policy_unavailable', 'The saved retention policy cannot be verified.') from error
+
+    def retention_policy(self):
+        def read(db):
+            return dict(self._retention_policy(db), gateway_id=self.store.conversations.identity(db))
+        return self.store.conversations.read(read)
+
+    def set_retention_policy(self, payload):
+        fields = {'gateway_id', 'expected_revision', 'hold', 'minimum_days', 'confirmation'}
+        if (not isinstance(payload, dict) or set(payload) != fields
+                or payload['confirmation'] != 'set-engineering-retention'
+                or type(payload['expected_revision']) is not int or payload['expected_revision'] < 0
+                or type(payload['hold']) is not bool or type(payload['minimum_days']) is not int
+                or not 0 <= payload['minimum_days'] <= 36500):
+            raise RetainedWorkError('invalid_retention_policy', 'Confirm a hold and a minimum age in whole days.', 400)
+
+        def update(db):
+            gateway = self.store.conversations.identity(db)
+            current = self._retention_policy(db)
+            if gateway != payload['gateway_id'] or current['revision'] != payload['expected_revision']:
+                raise RetainedWorkError('retention_policy_changed', 'Refresh the policy for this Gateway before changing it.')
+            value = dict(revision=current['revision'] + 1, minimum_days=payload['minimum_days'], hold=payload['hold'])
+            db.execute("INSERT INTO gateway_installation VALUES('engineering_retention',?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(value),))
+            return dict(value, gateway_id=gateway)
+        return self.store.tx(update)
+
+    @staticmethod
+    def _retention(policy, job, now):
+        # Age starts at the last terminal update, never at task submission.
+        result = dict(policy, blocked=False, eligible_at=None)
+        if policy['hold']:
+            return dict(result, blocked=True, reason='retention_hold')
+        if policy['minimum_days']:
+            stamps = [job[key] for key in ('updated_at', 'finished_at') if key in job]
+            if not stamps or any(type(v) not in (int, float) or not 0 <= v <= 253402300799 for v in stamps):
+                return dict(result, blocked=True, reason='retention_time_unknown')
+            result['eligible_at'] = max(stamps) + policy['minimum_days'] * 86400
+            if not math.isfinite(now) or now < result['eligible_at']:
+                return dict(result, blocked=True, reason='minimum_retention_period')
+        return result
+
     def read(self, job_id):
         self.validate_id(job_id)
         gateway = self.store.conversations.gateway_id()
@@ -113,15 +170,19 @@ class RetainedWorkControl:
             target = dict(gateway_id=gateway, principal_id=principal, job_kind=kind, revision=revision, generation=generation)
         outcome = cancellation_outcome(kind, job)
         reconcile = kind == 'generation' and bool(job.get('pending_client_tool_call_ids'))
+        retention = None
         if kind == 'engineering' and hasattr(self.store.conversations, 'read'):
             def uncertain(db):
                 if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'").fetchone():
                     return False
                 return db.execute("SELECT 1 FROM engineering_operations WHERE job_id=? AND state!='COMPLETED' AND json_extract(payload,'$.dispatched')=1 LIMIT 1", (job_id,)).fetchone() is not None
             reconcile = self.store.conversations.read(uncertain)
+            if outcome in {'confirmed', 'already_terminal'}:
+                retention = self._retention(self.retention_policy(), task, self.store.now())
         return dict(gateway_id=gateway, principal_id=principal, job_kind=kind, job=job, read_only=True,
                     control_target=target, cancel_available=target is not None and outcome == 'unconfirmed',
-                    removal_available=outcome in {'confirmed', 'already_terminal'}, cancellation_outcome=outcome,
+                    removal_available=outcome in {'confirmed', 'already_terminal'} and not (retention or {}).get('blocked', False),
+                    retention=retention, cancellation_outcome=outcome,
                     cancellation_scope='local_execution' if kind != 'copilot' else 'unsupported',
                     reconciliation_required=reconcile,
                     reconciliation_action=('Inspect the original client-tool handoff and its tool result receipts; stopping local continuation does not cancel or reverse a remote tool.' if kind == 'generation' else
@@ -135,7 +196,8 @@ class RetainedWorkControl:
         now = self.store.now()
         def read(db):
             gateway = self.store.conversations.identity(db)
-            scope = [gateway, 'local:manager', 'retained-work']
+            policy = self._retention_policy(db)
+            scope = [gateway, 'local:manager', 'retained-work', policy['revision']]
             upper = db.execute('SELECT COALESCE(MAX(sequence),0) FROM gateway_catalog_keys').fetchone()[0]
             anchor = None
             if cursor:
@@ -198,6 +260,8 @@ class RetainedWorkControl:
                         saved.update(state=row[3], revision=row[4])
                         item = engineering_summary(saved, row[5], now)
                         item['title'] = saved['request']['repository']
+                        if not row[2]:
+                            item['retention'] = self._retention(policy, saved, now)
                     else:
                         item = copilot_summary(saved, now)
                     # This list is observation, never a transferable approval or
@@ -211,7 +275,7 @@ class RetainedWorkControl:
             for item in page:
                 item.pop('_order')
             return dict(gateway_id=gateway, scope='local_supervisor', items=page, has_more=more, next_cursor=next_cursor,
-                        counts_complete=True, state_counts=state_counts, server_now=now)
+                        counts_complete=True, state_counts=state_counts, server_now=now, retention_policy=policy)
         return self.store.conversations.read(read)
 
     def _receipt(self, command_id):
@@ -412,6 +476,14 @@ class RetainedWorkControl:
                 raise RetainedWorkError('retained_work_changed', 'The terminal task changed. Read it before confirming deletion.')
             if row['state'] not in {'COMPLETED', 'CANCELLED', 'FAILED'} or row['lease'] is not None:
                 raise RetainedWorkError('retained_work_not_terminal', 'Stop the task and confirm its terminal state before deletion.')
+            # A hold or extension may have been installed after the supervisor's
+            # preview. Read the policy and terminal timestamps under the purge lock.
+            if self.store.conversations.identity(db) != target['gateway_id']:
+                raise RetainedWorkError('retained_work_identity_changed', 'The selected Gateway installation changed.')
+            task = json.loads(row['data'])
+            retention = self._retention(self._retention_policy(db), task, self.store.now())
+            if retention['blocked']:
+                raise RetainedWorkError(retention['reason'], 'The local retention policy prevents removing this task.')
             self.require_unused_intent_source(db, job_id, row['principal'])
             operations = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'"
@@ -429,7 +501,6 @@ class RetainedWorkControl:
             db.execute('DROP TRIGGER IF EXISTS engineering_evidence_no_delete')
             db.execute('DROP TRIGGER IF EXISTS engineering_ownership_no_delete')
             removed = 0
-            task = json.loads(row['data'])
             conversation_id, command_id = task.get('conversation_id'), task.get('command_id')
             if (not isinstance(conversation_id, str) or not conversation_id or
                     not isinstance(command_id, str) or not command_id):
@@ -513,6 +584,7 @@ class RetainedWorkControl:
                        'terminal_state': row['state'], 'terminal_revision': row['revision'],
                        'deleted_at': self.store.now(), 'deleted_rows': removed,
                        'logical_rows_removed': True, 'sqlite_secure_delete': True,
+                       'retention_revision': retention['revision'], 'minimum_days': retention['minimum_days'],
                        'database_compaction': 'PENDING', 'wal_cleanup': 'PENDING',
                        'storage_media_erasure_guaranteed': False,
                        'external_backups_covered': False}

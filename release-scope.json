@@ -547,7 +547,10 @@
     "Verify blobless clones and sparse directory selections before success and on workspace reopen. Refresh the generated source inventory.",
     "Run five native read-only workspace workflows and verify repository, milestone, project, discussion and package version relationships.",
     "Separate Android signing from Gradle, verify package transfers and require the approved signing identity on every bundle payload.",
-    "Retain single-claim release checkpoints through draft and public readbacks and reject changed asset identities or stale receipts."
+    "Retain single-claim release checkpoints through draft and public readbacks and reject changed asset identities or stale receipts.",
+    "Stream Gateway test and lint results with bounded XML parsing and report revision-bound JVM reachability candidates with compiler evidence.",
+    "Support CI retries for one selected job with run, commit and attempt validation, preserve job identity and refuse wider fallback.",
+    "Include the concurrent two-row composer, inline Instant to Pro controls, UI fixtures and resources."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -6015,7 +6018,27 @@
     "docs/architecture/qualification/gateway-20-pull-inventory-a2cab9bd8.json",
     "docs/architecture/qualification/gateway-20-output-paging-a2cab9bd8.json",
     "docs/architecture/qualification/gateway-20-disconnect-a2cab9bd8.json",
-    "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json"
+    "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/batch0.json",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/batch0.log",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/batch70.json",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/batch70.log",
+    "gateway/tests/test_gateway_build_reports.py",
+    "gateway/tests/test_gateway_jvm_reachability.py",
+    "gateway/v14/build_reports.py",
+    "gateway/v14/code_graph/jvm_reachability.py",
+    "gateway/v14/workspace_outputs.py",
+    "docs/repairs/evidence/gateway20-selected-job-20c3e14/issue_remediation.json",
+    "docs/repairs/evidence/gateway20-selected-job-20c3e14/policy.json",
+    "docs/repairs/evidence/gateway20-selected-job-20c3e14/runtime_action_projection.json",
+    "scripts/validation/ci_rerun_host.py",
+    "docs/repairs/evidence/gateway20-selected-job-20c3e14/criterion.json",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/combined-ab3e13074.json",
+    "docs/repairs/evidence/gateway20-stream-reach-20c3e14/combined-ab3e13074.log",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerVisualReviewInstrumentedTest.kt",
+    "app/src/main/res/values/composer_controls.xml",
+    "docs/repairs/composer-inline-effort-2026-12-12.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

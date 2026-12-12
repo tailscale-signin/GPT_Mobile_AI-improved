@@ -27,8 +27,8 @@ from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
                      'diff', 'diagnose', 'contracts', 'prs', 'note', 'notes', 'requirements', 'wiki', 'metrics',
-                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory', 'hierarchy', 'runtime_origin', 'build_origin'})
-PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider', 'runtime_origin', 'build_origin'}
+                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory', 'hierarchy', 'runtime_origin', 'build_origin', 'static_reachability'})
+PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider', 'runtime_origin', 'build_origin', 'static_reachability'}
 
 
 def validate(request):
@@ -91,7 +91,7 @@ def validate(request):
             raise ValueError('Invalid synchronous request receipt page')
     if 'paths' in request and (not isinstance(request['paths'], list) or len(request['paths']) > 100 or any(not isinstance(p, str) or len(p) > 400 for p in request['paths'])):
         raise ValueError('Invalid impact paths')
-    if request['action'] in {'runtime_origin', 'build_origin'}:
+    if request['action'] in {'runtime_origin', 'build_origin', 'static_reachability'}:
         jvm_origin.validate(request)
     if request['action'] == 'unreachable':
         paths = request.get('paths', [])
@@ -687,7 +687,7 @@ class GraphService:
                 result = graph.neighbors(symbol, {'node': 'both', 'callers': 'incoming', 'callees': 'outgoing'}[action], None if action == 'node' else 'calls')
             elif action == 'path':
                 result = graph.path(request.get('source', ''), request.get('target', ''), request.get('depth', 6))
-            elif action in {'runtime_origin', 'build_origin'}:
+            elif action in {'runtime_origin', 'build_origin', 'static_reachability'}:
                 result = jvm_origin.resolve(self.compiler_evidence, namespace, snapshot, request)
             elif action == 'impact':
                 paths = request.get('paths', [])
@@ -779,7 +779,10 @@ class GraphService:
                 raise ValueError('Unsupported graph action')
             metadata = graph.metadata()
         result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
-        if action in {'hierarchy', 'impact', 'diff', 'runtime_origin', 'build_origin'} and not self.authorized(principal):
+        if action == 'static_reachability' and result.get('truncated'):
+            # Never detach a negative conclusion from its artifact or source identity.
+            result = dict(status='RESULT_EXCEEDS_BUDGET', commit_sha=request['commit_sha'], truncated=True)
+        if action in {'hierarchy', 'impact', 'diff', 'runtime_origin', 'build_origin', 'static_reachability'} and not self.authorized(principal):
             raise PermissionError('Repository map access changed during compiler retrieval')
         # Do not publish cached source if the host switches accounts during the read.
         if not self.public and self.backend.api('/user')['id'] != actor:

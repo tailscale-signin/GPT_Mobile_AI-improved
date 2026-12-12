@@ -348,7 +348,11 @@ internal object GitHubOperationArguments {
                 }
                 when (text("action")) {
                     "run", "artifacts" -> required("run_id")
-                    "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> required("run_id", "run_attempt", "expected_head_sha")
+                    "rerun", "rerun_failed_jobs" -> required("run_id", "run_attempt", "expected_head_sha")
+                    "rerun_all", "cancel" -> {
+                        required("run_id", "run_attempt", "expected_head_sha")
+                        unused("job_id")
+                    }
                     "job", "logs" -> required("job_id")
                     "jobs" -> if ("run_id" !in args && "job_id" !in args) ciError(CiRule.MISSING_SELECTOR, setOf("run_id", "job_id"), "jobs requires run_id to list jobs, or job_id to inspect one job; obtain IDs from action=runs")
                     "dispatch" -> {

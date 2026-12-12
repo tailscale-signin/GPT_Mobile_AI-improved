@@ -50,6 +50,36 @@ class GitHubCiRerunPolicyTest {
         }
     }
 
+    @Test fun selectedJobBindsTheFullAttemptAndOnlyNarrowsTheRerun() {
+        val job = GitHubCiRerunPolicy.Job(55, 9, head, 3, "completed", "failure")
+        for (conclusion in listOf("failure", "timed_out")) {
+            assertEquals(true, GitHubCiRerunPolicy.eligibleJob(job.copy(conclusion = conclusion), 55, 9, head, 3))
+        }
+        assertEquals("/jobs/55/rerun", GitHubCiRerunPolicy.failedJobPath(9, 55))
+        assertEquals("/runs/9/rerun-failed-jobs", GitHubCiRerunPolicy.failedJobPath(9, null))
+        assertEquals(true, runCatching { GitHubCiRerunPolicy.failedJobPath(9, 0) }.isFailure)
+    }
+
+    @Test fun selectedJobRejectsStaleSuccessfulUnknownOrUnboundObservations() {
+        val job = GitHubCiRerunPolicy.Job(55, 9, head, 3, "completed", "failure")
+        val rejected = listOf(
+            job.copy(id = 56),
+            job.copy(runId = 10),
+            job.copy(head = "b".repeat(40)),
+            job.copy(attempt = null),
+            job.copy(attempt = 2),
+            job.copy(status = "in_progress"),
+            job.copy(conclusion = null),
+            job.copy(conclusion = "success"),
+            job.copy(conclusion = "cancelled"),
+            job.copy(conclusion = "skipped"),
+            job.copy(conclusion = "action_required")
+        )
+        for (observed in rejected) {
+            assertEquals(false, GitHubCiRerunPolicy.eligibleJob(observed, 55, 9, head, 3))
+        }
+    }
+
     @Test fun unknownStatesDoNotDispatch() {
         for (status in listOf("", "unknown", null)) {
             assertEquals(

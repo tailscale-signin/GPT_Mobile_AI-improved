@@ -99,7 +99,8 @@ internal object GitHubActionSchema {
             "job" -> "job_id run_id run_attempt expected_head_sha"
             "logs" -> "job_id run_id run_attempt expected_head_sha start_line end_line start_offset"
             "dispatch" -> "workflow_id ref expected_head_sha inputs execution_id"
-            "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> "run_id run_attempt expected_head_sha execution_id"
+            "rerun", "rerun_failed_jobs" -> "run_id job_id run_attempt expected_head_sha execution_id"
+            "rerun_all", "cancel" -> "run_id run_attempt expected_head_sha execution_id"
             else -> null
         }
         "github_pr", "github_issue" -> when (action) {
@@ -184,6 +185,7 @@ internal object GitHubActionSchema {
         properties["action"] = JsonObject(selector + ("enum" to JsonArray(listOf(JsonPrimitive(action)))))
         val guidance = when (operation to action) {
             "github_read" to "ranges" -> " Choose end_line or max_lines, never both; omit both for a bounded default read. end_line=-1 means bounded EOF."
+            "github_ci" to "rerun", "github_ci" to "rerun_failed_jobs" -> " Supply job_id to retry one failed or timed-out job and its dependents. Omit it only for all failed jobs."
             "github_ci" to "runs" -> " Runs filters use status; returned runs include conclusion."
             "github_ci" to "logs" -> " Supply an observed job_id. Line bounds must be positive, ordered and span at most 2000 lines."
             "github_pr" to "context" -> " $PR_INVENTORY_GUIDANCE"

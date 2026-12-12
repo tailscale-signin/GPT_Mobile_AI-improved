@@ -1583,7 +1583,10 @@ class GitHubTool(
                 "/workflows/$workflow/dispatches"
             }
             "rerun_workflow" -> "/runs/${positiveId("run_id")}/rerun"
-            "rerun_failed_jobs" -> "/runs/${positiveId("run_id")}/rerun-failed-jobs"
+            "rerun_failed_jobs" -> dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.failedJobPath(
+                positiveId("run_id"),
+                if ("job_id" in arguments) positiveId("job_id") else null
+            )
             "cancel_workflow" -> "/runs/${positiveId("run_id")}/cancel"
             else -> error("Unsupported workflow action.")
         }
@@ -1694,6 +1697,11 @@ class GitHubTool(
 
     private fun workflowReceipt(action: String, arguments: JsonObject, text: String, previousAttempt: JsonElement? = null): JsonObject = buildJsonObject {
         val receipt = text.takeIf { it.isNotBlank() }?.let { jsonParser.parseToJsonElement(it) as? JsonObject }
+        if (action == "rerun_failed_jobs" && "job_id" in arguments) {
+            put("job_id", arguments.getValue("job_id"))
+            put("head_sha", arguments.getValue("expected_head_sha"))
+            put("rerun_scope", "SELECTED_JOB_AND_DEPENDENTS")
+        }
         put("status", "accepted")
         if (action in setOf("rerun_workflow", "rerun_failed_jobs")) {
             val previous = (previousAttempt as? JsonPrimitive)?.intOrNull
@@ -1891,6 +1899,27 @@ class GitHubTool(
         val runId = requireNotNull(args["run_id"]?.jsonPrimitive?.content?.toLongOrNull()?.takeIf { it > 0 }) { "A positive run_id is required." }
         val expectedHead = requireNotNull(args["expected_head_sha"]?.jsonPrimitive?.content?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }) { "The exact expected_head_sha is required for a workflow mutation." }
         val expectedAttempt = requireNotNull(args["run_attempt"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }) { "The exact positive run_attempt is required for a workflow mutation." }
+        if ("job_id" in args) {
+            require(action == "rerun_failed_jobs") { "A selected job cannot authorize a workflow-wide mutation." }
+            val jobId = requireNotNull(args["job_id"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 }) { "A positive job_id is required." }
+            val jobResponse = getGitHubApi("$base/jobs/$jobId")
+            val jobText = jobResponse.bodyAsText()
+            if (!jobResponse.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, args, jobResponse, jobText)
+            val job = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(jobText)
+            dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.validateJob(job, args)
+            val observedJob = dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Job(
+                job["id"]?.jsonPrimitive?.longOrNull,
+                job["run_id"]?.jsonPrimitive?.longOrNull,
+                job["head_sha"]?.jsonPrimitive?.content,
+                job["run_attempt"]?.jsonPrimitive?.intOrNull,
+                job["status"]?.jsonPrimitive?.content,
+                job["conclusion"]?.jsonPrimitive?.content
+            )
+            if (!dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.eligibleJob(observedJob, jobId, runId, expectedHead, expectedAttempt)) {
+                return stopped("CI_JOB_INELIGIBLE", "Select a completed failed or timed-out job from this exact run attempt. No rerun was sent.", null)
+            }
+        }
+        // The run may have advanced since the job lookup. Read it last before admitting a write.
         val response = getGitHubApi("$base/runs/$runId")
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, args, response, text)

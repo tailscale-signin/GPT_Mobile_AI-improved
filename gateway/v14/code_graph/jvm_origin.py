@@ -61,6 +61,9 @@ def resolve(compiler, namespace, snapshot, request):
             markers.append('SYNTHETIC_CLASS')
         result = dict(build=build, declaration=source, bytecode_sha256=index.methods[method][3],
                       generation_markers=markers, status='COMPILER_MAPPED', execution_verified=False)
+        if request['action'] == 'static_reachability':
+            from .jvm_reachability import inspect
+            return dict(result, **inspect(index, method))
         if request['action'] == 'build_origin':
             return result
         # A JVM trace omits descriptors. Do not manufacture one when several

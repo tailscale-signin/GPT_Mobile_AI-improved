@@ -1,15 +1,21 @@
 # Gateway 20 and Intelligence Engine 10 qualification gaps
 
-Snapshot of the proposed changes against PR #2651 at `f393629b88bff36c974a34cde836cf9da5cd3d1b`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
+Snapshot of the proposed changes against PR #2651 at `42afca9b37912271c4764611fa874f6c9e2d41e8`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
 
 | Measure | PR base for this patch | With these changes |
 | --- | ---: | ---: |
-| Identified implementations | 319 | 343 |
-| Partial requirements | 81 | 57 |
-| Host evidence records | 793 | 870 |
+| Identified implementations | 343 | 345 |
+| Partial requirements | 57 | 55 |
+| Host evidence records | 877 | 893 |
 | Recorded end-to-end passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 281 have at least one linked host record. All 870 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of the 400 requirements, 282 have at least one linked host record. All 893 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+
+The Gateway now streams JUnit evidence and Android lint summaries with byte and structure limits. Only requested cases from a fully parsed report can support acceptance. The artifact summary is diagnostic. A report that exceeds its parsing budget can still be retained within the artifact size limit.
+
+For JVM source inspection, call `pc_repository_graph` with `action=static_reachability`, the repository, branch, full commit SHA and an exact JVM descriptor in `symbol`. A private method without a static entry path is a review candidate. Reflection, inlining, native code and other builds may affect reachability. Incomplete compiler coverage, missing source identities, inconsistent edges and exhausted search budgets cannot establish a candidate.
+
+The `github_ci` actions `rerun` and `rerun_failed_jobs` accept an optional `job_id` alongside `run_id`, `run_attempt` and `expected_head_sha`. With that selector, Android clients can request the selected failed or timed-out job and its dependents. The receipt retains the job ID. A mismatched selection cannot fall back to retrying every failure. The Android transport and a live rerun still need qualification.
 
 ## Outstanding mandatory scenarios
 
@@ -41,7 +47,6 @@ Of the 400 requirements, 281 have at least one linked host record. All 870 host 
 | H06 | Execution ownership | Migrate authorized read-only work across execution routes. |
 | H07 | Execution ownership | Preserve execution identity across a route handoff. |
 | J07 | Failure classification and repair | Escalate only a decision the current grants cannot resolve. |
-| O09 | Semantic code intelligence | Detect unreachable or obsolete source with evidence. |
 | Q08 | Model routing | Coordinate explicitly authorized local and cloud inference. |
 | S06 | Native Git | Support authorized merge and rebase operations. |
 | T10 | Concurrent workers | Coordinate publication across simultaneously active workers. |
@@ -61,7 +66,6 @@ Of the 400 requirements, 281 have at least one linked host record. All 870 host 
 | AC05 | Credentials | Retain explicit account and installation identity. |
 | AC06 | Credentials | Redact credentials from model-visible results and receipts. |
 | AC10 | Credentials | Support revocation and emergency suspension of credential use. |
-| AD05 | Performance | Stream results through bounded parsers. |
 | AE01 | Windows runtime | Run Gateway as a managed Windows service. |
 | AE02 | Windows runtime | Verify Gateway startup after reboot. |
 | AE06 | Windows runtime | Reuse approved build environments. |

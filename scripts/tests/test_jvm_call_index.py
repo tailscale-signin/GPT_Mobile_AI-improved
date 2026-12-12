@@ -152,6 +152,7 @@ fun hiddenRelay(base: Base) = base.useHidden()
 fun finalRelay(base: Base) = base.fixed()
 fun defaultRelay(api: Api) = api.ping()
 fun genericRelay(value: Generic<String>) = value.value()
+private fun unused(n: Int): Int = if (n == 0) 0 else unused(n - 1)
 ''',
             'HierarchyTest.kt': '''package example
 fun apiTest() = check(relay(KotlinChild()) == 4)
@@ -187,6 +188,17 @@ fun packageTest() = check(p.PackageCaller.relay(q.PackageChild()) == 3)
     def impact(self, key):
         index = self.index()
         return index.impact({index.by_key[key]}, 5, 100)
+
+    def test_private_java_entry_and_kotlin_recursive_candidate(self):
+        from v14.code_graph.jvm_reachability import inspect
+        index = self.index()
+        hidden = inspect(index, index.by_key['example/Base.hidden()I'])
+        self.assertEqual('POSSIBLE_ENTRY_PATH', hidden['status'])
+        self.assertEqual('example/Base.useHidden()I', hidden['callers'][0]['symbol'])
+        unused = inspect(index, index.by_key['example/ClientKt.unused(I)I'])
+        self.assertEqual('NO_STATIC_ENTRY_CANDIDATE', unused['status'])
+        self.assertEqual(1, unused['direct_call_sites'])
+        self.assertFalse(unused['deletion_authorized'])
 
     def test_compiled_java_kotlin_overrides_and_inherited_interface_implementation(self):
         self.assertEqual(2, self.data['schema'])

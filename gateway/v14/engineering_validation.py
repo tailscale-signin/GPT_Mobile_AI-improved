@@ -14,9 +14,9 @@ import tarfile
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from v14 import build_reports
 from v14.workspace_resources import GIB, WorkspaceCapacityError, host_pool, lane as resource_lane
 
 
@@ -95,22 +95,13 @@ def capture_behavior_reports(coverage, checkout):
     for relative, names in wanted.items():
         try:
             path = _report_path(checkout, relative)
-            if not path.is_file() or path.stat().st_size > 1024 * 1024:
+            if not path.is_file() or path.stat().st_size > build_reports.ACCEPTANCE_BYTES:
                 raise ValueError('Report unavailable')
             with path.open('rb') as stream:
-                raw = stream.read(1024 * 1024 + 1)
-            if len(raw) > 1024 * 1024 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
-                raise ValueError('Unsafe report')
-            document = ET.fromstring(raw)
-            cases = {}
-            for node in document.iter('testcase'):
-                name = '.'.join(part for part in (node.get('classname', ''), node.get('name', '')) if part)
-                if name not in names:
-                    continue
-                status = 'FAILED' if node.find('failure') is not None or node.find('error') is not None else 'SKIPPED' if node.find('skipped') is not None else 'PASSED'
-                cases[name] = 'UNAVAILABLE' if name in cases else status
-            reports[relative] = {'cases': cases, 'sha256': hashlib.sha256(raw).hexdigest()}
-        except (OSError, ValueError, ET.ParseError):
+                reports[relative] = build_reports.snapshot(stream, names, check_cancellation)
+        except (InterruptedError, TimeoutError):
+            raise
+        except (OSError, ValueError):
             reports[relative] = {'cases': {}, 'sha256': None}
     return reports
 
@@ -552,9 +543,12 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
             if not retired:
                 raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
             result['resource_admission'] = reservation.receipt()
-            if output_patterns:
-                result['build_outputs'] = workspace_outputs.capture(command_checkout, output_patterns, baseline, retain_build_output)
-            return dict(result, command=command, command_index=index, report_snapshots=capture_behavior_reports(command_coverage, command_checkout))
+            with cancellation_scope(cancel, job.get('deadline')):
+                if output_patterns:
+                    result['build_outputs'] = workspace_outputs.capture(
+                        command_checkout, output_patterns, baseline, retain_build_output, check=check_cancellation)
+                snapshots = capture_behavior_reports(command_coverage, command_checkout)
+            return dict(result, command=command, command_index=index, report_snapshots=snapshots)
 
         index = 0
         while index < len(commands):

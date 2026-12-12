@@ -515,7 +515,7 @@ class GraphService:
                     return self._execute(principal, request, expected_scope=expected_scope)
             finally:
                 if sync_owner is not None:
-                    self.sync_receipts.end(sync_owner.identity)
+                    sync_owner.end()
         finally:
             self.admission.release()
 

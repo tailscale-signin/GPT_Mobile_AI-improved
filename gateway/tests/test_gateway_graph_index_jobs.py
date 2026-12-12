@@ -999,7 +999,7 @@ class SynchronousGraphReceiptTests(unittest.TestCase):
                          preparation_ms=2, queue_wait_ms=3, dispatch_preparation_ms=4)
         observer.finished(physical, status=200, success=True,
                           response_headers_ms=5, transport_and_decode_ms=6)
-        self.receipts.end(observer.identity)
+        observer.end()
 
         page = self.receipts.page(owner_identity('principal', self.request), 0, 1)
         self.assertEqual('github.graph-sync-requests.v1', page['schema'])
@@ -1028,8 +1028,39 @@ class SynchronousGraphReceiptTests(unittest.TestCase):
         self.clock += 301
         replacement = self.receipts.begin('principal', self.request)
         with self.assertRaises(PermissionError):
-            restored.end(abandoned.identity)
-        self.receipts.end(replacement.identity)
+            abandoned.end()
+        replacement.end()
+
+    def test_expired_same_instance_lease_fences_old_observer(self):
+        abandoned = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '3' * 32
+        abandoned.started(physical, method='GET', path='/old')
+        self.clock += 301
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            abandoned.started('ghr_' + '4' * 32, method='GET', path='/late')
+        with self.assertRaises(PermissionError):
+            abandoned.finished(physical, status=200, success=True)
+        with self.assertRaises(PermissionError):
+            abandoned.end()
+        current = 'ghr_' + '5' * 32
+        replacement.started(current, method='GET', path='/new')
+        replacement.finished(current, status=200, success=True)
+        replacement.end()
+        page = self.receipts.page(replacement.identity, 0, 10)
+        self.assertEqual(2, len(page['requests']))
+        self.assertIsNone(page['requests'][0]['finished'])
+        self.assertTrue(page['requests'][1]['finished']['success'])
+        self.assertFalse(page['completion_authority'])
+
+    def test_completed_same_instance_lease_cannot_end_later_admission(self):
+        previous = self.receipts.begin('principal', self.request)
+        previous.end()
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            previous.end()
+        replacement.started('ghr_' + '6' * 32, method='GET', path='/new')
+        replacement.end()
 
     def test_validation_requires_exact_confirmation_for_sync_receipt_pages(self):
         base = {key: value for key, value in self.request.items() if key != 'sync_index_request_id'}

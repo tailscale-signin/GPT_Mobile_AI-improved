@@ -24,14 +24,18 @@ def owner_identity(principal, request):
 
 class SynchronousGraphRequestObserver:
     """Physical-request observer backed by a real caller-supplied request UUID."""
-    def __init__(self, receipts, identity):
+    def __init__(self, receipts, identity, lease_owner):
         self.receipts, self.identity = receipts, identity
+        self.lease_owner = lease_owner
 
     def started(self, request_id, **details):
-        self.receipts.started(self.identity, request_id, details)
+        self.receipts.started(self.identity, self.lease_owner, request_id, details)
 
     def finished(self, request_id, **details):
-        self.receipts.finished(self.identity, request_id, details)
+        self.receipts.finished(self.identity, self.lease_owner, request_id, details)
+
+    def end(self):
+        self.receipts.end(self.identity, self.lease_owner)
 
     @contextmanager
     def context(self, role, path):
@@ -58,7 +62,6 @@ class SynchronousGraphRequestObserver:
 class SynchronousGraphReceipts:
     def __init__(self, store, *, now=time.time):
         self.store, self.now = store, now
-        self.owner = uuid.uuid4().hex
 
     @staticmethod
     def schema(db):
@@ -85,6 +88,7 @@ class SynchronousGraphReceipts:
     def begin(self, principal, request):
         identity = owner_identity(principal, request)
         request_id = identity['sync_index_request_id']
+        lease_owner = uuid.uuid4().hex
 
         def save(db):
             current = self._read_owner(db, request_id)
@@ -106,27 +110,27 @@ class SynchronousGraphReceipts:
                 db, 'graph-sync-owner:' + request_id,
                 json.dumps(identity, sort_keys=True, separators=(',', ':')))
             db.execute('INSERT OR REPLACE INTO code_graph_sync_request_owners VALUES(?,?,?,?,?)',
-                       (request_id, self.owner, self.now() + OWNER_LEASE_SECONDS, self.now(), payload))
+                       (request_id, lease_owner, self.now() + OWNER_LEASE_SECONDS, self.now(), payload))
         self._transaction(save)
-        return SynchronousGraphRequestObserver(self, identity)
+        return SynchronousGraphRequestObserver(self, identity, lease_owner)
 
-    def end(self, identity):
+    def end(self, identity, lease_owner):
         request_id = identity['sync_index_request_id']
 
         def save(db):
             current = self._read_owner(db, request_id)
-            if not current or current[2] != identity or current[0] != self.owner:
+            if not current or current[2] != identity or current[0] != lease_owner:
                 raise PermissionError('Synchronous graph request owner changed before completion')
             db.execute('UPDATE code_graph_sync_request_owners SET owner=NULL,lease_until=0,updated=? '
                        'WHERE request_id=?', (self.now(), request_id))
         self._transaction(save)
 
-    def started(self, identity, physical_id, details):
+    def started(self, identity, lease_owner, physical_id, details):
         request_id = identity['sync_index_request_id']
 
         def save(db):
             current = self._read_owner(db, request_id)
-            if (not current or current[0] != self.owner or current[1] <= self.now()
+            if (not current or current[0] != lease_owner or current[1] <= self.now()
                     or current[2] != identity):
                 raise PermissionError('Synchronous graph request owner changed before dispatch')
             db.execute('UPDATE code_graph_sync_request_owners SET lease_until=?,updated=? WHERE request_id=?',
@@ -153,7 +157,7 @@ class SynchronousGraphReceipts:
                        (physical_id, request_id, encoded))
         self._transaction(save)
 
-    def finished(self, identity, physical_id, details):
+    def finished(self, identity, lease_owner, physical_id, details):
         request_id = identity['sync_index_request_id']
         value = {
             'physical_request_id': physical_id, 'sync_index_request_id': request_id,
@@ -165,7 +169,7 @@ class SynchronousGraphReceipts:
 
         def save(db):
             current = self._read_owner(db, request_id)
-            if not current or current[0] != self.owner or current[2] != identity:
+            if not current or current[0] != lease_owner or current[2] != identity:
                 raise PermissionError('Synchronous graph request owner changed before receipt completion')
             encoded = EngineeringCipher.records(db).encrypt(
                 'graph-sync-request:' + physical_id + ':finished',

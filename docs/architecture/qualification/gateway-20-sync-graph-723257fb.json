@@ -23,6 +23,7 @@
     "gateway/v14/code_graph/service.py": "f83ea3e13fa41a0facf49794c49adf6b158896e379eca418723d854192e17da6",
     "gateway/v14/code_graph/public_github.py": "5b9f7275282036e959d1e0ae609c6def7b2d6b905eba013cf3dd54c6f85bdd1e",
     "gateway/v14/engineering_backend.py": "1c8a5cf1b269d30baff5aab2686eadb6e23d86bc5c86ccde5fc4ab7724165371",
+    "gateway/v14/engineering_crypto.py": "ed9e919bdcbf9cc088c2f3dd562f1ec74f0023f6b00289fee45c701ff00477c5",
     "gateway/tests/test_gateway_graph_index_jobs.py": "7e68fd4b64380d327029a53f46fb7c5f8b682a924d075cc758a61c4cd3fd00dc",
     "gateway/tests/test_gateway_v14_code_graph.py": "8e082e413546f6fde1ed12361da071e5ab766638b2c87e16b153ab9651449fdb",
     "gateway/tests/test_gateway_public_tree.py": "0fc40233c3f8db9023d687acfe5c159c6deeda6174df7c52c94161bea9e9c3cf"

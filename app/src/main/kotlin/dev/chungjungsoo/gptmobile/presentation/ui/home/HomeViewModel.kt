@@ -302,7 +302,11 @@ class HomeViewModel @Inject constructor(
             ) { it.toList() }
         }
     }
-    val conversationProgress = combine(progressRows, researchSessions?.sessions ?: flowOf(emptyMap()), combinedBudgets?.progress ?: flowOf(emptyMap()), agentRunCoordinator.activeRuns, featureSettings) { rows, sessions, budgets, active, features ->
+
+    // The list only needs run membership and ownership. Token and tool counters never change either.
+    private val activeRunOwners = agentRunCoordinator.activeRuns.map { runs -> runs.mapValues { it.value.chatId } }.distinctUntilChanged()
+
+    val conversationProgress = combine(progressRows, researchSessions?.sessions ?: flowOf(emptyMap()), combinedBudgets?.progress ?: flowOf(emptyMap()), activeRunOwners, featureSettings) { rows, sessions, budgets, active, features ->
         rows.mapNotNull { row ->
             val room = chatListState.value.chats.firstOrNull { it.id == row.chatId } ?: return@mapNotNull null
             val latestUser = row.messages.filter { it.platformType == null }.maxByOrNull { it.id } ?: return@mapNotNull null
@@ -327,7 +331,7 @@ class HomeViewModel @Inject constructor(
                 runs = runs,
                 sessions = evidence,
                 budget = budgetEntry?.value,
-                active = active.values.any { it.chatId == row.chatId && it.runId in ownedRunIds },
+                active = ownedRunIds.any { active[it] == row.chatId },
                 reportAccepted = delivery.reportAccepted,
                 finalTextDelivered = delivery.textDelivered && (!combined || finalBudgetRoot != null && finalBudgetRoot == budgetEntry?.key)
             )?.let { row.chatId to it }
@@ -460,9 +464,7 @@ class HomeViewModel @Inject constructor(
             }
             .launchIn(viewModelScope)
 
-        combine(agentRunCoordinator.activeRuns, featureSettings) { runs, features ->
-            runs.values.mapTo(mutableSetOf()) { it.chatId }
-        }
+        activeRunOwners.map { it.values.toSet() }.distinctUntilChanged()
             .onEach { newActiveIds ->
                 _activeChatIds.update { newActiveIds }
                 _chatListState.update { current ->

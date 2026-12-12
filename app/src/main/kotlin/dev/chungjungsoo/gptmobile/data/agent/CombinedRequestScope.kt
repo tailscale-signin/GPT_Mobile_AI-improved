@@ -26,7 +26,8 @@ object CombinedRequestScope {
     fun defaultMaximumWords(@Suppress("UNUSED_PARAMETER") request: String): Int? = null
 
     fun requestsExplicitParticipants(request: String): Boolean =
-        explicitParticipants.containsMatchIn(request) || explicitCohort.containsMatchIn(request) ||
+        explicitParticipants.containsMatchIn(request) ||
+            explicitCohort.containsMatchIn(request) ||
             explicitCohortDirective.containsMatchIn(request)
 
     fun participants(request: String, selected: List<String>, primary: String?, adaptive: Boolean, research: Boolean): List<String> {

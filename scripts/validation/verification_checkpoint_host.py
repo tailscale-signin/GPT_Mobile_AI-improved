@@ -122,7 +122,8 @@ manifest["ports"].append({"name": "UnusedPublicationPort.kt", "source": port, "s
 
 extra_tests = []
 if args.gateway_recovery:
-    for owner in ('ExecutionRecoveryGuidance', 'GitHubFailurePresentation', 'GatewayEngineeringControlPolicy',
+    whole(base + 'network/gateway/GatewayReadRouteHandoff.kt')
+    for owner in ('GitHubApiOrigins', 'GatewayGitHubHostPolicy', 'ExecutionRecoveryGuidance', 'GitHubFailurePresentation', 'GatewayEngineeringControlPolicy',
                   'GatewayEngineeringControlObservations', 'GatewayEngineeringDecisions'):
         whole(base + 'github/' + owner + '.kt')
     whole(tests + 'github/GitHubGatewayFailureRecoveryTest.kt')
@@ -141,6 +142,16 @@ if args.gateway_recovery:
 
     part(base + 'github/GatewayEngineeringModels.kt', model_declarations,
          'Acceptance, evidence, request, update, job and binding declarations. No serialization plugin.')
+    def summary_declarations(value):
+        return (value[:value.index('@Serializable')] +
+                between(value, '@Serializable\ndata class GatewayJobSummary(', '/** Local wall-clock changes'))
+
+    part(base + 'github/GatewayJobModels.kt', summary_declarations,
+         'Exact catalog summary, group and presentation selectors used by the history search.')
+    history = 'kotlin/dev/chungjungsoo/gptmobile/presentation/common/GatewayHistoryQuery'
+    whole('app/src/main/' + history + '.kt')
+    whole('app/src/test/' + history + 'Test.kt')
+    extra_tests.append('dev.chungjungsoo.gptmobile.presentation.common.GatewayHistoryQueryTest')
     optional = ('GatewayEngineeringBudget GitHubDraftRepair GitHubSamplingSettings GitHubContextVariant '
                 'GitHubNextActionMode GatewayPullRequestAdoption GatewayExecutionBudgetReceipt '
                 'GatewayIntegrationBatchProgress GatewayJobRetry GatewayContinuousProgress GatewayExecutionSelection '

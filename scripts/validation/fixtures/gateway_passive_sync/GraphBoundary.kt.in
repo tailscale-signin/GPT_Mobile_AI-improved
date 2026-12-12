@@ -27,6 +27,7 @@ data class GitHubChatProfileOverride(val githubTools: Boolean = true, val engine
 fun engineeringGatewayProfile(profiles: List<PlatformV2>, uid: String?) = profiles.singleOrNull { it.uid == uid && it.enabled }
 fun PlatformV2.engineeringConfig() = uid
 data class GatewayEngineeringCapabilities(val gatewayId: String? = "host", val codeGraph: CodeGraph? = CodeGraph()) {
+    fun requireGitHubHost(selected: String?) = GatewayGitHubHostPolicy.requireMatch(selected, "github.com", 1)
     data class CodeGraph(val repositorySync: Int = 1)
 }
 fun GatewayEngineeringCapabilities.requireGraphReadiness() = "principal"
@@ -61,7 +62,8 @@ class GatewayGraphRepository(val state: GitHubRepositoryStateStore = GitHubRepos
     val requests = CopyOnWriteArrayList<JsonObject>()
     @Volatile var sourceAllowed = true
     var read: suspend (JsonObject) -> JsonObject = { buildJsonObject { put("status", "NOT_INDEXED") } }
-    private data class Admission(val gateway: PlatformV2 = PlatformV2())
+    private data class Connection(val endpointUrl: String = "https://api.github.com")
+    private data class Admission(val gateway: PlatformV2 = PlatformV2(), val connection: Connection = Connection())
     private suspend fun admission(context: GitHubConversationContext, expected: String?): Admission {
         checkSource()
         return Admission()
@@ -73,7 +75,7 @@ class GatewayGraphRepository(val state: GitHubRepositoryStateStore = GitHubRepos
         requests += arguments
         return GatewayGraphResponse(read(arguments))
     }
-    private fun mirrorScope(capability: GatewayEngineeringCapabilities, principal: String, context: GitHubConversationContext) = "${context.owner}/${context.repo}|${context.ref}"
+    private fun mirrorScope(capability: GatewayEngineeringCapabilities, principal: String, context: GitHubConversationContext, githubHost: String?) = "${context.owner}/${context.repo}|${context.ref}" + (githubHost?.let { "|$it" } ?: "")
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 @SYNCHRONIZE_DECLARATION@

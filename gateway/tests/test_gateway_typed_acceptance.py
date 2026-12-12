@@ -394,7 +394,13 @@ class TypedPreflightTests(unittest.TestCase):
         pull = {'number': 7, 'state': 'open', 'draft': True, 'html_url': 'https://github.com/owner/repo/pull/7',
                 'head': {'sha': self.sha, 'ref': request['branch'], 'repo': {'full_name': 'owner/repo'}},
                 'base': {'sha': 'b' * 40, 'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
-        backend = GitHubEngineeringBackend.__new__(GitHubEngineeringBackend)
+        with patch.dict('os.environ', {'GATEWAY_ENGINEERING_GITHUB_HOST': 'github.com',
+                                       'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS': ''}):
+            backend = GitHubEngineeringBackend(SimpleNamespace())
+        backend.api = Mock()
+        with self.assertRaises(PermissionError):
+            backend.verification_pull_request(dict(request, github_host='different.example.com'))
+        backend.api.assert_not_called()
         backend.api = Mock(side_effect=[[{'number': 7}], copy.deepcopy(pull)])
         self.assertEqual({'number': 7, 'head_sha': self.sha, 'base_sha': 'b' * 40}, backend.verification_pull_request(request))
         self.assertIn('head=owner%3Afeature%2Fjob&base=main&per_page=100&page=1', backend.api.call_args_list[0].args[0])

@@ -592,7 +592,23 @@ class ChatViewModel @Inject constructor(
 
     private val _runNoticesById = MutableStateFlow<Map<String, List<ChatRunNotice>>>(emptyMap())
     val runNoticesById = _runNoticesById.asStateFlow()
-    val activeAgentRuns = agentRunCoordinator.activeRuns
+
+    // Limit display updates only. Service, cancellation and recovery still use the coordinator directly.
+    val activeAgentRuns = combine(_chatRoom.map { it.id }.distinctUntilChanged(), agentRunCoordinator.activeRuns) { room, runs ->
+        runs.filterValues { it.chatId == room }
+    }.distinctUntilChanged().renderRunProgress { previous, next ->
+        previous.chatId == next.chatId &&
+            previous.profileUid == next.profileUid &&
+            previous.assistantMessageId == next.assistantMessageId &&
+            previous.phase == next.phase &&
+            previous.combinedStage == next.combinedStage &&
+            previous.gatewayStage == next.gatewayStage &&
+            previous.gatewayWorkState == next.gatewayWorkState &&
+            previous.gatewayRecoveryAttempt == next.gatewayRecoveryAttempt &&
+            previous.nativeProgress?.operationId == next.nativeProgress?.operationId &&
+            previous.nativeProgress?.stage == next.nativeProgress?.stage &&
+            previous.nativeProgress?.nativeCode == next.nativeProgress?.nativeCode
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, replayExpirationMillis = 0), emptyMap())
 
     private val _needsLocalNetworkAccess = MutableStateFlow(false)
     val needsLocalNetworkAccess = _needsLocalNetworkAccess.asStateFlow()
@@ -601,7 +617,7 @@ class ChatViewModel @Inject constructor(
     private val _groupedMessages = MutableStateFlow(GroupedMessages())
     val groupedMessages = _groupedMessages.asStateFlow()
     private val structureProjection = ConversationStructureProjection()
-    val conversationStructure = combine(groupedMessages, activeAgentRuns) { rows, active -> structureProjection.project(rows, active.keys) }
+    val conversationStructure = combine(groupedMessages, activeAgentRuns.map { it.keys }.distinctUntilChanged()) { rows, ids -> structureProjection.project(rows, ids) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GroupedMessages())
 
     private val turnIndex = ConversationTurnIndex()

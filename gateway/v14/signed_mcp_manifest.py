@@ -68,16 +68,21 @@ def admitted(server, config, key):
 def file_digest(path):
     """Hash a stable regular file, without unbounded reads or following a final symlink."""
     path = Path(path)
-    if not path.is_absolute() or path.is_symlink():
+    if not path.is_absolute():
         raise ValueError('Signed MCP files require canonical absolute regular-file paths')
-    before = path.stat()
+    before = path.lstat()
+    if stat.S_ISLNK(before.st_mode):
+        raise ValueError('Signed MCP files require canonical absolute regular-file paths')
     if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= MAX_FILE_BYTES:
         raise ValueError('Signed MCP file exceeds its regular-file bound')
+
+    def identity(row):
+        return row.st_dev, row.st_ino, row.st_size, row.st_mtime_ns, stat.S_IFMT(row.st_mode)
+
     digest = hashlib.sha256()
     with path.open('rb') as stream:
         opened = os.fstat(stream.fileno())
-        if (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns) != (
-                before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns):
+        if identity(opened) != identity(before):
             raise ValueError('Signed MCP file changed before verification')
         count = 0
         while chunk := stream.read(1024 * 1024):
@@ -86,9 +91,12 @@ def file_digest(path):
                 raise ValueError('Signed MCP file exceeds its byte bound')
             digest.update(chunk)
         after = os.fstat(stream.fileno())
-    current = path.stat()
-    identity = lambda row: (row.st_dev, row.st_ino, row.st_size, row.st_mtime_ns, row.st_ctime_ns)
-    if count != before.st_size or identity(before) != identity(after) or identity(after) != identity(current):
+    current = path.lstat()
+    # Windows path and handle queries can disagree on ctime. Check stability
+    # within each source while binding both observations to the same file.
+    if (count != before.st_size or identity(opened) != identity(after) or identity(after) != identity(current)
+            or before.st_ctime_ns != current.st_ctime_ns or opened.st_ctime_ns != after.st_ctime_ns
+            or (os.name != 'nt' and before.st_ctime_ns != opened.st_ctime_ns)):
         raise ValueError('Signed MCP file changed during verification')
     return digest.hexdigest(), count
 

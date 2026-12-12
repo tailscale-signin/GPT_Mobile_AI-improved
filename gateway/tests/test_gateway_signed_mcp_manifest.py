@@ -1,4 +1,5 @@
 import copy
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
@@ -9,12 +10,13 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from v14.signed_mcp_manifest import (FIELD, FILES_FIELD, KEY_ENV, REQUIRE_FILES_ENV, SCHEMA,
-                                     admitted, catalog_digest, guard_files, pinned_files, signing_payload)
+                                     admitted, catalog_digest, file_digest, guard_files, pinned_files, signing_payload)
 
 
 class SignedManifestTests(unittest.TestCase):
@@ -46,6 +48,39 @@ class SignedManifestTests(unittest.TestCase):
                 finally:
                     for session in list(runtime.mcp_sessions.values()):
                         session.close()
+
+    def test_windows_path_and_handle_timestamps_can_differ_but_each_must_be_stable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory).resolve() / 'plugin.py'
+            path.write_bytes(b'reviewed')
+            info = path.stat()
+
+            def observation(timestamp, inode=info.st_ino):
+                return SimpleNamespace(st_dev=info.st_dev, st_ino=inode, st_mode=info.st_mode,
+                                       st_size=info.st_size, st_mtime_ns=info.st_mtime_ns, st_ctime_ns=timestamp)
+
+            with patch('v14.signed_mcp_manifest.os') as windows:
+                windows.name = 'nt'
+                windows.fstat.side_effect = [observation(20), observation(20)]
+                with patch.object(Path, 'lstat', side_effect=[observation(10), observation(10)]):
+                    self.assertEqual((hashlib.sha256(b'reviewed').hexdigest(), 8), file_digest(path))
+                for path_after, handle_after in [
+                        (observation(11), observation(20)), (observation(10), observation(21)),
+                        (observation(10, info.st_ino + 1), observation(20)),
+                        (observation(10), observation(20, info.st_ino + 1))]:
+                    windows.fstat.side_effect = [observation(20), handle_after]
+                    with patch.object(Path, 'lstat', side_effect=[observation(10), path_after]), self.assertRaises(ValueError):
+                        file_digest(path)
+
+    def test_replaced_handle_is_rejected_before_reading_even_if_size_and_times_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory).resolve() / 'plugin.py'
+            path.write_bytes(b'reviewed')
+            info = path.stat()
+            other = SimpleNamespace(st_dev=info.st_dev, st_ino=info.st_ino + 1, st_mode=info.st_mode,
+                                    st_size=info.st_size, st_mtime_ns=info.st_mtime_ns, st_ctime_ns=info.st_ctime_ns)
+            with patch('v14.signed_mcp_manifest.os.fstat', return_value=other), self.assertRaisesRegex(ValueError, 'before verification'):
+                file_digest(path)
 
     def test_signed_file_inventory_binds_executable_and_script_bytes_before_spawn(self):
         with tempfile.TemporaryDirectory() as directory:

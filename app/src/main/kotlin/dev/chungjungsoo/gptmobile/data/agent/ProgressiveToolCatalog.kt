@@ -127,15 +127,24 @@ class ProgressiveToolCatalog(
     private fun deferInitially(operation: String?): Boolean =
         operation != null && operation in deferredEngineering && operation != lookup?.operation && operation !in upfrontEngineering
 
-    private fun preferredInitialContracts(definitions: List<AgentToolDefinition>, initialNames: Set<String>?): List<AgentToolDefinition> = definitions.groupBy { definition ->
-        val name = definition.name
-        dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(name)
-            ?.let { it + name.removePrefix(name.substringBefore("__")) } ?: name
-    }.values.map { alternatives ->
-        // Preserve exact planned schemas, then prefer a compact initial contract
-        // when both facades are eligible. Explicit discovery still selects the exact name.
-        val initial = alternatives.filter { it.name in initialNames.orEmpty() }.ifEmpty { alternatives }
-        initial.firstOrNull { it.name.substringBefore("__").endsWith("_inspect") } ?: initial.first()
+    private fun preferredInitialContracts(
+        definitions: List<AgentToolDefinition>,
+        initialNames: Set<String>?,
+        eligible: (AgentToolDefinition) -> Boolean = { true }
+    ): List<AgentToolDefinition> = selectGitHubContracts(
+        definitions,
+        initialNames.orEmpty(),
+        nameOf = { it.name },
+        familyOf = { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it) },
+        eligible = eligible
+    )
+
+    private fun supportsAction(tool: AgentToolDefinition, operation: String, action: String?): Boolean {
+        if (action == null) return true
+        if (operation != "repository_graph") return schemaProjections.project(tool, action) != null
+        val properties = tool.inputSchema["properties"] as? JsonObject
+        val selector = properties?.get("action") as? JsonObject
+        return (selector?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
     }
 
     private val plannedOperations = when {
@@ -569,16 +578,7 @@ class ProgressiveToolCatalog(
             val tool = families[operation]?.singleOrNull()
             tool?.let { actionMeasurements[ActionContract(it.name, contractFingerprint(it), action)] }
         }) { operation, action ->
-            families[operation].orEmpty().any { tool ->
-                action == null ||
-                    if (operation == "repository_graph") {
-                        val properties = tool.inputSchema["properties"] as? JsonObject
-                        val actionSchema = properties?.get("action") as? JsonObject
-                        (actionSchema?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
-                    } else {
-                        schemaProjections.project(tool, action) != null
-                    }
-            }
+            families[operation].orEmpty().any { tool -> supportsAction(tool, operation, action) }
         }
     }
 
@@ -635,7 +635,9 @@ class ProgressiveToolCatalog(
         requirementActions.clear()
         val focused = focus.operations.flatMap { operation ->
             candidates.values.filter { (dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) ?: it.name.substringBefore("__")) == operation }
-                .let { preferredInitialContracts(it, null) }
+                .let { family ->
+                    preferredInitialContracts(family, null) { tool -> supportsAction(tool, operation, focus.actions[operation]) }
+                }
         }
         val pending = pendingDiscovery?.takeIf { candidates[it.name]?.let(::contractFingerprint) == it.contract }?.name
         for (tool in focused) {

@@ -44,6 +44,22 @@ internal fun requireGatewayReadHandoffHistory(previous: GatewayEngineeringBindin
     GatewayReadRouteHandoff.requireHistory(previous.readRouteHandoffs, next.readRouteHandoffs)
     if (next.readRouteHandoffs.isNotEmpty()) {
         val scope = next.readRouteScope()
+        require(previous.readRouteScope() == scope) { "The retained execution changed before the handoff could be saved." }
+        val old = previous.readRouteHandoffs
+        val updated = next.readRouteHandoffs
+        val last = updated.last()
+        if (updated.size > old.size) {
+            // Re-read the stored position inside the transaction. A delayed address selection
+            // must never overwrite a newer page or create a pre-observed read receipt.
+            require(updated.dropLast(1) == old && last.state == "PREPARED")
+            require(last.selection.startingRevision == requireNotNull(previous.job).revision)
+            require(last.selection.startingCursor == previous.syncedRevision)
+            require(next.job == previous.job && next.syncedRevision == previous.syncedRevision)
+        } else if (updated != old) {
+            require(updated.dropLast(1) == old.dropLast(1) && last.state == "OBSERVED")
+            require(last.observedRevision == requireNotNull(next.job).revision && last.observedCursor == next.syncedRevision)
+        }
+        require(requireNotNull(next.job).revision >= requireNotNull(previous.job).revision && next.syncedRevision >= previous.syncedRevision)
         require(next.readRouteHandoffs.all { it.selection.scope == scope }) { "Read-route handoffs must preserve the original task and execution binding." }
         require(next.readRouteHandoffs.all { it.selection.startingRevision <= requireNotNull(next.job).revision && it.selection.startingCursor <= next.syncedRevision })
         next.readRouteHandoffs.filter { it.state == "OBSERVED" }.forEach {

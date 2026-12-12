@@ -22,6 +22,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequirementToolFocusTest {
+    @Test fun unavailableCompactReadUsesOnlyTheAuthorizedFullActionAndReturnsToCompactForList() {
+        val tools = definitions("github_pr_inspect", "github_pr")
+        val catalog = ProgressiveToolCatalog(tools, "Review the pull request", githubMode = true)
+        val allowed = tools + catalog.definition
+        val report = checkpoint(row("github_pr:reviews"))
+        catalog.focusRequirement(report)
+        val selected = catalog.selected(allowed)
+        assertEquals("github_pr__native", catalog.focusedOperation(selected))
+        assertEquals(GitHubActionSchema.project(tools.last(), "reviews"), selected.single { it.name == "github_pr__native" })
+        assertNull(catalog.focusedOperation(listOf(tools.first(), catalog.definition)))
+        catalog.focusRequirement(checkpoint(row("github_pr:list")))
+        assertEquals("github_pr_inspect__native", catalog.focusedOperation(catalog.selected(allowed)))
+        val limited = ProgressiveToolCatalog(tools.take(1), "Review the pull request", githubMode = true)
+        assertEquals(GitHubNextActionPolicy.Action.DISCOVER, limited.nextAction(report).action)
+    }
+
     @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
         val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))

@@ -138,6 +138,36 @@ class GatewayReadRouteRepositoryHostTest {
         assertEquals("OBSERVED", result.readRouteHandoffs.single().state)
     }
 
+    @Test fun concurrentProgressCannotBeRewoundByTheFirstHandoff() = runBlocking {
+        val fixture = Fixture()
+        val latest = fixture.original.copy(
+            job = fixture.original.job!!.copy(revision = fixture.original.job!!.revision + 1),
+            syncedRevision = fixture.original.syncedRevision + 1
+        )
+        fixture.client.onPrepareRoute = { fixture.store.retained = latest }
+        assertTrue(runCatching { fixture.handoff() }.isFailure)
+        assertEquals(latest, fixture.store.retained)
+        assertEquals(0, fixture.client.jobReads)
+        assertEquals(0, fixture.store.saves)
+    }
+
+    @Test fun anObservedReceiptCannotBeInsertedWithoutItsPreparedCheckpoint() = runBlocking {
+        val observed = Fixture().handoff()
+        val other = Fixture()
+        assertTrue(runCatching { other.store.save(observed) }.isFailure)
+        assertEquals(other.original, other.store.retained)
+        assertEquals(0, other.store.saves)
+    }
+
+    @Test fun firstReadSelectionCannotReplaceThePreviouslyStoredExecutionOrJob() = runBlocking {
+        val fixture = Fixture()
+        val replacement = fixture.original.copy(job = fixture.original.job!!.copy(id = "eng_" + "c".repeat(32)))
+        fixture.client.onPrepareRoute = { fixture.store.retained = replacement }
+        assertTrue(runCatching { fixture.handoff() }.isFailure)
+        assertEquals(replacement, fixture.store.retained)
+        assertEquals(0, fixture.client.jobReads)
+    }
+
     @Test fun originalStoreTransactionRejectsReceiptDroppingAndIdentityRewrite() = runBlocking {
         val fixture = Fixture()
         val observed = fixture.handoff()

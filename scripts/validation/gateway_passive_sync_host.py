@@ -87,6 +87,8 @@ whole = [app + path for path in [
     'data/localruntime/DeviceHardwareState.kt',
     'data/readiness/ReadinessSettings.kt',
     'data/readiness/ReadinessWorkloadSignals.kt',
+    'data/github/GatewayGitHubHostPolicy.kt',
+    'data/github/GitHubApiOrigins.kt',
     'data/github/GatewayIndexSyncPolicy.kt',
     'data/github/GatewayIndexSyncConditions.kt',
     'data/github/GatewayIndexSyncService.kt',

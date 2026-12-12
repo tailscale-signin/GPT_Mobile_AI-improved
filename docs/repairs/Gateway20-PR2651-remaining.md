@@ -1,15 +1,33 @@
 # Gateway 20 and Intelligence Engine 10 qualification gaps
 
-Snapshot of the proposed changes against PR #2651 at `ed63f7748145838744bcd0fb0d33512a1342d0f6`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
+Snapshot of the proposed changes against PR #2651 at `47bee201cef430fcd9c578525ccbd239595ebe90`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
 
 | Measure | PR base for this patch | With these changes |
 | --- | ---: | ---: |
-| Identified implementations | 345 | 347 |
-| Partial requirements | 55 | 53 |
-| Host evidence records | 893 | 907 |
+| Identified implementations | 361 | 365 |
+| Partial requirements | 39 | 35 |
+| Host evidence records | 1,110 | 1,125 |
 | Recorded end-to-end passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 282 have at least one linked host record. All 907 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of the 400 requirements, 297 have at least one linked host record. All 1,125 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+
+## Android planning and progress
+
+The active planner checks which authorized tool contracts can perform the selected action before preferring a compact schema. For example, the compact pull request tool can list requests. Reading reviews requires the full contract. If that contract has been revoked, the planner must rediscover an eligible capability. Selection grants no execution rights.
+
+The chat screen follows the active room. It renders progress counters at most once per 100 ms between transitions. Changes to run membership, phase and recovery bypass that interval. The home list observes run ownership so counter updates do not repeatedly sort conversations. A virtual clock test delivered 11 snapshots for 1,000 incoming updates over one second, including the first and last values. This measures flow emissions. On-device Compose rendering remains unmeasured.
+
+Run `scripts/validation/gateway_ui_planner_host.py` separately for `progress` and `contracts`, with `--dependencies` pointing to the pinned jars and `--output` pointing to a new repository JSON path. Each case must pass independently. The runner verifies jar digests against Gradle metadata. The receipt distinguishes compiled files from integration points.
+
+## Saved-task read handoff
+
+A saved job can move its authorized reads to a verified alternate address on the same Gateway. The store compares the original execution identity, job revision and cursor again when it saves the choice. If another worker advances the job while the new route is being prepared, the operation stops before the first task read. A response can only update a previously saved selection. The separate write route and execution owner stay unchanged.
+
+## Windows verification
+
+Signed MCP verification compares the file identity, type, size and modification time across the path and the open handle. It checks change timestamps within each source on Windows. Tests cover different stable timestamps, replacement and unapproved content. The Windows CI matrix must confirm the native behavior.
+
+## Earlier changes on this branch
 
 The Gateway now streams JUnit evidence and Android lint summaries with byte and structure limits. Only requested cases from a fully parsed report can support acceptance. The artifact summary is diagnostic. A report that exceeds its parsing budget can still be retained within the artifact size limit.
 
@@ -45,15 +63,7 @@ This policy prevents early removal of retained engineering tasks. It never remov
 | B04 | Intent compilation | Retain prohibited actions when compiling and resuming intent. |
 | B06 | Intent compilation | Resolve latest PR, fix everything and continue against the current task. |
 | B10 | Intent compilation | Resolve reversible ambiguity from context without prompting. |
-| C09 | Task planning | Select an authorized alternative when an operation is unavailable. |
-| F01 | Gateway connections | Coordinate Gateway transport through a central connection owner. |
-| F04 | Gateway connections | Reuse authenticated connections across sequential healthy requests. |
-| F06 | Gateway connections | Authenticate the selected LAN and Tailscale routes. |
-| F08 | Gateway connections | Recover transport without resubmitting accepted work. |
-| F09 | Gateway connections | Retain qualified alternate Gateway routes by identity. |
 | H02 | Execution ownership | Fence Android and Gateway mutations against the same target. |
-| H06 | Execution ownership | Migrate authorized read-only work across execution routes. |
-| H07 | Execution ownership | Preserve execution identity across a route handoff. |
 | J07 | Failure classification and repair | Escalate only a decision the current grants cannot resolve. |
 | Q08 | Model routing | Coordinate explicitly authorized local and cloud inference. |
 | S06 | Native Git | Support authorized merge and rebase operations. |
@@ -75,23 +85,13 @@ This policy prevents early removal of retained engineering tasks. It never remov
 | AC10 | Credentials | Support revocation and emergency suspension of credential use. |
 | AE01 | Windows runtime | Run Gateway as a managed Windows service. |
 | AE02 | Windows runtime | Verify Gateway startup after reboot. |
-| AE06 | Windows runtime | Reuse approved build environments. |
 | AE07 | Windows runtime | Bound CPU, RAM, GPU and storage allocation. |
-| AE08 | Windows runtime | Apply and roll back Gateway updates transactionally. |
-| AE10 | Windows runtime | Diagnose and repair Gateway runtime failures. |
 | AF01 | Android | Keep repository work off the Android main thread. |
 | AF06 | Android | Avoid downloading unchanged tool results repeatedly. |
-| AF09 | Android | Reduce UI recompositions during rapid progress updates. |
 | AF10 | Android | Keep task controls responsive under memory pressure. |
 | AG01 | Observability | Trace a task across Android, Gateway, GitHub and inference. |
 | AH01 | Conformance | Exercise all supported GitHub capabilities in a conformance suite. |
 | AK05 | GitHub surface | Manage packages and package versions when authorized. |
-| AL02 | Extensibility | Support qualified GitHub Enterprise Server routes. |
-| AL03 | Extensibility | Implement a GitLab repository-provider adapter. |
-| AL04 | Extensibility | Implement a Bitbucket repository-provider adapter. |
-| AL07 | Extensibility | Support multiple registered Gateway instances. |
-| AL08 | Extensibility | Qualify distributed engineering workers. |
-| AL09 | Extensibility | Authenticate signed plugin and capability manifests before loading. |
 | AL10 | Extensibility | Test compatibility across all supported operating systems. |
 | AN01 | Architecture governance | Consolidate duplicated orchestration between Android and Gateway. |
 

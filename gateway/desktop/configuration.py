@@ -273,7 +273,8 @@ def environment(root, cfg, management_token=''):
     hosts = list(dict.fromkeys(authority(h, cfg['port']) for h in names))
     # Preserve explicit host GitHub authorization, but never inherit listener,
     # principal, consent or durable-state overrides from an earlier manual install.
-    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN'}
+    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN',
+                       'GATEWAY_ENGINEERING_GITHUB_HOST', 'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS'}
     env = {k: v for k, v in os.environ.items() if not k.startswith('GATEWAY_') or k in github_settings}
     # This is an explicit host policy selection, not a listener/consent override.
     # Reapply it at both supervisor spawn and frozen engine initialization.
@@ -289,6 +290,20 @@ def environment(root, cfg, management_token=''):
     agent_config = data / 'coding-agents.json'
     if agent_config.is_file() and not agent_config.is_symlink():
         env['GATEWAY_AGENT_CONFIG'] = str(agent_config)
+    provider_config = data / 'repository-providers.json'
+    if provider_config.exists() or provider_config.is_symlink():
+        # Keep an invalid selection explicit: the provider owner reports its
+        # configuration failure instead of silently falling back to public/GitHub.
+        env['GATEWAY_REPOSITORY_PROVIDER_CONFIG'] = str(provider_config)
+        from v14.repository_provider_access import load_config, ProviderAccessError
+        try:
+            document = load_config(provider_config)
+            for row in document['connections'].values():
+                name = row['credential_reference'][4:]
+                if name.startswith('GATEWAY_PROVIDER_CREDENTIAL_') and name in os.environ:
+                    env[name] = os.environ[name]
+        except ProviderAccessError:
+            pass
     env.update(GATEWAY_HOST=cfg['bind_host'], GATEWAY_PORT=str(cfg['port']), LLAMA_BASE=cfg['backend'],
                GATEWAY_AUTH_MODE='open_network' if cfg['access'] == 'network' else 'loopback',
                GATEWAY_ALLOWED_HOSTS=json.dumps(hosts),

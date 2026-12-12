@@ -5,6 +5,8 @@ Collection pages and their continuations are retained in the existing encrypted
 artifact store. Completeness describes the observed pagination, not an atomic
 snapshot of mutable GitHub state or independent acceptance proof.
 """
+from v14.github_origins import job_token
+
 import copy
 import hashlib
 import re
@@ -238,7 +240,7 @@ def _workflow(backend, job, action):
         raise ValueError('Use the exact workflow parameters and observed resource number')
     base = identifier(action['capture_id'])
     _live(backend, job)
-    credential = hashlib.sha256(backend.token(read_only=True).encode()).hexdigest()
+    credential = hashlib.sha256(job_token(backend, job, read_only=True).encode()).hexdigest()
     owner, actor, repository = _scope(job, action, credential)
     options = dict(job=job, read_only=True, expected_actor=actor, expected_credential_digest=credential)
 
@@ -259,7 +261,7 @@ def _workflow(backend, job, action):
 
     def guard():
         _live(backend, job)
-        current = hashlib.sha256(backend.token(read_only=True).encode()).hexdigest()
+        current = hashlib.sha256(job_token(backend, job, read_only=True).encode()).hexdigest()
         if _scope(job, action, current)[0] != owner:
             raise PermissionError('The workflow account or task authority changed')
 
@@ -326,7 +328,7 @@ def _scope(job, parameters, credential):
         raise ValueError('Select the accepted GitHub repository')
     binding = fingerprint([job['id'], principal, repository, job['data']['head_sha'], actor, credential,
                            job.get('execution_binding'), job['request'].get('execution_binding_id'),
-                           job['data'].get('permission_revision'), job['data'].get('admission'), parameters])
+                           job['data'].get('permission_revision'), job['data'].get('admission'), parameters, job['request'].get('github_host')])
     return binding, actor, repository
 
 
@@ -490,7 +492,7 @@ def _deliver(backend, job, reference, scope, parameters, *, reused, offset=0):
     # Ciphertext readback can overlap retirement or a connection-settings change.
     # Recheck the original owner and account after materializing the result.
     _live(backend, job)
-    credential = hashlib.sha256(backend.token(read_only=True).encode()).hexdigest()
+    credential = hashlib.sha256(job_token(backend, job, read_only=True).encode()).hexdigest()
     if _scope(job, parameters, credential)[0] != scope:
         raise PermissionError('GitHub capture authority changed before delivery')
     return result
@@ -515,7 +517,7 @@ def act(backend, job, action, *, workflow_guard=None):
         raise ValueError('Use the exact retained GitHub continuation')
     page_key = cursor or 'FIRST'
     _live(backend, job)
-    credential = hashlib.sha256(backend.token(read_only=True).encode()).hexdigest()
+    credential = hashlib.sha256(job_token(backend, job, read_only=True).encode()).hexdigest()
     if workflow_guard and workflow_guard[0] != credential:
         raise PermissionError('The workflow credential changed')
     scope, actor, repository = _scope(job, parameters, credential)
@@ -573,7 +575,7 @@ def act(backend, job, action, *, workflow_guard=None):
         if 'link' not in info:
             raise ValueError('The GitHub transport did not retain pagination metadata')
         following = github_collection.next_query(info['link'], original, query, PAGE_SIZE, state['page_count'] + 1,
-                                                 pagination_parameters=pagination)
+                                                 pagination_parameters=pagination, api_origin=info.get('api_origin', 'https://api.github.com'))
     rows = document['items']
     position_hash = fingerprint(position)
     if position_hash in state['positions'] or following is not None and (not rows or fingerprint(list(following)) in state['positions'] + [position_hash]):
@@ -602,7 +604,8 @@ def act(backend, job, action, *, workflow_guard=None):
             'page_number': state['page_count'] + 1, 'page_count': state['page_count'] + 1,
             'page_record_count': len(rows), 'record_count': count, 'total_count': total,
             'pagination_complete': following is None, 'next_cursor': next_cursor, 'items': rows,
-            'filters': {name: value for name, value in parameters.items() if name != 'operation'}}
+            'filters': {name: value for name, value in parameters.items() if name != 'operation'},
+            **({'github_host': job['request']['github_host']} if 'github_host' in job['request'] else {})}
     _live(backend, job)
     # Only completely checked pages can advance the durable continuation. A lost
     # HTTP response retries the original read; it cannot skip an unread page.

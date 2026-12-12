@@ -87,9 +87,10 @@ def github_file(repo, sha, path):
     return decoded_file(item, path, 'path', 'sha')
 
 
-def gitlab_file(repo, sha, path):
+def gitlab_file(repo, sha, path, *, reader=None):
+    read = reader or fetch
     url = f'https://gitlab.com/api/v4/projects/{quote(repo, safe="")}/repository/files/{quote(path, safe="")}?ref={sha}'
-    item = json.loads(fetch(url, 2 * MAX_BYTES))
+    item = json.loads(read(url, 2 * MAX_BYTES))
     if not isinstance(item, dict) or item.get('commit_id') != sha:
         raise ValueError('GitLab returned a different revision')
     raw = decoded_file(item, path, 'file_path', 'blob_id')
@@ -98,14 +99,15 @@ def gitlab_file(repo, sha, path):
     return raw
 
 
-def bitbucket_file(repo, sha, path):
+def bitbucket_file(repo, sha, path, *, reader=None):
+    read = reader or fetch
     url = f'https://api.bitbucket.org/2.0/repositories/{repo}/src/{sha}/{quote(path)}'
-    item = json.loads(fetch(url + '?format=meta', 32768))
+    item = json.loads(read(url + '?format=meta', 32768))
     if (not isinstance(item, dict) or item.get('type') != 'commit_file' or item.get('path') != path
             or (item.get('commit') or {}).get('hash') != sha or type(item.get('size')) is not int
             or not 0 <= item['size'] <= MAX_BYTES or set(item.get('attributes', [])) - {'executable'}):
         raise ValueError('Select a regular Bitbucket file at the requested revision')
-    raw = fetch(url, MAX_BYTES)
+    raw = read(url, MAX_BYTES)
     if len(raw) != item['size']:
         raise ValueError('Bitbucket file size mismatch')
     return raw
@@ -114,14 +116,15 @@ def bitbucket_file(repo, sha, path):
 TREE_PAGE_SIZE = 20
 
 
-def gitlab_tree(repo, sha, path, page):
+def gitlab_tree(repo, sha, path, page, *, reader=None):
+    read = reader or fetch
     page = page or '1'
     if not re.fullmatch(r'[1-9][0-9]{0,8}', page):
         raise ValueError('Invalid GitLab tree page')
     query = urlencode(dict(ref=sha, path=path, page=page, per_page=TREE_PAGE_SIZE))
     url = f'https://gitlab.com/api/v4/projects/{quote(repo, safe="")}/repository/tree?{query}'
     info = {}
-    items = json.loads(fetch(url, 256 * 1024, page_info=info))
+    items = json.loads(read(url, 256 * 1024, page_info=info))
     if not isinstance(items, list) or len(items) > TREE_PAGE_SIZE:
         raise ValueError('Invalid GitLab tree page')
     more = info.get('next')
@@ -140,10 +143,11 @@ def gitlab_tree(repo, sha, path, page):
     return rows, more or None
 
 
-def bitbucket_tree(repo, sha, path, page):
+def bitbucket_tree(repo, sha, path, page, *, reader=None):
+    read = reader or fetch
     base = f'https://api.bitbucket.org/2.0/repositories/{repo}/src/{sha}/{quote(path)}'
     query = urlencode(dict(page=page, pagelen=TREE_PAGE_SIZE) if page else dict(pagelen=TREE_PAGE_SIZE))
-    result = json.loads(fetch(base + '?' + query, 256 * 1024))
+    result = json.loads(read(base + '?' + query, 256 * 1024))
     items = result['values']
     if not isinstance(items, list) or len(items) > TREE_PAGE_SIZE:
         raise ValueError('Invalid Bitbucket tree page')
@@ -200,7 +204,7 @@ def selection(request, providers):
     return provider, repository, sha
 
 
-def inspect_directory(request, *, providers=None):
+def directory_selection(request, providers=None):
     provider, repository, sha = selection(request, providers)
     directory = request.get('path', '')
     if directory != '':
@@ -218,6 +222,11 @@ def inspect_directory(request, *, providers=None):
         prefix, _, page = token.partition(':')
         if prefix != binding or not valid_tree_page(page):
             raise ValueError('Tree cursor does not match the selected directory')
+    return provider, repository, sha, directory, binding, page
+
+
+def inspect_directory(request, *, providers=None):
+    provider, repository, sha, directory, binding, page = directory_selection(request, providers)
     rows, more = provider.list_directory(repository, sha, directory, page)
     entries = []
     seen = set()
@@ -236,7 +245,7 @@ def inspect_directory(request, *, providers=None):
             'next_cursor': binding + ':' + more if more else None}
 
 
-def inspect_file(request, *, providers=None):
+def file_selection(request, providers=None):
     provider, repository, sha = selection(request, providers)
     expected = request.get('blob_sha')
     if expected is not None and (not isinstance(expected, str) or not re.fullmatch('[a-f0-9]{40}', expected)):
@@ -245,6 +254,11 @@ def inspect_file(request, *, providers=None):
     offset = request.get('offset', 0)
     if not permitted(path) or type(offset) is not int or not 0 <= offset <= MAX_BYTES:
         raise ValueError('Select an eligible source path and a valid byte offset')
+    return provider, repository, sha, path, offset, expected
+
+
+def inspect_file(request, *, providers=None):
+    provider, repository, sha, path, offset, expected = file_selection(request, providers)
     raw = provider.read(repository, sha, path)
     blob = blob_sha(raw)
     if len(raw) > MAX_BYTES or offset > len(raw) or expected is not None and blob != expected:

@@ -516,6 +516,18 @@ class GraphServiceTests(unittest.TestCase):
     def call(self, action, **extra):
         return self.service.execute('principal', dict(self.request, action=action, **extra))
 
+    def test_enterprise_session_only_graph_keeps_its_host_in_source_links(self):
+        from v14.github_origins import GitHubOrigins
+        origins = GitHubOrigins.from_endpoint('git.example.test')
+        self.backend.origins = origins
+        job = {'principal': 'principal', 'request': dict(self.request, github_host=origins.host, memory_mode='SESSION_ONLY'),
+               'data': {'head_sha': self.head, 'actor_id': self.actor,
+                        'tree': {path: {'sha': blob_sha(text), 'mode': '100644', 'type': 'blob'} for path, text in self.files.items()},
+                        'files': {path: {'content': text} for path, text in self.files.items()}}}
+        selected = self.service.session_snapshot(job, ['a.py'])
+        self.assertEqual(origins.host, selected['github_host'])
+        self.assertTrue(all(node['url'].startswith(origins.web + '/') for node in Graph(selected).nodes.values()))
+
     def test_read_only_host_indexes_and_queries_without_engineering_write_or_model_readiness(self):
         runtime = self.storage.runtime
         runtime.load_mcp_config = lambda: {'github-official': {'env': {'GITHUB_TOKEN': 'graph-read-secret', 'GITHUB_READ_ONLY': 'true'}}}

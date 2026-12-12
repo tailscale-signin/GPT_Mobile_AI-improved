@@ -11,8 +11,10 @@ import dev.chungjungsoo.gptmobile.data.network.boundedMetadata
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadConnectionAttempt
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySurfacePolicy
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayClientExchange
+import dev.chungjungsoo.gptmobile.data.network.gateway.withConnection
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
@@ -62,6 +64,28 @@ class GatewayEngineeringClient internal constructor(
     // The gateway requires the complete selected authority, including the
     // default tool owner and required capability policy, on the wire.
     private val selectionJson = Json(json) { encodeDefaults = true }
+
+    internal suspend fun qualifiedReadRoutes(config: ProviderRequestConfig): List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute> =
+        (pairedRequests as? dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteRegistry)?.qualifiedReadRoutes(config).orEmpty()
+
+    internal suspend fun prepareReadHandoff(
+        config: ProviderRequestConfig,
+        scope: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteScope,
+        routeId: String,
+        revision: Int,
+        cursor: Int
+    ): dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff =
+        requireNotNull(pairedRequests as? dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteRegistry) {
+            "The original paired connection owner is required for a read-route handoff."
+        }.prepareReadHandoff(config, scope, routeId, revision, cursor)
+
+    internal suspend fun requireReadHandoff(config: ProviderRequestConfig) {
+        if (config.gatewayReadRoute != null) {
+            requireNotNull(pairedRequests as? dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteRegistry) {
+                "The original read-route connection owner is unavailable."
+            }.requireReadHandoff(config)
+        }
+    }
     private data class CapabilityAttempt(val capability: GatewayEngineeringCapabilities? = null, val failure: GatewayAdmissionException? = null, val runtime: String? = null)
     private val capabilityCache = RouteCapabilityCache<CapabilityAttempt>({ System.nanoTime() / 1_000_000 }, positiveTtl = 10_000, negativeTtl = 60_000)
     private suspend fun capabilityAuthority(config: ProviderRequestConfig) =
@@ -73,6 +97,7 @@ class GatewayEngineeringClient internal constructor(
         val diagnostic = GatewayClientDiagnostics.withHeaders(config, model = "", knownGateway = true)
         val requestPath = if (path.isEmpty() || path.startsWith('?')) "$root$path" else "$root/$path"
         val endpoint = config.buildEndpoint(requestPath)
+        val connection = GatewayReadConnectionAttempt(endpoint, evictIdleConnections)
         val bindingRead = body == null && path.startsWith("bindings/") && path.endsWith("/capabilities")
         val exchange: suspend () -> String = {
             gatewayClientExchange(diagnostic, "engineering", safeRead = body == null, method = if (body == null) "GET" else "POST", operationId = operationId) { headers ->
@@ -86,148 +111,151 @@ class GatewayEngineeringClient internal constructor(
                     if (path == "graph" && failure.isLocalPrivacyPolicyRejection()) throw GatewayGraphPrivacyRejected(failure, requestUnsent = true)
                     throw failure
                 }
-                val repositoryRequest = path == "repository-operations" || path.startsWith("repository-operations/")
-                val repositoryRequestId = if (repositoryRequest) GitHubDispatchAccounting.started(body != null) else null
-                (paired?.http ?: if (body == null) readHttp else http).prepareRequest(paired?.endpoint ?: endpoint) {
-                    method = if (body == null) HttpMethod.Get else HttpMethod.Post
-                    (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                    (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
-                    if ((body == null || path in setOf("bindings", "preflight")) && LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
-                    if (approval) header("X-Gateway-User-Action", "approve-and-merge")
-                    if (userAction in setOf("restore-local-candidate", "workspace-command", "pause-engineering-task", "resume-engineering-task")) header("X-Gateway-User-Action", requireNotNull(userAction))
-                    if (body != null) {
-                        contentType(ContentType.Application.Json)
-                        setBody(body)
-                    }
-                    timeout {
-                        connectTimeoutMillis = if (path == "capabilities") 1_500 else 10_000
-                        requestTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
-                        socketTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
-                    }
-                }.executeObserved(path) { response ->
-                    if (repositoryRequest) GitHubDispatchAccounting.responded(body != null, response.status.value, repositoryRequestId, response.headers["X-Request-ID"])
-                    GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                    if (path == "capabilities" && response.status.value in setOf(404, 501)) throw UnsupportedEngineeringGateway()
-                    val payload = response.boundedMetadata(if (path == "capabilities") 128 * 1024 else 2_000_000)
-                    if (!response.status.isSuccess()) {
-                        if (path == "capabilities") throw gatewayAdmissionFailure(response.status.value, GatewayAdmissionSurface.CAPABILITIES, response.headers["X-Gateway-Admission-Error"], payload)
-                        val error = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
-                        val detail = error?.get("error") as? JsonObject ?: error?.get("detail") as? JsonObject ?: error
-                        val code = (detail?.get("code") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                        val executionRejection = code?.takeIf { it.matches(Regex("(?:EXECUTION|SELECTED_ONLY|INFERENCE)_[A-Z0-9_]{1,80}")) }
-                        dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.admission(
-                            profileUid = config.profileUid,
-                            modelId = config.lockedModel,
-                            stage = when {
-                                code == "engineering_state_or_input_changed" -> GatewayInputRejectionDetails.stage(GatewayInputRejectionDetails.from(detail))
-                                else -> listOf("failed_stage", "stage").firstNotNullOfOrNull { name -> (detail?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull }
-                                    ?: "binding_admission".takeIf { path == "bindings" }
-                            },
-                            httpStatus = response.status.value,
-                            failureCode = executionRejection ?: safeEngineeringRejectionCode(code),
-                            reasonCode = if (code == "engineering_state_or_input_changed") (GatewayInputRejectionDetails.from(detail)["reasonCode"] as? JsonPrimitive)?.contentOrNull else null
-                        )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-                        if (bindingRead && (response.status.value in setOf(401, 403) || executionRejection == null)) {
-                            throw gatewayAdmissionFailure(response.status.value, GatewayAdmissionSurface.CAPABILITIES, response.headers["X-Gateway-Admission-Error"], payload)
+                paired.withConnection {
+                    connection.select(paired)
+                    val repositoryRequest = path == "repository-operations" || path.startsWith("repository-operations/")
+                    val repositoryRequestId = if (repositoryRequest) GitHubDispatchAccounting.started(body != null) else null
+                    (paired?.http ?: if (body == null) readHttp else http).prepareRequest(paired?.endpoint ?: endpoint) {
+                        method = if (body == null) HttpMethod.Get else HttpMethod.Post
+                        (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                        (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
+                        if ((body == null || path in setOf("bindings", "preflight")) && LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                        if (approval) header("X-Gateway-User-Action", "approve-and-merge")
+                        if (userAction in setOf("restore-local-candidate", "workspace-command", "pause-engineering-task", "resume-engineering-task")) header("X-Gateway-User-Action", requireNotNull(userAction))
+                        if (body != null) {
+                            contentType(ContentType.Application.Json)
+                            setBody(body)
                         }
-                        // Preserve the selected-execution receipt before the generic
-                        // 4xx admission branch. In particular, a binding 409 is not
-                        // evidence that the conversation revision changed.
-                        if (executionRejection != null) {
-                            val stage = listOf("failed_stage", "stage").firstNotNullOfOrNull { name ->
-                                (detail?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                                    ?.takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) }
-                            } ?: "provider_admission"
-                            throw GatewayExecutionRejected(
-                                executionRejection,
-                                response.status.value,
-                                failedStage = stage,
-                                retryable = (detail?.get("retryable") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
-                                inferenceAttempted = (detail?.get("inference_attempted") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
-                                diagnosticDetails = dev.chungjungsoo.gptmobile.data.network.structuredProviderFailure(payload, response.status.value)
-                            )
+                        timeout {
+                            connectTimeoutMillis = if (path == "capabilities") 1_500 else 10_000
+                            requestTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
+                            socketTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
                         }
-                        if (path == "graph" && code == "graph_connection_required" && response.status.value in setOf(412, 503)) {
-                            val readiness = runCatching { error?.get("readiness")?.let { json.decodeFromJsonElement(GatewayEngineeringReadiness.serializer(), it) } }.getOrNull()
-                            val missing = GatewayGraphPrerequisite.missing(GatewayEngineeringCapabilities("engineering-gateway", 1, readiness = readiness))
-                            throw GatewayGraphUnavailableException(
-                                "The selected gateway graph prerequisites changed before this request.",
-                                missing,
+                    }.executeObserved(path) { response ->
+                        if (repositoryRequest) GitHubDispatchAccounting.responded(body != null, response.status.value, repositoryRequestId, response.headers["X-Request-ID"])
+                        GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                        if (path == "capabilities" && response.status.value in setOf(404, 501)) throw UnsupportedEngineeringGateway()
+                        val payload = response.boundedMetadata(if (path == "capabilities") 128 * 1024 else 2_000_000)
+                        if (!response.status.isSuccess()) {
+                            if (path == "capabilities") throw gatewayAdmissionFailure(response.status.value, GatewayAdmissionSurface.CAPABILITIES, response.headers["X-Gateway-Admission-Error"], payload)
+                            val error = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+                            val detail = error?.get("error") as? JsonObject ?: error?.get("detail") as? JsonObject ?: error
+                            val code = (detail?.get("code") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                            val executionRejection = code?.takeIf { it.matches(Regex("(?:EXECUTION|SELECTED_ONLY|INFERENCE)_[A-Z0-9_]{1,80}")) }
+                            dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.admission(
+                                profileUid = config.profileUid,
+                                modelId = config.lockedModel,
+                                stage = when {
+                                    code == "engineering_state_or_input_changed" -> GatewayInputRejectionDetails.stage(GatewayInputRejectionDetails.from(detail))
+                                    else -> listOf("failed_stage", "stage").firstNotNullOfOrNull { name -> (detail?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull }
+                                        ?: "binding_admission".takeIf { path == "bindings" }
+                                },
                                 httpStatus = response.status.value,
-                                retryAfterMillis = GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"])
-                            )
-                        }
-                        if (path == "graph") {
-                            // Preserve the response observation without retaining its body or
-                            // replaying a POST whose index outcome may still be uncertain.
-                            throw GatewayGraphHttpFailure.fromResponse(response.status.value, GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"]), detail, response.headers["X-Gateway-Http-Request-Id"])
-                        }
-                        val preflight = runCatching { error?.get("preflight")?.let { json.decodeFromJsonElement(GatewayEngineeringPreflight.serializer(), it) } }.getOrNull()
-                        if (preflight != null && !preflight.ready && preflight.blockers.isNotEmpty()) {
-                            dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.preflight(
-                                config.profileUid,
-                                config.lockedModel,
-                                preflight.ready,
-                                preflight.blockers.map { it.reasonCode },
-                                policyState = preflight.validationPolicyState,
-                                recoveryActions = preflight.blockers.map { it.recoveryAction },
-                                discoveryState = (preflight.acceptancePreparation?.get("status") as? JsonPrimitive)?.contentOrNull,
-                                candidateCount = (preflight.acceptancePreparation?.get("candidates") as? kotlinx.serialization.json.JsonArray)?.size
+                                failureCode = executionRejection ?: safeEngineeringRejectionCode(code),
+                                reasonCode = if (code == "engineering_state_or_input_changed") (GatewayInputRejectionDetails.from(detail)["reasonCode"] as? JsonPrimitive)?.contentOrNull else null
                             )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-                            throw GatewayEngineeringPrerequisites.rejected(response.status.value, preflight)
-                                .withCommandOutcomeUnknown(detail?.get("command_outcome_unknown") == JsonPrimitive(true))
-                        }
-                        if (code in GatewayEngineeringPrerequisites.codes) {
-                            throw GatewayEngineeringPrerequisiteRejected(
-                                response.status.value,
-                                requireNotNull(code),
-                                stage = GatewayEngineeringPrerequisites.stage((detail?.get("failed_stage") as? JsonPrimitive)?.contentOrNull),
-                                policyState = (detail?.get("validation_policy_state") as? JsonPrimitive)?.contentOrNull,
-                                commandOutcomeUnknown = detail?.get("command_outcome_unknown") == JsonPrimitive(true)
-                            )
-                        }
-                        val confirmedRejection = detail?.get("admission_state") == JsonPrimitive("rejected") &&
-                            detail["dispatch_state"] == JsonPrimitive("not_dispatched") &&
-                            detail["inference_attempted"] == JsonPrimitive(false)
-                        if (body != null && (response.status.value in 400..499 && response.status.value !in setOf(408, 499) || confirmedRejection)) {
-                            val message = if (code == "ENGINEERING_JOBS_PAUSED") {
-                                "New saved jobs are paused for this Gateway account. Enable them in GitHub settings."
-                            } else {
-                                when (response.status.value) {
-                                    401, 403 -> "Gateway engineering access was rejected. Restore the original account and engineering permission before submitting a new command."
-                                    409, 412 -> if (code == "engineering_state_or_input_changed") {
-                                        "The gateway rejected an input or state prerequisite. Review the saved draft and exact task; this response alone does not establish that the conversation changed."
-                                    } else {
-                                        "The conversation or job prerequisite changed. Refresh Jobs and review the original task before sending another command."
+                            if (bindingRead && (response.status.value in setOf(401, 403) || executionRejection == null)) {
+                                throw gatewayAdmissionFailure(response.status.value, GatewayAdmissionSurface.CAPABILITIES, response.headers["X-Gateway-Admission-Error"], payload)
+                            }
+                            // Preserve the selected-execution receipt before the generic
+                            // 4xx admission branch. In particular, a binding 409 is not
+                            // evidence that the conversation revision changed.
+                            if (executionRejection != null) {
+                                val stage = listOf("failed_stage", "stage").firstNotNullOfOrNull { name ->
+                                    (detail?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                                        ?.takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) }
+                                } ?: "provider_admission"
+                                throw GatewayExecutionRejected(
+                                    executionRejection,
+                                    response.status.value,
+                                    failedStage = stage,
+                                    retryable = (detail?.get("retryable") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
+                                    inferenceAttempted = (detail?.get("inference_attempted") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
+                                    diagnosticDetails = dev.chungjungsoo.gptmobile.data.network.structuredProviderFailure(payload, response.status.value)
+                                )
+                            }
+                            if (path == "graph" && code == "graph_connection_required" && response.status.value in setOf(412, 503)) {
+                                val readiness = runCatching { error?.get("readiness")?.let { json.decodeFromJsonElement(GatewayEngineeringReadiness.serializer(), it) } }.getOrNull()
+                                val missing = GatewayGraphPrerequisite.missing(GatewayEngineeringCapabilities("engineering-gateway", 1, readiness = readiness))
+                                throw GatewayGraphUnavailableException(
+                                    "The selected gateway graph prerequisites changed before this request.",
+                                    missing,
+                                    httpStatus = response.status.value,
+                                    retryAfterMillis = GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"])
+                                )
+                            }
+                            if (path == "graph") {
+                                // Preserve the response observation without retaining its body or
+                                // replaying a POST whose index outcome may still be uncertain.
+                                throw GatewayGraphHttpFailure.fromResponse(response.status.value, GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"]), detail, response.headers["X-Gateway-Http-Request-Id"])
+                            }
+                            val preflight = runCatching { error?.get("preflight")?.let { json.decodeFromJsonElement(GatewayEngineeringPreflight.serializer(), it) } }.getOrNull()
+                            if (preflight != null && !preflight.ready && preflight.blockers.isNotEmpty()) {
+                                dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.preflight(
+                                    config.profileUid,
+                                    config.lockedModel,
+                                    preflight.ready,
+                                    preflight.blockers.map { it.reasonCode },
+                                    policyState = preflight.validationPolicyState,
+                                    recoveryActions = preflight.blockers.map { it.recoveryAction },
+                                    discoveryState = (preflight.acceptancePreparation?.get("status") as? JsonPrimitive)?.contentOrNull,
+                                    candidateCount = (preflight.acceptancePreparation?.get("candidates") as? kotlinx.serialization.json.JsonArray)?.size
+                                )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
+                                throw GatewayEngineeringPrerequisites.rejected(response.status.value, preflight)
+                                    .withCommandOutcomeUnknown(detail?.get("command_outcome_unknown") == JsonPrimitive(true))
+                            }
+                            if (code in GatewayEngineeringPrerequisites.codes) {
+                                throw GatewayEngineeringPrerequisiteRejected(
+                                    response.status.value,
+                                    requireNotNull(code),
+                                    stage = GatewayEngineeringPrerequisites.stage((detail?.get("failed_stage") as? JsonPrimitive)?.contentOrNull),
+                                    policyState = (detail?.get("validation_policy_state") as? JsonPrimitive)?.contentOrNull,
+                                    commandOutcomeUnknown = detail?.get("command_outcome_unknown") == JsonPrimitive(true)
+                                )
+                            }
+                            val confirmedRejection = detail?.get("admission_state") == JsonPrimitive("rejected") &&
+                                detail["dispatch_state"] == JsonPrimitive("not_dispatched") &&
+                                detail["inference_attempted"] == JsonPrimitive(false)
+                            if (body != null && (response.status.value in 400..499 && response.status.value !in setOf(408, 499) || confirmedRejection)) {
+                                val message = if (code == "ENGINEERING_JOBS_PAUSED") {
+                                    "New saved jobs are paused for this Gateway account. Enable them in GitHub settings."
+                                } else {
+                                    when (response.status.value) {
+                                        401, 403 -> "Gateway engineering access was rejected. Restore the original account and engineering permission before submitting a new command."
+                                        409, 412 -> if (code == "engineering_state_or_input_changed") {
+                                            "The gateway rejected an input or state prerequisite. Review the saved draft and exact task; this response alone does not establish that the conversation changed."
+                                        } else {
+                                            "The conversation or job prerequisite changed. Refresh Jobs and review the original task before sending another command."
+                                        }
+                                        429 -> "The gateway did not admit this command because its queue or request limit is full."
+                                        else -> "The gateway rejected this command (HTTP ${response.status.value}). Review it before sending another command."
                                     }
-                                    429 -> "The gateway did not admit this command because its queue or request limit is full."
-                                    else -> "The gateway rejected this command (HTTP ${response.status.value}). Review it before sending another command."
                                 }
+                                val safeCode = safeEngineeringRejectionCode(code)
+                                if (code == "engineering_state_or_input_changed") {
+                                    throw GatewayEngineeringInputRejected(response.status.value, GatewayInputRejectionDetails.from(detail), detail?.get("command_outcome_unknown") == JsonPrimitive(true))
+                                }
+                                throw GatewayEngineeringRequestRejected(response.status.value, message + safeCode?.let { " ($it; provider_admission)" }.orEmpty(), commandOutcomeUnknown = detail?.get("command_outcome_unknown") == JsonPrimitive(true), errorCode = safeCode, failedStage = "provider_admission")
                             }
-                            val safeCode = safeEngineeringRejectionCode(code)
-                            if (code == "engineering_state_or_input_changed") {
-                                throw GatewayEngineeringInputRejected(response.status.value, GatewayInputRejectionDetails.from(detail), detail?.get("command_outcome_unknown") == JsonPrimitive(true))
+                        }
+                        check(response.status.isSuccess()) {
+                            when (response.status.value) {
+                                401, 403 -> "Gateway engineering access is not authorized. Check the gateway connection and engineering scope."
+                                404 -> "This gateway does not expose the saved engineering job. Check the selected gateway and account."
+                                409 -> "The job or PR changed. Refresh and review its current commit before confirming."
+                                503 -> "The gateway needs its host GitHub connection configured, or is at capacity. Your request is retained."
+                                else -> "Gateway engineering request failed (HTTP ${response.status.value}). The job may still be running; reconnect to check."
                             }
-                            throw GatewayEngineeringRequestRejected(response.status.value, message + safeCode?.let { " ($it; provider_admission)" }.orEmpty(), commandOutcomeUnknown = detail?.get("command_outcome_unknown") == JsonPrimitive(true), errorCode = safeCode, failedStage = "provider_admission")
                         }
+                        payload
                     }
-                    check(response.status.isSuccess()) {
-                        when (response.status.value) {
-                            401, 403 -> "Gateway engineering access is not authorized. Check the gateway connection and engineering scope."
-                            404 -> "This gateway does not expose the saved engineering job. Check the selected gateway and account."
-                            409 -> "The job or PR changed. Refresh and review its current commit before confirming."
-                            503 -> "The gateway needs its host GitHub connection configured, or is at capacity. Your request is retained."
-                            else -> "Gateway engineering request failed (HTTP ${response.status.value}). The job may still be running; reconnect to check."
-                        }
-                    }
-                    payload
                 }
             }
         }
         // Bounded GETs may recover a stale idle socket once. A job POST or approval
         // keeps its original request identity and is never replayed by this layer.
         return try {
-            if (body == null || root == "gateway/engineering" && path == "preflight") LocalEndpointConnectionPolicy.probe(endpoint, evictIdleConnections, exchange) else exchange()
+            if (body == null || root == "gateway/engineering" && path == "preflight") LocalEndpointConnectionPolicy.probeResolved({ connection.selectedEndpoint }, connection::evictIdleConnections, exchange) else exchange()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: GatewayEngineeringRequestRejected) {
@@ -420,31 +448,33 @@ class GatewayEngineeringClient internal constructor(
         gatewayClientExchange(diagnostic, "engineering", safeRead = true) { headers ->
             val path = "gateway/engineering/diagnostics/jobs/$jobId/events?after=$after"
             val paired = pairedRequests?.prepare(config, "GET", "/$path")
-            (paired?.http ?: http).prepareRequest(paired?.endpoint ?: config.buildEndpoint(path)) {
-                method = HttpMethod.Get
-                (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
-                header("Accept", "text/event-stream")
-                timeout {
-                    connectTimeoutMillis = 10_000
-                    requestTimeoutMillis = 30_000
-                    socketTimeoutMillis = 30_000
-                }
-            }.execute { response ->
-                GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                check(response.status.isSuccess()) { "Gateway diagnostic stream failed (HTTP ${response.status.value})." }
-                val channel = response.bodyAsChannel()
-                var seen = after
-                while (!channel.isClosedForRead) {
-                    val line = channel.readLine() ?: break
-                    if (line.length > 4096) error("Gateway diagnostic event exceeds its limit.")
-                    val data = dev.chungjungsoo.gptmobile.data.network.SseUtils.extractSseData(line) ?: continue
-                    if (data == "[DONE]") break
-                    val event = json.parseToJsonElement(data) as? JsonObject ?: error("Invalid gateway diagnostic event.")
-                    val sequence = event["sequence"]?.jsonPrimitive?.intOrNull ?: error("Missing diagnostic sequence.")
-                    check(event["job_id"] == kotlinx.serialization.json.JsonPrimitive(jobId) && sequence == seen + 1 && sequence <= 3) { "Gateway event identity or cursor changed." }
-                    seen = sequence
-                    emit(event)
+            paired.withConnection {
+                (paired?.http ?: http).prepareRequest(paired?.endpoint ?: config.buildEndpoint(path)) {
+                    method = HttpMethod.Get
+                    (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                    (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
+                    header("Accept", "text/event-stream")
+                    timeout {
+                        connectTimeoutMillis = 10_000
+                        requestTimeoutMillis = 30_000
+                        socketTimeoutMillis = 30_000
+                    }
+                }.execute { response ->
+                    GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                    check(response.status.isSuccess()) { "Gateway diagnostic stream failed (HTTP ${response.status.value})." }
+                    val channel = response.bodyAsChannel()
+                    var seen = after
+                    while (!channel.isClosedForRead) {
+                        val line = channel.readLine() ?: break
+                        if (line.length > 4096) error("Gateway diagnostic event exceeds its limit.")
+                        val data = dev.chungjungsoo.gptmobile.data.network.SseUtils.extractSseData(line) ?: continue
+                        if (data == "[DONE]") break
+                        val event = json.parseToJsonElement(data) as? JsonObject ?: error("Invalid gateway diagnostic event.")
+                        val sequence = event["sequence"]?.jsonPrimitive?.intOrNull ?: error("Missing diagnostic sequence.")
+                        check(event["job_id"] == kotlinx.serialization.json.JsonPrimitive(jobId) && sequence == seen + 1 && sequence <= 3) { "Gateway event identity or cursor changed." }
+                        seen = sequence
+                        emit(event)
+                    }
                 }
             }
         }

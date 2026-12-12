@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionOwner
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionResources
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlBinding
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySignedRequest
@@ -11,8 +13,13 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.content.TextContent
 import java.io.EOFException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import okhttp3.ConnectionPool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +57,8 @@ class GatewayPairedTransportTest {
                 assertEquals("network:shared", client.capabilities(config.withGatewayIdentity(GatewayScopeIdentity("pc", "network:shared"))).principalId)
                 assertEquals(1, ownerCalls)
                 assertTrue(ordinaryCalls >= 1)
+                source.retire()
+                assertEquals(1, source.closedClients)
             }
         }
     }
@@ -59,6 +68,7 @@ class GatewayPairedTransportTest {
         val nonces = mutableListOf<String>()
         var writes = 0
         var submittedBody: String? = null
+        var ordinaryEvictions = 0
         HttpClient(MockEngine { error("A saved owner request must never fall back to the ordinary inference connection") }) { install(HttpTimeout) }.use { ordinary ->
             HttpClient(
                 MockEngine { request ->
@@ -77,15 +87,40 @@ class GatewayPairedTransportTest {
             ) { install(HttpTimeout) }.use { owner ->
                 val source = Source(owner).also { it.binding = binding }
                 val retained = config.copy(gatewayOwnerControl = false).withGatewayIdentity(GatewayScopeIdentity("pc", principal))
-                val identity = GatewayJobClient(ordinary, pairedRequests = source).identity(retained)
+                val identity = GatewayJobClient(ordinary, evictIdleConnections = { ordinaryEvictions++ }, pairedRequests = source).identity(retained)
                 assertEquals(principal, identity.principalId)
                 assertEquals(2, nonces.size)
                 assertEquals(2, nonces.distinct().size)
+                assertEquals(1, source.evictions)
+                assertEquals(0, ordinaryEvictions)
                 val result = runCatching { GatewayConversationCommandClient(ordinary, source).instruction(retained, "saved", GatewayInstructionCommand("stable-command", "Review λ without restarting", 4)) }
                 assertTrue(result.isFailure)
                 assertEquals(1, writes)
                 assertEquals(submittedBody, source.bodies.last())
                 assertEquals("/gateway/conversations/saved/messages", source.paths.last())
+                source.retire()
+                assertEquals(1, source.closedClients)
+            }
+        }
+    }
+
+    @Test fun cancelledPairedIdentityReadReleasesItsRetiredClientPin() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        HttpClient(MockEngine { error("No unpaired dispatch") }) { install(HttpTimeout) }.use { ordinary ->
+            HttpClient(
+                MockEngine {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            ) { install(HttpTimeout) }.use { http ->
+                val source = Source(http).also { it.binding = binding }
+                val pending = async { GatewayJobClient(ordinary, pairedRequests = source).identity(config) }
+                entered.await()
+                source.retire()
+                assertEquals(0, source.closedClients)
+                pending.cancelAndJoin()
+                assertEquals(1, source.closedClients)
+                assertEquals(1, source.paths.size)
             }
         }
     }
@@ -94,12 +129,23 @@ class GatewayPairedTransportTest {
         var binding: GatewayControlBinding? = null
         val bodies = mutableListOf<String>()
         val paths = mutableListOf<String>()
+        var evictions = 0
+        var closedClients = 0
+        private val connections = GatewayConnectionOwner<String, GatewayConnectionResources>(
+            2,
+            { 0 },
+            { GatewayConnectionResources(http, ConnectionPool()) },
+            evictIdle = { evictions++ },
+            close = { closedClients++ }
+        )
+        fun retire() = connections.retireAll()
         override suspend fun identity(config: ProviderRequestConfig): String? = gatewayControlRoute(config, binding)?.let { "${it.installationId}/${it.principalId}" }
         override suspend fun prepare(config: ProviderRequestConfig, method: String, path: String, body: String): GatewaySignedRequest? {
             val selected = gatewayControlRoute(config, binding) ?: return null
             bodies += body
             paths += path
-            return GatewaySignedRequest(http, selected.endpoint + path, selected.token, mapOf("X-Gateway-Installation-ID" to selected.installationId, "X-Gateway-Device-Nonce" to bodies.size.toString(), "X-Gateway-Device-Signature" to "test-signature"))
+            val identity = "${selected.endpoint}|${selected.principalId}"
+            return GatewaySignedRequest(null, selected.endpoint + path, selected.token, mapOf("X-Gateway-Installation-ID" to selected.installationId, "X-Gateway-Device-Nonce" to bodies.size.toString(), "X-Gateway-Device-Signature" to "test-signature"), identity, connections.acquire(identity))
         }
     }
 }

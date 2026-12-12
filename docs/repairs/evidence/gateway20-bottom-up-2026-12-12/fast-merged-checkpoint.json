@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "source_revision": "fa0b9dd8a20d8ce3feba1dab72453e23a1ad3a63",
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "script_tests": 1503,
+  "script_test_skips": 8,
+  "log": "docs/repairs/evidence/gateway20-bottom-up-2026-12-12/fast-merged-checkpoint.log",
+  "log_sha256": "13daea6538c6569ad386233eba497664ec050c1379612464e921cf4857418acc",
+  "scope": "Canonical fast host checks; no Android build, device, Windows service or live mutation qualification."
+}

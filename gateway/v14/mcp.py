@@ -7,6 +7,7 @@ import uuid
 from v14.mcp_protocol import MODERN_VERSION, modern_params, discovery, failure_category
 from v14.signed_mcp_manifest import guard_dispatch
 from v14.github_credential_use import require_mcp_github_credential_use
+from v14.agent_process import validate_worker_environment
 
 LEGACY_VERSIONS = frozenset({'2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'})
 
@@ -51,6 +52,22 @@ def install_mcp_resilience(runtime):
     base = runtime.PersistentMCPStdioSession
 
     class SupervisedSession(base):
+        def _filter_worker_environment(self, environment):
+            # Explicit release-purpose grants are a configuration error. Ambient
+            # signing material and its aliases are omitted from ordinary tools.
+            # Preserve existing explicitly selected provider authentication.
+            configured = self.cfg.get('env', {})
+            if isinstance(configured, dict):
+                validate_worker_environment({str(k): str(v) for k, v in configured.items()})
+            filtered = {}
+            for name, value in environment.items():
+                try:
+                    validate_worker_environment({name: value})
+                except ValueError:
+                    continue
+                filtered[name] = value
+            return filtered
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.circuit = Circuit()
@@ -77,6 +94,12 @@ def install_mcp_resilience(runtime):
                 if payload.get('method') not in {None, 'notifications/cancelled'}:
                     try:
                         require_mcp_github_credential_use(self.server_name, self.cfg)
+                        # Configuration can be revoked while waiting for this
+                        # physical pipe lock. Handshake traffic needs the same
+                        # signed configuration; tool calls also need the catalog.
+                        method = payload.get('method')
+                        guard_dispatch(runtime, self.server_name, self.cfg,
+                            method if method in {'tools/list', 'tools/call'} else 'tools/list', payload.get('params'))
                     except PermissionError:
                         if self.last_outcome and self.last_outcome['requestId'] == payload.get('id'):
                             self.last_outcome.update(dispatchState='NOT_DISPATCHED', outcome='NOT_DISPATCHED')
@@ -268,6 +291,14 @@ def install_mcp_resilience(runtime):
                 self._send_json({'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': arguments})
                 response = self._wait_for_response(request_id, max(0.01, float(inactivity_timeout)), remaining,
                                                    token, progress_callback, cancel_event)
+                # A completed external operation remains dispatched even if its
+                # authority was withdrawn during the wait. Withhold its result;
+                # never turn this into permission to replay the original call.
+                try:
+                    guard_dispatch(runtime, self.server_name, self.cfg, method, params)
+                except PermissionError:
+                    self.last_outcome.update(dispatchState='RESPONDED', outcome='WITHHELD_AUTHORITY_CHANGED')
+                    raise
                 self.last_used_monotonic = time.monotonic()
                 self.circuit.finish(False)  # A valid RPC error still proves transport health.
                 entered = False

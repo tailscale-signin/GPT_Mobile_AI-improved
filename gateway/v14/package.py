@@ -9,6 +9,9 @@ REQUIRED.update({'v14/journal.py', 'v14/service.py', 'v14/mcp.py', 'v14/health.p
 REQUIRED.update({'v14/evidence.py', 'v14/engineering_diagnostics.py', 'v14/acceptance_dependencies.py'})
 REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py', 'v14/code_graph/jvm_origin.py'})
 REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
+REQUIRED.add('v14/agent_execution_qualification.py')
+REQUIRED.add('v14/github_origins.py')
+REQUIRED.add('v14/windows_resources.py')
 REQUIRED.update({'v14/engineering_memory.py', 'v14/engineering_crypto.py'})
 REQUIRED.add('v14/engineering_secret_scan.py')
 REQUIRED.update({'v14/task_context.py', 'v14/workspace_lsp.py', 'v14/workspace_process.py', 'v14/workspace_terminal.py'})
@@ -80,6 +83,10 @@ REQUIRED.update({
     'v14/code_graph/tools.py',
     'v14/code_graph/unreachable.py',
     'v14/repository_providers.py',
+    'v14/repository_provider_access.py',
+    'v14/repository_provider_mutations.py',
+    'v14/repository_provider_git.py',
+    'v14/repository_provider_proposals.py',
     'v14/control_settings.py',
     'v14/conversation_policy.py',
     'v14/conversations.py',

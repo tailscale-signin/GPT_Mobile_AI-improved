@@ -1,16 +1,20 @@
 import copy
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from v14.signed_mcp_manifest import FIELD, KEY_ENV, SCHEMA, admitted, catalog_digest, signing_payload
+from v14.signed_mcp_manifest import (FIELD, FILES_FIELD, KEY_ENV, REQUIRE_FILES_ENV, SCHEMA,
+                                     admitted, catalog_digest, guard_files, pinned_files, signing_payload)
 
 
 class SignedManifestTests(unittest.TestCase):
@@ -26,6 +30,133 @@ class SignedManifestTests(unittest.TestCase):
         digest = catalog_digest(rows)
         signature = self.private_key.sign(signing_payload(self.name, self.config, digest))
         self.config[FIELD] = {'schema': SCHEMA, 'catalog_sha256': digest, 'signature': signature.hex()}
+
+    @contextmanager
+    def connection(self):
+        import gateway_v14
+        runtime = gateway_v14.runtime
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'mcp.json'
+            path.write_text(json.dumps({'mcpServers': {self.name: self.config}}), encoding='utf-8')
+            with patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
+                    patch.object(runtime, 'ALLOWED_MCP_SERVERS', {self.name}), patch.object(runtime, 'mcp_sessions', {}), \
+                    patch.dict(runtime.mcp_tool_metadata), patch.object(runtime.gateway_catalogue, 'cache', {}):
+                try:
+                    yield runtime, path
+                finally:
+                    for session in list(runtime.mcp_sessions.values()):
+                        session.close()
+
+    def test_signed_file_inventory_binds_executable_and_script_bytes_before_spawn(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory).resolve() / 'plugin.py'
+            script.write_text(Path(self.config['args'][0]).read_text(), encoding='utf-8')
+            self.config['args'][0] = str(script)
+            self.config[FILES_FIELD] = pinned_files(self.config, [script])
+            self.sign(self.rows)
+            with self.connection() as (runtime, _):
+                session = runtime.get_mcp_session(self.name)
+                script.write_text(script.read_text() + '\n# changed after signing\n', encoding='utf-8')
+                with patch.object(runtime.subprocess, 'Popen') as spawn, self.assertRaises(PermissionError):
+                    session.call('tools/list', {})
+                spawn.assert_not_called()
+                self.assertEqual('NOT_DISPATCHED', session.last_failure['dispatchState'])
+                self.assertIsNone(session.process)
+
+    def test_file_change_revokes_held_session_even_when_size_and_mtime_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory).resolve() / 'plugin.py'
+            script.write_text(Path(self.config['args'][0]).read_text(), encoding='utf-8')
+            self.config['args'][0] = str(script)
+            self.config[FILES_FIELD] = pinned_files(self.config, [script])
+            self.sign(self.rows)
+            with self.connection() as (runtime, _):
+                self.assertTrue(runtime.get_all_mcp_tools(True))
+                session = runtime.get_mcp_session(self.name)
+                params = {'name': 'echo', 'arguments': {}}
+                self.assertEqual('OK', session.call('tools/call', params)['content'][0]['text'])
+                previous = script.stat()
+                script.write_bytes(script.read_bytes().replace(b'OK', b'NO'))
+                os.utime(script, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+                with self.assertRaises(PermissionError):
+                    session.call('tools/call', params)
+                self.assertEqual('NOT_DISPATCHED', session.last_failure['dispatchState'])
+
+    def test_required_file_policy_rejects_legacy_unsigned_and_unbound_inventories(self):
+        with patch.dict(os.environ, {REQUIRE_FILES_ENV: 'true'}):
+            with self.assertRaises(PermissionError):
+                guard_files(self.config)
+            with self.connection() as (runtime, _), self.assertRaises(PermissionError):
+                runtime.get_mcp_session(self.name).call('tools/list', {})
+        files = pinned_files(self.config, [])
+        for value in ({}, {'relative': 'a' * 64}, {next(iter(files)): '0' * 64}):
+            with self.subTest(value=value), self.assertRaises(PermissionError):
+                guard_files(dict(self.config, signedFiles=value))
+        with patch.dict(os.environ, {KEY_ENV: self.public_key}):
+            self.assertFalse(admitted(self.name, dict(self.config, signedFiles=files), self.public_key))
+
+    def test_wire_lock_rechecks_signature_after_revocation_without_dispatch_or_circuit_penalty(self):
+        with self.connection() as (runtime, path):
+            self.assertTrue(runtime.get_all_mcp_tools(True))
+            session = runtime.get_mcp_session(self.name)
+            session.circuit.failures = 2
+            lock, waiting = session.write_lock, threading.Event()
+            lock.acquire()
+            class ObservedLock:
+                def __enter__(self):
+                    waiting.set()
+                    lock.acquire()
+                def __exit__(self, *args):
+                    lock.release()
+            session.write_lock = ObservedLock()
+            with ThreadPoolExecutor(max_workers=1) as executor, patch.object(session, '_wait_for_response') as read:
+                future = executor.submit(session.call, 'tools/call', {'name': 'echo'}, absolute_timeout=5)
+                try:
+                    self.assertTrue(waiting.wait(2))
+                    path.write_text(json.dumps({'mcpServers': {}}), encoding='utf-8')
+                finally:
+                    lock.release()
+                with self.assertRaises(PermissionError):
+                    future.result(timeout=5)
+            read.assert_not_called()
+            self.assertEqual('NOT_DISPATCHED', session.last_outcome['dispatchState'])
+            self.assertEqual(2, session.circuit.snapshot()['consecutiveFailures'])
+
+    def test_revocation_during_response_withholds_data_and_retains_dispatched_identity(self):
+        with self.connection() as (runtime, path):
+            self.assertTrue(runtime.get_all_mcp_tools(True))
+            session = runtime.get_mcp_session(self.name)
+            original = session._wait_for_response
+            def revoke_after_response(*args, **kwargs):
+                result = original(*args, **kwargs)
+                path.write_text(json.dumps({'mcpServers': {}}), encoding='utf-8')
+                return result
+            prior_calls = session.calls
+            with patch.object(session, '_wait_for_response', side_effect=revoke_after_response), \
+                    self.assertRaises(PermissionError):
+                session.call('tools/call', {'name': 'echo'})
+            self.assertEqual(prior_calls + 1, session.calls)
+            self.assertEqual('RESPONDED', session.last_outcome['dispatchState'])
+            self.assertEqual('WITHHELD_AUTHORITY_CHANGED', session.last_failure['outcome'])
+            self.assertFalse(session.last_failure['automaticReplay'])
+            self.assertEqual(0, session.circuit.snapshot()['consecutiveFailures'])
+
+    def test_cli_pins_reviewed_files_under_the_same_configuration_signature(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'config').write_text(json.dumps({'mcpServers': {self.name: self.config}}), encoding='utf-8')
+            (root / 'tools').write_text(json.dumps(self.rows), encoding='utf-8')
+            (root / 'key').write_bytes(self.private_key.private_bytes(serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+            cli = Path(__file__).resolve().parents[2] / 'scripts/sign_gateway_mcp_manifest.py'
+            result = json.loads(subprocess.check_output([sys.executable, str(cli), '--server', self.name,
+                '--config', str(root / 'config'), '--tools', str(root / 'tools'), '--key', str(root / 'key'),
+                '--pin-file', self.config['args'][0]]))
+            self.config.update({key: result[key] for key in (FILES_FIELD, FIELD)})
+            self.assertTrue(admitted(self.name, self.config, self.public_key))
+            guard_files(self.config)
+            self.assertIn(str(Path(sys.executable).resolve()), self.config[FILES_FIELD])
+            self.assertIn(str(Path(self.config['args'][0]).resolve()), self.config[FILES_FIELD])
 
     def test_signatures_bind_name_configuration_and_catalog_to_host_key(self):
         self.assertTrue(admitted(self.name, self.config, self.public_key))

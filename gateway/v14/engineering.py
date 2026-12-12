@@ -63,7 +63,7 @@ def original_task(previous, request):
         raise ConversationConflict('Review the current PR and explicitly approve or request changes.')
     if (accepted_scope(original) != accepted_scope(request)
             or any(original.get(k) != request.get(k) for k in (
-                'repository', 'branch', 'base', 'execution_binding_id', 'review_scope_paths', 'draft_repair'))
+                'github_host', 'repository', 'branch', 'base', 'execution_binding_id', 'review_scope_paths', 'draft_repair'))
             or request.get('acceptance') and request['acceptance'] != original.get('acceptance', [])
             or request.get('adopt_pr') and request['adopt_pr'] != original.get('adopt_pr')):
         raise ConversationConflict('The saved task scope changed. Refresh its objective and acceptance requirements.')
@@ -132,10 +132,15 @@ def principal_authorized(config, principal, devices):
 
 
 def validate_request(request):
-    allowed = {'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'review_scope_paths'}
+    allowed = {'github_host', 'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'review_scope_paths'}
     if not isinstance(request, dict) or set(request) - allowed:
         raise ValueError('Unsupported engineering request fields')
     result = dict(request)
+    if 'github_host' in result:
+        from v14.github_origins import GitHubOrigins
+        if not isinstance(result['github_host'], str) or not result['github_host']:
+            raise ValueError('Select one explicit GitHub host')
+        result['github_host'] = GitHubOrigins.from_endpoint(result['github_host']).host
     if 'review_scope_paths' in result:
         from v14.engineering_backend import safe_path
         paths = result['review_scope_paths']
@@ -478,7 +483,7 @@ class EngineeringStore:
             self.assert_claim(recovery_of)
             if (recovery_of['principal'] != principal or
                     any(recovery_of['request'].get(key) != request.get(key)
-                        for key in ('repository', 'base', 'execution_binding_id'))):
+                        for key in ('github_host', 'repository', 'base', 'execution_binding_id'))):
                 raise ValueError('Recovery cannot change repository, owner or execution authority')
             existing = self.recovery_for(recovery_of)
         else:
@@ -590,7 +595,7 @@ class EngineeringStore:
                 db.execute("UPDATE engineering_jobs SET state='CANCELLED',revision=revision+1,data=? WHERE id=? AND revision=? AND lease IS NULL", (json.dumps(previous), previous_id, previous['revision']))
                 self.event(db, previous, 'CANCELLED', previous['revision'] + 1, now)
                 self.conversations.engineering_projection(db, previous, 'CANCELLED')
-            conversation_binding = {key: request.get(key) for key in ('profile_id', 'profile_name', 'model', 'repository', 'branch', 'base', 'source_sha')}
+            conversation_binding = {key: request.get(key) for key in ('profile_id', 'profile_name', 'model', 'github_host', 'repository', 'branch', 'base', 'source_sha')}
             conversation_binding.update(source_branch=request.get('source_branch', request['branch']), working_branch=request['branch'],
                                         execution_binding=binding, execution_mode=request.get('execution_mode', 'standard'),
                                         context_variant=request.get('context_variant', 'TASK'),
@@ -613,7 +618,7 @@ class EngineeringStore:
             previous = self.get_in_transaction(db, receipt.get('previous_job_id'), principal)
             if previous:
                 job.update(continuation_of=previous['id'], continuation_branch=previous['request']['branch'])
-                same_target = all(previous['request'].get(key) == request.get(key) for key in ('repository', 'branch', 'base'))
+                same_target = all(previous['request'].get(key) == request.get(key) for key in ('github_host', 'repository', 'branch', 'base'))
                 if same_target and previous.get('conversation_id') == receipt['conversation_id'] and previous.get('data', {}).get('actor_id') is not None:
                     job['pr_owner_job_id'] = previous.get('pr_owner_job_id', previous['id'])
                     job['continuation_actor_id'] = previous.get('data', {}).get('actor_id')
@@ -765,7 +770,7 @@ class EngineeringStore:
         if (parent is None or parent['state'] != 'VERIFY' or row[3] is not None
                 or parent['data'].get('post_merge_recovery_job_id') != previous['id']
                 or previous_data.get('merge_sha') or previous_data.get('post_merge_recovery_job_id')
-                or any(previous['request'].get(key) != request.get(key) for key in ('repository', 'branch', 'base'))
+                or any(previous['request'].get(key) != request.get(key) for key in ('github_host', 'repository', 'branch', 'base'))
                 or any(parent['request'][key] != request[key] for key in ('repository', 'base'))
                 or previous['execution_binding'] != successor['execution_binding']
                 or accepted_scope(request) != 'implement'):
@@ -865,7 +870,7 @@ class EngineeringStore:
                         or predecessor.get('superseded_by') != current['id']
                         or predecessor.get('conversation_id') != current.get('conversation_id')
                         or any(predecessor['request'].get(key) != current['request'].get(key)
-                               for key in ('repository', 'branch', 'base'))
+                               for key in ('github_host', 'repository', 'branch', 'base'))
                         or current.get('continuation_branch') != predecessor['request']['branch']
                         or predecessor['data'].get('merge_sha') or predecessor['data'].get('post_merge_recovery_job_id')
                         or current['deadline'] > predecessor['deadline'] or current['steps'] < predecessor['steps']
@@ -878,7 +883,7 @@ class EngineeringStore:
         if (child is None
                 or any(candidate['principal'] != parent['principal']
                        or any(candidate['request'].get(key) != parent['request'].get(key)
-                              for key in ('repository', 'base', 'execution_binding_id'))
+                              for key in ('github_host', 'repository', 'base', 'execution_binding_id'))
                        or candidate.get('execution_binding') != parent.get('execution_binding')
                        or candidate.get('recovery_depth') != parent.get('recovery_depth', 0) + 1
                        for candidate in children.values())
@@ -946,7 +951,7 @@ class EngineeringStore:
                           and source.get('gateway_id') == job.get('gateway_id')
                           and source.get('execution_binding') == job.get('execution_binding')
                           and all(source['request'].get(key) == job['request'].get(key)
-                                  for key in ('repository', 'base', 'execution_binding_id')))
+                                  for key in ('github_host', 'repository', 'base', 'execution_binding_id')))
         if lineage['relation'] == 'RECOVERY':
             relation = (job.get('recovery_of') == source['id']
                         and job.get('recovery_depth') == source.get('recovery_depth', 0) + 1
@@ -1726,7 +1731,11 @@ class EngineeringService:
         if result['ready']:
             access = getattr(self.backend, 'preflight_access', None)
             if callable(access):
-                result['checks'].update(access(value))
+                access_result = access(value)
+                qualification = access_result.pop('github_qualification', None)
+                if qualification is not None:
+                    result['github_qualification'] = qualification
+                result['checks'].update(access_result)
         return result
 
     def admit(self, principal, request):
@@ -1933,6 +1942,8 @@ class EngineeringService:
         graph_ready = journal == 'ready' and graph_configured and not draining
         return {'schema_version': 1, 'ready': journal == 'ready' and configured and worker and not draining, 'graph_ready': graph_ready,
                 'saved_results': journal in {'ready', 'write_failed'},
+                'github_host': getattr(getattr(self.backend, 'origins', None), 'host', 'github.com'),
+                'github_host_protocol': 1,
                 'checks': {'journal': journal, 'host_github_connection': 'configured' if configured else 'missing',
                            'graph_host_github_connection': graph_connection,
                            'worker': 'running' if worker else 'unavailable', 'draining': draining,
@@ -2685,6 +2696,7 @@ def public_job(job):
             'next_action_policy': job['request'].get('next_action_policy', 'LEGACY'),
             'batch_progress': batch_summary(data.get('integration_batch')),
             'cancellation_requested': bool(job.get('cancellation_requested')), 'cancellation_outcome': job.get('cancellation_outcome'),
+            'github_host': job['request'].get('github_host'),
             'id': job['id'], 'job_id': job['id'], 'repository': job['request']['repository'], 'branch': job['request']['branch'],
             'profile_id': job['request'].get('profile_id'), 'profile_name': job['request'].get('profile_name'), 'model': job['request']['model'],
             'source_branch': job['request'].get('source_branch', job['request']['branch']), 'source_sha': job['request'].get('source_sha'),

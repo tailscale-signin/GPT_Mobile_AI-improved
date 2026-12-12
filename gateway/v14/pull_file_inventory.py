@@ -1,4 +1,6 @@
 """Changed-file coverage for a specific PR base/head, including GitHub's 3,000-file REST ceiling."""
+from v14.github_origins import job_token, GitHubOrigins, PUBLIC_GITHUB, require_policy_origin
+
 import io
 import re
 import threading
@@ -26,24 +28,25 @@ def mirror_inventory(backend, job, base, head):
         commit = backend.api(backend.root(job) + '/git/commits/' + sha, job=job)
         if commit.get('sha') != sha:
             raise ValueError('Commit does not match the pinned revision')
-        prepare_source(dict(job, data=dict(job['data'], head_sha=sha)), backend.token(), commit['tree']['sha'], cancel)
+        prepare_source(dict(job, data=dict(job['data'], head_sha=sha)), job_token(backend, job), commit['tree']['sha'], cancel)
     return pinned_mirror_diff(backend, job, base, head, mirror)
 
 
 def pinned_mirror_diff(backend, job, base, head, mirror):
     """Read only existing exact objects, with no network or mutable-ref fallback."""
     return pinned_mirror_diff_with_cancel(
-        job['request']['repository'], base, head, mirror, backend.cancellation(job), job['deadline'])
+        job['request']['repository'], base, head, mirror, backend.cancellation(job), job['deadline'],
+        origins=GitHubOrigins.from_endpoint(job['request'].get('github_host')))
 
 
-def pinned_mirror_diff_with_cancel(repository, base, head, mirror, cancel, deadline):
+def pinned_mirror_diff_with_cancel(repository, base, head, mirror, cancel, deadline, *, origins=PUBLIC_GITHUB):
     """Compare exact approved objects without requiring an engineering-job adapter."""
     if not all(isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{40}', sha) for sha in (base, head)):
         raise ValueError('Cannot compare unpinned revisions')
     git = executable('git')
     output = io.BytesIO()
     with preparation_lock(mirror, cancel), cancellation_scope(cancel, deadline):
-        check_mirror(git, repository_name(repository), mirror, cancel=cancel)
+        check_mirror(git, repository_name(repository), mirror, cancel=cancel, **({'origins': origins} if origins.enterprise else {}))
         prefix = git_prefix(git) + ['-c', 'protocol.https.allow=never', '--no-replace-objects',
                                    '--git-dir=' + str(mirror)]
         shallow = run_bounded(prefix + ['rev-parse', '--is-shallow-repository'], mirror.parent, 10, maximum=4096)
@@ -125,9 +128,12 @@ def collect_public_inventory(backend, request, root):
     source = 'GITHUB_PR_FILES'
     if reason:
         try:
-            _, mirror, _, _, _ = load_policy(request['repository'])
+            policy, mirror, _, _, _ = load_policy(request['repository'])
+            require_policy_origin(policy, request)
+            origins = GitHubOrigins.from_endpoint(request.get('github_host'))
             exact = pinned_mirror_diff_with_cancel(
-                request['repository'], base, head, mirror, threading.Event(), time.time() + 180)
+                request['repository'], base, head, mirror, threading.Event(), time.time() + 180,
+                **({'origins': origins} if origins.enterprise else {}))
         except (ValueError, FileNotFoundError, TimeoutError):
             exact = None
         if exact is not None and len(exact) == expected and all(

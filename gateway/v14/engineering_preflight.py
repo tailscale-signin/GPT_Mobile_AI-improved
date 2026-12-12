@@ -123,7 +123,7 @@ def preflight(request, *, runner=None):
     result = {'schema': 'github.engineering-admission.v1', 'ready': False, 'blockers': [],
               'checks': {}, 'acceptance': request.get('acceptance', []),
               'objective_sha256': hashlib.sha256(request['objective'].encode()).hexdigest(),
-              'source_sha': request.get('source_sha'), 'execution_owner': 'NOT_ADMITTED',
+              'source_sha': request.get('source_sha'), 'github_host': request.get('github_host'), 'execution_owner': 'NOT_ADMITTED',
               'acceptance_source': 'REQUEST', 'coverage_scope': 'Only the listed requirements and mapped behavior tests; model prose and green CI alone are not acceptance evidence.'}
 
     def block(dependency, code, message, recovery):
@@ -143,6 +143,8 @@ def preflight(request, *, runner=None):
         return result
     try:
         policy, mirror, image, commands, coverage = load_policy(request['repository'])
+        from v14.github_origins import require_policy_origin
+        require_policy_origin(policy, request)
     except (OSError, ValueError, KeyError, TypeError) as failure:
         result['validation_policy_state'] = (
             failure.state if isinstance(failure, ValidationPolicyError) else

@@ -49,7 +49,24 @@ server_config[FIELD] = {"schema": SCHEMA, "catalog_sha256": digest, "signature":
 
 The operator CLI can create this manifest from a reviewed JSON array of complete tool definitions. Run `python scripts/sign_gateway_mcp_manifest.py --server NAME --config mcp_config.json --tools reviewed-tools.json --key operator.pem` from the checkout. Add `--encrypted` for a passphrase-protected key. The command prints the public key and signed manifest. Verify the public key through the operator's trusted channel.
 
+For a locally installed plugin, use an absolute `command` and add `--pin-command`
+or repeated `--pin-file PATH` arguments for the reviewed entry script and package
+files. The CLI returns `signedFiles` alongside `signedManifest`; copy both into
+the same server entry. The signature covers the exact executable/file inventory.
+Set `GATEWAY_MCP_REQUIRE_SIGNED_FILES=true` on the host to require that inventory
+for every external MCP connection. Gateway verifies the command and explicit
+files before process creation and physical protocol writes. Changed, missing,
+unreadable, replaced or oversized files prevent dispatch. These checks cover the
+listed files; dependencies outside the inventory, in-memory integrity and races
+by a privileged host administrator remain installation responsibilities.
+
 Save the resulting server entry under its signed name in `mcpServers`. Gateway checks the name and configuration on load, compares the complete paginated tool list with the signed digest before exposing tools, and checks the verified catalog on dispatch. Changing the command, configuration, tool description or input schema requires a new signature. The signature covers the configured launch command and advertised capabilities. Executable distribution and binary verification have their own trust requirements.
+
+Signature and catalog admission are checked again inside the actual protocol
+writer lock. Revocation while waiting therefore prevents transmission. If a
+manifest is revoked while an operation is already executing, its response is
+withheld and the original operation remains recorded as dispatched; the check
+does not grant a retry or claim that external work was cancelled.
 
 Bounded context, explicit failover, output caps, cancellation, durable recovery, progress events and delegation diagnostics remain available. This server is optional; Android's local memory has no gateway dependency.
 

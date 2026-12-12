@@ -10,9 +10,11 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobPollCoordinator
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadConnectionAttempt
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySurfacePolicy
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayClientExchange
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayJobObservationIdentity
+import dev.chungjungsoo.gptmobile.data.network.gateway.withConnection
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
@@ -78,6 +80,7 @@ class GatewayJobClient internal constructor(
     private suspend fun read(config: ProviderRequestConfig, path: String, maxBytes: Int = 2_000_000): String {
         val diagnostic = GatewayClientDiagnostics.withHeaders(config, model = "", knownGateway = true)
         val endpoint = config.buildEndpoint("gateway/$path")
+        val connection = GatewayReadConnectionAttempt(endpoint, evictIdleConnections)
         val surface = surface(path)
         val authority = pairedIdentity(config)?.let { "${GatewaySurfacePolicy.identity(config)}|$it" } ?: GatewaySurfacePolicy.identity(config)
         if (surface == GatewayAdmissionSurface.CAPABILITIES) {
@@ -89,56 +92,59 @@ class GatewayJobClient internal constructor(
         return try {
             // One retry owner and one total deadline, for these GETs only.
             withTimeout(deadline) {
-                LocalEndpointConnectionPolicy.probe(endpoint, evictIdleConnections) {
+                LocalEndpointConnectionPolicy.probeResolved({ connection.selectedEndpoint }, connection::evictIdleConnections) {
                     gatewayClientExchange(diagnostic, diagnosticRoute(surface), safeRead = true) { headers ->
                         val paired = pairedRequests?.prepare(config, "GET", "/gateway/$path")
-                        (paired?.http ?: http).prepareRequest(paired?.endpoint ?: endpoint) {
-                            method = HttpMethod.Get
-                            (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                            (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
-                            if (LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
-                            timeout {
-                                connectTimeoutMillis = 10_000
-                                requestTimeoutMillis = deadline
-                                socketTimeoutMillis = 30_000
-                            }
-                        }.execute { response ->
-                            GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                            if (surface == GatewayAdmissionSurface.CAPABILITIES) {
-                                GatewaySurfacePolicy.shared.observe(authority, GatewaySurfacePolicy.Surface.CAPABILITIES, response.status.value)
-                            }
-                            if (!response.status.isSuccess()) {
-                                val directModelServer = response.headers[HttpHeaders.Server]?.substringBefore('/')?.equals("llama.cpp", ignoreCase = true) == true &&
-                                    response.headers["X-Gateway-Instance-ID"].isNullOrBlank() &&
-                                    GatewayClientDiagnostics.runtimeEpoch(config) == "unobserved"
-                                val code = gatewayAdmissionWireCode(response.headers["X-Gateway-Admission-Error"], response.status.value, surface, directModelServer)
-                                val body = if (code == null) {
-                                    try {
-                                        response.boundedMetadata(16 * 1024)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        // An HTTP rejection remains confirmed even if its optional body is invalid or incomplete.
+                        paired.withConnection {
+                            connection.select(paired)
+                            (paired?.http ?: http).prepareRequest(paired?.endpoint ?: endpoint) {
+                                method = HttpMethod.Get
+                                (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                                (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
+                                if (LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                                timeout {
+                                    connectTimeoutMillis = 10_000
+                                    requestTimeoutMillis = deadline
+                                    socketTimeoutMillis = 30_000
+                                }
+                            }.execute { response ->
+                                GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                                if (surface == GatewayAdmissionSurface.CAPABILITIES) {
+                                    GatewaySurfacePolicy.shared.observe(authority, GatewaySurfacePolicy.Surface.CAPABILITIES, response.status.value)
+                                }
+                                if (!response.status.isSuccess()) {
+                                    val directModelServer = response.headers[HttpHeaders.Server]?.substringBefore('/')?.equals("llama.cpp", ignoreCase = true) == true &&
+                                        response.headers["X-Gateway-Instance-ID"].isNullOrBlank() &&
+                                        GatewayClientDiagnostics.runtimeEpoch(config) == "unobserved"
+                                    val code = gatewayAdmissionWireCode(response.headers["X-Gateway-Admission-Error"], response.status.value, surface, directModelServer)
+                                    val body = if (code == null) {
+                                        try {
+                                            response.boundedMetadata(16 * 1024)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            // An HTTP rejection remains confirmed even if its optional body is invalid or incomplete.
+                                            null
+                                        }
+                                    } else {
                                         null
                                     }
-                                } else {
-                                    null
+                                    val failure = gatewayAdmissionFailure(response.status.value, surface, code, body, directModelServer)
+                                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
+                                        "Gateway",
+                                        "ADMISSION_READ · phase=${failure.phase} · surface=$surface · method=GET · responseHeadersReceived=true · httpStatus=${failure.httpStatus} · responseService=${if (directModelServer) "LLAMA_CPP" else "UNVERIFIED"} · code=${failure.wireCode ?: failure.reason.name} · codeSource=${if (failure.wireCode == null) "HTTP_STATUS" else "GATEWAY"} · dependentDispatch=${failure.dispatchState}",
+                                        "W"
+                                    )
+                                    throw failure
                                 }
-                                val failure = gatewayAdmissionFailure(response.status.value, surface, code, body, directModelServer)
-                                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
-                                    "Gateway",
-                                    "ADMISSION_READ · phase=${failure.phase} · surface=$surface · method=GET · responseHeadersReceived=true · httpStatus=${failure.httpStatus} · responseService=${if (directModelServer) "LLAMA_CPP" else "UNVERIFIED"} · code=${failure.wireCode ?: failure.reason.name} · codeSource=${if (failure.wireCode == null) "HTTP_STATUS" else "GATEWAY"} · dependentDispatch=${failure.dispatchState}",
-                                    "W"
-                                )
-                                throw failure
-                            }
-                            if (response.status.value != 200) throw GatewayAdmissionException(GatewayAdmissionReason.INVALID_RESPONSE, response.status.value, null, surface)
-                            try {
-                                response.boundedMetadata(maxBytes)
-                            } catch (oversized: IllegalStateException) {
-                                if (oversized.message != "Catalog response exceeds its size limit.") throw oversized
-                                if (maxBytes > 2_000_000) throw GatewayTranscriptTooLarge()
-                                throw GatewayAdmissionException(GatewayAdmissionReason.INVALID_RESPONSE, response.status.value, null, surface)
+                                if (response.status.value != 200) throw GatewayAdmissionException(GatewayAdmissionReason.INVALID_RESPONSE, response.status.value, null, surface)
+                                try {
+                                    response.boundedMetadata(maxBytes)
+                                } catch (oversized: IllegalStateException) {
+                                    if (oversized.message != "Catalog response exceeds its size limit.") throw oversized
+                                    if (maxBytes > 2_000_000) throw GatewayTranscriptTooLarge()
+                                    throw GatewayAdmissionException(GatewayAdmissionReason.INVALID_RESPONSE, response.status.value, null, surface)
+                                }
                             }
                         }
                     }

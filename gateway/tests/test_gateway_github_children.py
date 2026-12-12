@@ -1,5 +1,6 @@
 """Verify parent-scoped inspection through the real workspace and artifact store."""
 import unittest
+from unittest.mock import Mock
 
 import test_gateway_github_surface as fixtures
 from v14.engineering_backend import is_graphql_read
@@ -125,6 +126,20 @@ class WorkspaceChildrenTests(unittest.TestCase):
             self.assertEqual(result['rest_version'], options['headers']['X-GitHub-Api-Version'])
             if method != 'GET':
                 self.assertTrue(is_graphql_read('/graphql', method, options['json']))
+
+    def test_workflow_and_each_retained_step_use_the_original_job_credential_owner(self):
+        self.backend.job_token = Mock(return_value='synthetic-selected-credential')
+        self.backend.transport_token = Mock(return_value='synthetic-selected-credential')
+        self.backend.token = Mock(side_effect=AssertionError('Unscoped credential accessor must not run'))
+        self.metadata['has_issues'] = True
+        self.documents = [fixtures.response(['2022-11-28', '2026-03-10']),
+                          fixtures.response([dict(id=1, number=1)]), fixtures.response([]),
+                          fixtures.response(self.graph([], parent=8))]
+        result = self.execute('workflow', workflow='issue_review', issue_number=8)
+        self.assertTrue(result['pagination_complete'])
+        self.assertTrue(self.backend.job_token.call_count > 3)
+        self.assertTrue(all(call.args[0] is self.job for call in self.backend.job_token.call_args_list))
+        self.backend.token.assert_not_called()
 
     def test_workflow_rejects_missing_versions_disabled_features_and_injected_steps(self):
         with self.assertRaises(ValueError):

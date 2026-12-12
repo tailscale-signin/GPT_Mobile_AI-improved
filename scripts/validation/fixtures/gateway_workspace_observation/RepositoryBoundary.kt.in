@@ -4,6 +4,10 @@ import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
 import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteScope
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -11,7 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Marked methods are exact production slices. HTTP, configuration and Room are declared ports. */
-data class ProviderRequestConfig(val connectionRevision: String)
+data class ProviderRequestConfig(val connectionRevision: String, val gatewayReadRoute: GatewayReadRouteSelection? = null)
 data class WorkspaceHostIdentity(val gatewayId: String, val principalId: String)
 data class WorkspaceHostCommandReceipt(val commandId: String, val jobId: String, val conversationId: String, val gatewayId: String, val principalId: String, val jobKind: String = "engineering")
 data class WorkspaceHostCapability(val conversationSync: Boolean = true)
@@ -34,12 +38,27 @@ class WorkspaceHostClient(var board: GatewayAgentWorkspace) {
     var reads = 0
     var onRead: () -> Unit = {}
     var onGet: () -> Unit = {}
+    var onPrepareRoute: () -> Unit = {}
+    var readRouteAvailable = true
+    val observedReadConfigs = mutableListOf<ProviderRequestConfig>()
+    val routes = listOf(GatewayQualifiedReadRoute("a".repeat(32), "b".repeat(32), "https://alternate.example:9443", "c".repeat(64), board.gatewayId, board.principalId, "owner", 1, Long.MAX_VALUE))
+    suspend fun qualifiedReadRoutes(config: ProviderRequestConfig) = routes
+    suspend fun requireReadHandoff(config: ProviderRequestConfig) {
+        if (config.gatewayReadRoute != null) check(readRouteAvailable) { "Selected route removed" }
+    }
+    suspend fun prepareReadHandoff(config: ProviderRequestConfig, scope: GatewayReadRouteScope, routeId: String, revision: Int, cursor: Int): GatewayReadRouteHandoff {
+        onPrepareRoute()
+        check(readRouteAvailable)
+        val route = routes.single { it.id == routeId }
+        return GatewayReadRouteHandoff(GatewayReadRouteSelection("d".repeat(32), route.id, route.qualificationId, route.endpoint, "https://original.example:9443", route.authoritySha256, scope, System.currentTimeMillis(), revision, cursor))
+    }
     suspend fun principal(config: ProviderRequestConfig, requireReady: Boolean, forceRefresh: Boolean = false): String {
         principalFailure?.let { throw it }
         return principal
     }
     suspend fun get(config: ProviderRequestConfig, jobId: String, revision: Int): GatewayEngineeringJob {
         jobReads++
+        observedReadConfigs += config
         onGet()
         jobFailure?.let { throw it }
         val next = if (pages.isEmpty()) job else pages.removeFirst()
@@ -59,10 +78,11 @@ class WorkspaceHostClient(var board: GatewayAgentWorkspace) {
 }
 class WorkspaceHostHistory(var observed: WorkspaceHostIdentity) {
     var receipt: WorkspaceHostCommandReceipt? = null
+    val observedCommands = mutableListOf<String>()
     suspend fun identity(config: ProviderRequestConfig) = observed
     suspend fun observeIdentity(config: ProviderRequestConfig) = observed
-    suspend fun command(config: ProviderRequestConfig, requestId: String) = receipt
-    suspend fun observeCommand(config: ProviderRequestConfig, requestId: String) = receipt
+    suspend fun command(config: ProviderRequestConfig, requestId: String) = receipt.also { observedCommands += requestId }
+    suspend fun observeCommand(config: ProviderRequestConfig, requestId: String) = receipt.also { observedCommands += requestId }
 }
 class WorkspaceHostConversation {
     var permitted = true
@@ -96,9 +116,9 @@ class GatewayEngineeringRepository(
     init {
         store.retained?.job?.let { client.job = it }
     }
-    private suspend fun config(binding: GatewayEngineeringBinding): ProviderRequestConfig {
+    private suspend fun config(binding: GatewayEngineeringBinding, includeReadRoute: Boolean = true): ProviderRequestConfig {
         conversations.requireUnprotectedConversation(binding.chatId)
-        return ProviderRequestConfig(configurationRevision)
+        return ProviderRequestConfig(configurationRevision, if (includeReadRoute) binding.readRouteSelection() else null).also { client.requireReadHandoff(it) }
     }
     private suspend fun save(binding: GatewayEngineeringBinding) = store.save(binding)
     internal suspend fun automaticPoll(requestId: String, maxPages: Int = 2) = poll(requestId, false, maxPages, automatic = true)

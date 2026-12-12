@@ -296,7 +296,8 @@ internal data class GatewayControlBinding(
     val pending: GatewayControlCommand? = null,
     val snapshot: GatewayControlSnapshot? = null,
     val lastConfirmedAtMillis: Long? = null,
-    val connectedAccount: Boolean = false
+    val connectedAccount: Boolean = false,
+    val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList()
 )
 
 @Serializable
@@ -327,7 +328,9 @@ internal data class GatewayControlState(
     val deviceFingerprint: String? = null,
     val targetEndpoint: String? = null,
     val revocationPending: Boolean = false,
-    val pendingCommand: GatewayControlCommand? = null
+    val pendingCommand: GatewayControlCommand? = null,
+    val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList(),
+    val readRouteRegistrationAllowed: Boolean = false
 ) {
     val writable: Boolean get() = phase == GatewayControlPhase.LIVE && snapshot?.role == "owner" && !revocationPending
 }

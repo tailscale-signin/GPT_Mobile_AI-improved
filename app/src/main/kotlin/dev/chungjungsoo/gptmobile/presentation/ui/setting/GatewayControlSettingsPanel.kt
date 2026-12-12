@@ -306,6 +306,22 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     }
     if (snapshot != null && state.phase !in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.PAIRING)) {
         Text("${if (snapshot.role == "owner") "Connected owner" else "Viewer"} · Revision ${snapshot.revision} · ${snapshot.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
+        if (state.readRouteRegistrationAllowed) {
+            var readAddress by remember(profile.uid) { mutableStateOf("") }
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Other addresses for saved-task reads", style = MaterialTheme.typography.titleMedium)
+                    Text("Verify another HTTPS address for this paired PC. You can then choose it from a saved task. The task keeps its original account and execution owner.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(readAddress, { if (it.length <= 2048) readAddress = it }, label = { Text("Alternate HTTPS address") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("gateway_read_route_address"))
+                    OutlinedButton(onClick = { model.qualifyReadRoute(profile, readAddress) }, enabled = !busy && readAddress.isNotBlank()) { Text("Verify address") }
+                    state.qualifiedReadRoutes.forEach { route ->
+                        Text(route.endpoint, style = MaterialTheme.typography.bodySmall)
+                        Text("Verified until ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(route.expiresAtMillis))}", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { model.removeReadRoute(profile, route.id) }, enabled = !busy) { Text("Remove address") }
+                    }
+                }
+            }
+        }
         snapshot.updates?.let { update ->
             OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

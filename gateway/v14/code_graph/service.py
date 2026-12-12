@@ -23,6 +23,7 @@ from .index_priority import batch_paths
 from .jvm_impact import CompilerEvidence
 from v14.engineering_backend import blob_sha
 from v14.github_api_governor import GitHubApiGovernor
+from v14.github_origins import GitHubOrigins, PUBLIC_GITHUB
 from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
@@ -36,6 +37,8 @@ def validate(request):
         raise ValueError('Unknown graph operation')
     if len(encoded(request).encode()) > 64000:
         raise ValueError('Graph request exceeds its bound')
+    if 'github_host' in request:
+        GitHubOrigins.from_endpoint(request['github_host'])
     repository = request.get('repository', '')
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}', repository) or {'.', '..'} & set(repository.split('/')):
         raise ValueError('Select an explicit repository')
@@ -199,12 +202,25 @@ class GraphService:
             snapshot['index_metrics']['cache_hits'] = snapshot['index_metrics'].get('cache_hits', 0) + reused
         return snapshot
 
+    @property
+    def origins(self):
+        value = getattr(self.backend, 'origins', PUBLIC_GITHUB)
+        return value if isinstance(value, GitHubOrigins) else PUBLIC_GITHUB
+
+    def namespace(self, principal, actor, repository, branch):
+        legacy = scope(principal, actor, repository, branch)
+        return identity('graph-host-v1', self.origins.rest, legacy) if self.origins.enterprise else legacy
+
     def authorize(self, principal, request):
+        self.origins.require_request(request)
+        qualify = getattr(self.backend, "require_host", None)
+        if self.origins.enterprise and callable(qualify):
+            qualify(request)
         root = '/repos/' + request['repository']
         if self.public:
             actor = 'anonymous-public'
             head = self.backend.authorize(root, request['repository'], request['branch'], request['commit_sha'])
-            return 'public:' + scope(principal, actor, request['repository'], request['branch']), root, head, actor
+            return 'public:' + self.namespace(principal, actor, request['repository'], request['branch']), root, head, actor
         # Recheck both identity and repository access before reading any private cache.
         actor = self.backend.api('/user')['id']
         metadata = self.backend.api(root)
@@ -216,7 +232,7 @@ class GraphService:
         if commit.get('sha') != request['commit_sha']:
             raise ValueError('Graph source revision changed')
         head = self.backend.api(root + '/git/ref/heads/' + quote(request['branch'], safe=''))['object']['sha']
-        return scope(principal, actor, request['repository'], request['branch']), root, head, actor
+        return self.namespace(principal, actor, request['repository'], request['branch']), root, head, actor
 
     def reauthorize_rebuild(self, principal, namespace, request, actor):
         if not self.authorized(principal):
@@ -275,6 +291,7 @@ class GraphService:
         snapshot = {'schema_version': SCHEMA_VERSION, 'repository': request['repository'], 'branch': request['branch'],
                     'sha': request['commit_sha'], 'manifest': {}, 'manifest_extractor': EXTRACTOR_VERSION, 'fragments': {},
                     'excluded_files': 0, 'tree_frontier': [],
+                    **({'github_host': self.origins.host} if self.origins.enterprise else {}),
                     'index_metrics': {'cache_hits': 0, 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0}}
         if tree.get('truncated') is False and isinstance(tree.get('tree'), list):
             for item in tree['tree']:
@@ -312,6 +329,7 @@ class GraphService:
         snapshot = {'schema_version': SCHEMA_VERSION, 'repository': request['repository'], 'branch': request['branch'],
                     'sha': request['commit_sha'], 'manifest': {}, 'manifest_extractor': EXTRACTOR_VERSION, 'fragments': {},
                     'excluded_files': 0, 'tree_frontier': [],
+                    **({'github_host': self.origins.host} if self.origins.enterprise else {}),
                     'index_metrics': {'cache_hits': 0, 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0},
                     'derived_rebuild': {'schema_version': 1, 'generation': guard['generation'], 'tree_sha': tree_sha,
                                         'scope': 'DERIVED_GRAPH_FROM_VERIFIED_GIT_SOURCE', 'prior_fragments_reused': False,
@@ -530,6 +548,7 @@ class GraphService:
 
     def execute(self, principal, request, *, expected_scope=None):
         request = validate(request)
+        self.origins.require_request(request)
         if self.public and request['action'] not in PUBLIC_ACTIONS:
             raise PermissionError('This operation requires a connected GitHub account')
         if not isinstance(principal, str) or not principal or principal == 'unowned':
@@ -537,7 +556,8 @@ class GraphService:
         if not self.authorized(principal):
             raise PermissionError('Repository map access was revoked')
         if request['action'] == 'index' and (request.get('background') or request.get('job_action')):
-            return self.index_jobs.handle(principal, request)
+            result = self.index_jobs.handle(principal, request)
+            return dict(result, github_host=self.origins.host) if self.origins.enterprise else result
         if not self.admission.acquire(blocking=False):
             raise TimeoutError('Graph analysis capacity is occupied')
         try:
@@ -549,7 +569,8 @@ class GraphService:
                 context = bind(sync_owner) if callable(bind) else nullcontext()
             try:
                 with context:
-                    return self._execute(principal, request, expected_scope=expected_scope)
+                    result = self._execute(principal, request, expected_scope=expected_scope)
+                    return dict(result, github_host=self.origins.host) if self.origins.enterprise else result
             finally:
                 if sync_owner is not None:
                     sync_owner.end()
@@ -557,6 +578,7 @@ class GraphService:
             self.admission.release()
 
     def _execute(self, principal, request, *, expected_scope=None):
+        self.origins.require_request(request)
         started = time.perf_counter()
         action = request['action']
         if self.public and action == 'pull_inventory' and request.get('result_cursor'):
@@ -836,7 +858,9 @@ class GraphService:
         if request.get('receipt_id'):
             job_id = request.get('job_id', '')
             job = self.store.store.get(job_id, principal)
-            if not job or job['request']['repository'].lower() != snapshot['repository'].lower() or job['request']['branch'] != snapshot['branch']:
+            if (not job or job['request']['repository'].lower() != snapshot['repository'].lower()
+                    or job['request']['branch'] != snapshot['branch']
+                    or GitHubOrigins.from_endpoint(job['request'].get('github_host')) != self.origins):
                 raise PermissionError('Receipt belongs to another repository scope')
             receipt = self.evidence.read(job_id, request['receipt_id']) if self.evidence else None
             if not receipt:
@@ -852,6 +876,7 @@ class GraphService:
         run = payload.get('result', {})
         if (isinstance(run, dict) and payload.get('source') == 'github_api' and payload.get('trusted') is True and
                 payload.get('success') is True and payload.get('method') == 'GET' and
+                GitHubOrigins.from_endpoint(payload.get('github_host')) == GitHubOrigins.from_endpoint(snapshot.get('github_host')) and
                 re.fullmatch('/repos/' + re.escape(snapshot['repository']) + r'/actions/runs/\d+', payload.get('path', '')) and
                 run.get('head_sha') == snapshot['sha'] and run.get('status') == 'completed'):
             status = 'LINKED_WORKFLOW_PASSED' if run.get('conclusion') == 'success' else 'LINKED_WORKFLOW_FAILED'
@@ -864,7 +889,8 @@ class GraphService:
             raise ValueError('Select one to five explicit repository revisions')
         results, signatures, graphs = [], {}, []
         for target in targets:
-            item = validate(dict(target, action='query', query=request.get('query', '')))
+            item = validate(dict(target, action='query', query=request.get('query', ''),
+                                 **({'github_host': request['github_host']} if 'github_host' in request and 'github_host' not in target else {})))
             namespace, _, head, current_actor = self.authorize(principal, item)
             if actor != current_actor:
                 raise PermissionError('GitHub account changed')
@@ -928,7 +954,7 @@ class GraphService:
         def git(*args):
             return subprocess.check_output(['git', '-C', str(directory), *args], timeout=10, text=True, stderr=subprocess.DEVNULL).strip()
         remote = git('remote', 'get-url', 'origin')
-        normalized = remote.removesuffix('.git').removeprefix('https://github.com/').removeprefix('git@github.com:')
+        normalized = remote.removesuffix('.git').removeprefix(self.origins.web + '/').removeprefix('git@' + self.origins.host + ':')
         if normalized.lower() != request['repository'].lower() or git('rev-parse', 'HEAD') != request['commit_sha'] or git('status', '--porcelain'):
             raise ValueError('Graphify checkout must be clean and match the selected repository and commit')
         answer = runtime.mcp_call(server, 'tools/call', {'name': 'query_graph', 'arguments': {
@@ -941,12 +967,14 @@ class GraphService:
     def capture(self, job, phase, output):
         if job['request'].get('memory_mode') == 'SESSION_ONLY' or not job['data'].get('actor_id'):
             return
-        namespace = scope(job['principal'], job['data']['actor_id'], job['request']['repository'], job['request']['branch'])
+        self.origins.require_request(job['request'], job.get('data'))
+        namespace = self.namespace(job['principal'], job['data']['actor_id'], job['request']['repository'], job['request']['branch'])
         if phase == 'READ' and output.get('files'):
             sha = job['data']['head_sha']
             with self.lock:
                 snapshot = self.store.load(namespace, sha) or {'schema_version': SCHEMA_VERSION, 'repository': job['request']['repository'],
                     'branch': job['request']['branch'], 'sha': sha, 'manifest_extractor': EXTRACTOR_VERSION,
+                    **({'github_host': self.origins.host} if self.origins.enterprise else {}),
                     'manifest': {p: v for p, v in output['tree'].items() if permitted(p) and v.get('mode', '100644') in {'100644', '100755'}}, 'fragments': {}}
                 if snapshot.get('derived_rebuild'):
                     # Repair checkpoints accept only their guarded fresh-Git
@@ -974,7 +1002,8 @@ class GraphService:
         if self.cancelled(job):
             raise InterruptedError('Repository context preparation cancelled')
         request = {'action': 'index', 'repository': job['request']['repository'], 'branch': job['request']['branch'],
-                   'commit_sha': job['data']['head_sha'], 'paths': list(paths or [])[:100]}
+                   'commit_sha': job['data']['head_sha'], 'paths': list(paths or [])[:100],
+                   **({'github_host': job['request']['github_host']} if 'github_host' in job['request'] else {})}
         validate(request)
         principal = job['principal']
         if not self.authorized(principal):
@@ -994,7 +1023,7 @@ class GraphService:
                     return namespace, cached.snapshot, provider, 0
             snapshot = self.snapshot(namespace, request, root)
             before = len(snapshot['fragments'])
-            if self.public_service and not snapshot.get('derived_rebuild'):
+            if self.public_service and not self.origins.enterprise and not snapshot.get('derived_rebuild'):
                 metadata = self.backend.api(root)
                 if metadata.get('private') is False and metadata.get('visibility', 'public') == 'public':
                     public_namespace = 'public:' + scope(principal, 'anonymous-public', request['repository'], request['branch'])
@@ -1028,7 +1057,7 @@ class GraphService:
         data, request = job['data'], job['request']
         principal = job['principal']
         binding = {'action': 'query', 'repository': request['repository'], 'branch': request['branch'],
-                   'commit_sha': data['head_sha']}
+                   'commit_sha': data['head_sha'], **({'github_host': request['github_host']} if 'github_host' in request else {})}
         validate(binding)
         if not self.authorized(principal):
             raise PermissionError('Repository map access was revoked')
@@ -1037,7 +1066,8 @@ class GraphService:
             raise PermissionError('GitHub account changed before session graph retrieval')
         tree, files = data['tree'], data.get('files', {})
         snapshot = {'repository': request['repository'], 'branch': request['branch'], 'sha': data['head_sha'],
-                    'manifest': {}, 'fragments': {}, 'session_subset': True}
+                    'manifest': {}, 'fragments': {}, 'session_subset': True,
+                    **({'github_host': self.origins.host} if self.origins.enterprise else {})}
         from v14.task_context import regular
         budget = MAX_SOURCE_BYTES
         requested = list(paths or [])[:100]

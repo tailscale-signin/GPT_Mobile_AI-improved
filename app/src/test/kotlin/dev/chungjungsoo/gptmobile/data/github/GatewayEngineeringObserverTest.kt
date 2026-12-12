@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -118,6 +119,75 @@ class GatewayEngineeringObserverTest {
         observer.synchronize()
         assertTrue(reads.take(4).all { it.first !in first })
         assertEquals(pending.toSet(), attempts.keys)
+    }
+
+    @Test fun stalledInstanceCannotConsumeTheReadSliceOfAnotherRegisteredGateway() = runTest {
+        val jobs = listOf("a-1", "a-2", "b-1", "c-1")
+        val instances = jobs.associateWith { it.substringBefore('-') }
+        val retained = mutableMapOf("b-1" to 7, "c-1" to 11)
+        val observer = GatewayEngineeringObserver(
+            conditions = { decision },
+            pendingRequests = { jobs },
+            select = { ids, limit -> GatewayObserverPolling.select(ids, attempts, limit, instances) },
+            observe = { id, _ ->
+                if (instances[id] == "a") awaitCancellation()
+                retained[id] = requireNotNull(retained[id]) + 1
+            },
+            attempted = { id -> GatewayObserverPolling.record(attempts, id, testScheduler.currentTime) },
+            monotonicMillis = { testScheduler.currentTime }
+        )
+        val result = observer.synchronize()
+        assertEquals(GatewayObservationPolicy.Status.FAILED, result.status)
+        assertEquals(mapOf("b-1" to 8, "c-1" to 12), retained)
+        assertEquals(jobs.toSet(), attempts.keys)
+        assertEquals(16_000L, testScheduler.currentTime)
+    }
+
+    @Test fun manyUnavailableInstancesCannotRenewTheOriginalResourceSlice() = runTest {
+        val observer = GatewayEngineeringObserver(
+            conditions = { decision },
+            pendingRequests = { (1..16).map { "instance-$it" } },
+            select = { ids, limit -> ids.take(limit) },
+            observe = { _, _ -> awaitCancellation() },
+            attempted = { id -> GatewayObserverPolling.record(attempts, id, testScheduler.currentTime) },
+            monotonicMillis = { testScheduler.currentTime }
+        )
+        assertEquals(GatewayObservationPolicy.Status.FAILED, observer.synchronize().status)
+        assertEquals(GatewayObservationPolicy.SLICE_MILLIS, testScheduler.currentTime)
+        assertEquals(6, attempts.size)
+    }
+
+    @Test fun singleSavedRequestRetainsItsWholeConservingReadBudget() = runTest {
+        pending = listOf("original")
+        decision = GatewayObservationPolicy.evaluate(true, true, healthy)
+        var received = false
+        val result = observer { _, _ ->
+            delay(12_000)
+            received = true
+        }.synchronize()
+        assertTrue(received)
+        assertEquals(GatewayObservationPolicy.Status.OBSERVED, result.status)
+        assertEquals(12_000L, testScheduler.currentTime)
+    }
+
+    @Test fun exhaustedReadFailureCannotBecomeDeferredWhenAWorkspaceFollowupIsPending() = runTest {
+        var elapsed = 0L
+        var followedUp = false
+        val observer = GatewayEngineeringObserver(
+            conditions = { decision },
+            pendingRequests = { listOf("original") },
+            select = { ids, limit -> ids.take(limit) },
+            observe = { _, _ ->
+                elapsed = GatewayObservationPolicy.SLICE_MILLIS
+                error("gateway_unavailable")
+            },
+            attempted = {},
+            monotonicMillis = { elapsed }
+        )
+        val result = observer.synchronize(followUp = { followedUp = true })
+        assertEquals(GatewayObservationPolicy.Status.FAILED, result.status)
+        assertEquals("gateway_unavailable", result.failure?.message)
+        assertTrue(!followedUp)
     }
 
     @Test fun severePressureNeverStartsATransfer() = runTest {

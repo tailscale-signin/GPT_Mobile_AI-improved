@@ -64,7 +64,7 @@ class GraphMaintenance:
                 # The map remains usable; watch capacity is explicit and bounded.
                 return
             watch = previous or {'namespace': namespace, 'kind': self.kind, 'principal': principal,
-                                 'request': {key: request[key] for key in ('repository', 'branch', 'commit_sha')},
+                                 'request': {key: request[key] for key in ('github_host', 'repository', 'branch', 'commit_sha') if key in request},
                                  'next_at': now, 'state': 'UPDATING', 'observed_head': head,
                                  'last_checked_at': None, 'failures': 0}
             # An explicit later visit can restore a paused/revoked watch, but it

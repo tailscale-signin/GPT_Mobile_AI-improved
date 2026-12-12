@@ -19,6 +19,7 @@ from desktop.validation_policy import (
     PolicyConflictError, load_policy_snapshot, save_policy_snapshot, validate_policy_fields, validated_policy_bytes,
 )
 from v14.state_lock import StateDirectoryLock
+from v14.github_origins import PUBLIC_GITHUB
 from v14.validation_host import executable, command as host_command, environment as host_environment
 
 DEFAULT_REPOSITORY = 'tailscale-signin/gpt_mobile_ai-improved'
@@ -48,14 +49,14 @@ def cancelled(event):
         raise SetupCancelled('Setup cancelled. The previous validation settings remain selected.')
 
 
-def repository_name(value):
+def repository_name(value, *, origins=PUBLIC_GITHUB):
     if not isinstance(value, str) or len(value) > 300:
         raise ValueError('Repository: enter owner/name or its GitHub HTTPS URL.')
     value = value.strip()
     if value.startswith('https://'):
         parsed = urlsplit(value)
-        if parsed.netloc.lower() != 'github.com' or parsed.query or parsed.fragment:
-            raise ValueError('Repository: use a github.com repository URL without credentials or query parameters.')
+        if parsed.netloc.lower() != origins.host or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError('Repository: use the selected GitHub host without credentials or query parameters.')
         value = parsed.path.strip('/')
     if value.endswith('.git'):
         value = value[:-4]
@@ -372,7 +373,7 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_o
                 process.stdout.close()
 
 
-def git_environment(token=None):
+def git_environment(token=None, *, origins=PUBLIC_GITHUB):
     # Only this Git child receives the PC-selected GitHub credential. Never store it in a URL or policy.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
     env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
@@ -380,7 +381,7 @@ def git_environment(token=None):
         from desktop.github_credentials import token_bytes
         token_bytes(token)
         encoded = base64.b64encode(('x-access-token:' + token).encode('utf-8')).decode('ascii')
-        env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',
+        env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='http.' + origins.web + '/.extraheader',
                    GIT_CONFIG_VALUE_0='Authorization: Basic ' + encoded)
     return env
 
@@ -391,7 +392,7 @@ def git_prefix(git):
             '-c', 'protocol.https.allow=always', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
 
 
-def check_mirror(git, repository, mirror, *, cancel=None):
+def check_mirror(git, repository, mirror, *, cancel=None, origins=PUBLIC_GITHUB):
     mirror_path(str(mirror))
     if not mirror.is_dir():
         raise ValueError('Mirror is missing. Choose Prepare & save to create it.')
@@ -407,7 +408,7 @@ def check_mirror(git, repository, mirror, *, cancel=None):
     if run(prefix + ['rev-parse', '--is-bare-repository'], env=env, cancel=cancel, label='Check bare mirror') != 'true':
         raise ValueError('This is a working checkout, not a bare mirror. Choose a new mirror folder; nothing was overwritten.')
     origin = run(prefix + ['config', '--get-all', 'remote.origin.url'], env=env, cancel=cancel, label='Check mirror origin')
-    if repository_name(origin) != repository:
+    if repository_name(origin, origins=origins) != repository:
         raise ValueError('Mirror belongs to a different repository. Choose its correct folder or a new empty destination.')
     head = run(prefix + ['rev-parse', '--verify', 'HEAD^{commit}'], env=env, cancel=cancel, label='Check mirror commit')
     if not re.fullmatch('[a-f0-9]{40}', head):

@@ -99,9 +99,21 @@ class AgentRuns:
 
     def list(self, job):
         """Only journal observation; safe for a workspace GET projection."""
-        return [self.public(run) for run in self.rows(job)]
+        return [self.projection(job, run) for run in self.rows(job)]
 
     snapshot = list
+
+    def projection(self, job, run):
+        from v14.agent_execution_qualification import qualification
+        records = self.tx(lambda db: db.execute(
+            'SELECT state,payload FROM engineering_agent_operations '
+            'WHERE run_id=? AND job_id=? AND principal=? ORDER BY rowid LIMIT 65',
+            (run['run_id'], job['id'], job['principal'])).fetchall())
+        try:
+            operations = [dict(json.loads(payload), journal_state=state) for state, payload in records]
+        except (TypeError, ValueError):
+            operations = []
+        return dict(self.public(run), execution_qualification=qualification(job, run, operations, self.service.artifacts))
 
     @staticmethod
     def privacy(job):
@@ -491,7 +503,7 @@ class AgentRuns:
             self.save(job, run, state='OUTCOME_UNKNOWN' if operation['state'] == 'DISPATCHED' else 'START_FAILED')
             if operation['state'] != 'DISPATCHED':
                 raise AgentError(getattr(error, 'code', 'AGENT_START_FAILED'), 'The agent did not start. Its typed setup failure was retained.') from None
-        return self.public(run)
+        return self.projection(job, run)
 
     def observed(self, job, run, result):
         state = result.get('state', run['state'])
@@ -536,7 +548,7 @@ class AgentRuns:
             if not run.get('session_id'):
                 tasks = self.service.copilot.list(job['principal'], request_id=run['run_id'])['tasks']
                 if len(tasks) != 1:
-                    return self.public(run)
+                    return self.projection(job, run)
                 self.save(job, run, session_id=tasks[0]['id'])
             status = self.service.copilot.status(job['principal'], run['session_id'])
             state = {'ACCEPTED': 'QUEUED', 'SUBMITTING': 'QUEUED', 'DISPATCHING': 'QUEUED',
@@ -550,14 +562,14 @@ class AgentRuns:
                 result = self.reconcile_cloud(job, run, transport)
                 if result is None:
                     self.save(job, run, state='OUTCOME_UNKNOWN', next_at=self.store.now() + 30)
-                    return self.public(run)
+                    return self.projection(job, run)
             elif not run.get('container') and CATALOG[run['backend']][1] != 'https':
                 # Preparation may have happened before a crash. Its name is
                 # deterministic, but creating/replaying is never a read.
                 located = transport.locate(run)
                 if not located:
                     self.save(job, run, state='RUNTIME_LOST', error_code='AGENT_RUNTIME_LOST')
-                    return self.public(run)
+                    return self.projection(job, run)
                 self.save(job, run, container=located['container'], container_identity=located['container_identity'])
                 result = transport.status(run)
             else:
@@ -566,7 +578,7 @@ class AgentRuns:
                 except AgentError as error:
                     if error.code == 'AGENT_RUNTIME_LOST':
                         self.save(job, run, state='RUNTIME_LOST', error_code=error.code)
-                        return self.public(run)
+                        return self.projection(job, run)
                     raise
             capture_local = (CATALOG[run['backend']][1] != 'https' and result.get('state') == 'COMPLETED'
                              and (not run.get('candidate_raw_ref') or run.get('candidate_capture_binding') !=
@@ -599,7 +611,7 @@ class AgentRuns:
                 record = self.tx(lambda db: db.execute('SELECT payload FROM engineering_agent_operations WHERE operation_id=?', (run['last_operation_id'],)).fetchone())
                 if record:
                     self.complete_operation(job, run, json.loads(record[0]), observed.get('result'))
-        return self.public(run)
+        return self.projection(job, run)
 
     def reconcile_cloud(self, job, run, transport):
         """Bounded read-only correlation; absence never licenses a second POST."""
@@ -701,7 +713,7 @@ class AgentRuns:
                 self.save(job, run, state='OUTCOME_UNKNOWN')
             else:
                 raise AgentError(getattr(error, 'code', 'AGENT_CONTROL_FAILED'), 'The agent control was not dispatched.') from None
-        return self.public(run)
+        return self.projection(job, run)
 
     def local_candidate(self, job, run, result):
         if (run['state'] != 'COMPLETED' or result.get('state') != 'COMPLETED' or result.get('complete') is not True
@@ -808,7 +820,7 @@ class AgentRuns:
         candidate = self.tx(retain)
         job['data'].setdefault('workspace_checks', {})[check_id] = candidate
         self.save(job, run, candidate_status='IMPORTED_UNVALIDATED', candidate_check_id=check_id, artifacts_ref=candidate['candidate_ref'])
-        return dict(self.public(run), candidate=candidate)
+        return dict(self.projection(job, run), candidate=candidate)
 
     @credential_bound
     def compare(self, job, action):
@@ -951,7 +963,7 @@ class AgentRuns:
                     operation = self.complete_operation(job, run, operation, error=error)
             self.save(job, run, state='REMOTE_CONTINUES', detached=True, holding=False, error_code='AGENT_REMOTE_STOP_UNCONFIRMED',
                       operation_state=operation['state'], last_operation_id=operation['operation_id'])
-        return self.public(run)
+        return self.projection(job, run)
 
     def cancel_all(self, job):
         results = []

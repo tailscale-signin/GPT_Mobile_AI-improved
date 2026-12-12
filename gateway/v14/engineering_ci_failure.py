@@ -140,14 +140,14 @@ def equivalent_failures(items):
     return [group for group in groups.values() if len({job['run_id'] for job in group['jobs']}) > 1]
 
 
-def linked_jobs(repository, checks):
+def linked_jobs(repository, checks, *, host='github.com'):
     linked = {}
     for check in checks:
         url = check.get('detailsUrl')
         if not isinstance(url, str):
             continue
         target = urlsplit(url)
-        if target.scheme != 'https' or target.netloc != 'github.com':
+        if target.scheme != 'https' or target.netloc != host:
             continue
         match = re.fullmatch('/' + re.escape(repository) + r'/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)/?', target.path, re.I)
         if match:
@@ -158,7 +158,8 @@ def linked_jobs(repository, checks):
 def collect(backend, job, checks):
     root = backend.root(job)
     request, head = job['request'], job['data']['head_sha']
-    linked = linked_jobs(request['repository'], checks)
+    from v14.github_origins import GitHubOrigins
+    linked = linked_jobs(request['repository'], checks, host=GitHubOrigins.from_endpoint(request.get('github_host')).host)
     if linked:
         runs = [backend.api(root + '/actions/runs/' + str(run_id), job=job) for run_id in sorted(linked)[:5]]
     else:

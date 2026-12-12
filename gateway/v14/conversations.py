@@ -409,7 +409,7 @@ class Conversations:
         if row:
             row = dict(row)
             saved_binding = json.loads(row['binding'])
-            if any(saved_binding.get(key) != binding.get(key) for key in ('profile_id', 'model', 'repository', 'branch', 'base', 'source_branch', 'source_sha', 'working_branch')):
+            if any(saved_binding.get(key) != binding.get(key) for key in ('profile_id', 'model', 'github_host', 'repository', 'branch', 'base', 'source_branch', 'source_sha', 'working_branch')):
                 raise ConversationConflict('The original conversation profile, model or repository binding changed')
             if saved_binding.get('execution_binding') is not None and saved_binding['execution_binding'] != binding.get('execution_binding'):
                 raise ConversationConflict('The original selected execution binding changed')

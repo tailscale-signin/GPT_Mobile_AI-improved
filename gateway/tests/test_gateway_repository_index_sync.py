@@ -73,6 +73,29 @@ class RepositoryIndexSyncTests(unittest.TestCase):
         self.assertEqual(original, self.service.store.load(self.namespace(), original)['sha'])
         self.assertEqual(self.head, self.service.store.load(self.namespace(), self.head)['sha'])
 
+    def test_enterprise_watch_keeps_host_through_restart_branch_advance_and_saved_job(self):
+        from v14.github_origins import GitHubOrigins
+        origins = GitHubOrigins.from_endpoint('git.example.test')
+        self.backend.origins = origins
+        self.request['github_host'] = origins.host
+        original = self.head
+        self.prepare()
+        namespace = self.namespace()
+        self.head = 'b' * 40
+        restored = GraphMaintenance(self.service, now=lambda: self.clock)
+        self.assertTrue(restored.tick())
+        queued = self.jobs._take()
+        self.assertEqual(origins.host, queued['request']['github_host'])
+        self.assertEqual(self.head, queued['request']['commit_sha'])
+        self.jobs._step(queued)
+        for revision in (original, self.head):
+            snapshot = self.service.store.load(namespace, revision)
+            self.assertEqual(origins.host, snapshot['github_host'])
+        self.backend.origins = GitHubOrigins.from_endpoint('other.test')
+        self.clock += 90
+        self.assertTrue(restored.tick())
+        self.assertEqual('ACCESS_REVOKED', restored.status(namespace)['state'])
+
     def test_unchanged_poll_reuses_snapshot_and_respects_active_interval(self):
         self.prepare()
         reads = self.blob_reads

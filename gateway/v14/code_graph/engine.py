@@ -11,6 +11,8 @@ import math
 import zlib
 from urllib.parse import quote
 
+from v14.github_origins import GitHubOrigins
+
 from v14.engineering_crypto import EngineeringCipher
 from . import SCHEMA_VERSION, EXTRACTOR_VERSION
 from .extract import identity
@@ -377,6 +379,7 @@ def snapshot_metadata(snapshot):
             values[0] += 1
             values[1] += int(path in snapshot['fragments'])
     return {'schema_version': SCHEMA_VERSION, 'repository': snapshot['repository'], 'branch': snapshot['branch'],
+            **({'github_host': snapshot['github_host']} if 'github_host' in snapshot else {}),
             'commit_sha': snapshot['sha'], 'expected_files': len(snapshot['manifest']),
             'processed_files': len(snapshot['fragments']), 'file_statuses': dict(counts), 'pending_files': pending,
             'complete': complete, 'processing_complete': discovered and not pending, 'coverage_complete': complete,
@@ -400,6 +403,8 @@ def snapshot_fingerprint(snapshot):
     fingerprint = identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('manifest_extractor'), snapshot.get('tree_frontier', []),
                     [(p, snapshot['manifest'][p]['sha'], f.get('version'), f['status'], len(f['nodes']), len(f['references']))
                      for p, f in sorted(snapshot['fragments'].items())])
+    if 'github_host' in snapshot:
+        fingerprint = identity(fingerprint, GitHubOrigins.from_endpoint(snapshot['github_host']).host)
     return identity(fingerprint, snapshot['derived_rebuild']['generation']) if snapshot.get('derived_rebuild') else fingerprint
 
 
@@ -456,7 +461,7 @@ class Graph:
             for original in fragment['nodes']:
                 node = dict(original, path=path, repository=snapshot['repository'], commit_sha=snapshot['sha'],
                             blob_sha=snapshot['manifest'][path]['sha'], parser=fragment.get('parser', 'unknown'))
-                node['url'] = 'https://github.com/' + snapshot['repository'] + '/blob/' + snapshot['sha'] + '/' + quote(path, safe='/') + '#L' + str(node['line'])
+                node['url'] = GitHubOrigins.from_endpoint(snapshot.get('github_host')).web + '/' + snapshot['repository'] + '/blob/' + snapshot['sha'] + '/' + quote(path, safe='/') + '#L' + str(node['line'])
                 self.nodes[node['id']] = node
                 by_name[node['name']].append(node)
                 for label in {node['name'], node['qualified'], path}:

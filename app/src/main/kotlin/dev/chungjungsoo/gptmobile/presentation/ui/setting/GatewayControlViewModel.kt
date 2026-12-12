@@ -307,6 +307,8 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
     }
 
     fun updateGateway(profile: PlatformV2, target: String? = null) = run(profile) { repository.updateGateway(it, target) }
+    fun qualifyReadRoute(profile: PlatformV2, address: String) = run(profile) { repository.qualifyReadRoute(it, address) }
+    fun removeReadRoute(profile: PlatformV2, routeId: String) = run(profile) { repository.removeReadRoute(it, routeId) }
     fun pair(profile: PlatformV2, link: String) = run(profile) {
         repository.pair(it, link)
         selectConnectedGateway(it)

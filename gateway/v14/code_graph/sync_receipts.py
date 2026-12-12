@@ -43,7 +43,7 @@ def public_owner_identity(principal, request):
 
 
 def identity_request(identity):
-    for field in ('sync_index_request_id', 'public_request_id'):
+    for field in ('sync_index_request_id', 'public_request_id', 'provider_request_id'):
         if field in identity:
             return field, identity[field]
     raise ValueError('Synchronous request identity has no request id')
@@ -65,9 +65,9 @@ class SynchronousGraphRequestObserver:
         self.receipts.end(self.identity, self.lease_owner)
 
     @contextmanager
-    def context(self, role, path):
+    def context(self, role, path, *, method='GET'):
         request_id = 'ghr_' + uuid.uuid4().hex
-        self.started(request_id, method='GET', path=path, request_role=role,
+        self.started(request_id, method=method, path=path, request_role=role,
                      preparation_ms=0, queue_wait_ms=0, dispatch_preparation_ms=0)
         receipt, success, failed, started = {'status': None}, False, False, time.monotonic()
         try:
@@ -118,6 +118,12 @@ class SynchronousGraphReceipts:
     def begin_public(self, principal, request):
         return self._begin(public_owner_identity(principal, request))
 
+    def begin_provider(self, principal, request, connection_binding):
+        identity = public_owner_identity(principal, dict(request, public_request_id=request['provider_request_id']))
+        identity['provider_request_id'] = identity.pop('public_request_id')
+        identity['connection_binding'] = connection_binding
+        return self._begin(identity)
+
     def _begin(self, identity):
         _, request_id = identity_request(identity)
         lease_owner = uuid.uuid4().hex
@@ -126,7 +132,7 @@ class SynchronousGraphReceipts:
             current = self._read_owner(db, request_id)
             if current and current[2] != identity:
                 raise PermissionError('Synchronous graph request identity changed')
-            if current and 'public_request_id' in identity:
+            if current and {'public_request_id', 'provider_request_id'} & identity.keys():
                 raise PermissionError('Public provider request identity is already consumed')
             if current and current[0] and current[1] > self.now():
                 raise PermissionError('Synchronous graph request is already active')
@@ -251,6 +257,7 @@ class SynchronousGraphReceipts:
                 receipts.append({'sequence': sequence, 'started': admission, 'finished': result,
                                  'completion_authority': False})
             return {'schema': ('github.graph-sync-requests.v1' if request_field == 'sync_index_request_id'
+                               else 'gateway.private-provider-requests.v1' if request_field == 'provider_request_id'
                                else 'gateway.public-provider-requests.v1'), request_field: request_id,
                     'requests': receipts, 'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
                     'has_more': len(rows) > limit, 'completion_authority': False}

@@ -106,7 +106,7 @@ class GatewayConversationRepository @Inject constructor(
                 val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
                 val fresh = client.conversation(route.config, record.conversationId)
                 requireSameIdentity(fresh, record.gatewayId, record.principalId, record.conversationId)
-                check(fresh.profileId == profile.uid && fresh.model == original.model && fresh.repository == original.repository && (original.sourceBranch == null || original.sourceBranch == fresh.sourceBranch) && (original.sourceSha == null || original.sourceSha == fresh.sourceSha)) { "The saved conversation execution destination changed." }
+                check(fresh.profileId == profile.uid && fresh.model == original.model && fresh.repository == original.repository && GatewayGitHubHostPolicy.identity(fresh.githubHost) == GatewayGitHubHostPolicy.identity(original.githubHost) && (original.sourceBranch == null || original.sourceBranch == fresh.sourceBranch) && (original.sourceSha == null || original.sourceSha == fresh.sourceSha)) { "The saved conversation execution destination changed." }
                 verifyCurrentSelection(profile, prior?.executionSelection, fresh.executionBinding)
             }
             for (binding in bindings.filter { it.request.profileId in chat.activePlatform && records.none { record -> record.executionProfileUid == it.request.profileId } }) {
@@ -494,7 +494,7 @@ class GatewayConversationRepository @Inject constructor(
             if (dao.localChat(pending.chatId)?.privacyModeLocked != false) continue
             val binding = dao.binding(pending.commandId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding) } ?: continue
             val receipt = pendingCommand(pending, route.config, binding.gatewayId, binding.principalId, "engineering", forceRefresh = true) ?: continue
-            check(receipt.jobKind == "engineering" && receipt.principalId == binding.principalId && (binding.gatewayId == null || receipt.gatewayId == binding.gatewayId) && receipt.profileId == binding.request.profileId && receipt.model == binding.request.model && receipt.repository == binding.request.repository && gatewayWorkingBranchMatches(binding.request, receipt.branch, receipt.sourceBranch, receipt.sourceSha, receipt.workingBranch) && receipt.base == binding.request.base) { "The retained engineering receipt changed its original execution destination." }
+            check(receipt.jobKind == "engineering" && receipt.principalId == binding.principalId && (binding.gatewayId == null || receipt.gatewayId == binding.gatewayId) && receipt.profileId == binding.request.profileId && receipt.model == binding.request.model && receipt.repository == binding.request.repository && GatewayGitHubHostPolicy.identity(receipt.githubHost) == GatewayGitHubHostPolicy.identity(binding.request.githubHost) && gatewayWorkingBranchMatches(binding.request, receipt.branch, receipt.sourceBranch, receipt.sourceSha, receipt.workingBranch) && receipt.base == binding.request.base) { "The retained engineering receipt changed its original execution destination." }
             val key = gatewayIdentityKey(receipt.gatewayId, receipt.principalId, receipt.conversationId)
             database.withTransaction {
                 dao.saveSubmission(pending.copy(state = "ACCEPTED", conversationKey = key, receipt = json.encodeToString(receipt)))
@@ -824,6 +824,7 @@ class GatewayConversationRepository @Inject constructor(
         requireSameIdentity(snapshot, current.gatewayId, current.principalId, current.conversationId)
         check(previous.model.isBlank() || previous.model == snapshot.model) { "The gateway changed the original model." }
         check(previous.profileId == null || previous.profileId == snapshot.profileId) { "The gateway changed the original profile." }
+        check(GatewayGitHubHostPolicy.identity(previous.githubHost) == GatewayGitHubHostPolicy.identity(snapshot.githubHost)) { "The gateway changed the original GitHub host." }
         check(previous.repository == null || previous.repository == snapshot.repository) { "The gateway changed the original repository." }
         check(previous.sourceBranch == null || previous.sourceBranch == snapshot.sourceBranch) { "The gateway changed the original source branch." }
         check(previous.sourceSha == null || previous.sourceSha == snapshot.sourceSha) { "The gateway changed the original source commit." }

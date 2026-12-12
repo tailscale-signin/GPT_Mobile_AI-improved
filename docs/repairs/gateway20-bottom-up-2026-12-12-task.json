@@ -1,0 +1,359 @@
+{
+  "schema": "gateway.bottom-up-implementation.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "remote_branch": "feature/windows-native-benchmark-kit",
+  "working_branch": "work/bottom-up-20261212",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "inspected_head": "822c45f13d36a2737d9d11a4a492002125c59a29",
+  "intent": "Complete partial implementations starting at the bottom of the user-supplied category list; preserve concurrent commits and original qualification gates.",
+  "initial_identified": 319,
+  "initial_partial": 81,
+  "order": [
+    {
+      "category": "AL",
+      "name": "Extensibility",
+      "requirements": [
+        "AL10",
+        "AL09",
+        "AL08",
+        "AL07",
+        "AL04",
+        "AL03",
+        "AL02"
+      ]
+    },
+    {
+      "category": "AE",
+      "name": "Windows runtime",
+      "requirements": [
+        "AE10",
+        "AE08",
+        "AE07",
+        "AE06",
+        "AE04",
+        "AE03",
+        "AE02",
+        "AE01"
+      ]
+    },
+    {
+      "category": "AC",
+      "name": "Credentials",
+      "requirements": [
+        "AC10",
+        "AC08",
+        "AC06",
+        "AC05",
+        "AC03",
+        "AC02",
+        "AC01"
+      ]
+    },
+    {
+      "category": "F",
+      "name": "Gateway connections",
+      "requirements": [
+        "F09",
+        "F08",
+        "F06",
+        "F04",
+        "F01"
+      ]
+    },
+    {
+      "category": "B",
+      "name": "Intent compilation",
+      "requirements": [
+        "B10",
+        "B08",
+        "B06",
+        "B04"
+      ]
+    },
+    {
+      "category": "AK",
+      "name": "GitHub surface",
+      "requirements": [
+        "AK05",
+        "AK03",
+        "AK02",
+        "AK01"
+      ]
+    },
+    {
+      "category": "AF",
+      "name": "Android",
+      "requirements": [
+        "AF10",
+        "AF09",
+        "AF06",
+        "AF01"
+      ]
+    },
+    {
+      "category": "AA",
+      "name": "Release publication",
+      "requirements": [
+        "AA10",
+        "AA08",
+        "AA07",
+        "AA01"
+      ]
+    },
+    {
+      "category": "H",
+      "name": "Execution ownership",
+      "requirements": [
+        "H07",
+        "H06",
+        "H05",
+        "H02"
+      ]
+    },
+    {
+      "category": "AD",
+      "name": "Performance",
+      "requirements": [
+        "AD07",
+        "AD05",
+        "AD01"
+      ]
+    },
+    {
+      "category": "Q",
+      "name": "Model routing",
+      "requirements": [
+        "Q08",
+        "Q05",
+        "Q04"
+      ]
+    },
+    {
+      "category": "O",
+      "name": "Semantic code intelligence",
+      "requirements": [
+        "O10",
+        "O09",
+        "O08"
+      ]
+    },
+    {
+      "category": "AN",
+      "name": "Architecture governance",
+      "requirements": [
+        "AN01"
+      ]
+    },
+    {
+      "category": "AJ",
+      "name": "Schedules and automation",
+      "requirements": [
+        "AJ09"
+      ]
+    },
+    {
+      "category": "AI",
+      "name": "Engineering workspace",
+      "requirements": [
+        "AI08",
+        "AI01"
+      ]
+    },
+    {
+      "category": "AB",
+      "name": "Authorization and security",
+      "requirements": [
+        "AB02",
+        "AB01"
+      ]
+    },
+    {
+      "category": "Z",
+      "name": "Issue intelligence",
+      "requirements": [
+        "Z10",
+        "Z04"
+      ]
+    },
+    {
+      "category": "U",
+      "name": "Coding engine",
+      "requirements": [
+        "U07",
+        "U06"
+      ]
+    },
+    {
+      "category": "S",
+      "name": "Native Git",
+      "requirements": [
+        "S06",
+        "S03"
+      ]
+    },
+    {
+      "category": "K",
+      "name": "GitHub API",
+      "requirements": [
+        "K03",
+        "K02"
+      ]
+    },
+    {
+      "category": "AM",
+      "name": "Evidence and persistence",
+      "requirements": [
+        "AM10"
+      ]
+    },
+    {
+      "category": "AH",
+      "name": "Conformance",
+      "requirements": [
+        "AH01"
+      ]
+    },
+    {
+      "category": "AG",
+      "name": "Observability",
+      "requirements": [
+        "AG01"
+      ]
+    },
+    {
+      "category": "Y",
+      "name": "Branch protection and merge",
+      "requirements": [
+        "Y09"
+      ]
+    },
+    {
+      "category": "X",
+      "name": "GitHub Actions",
+      "requirements": [
+        "X09"
+      ]
+    },
+    {
+      "category": "T",
+      "name": "Concurrent workers",
+      "requirements": [
+        "T10"
+      ]
+    },
+    {
+      "category": "R",
+      "name": "Specialist workers",
+      "requirements": [
+        "R08"
+      ]
+    },
+    {
+      "category": "J",
+      "name": "Failure classification and repair",
+      "requirements": [
+        "J07"
+      ]
+    },
+    {
+      "category": "I",
+      "name": "Recovery and continuation",
+      "requirements": [
+        "I10"
+      ]
+    },
+    {
+      "category": "A",
+      "name": "Persistent execution kernel",
+      "requirements": [
+        "A07"
+      ]
+    },
+    {
+      "category": "C",
+      "name": "Task planning",
+      "requirements": [
+        "C09"
+      ]
+    }
+  ],
+  "active_category": "AL",
+  "completed_changes": [
+    {
+      "requirements": [
+        "AL07"
+      ],
+      "source": "GatewayObserverPolling/GatewayEngineeringObserver",
+      "observed_host_tests": {
+        "kotlin": 103,
+        "sqlite": 3
+      },
+      "new_evidence": 10,
+      "refreshed_existing_evidence": 10,
+      "receipt": {
+        "path": "docs/repairs/evidence/gateway20-multi-gateway-2026-12-12/reviewed/receipt.json",
+        "sha256": "304707473eb39429cce27727ba5d493e7a6b3650fcdc994f89b7398d956c2cfc"
+      },
+      "status": "IMPLEMENTED_HOST_VERIFIED"
+    }
+  ],
+  "qualification": "Implementation and executed host behavior do not replace environment-specific acceptance.",
+  "delivery": "IN_PROGRESS",
+  "checkpoint": {
+    "shared_head": "20c3e1400a49b80bd84a05bf34d0a27b96077c0c",
+    "identified": 357,
+    "partial": 43,
+    "remaining_ids": [
+      "A07",
+      "B04",
+      "B06",
+      "B10",
+      "C09",
+      "H02",
+      "H06",
+      "H07",
+      "J07",
+      "O09",
+      "Q08",
+      "S06",
+      "T10",
+      "U06",
+      "U07",
+      "X09",
+      "Y09",
+      "Z04",
+      "Z10",
+      "AA07",
+      "AA10",
+      "AB01",
+      "AB02",
+      "AC01",
+      "AC02",
+      "AC03",
+      "AC05",
+      "AC06",
+      "AC10",
+      "AD05",
+      "AE01",
+      "AE02",
+      "AE07",
+      "AF01",
+      "AF06",
+      "AF09",
+      "AF10",
+      "AG01",
+      "AH01",
+      "AK05",
+      "AL10",
+      "AM10",
+      "AN01"
+    ],
+    "host_records": 1073,
+    "mandatory_passed": 11,
+    "mandatory_total": 18,
+    "release_authority": false,
+    "report": "docs/repairs/gateway20-bottom-up-checkpoint-2026-12-12.md"
+  }
+}

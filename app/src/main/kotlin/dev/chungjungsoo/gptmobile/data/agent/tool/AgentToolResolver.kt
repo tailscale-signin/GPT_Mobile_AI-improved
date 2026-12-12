@@ -1952,7 +1952,6 @@ class AgentToolResolver @Inject constructor(
             check(!dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) { "Privacy Mode prevents sharing Gateway workspace results." }
             if (dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.supportsSavedJobs(approvalProfile)) return
             val origin = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(actualConnection?.endpointUrl)
-            require(origin == dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.GITHUB_COM) { "The Gateway graph and GitHub connection must use the same host." }
             val reader = dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClient(
                 credentialProvider?.invoke() ?: token,
                 freshnessSeconds = 0,

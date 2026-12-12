@@ -3,6 +3,8 @@
 The host constructs every Git argument. No worktree, hooks, external diff driver,
 model-provided command, repository code, or unpinned revision is executed.
 """
+from v14.github_origins import job_token
+
 import fnmatch
 import hashlib
 import io
@@ -74,7 +76,7 @@ class WorkspaceSearchService:
         from v14.validation_host import executable
         parent = self.backend.api(self.backend.root(self.job) + '/git/commits/' + self.head, job=self.job)
         cancel = self.backend.cancellation(self.job)
-        prepare_source(self.job, self.backend.token(), parent['tree']['sha'], cancel)
+        prepare_source(self.job, job_token(self.backend, self.job), parent['tree']['sha'], cancel)
         _, mirror, _, _, _ = load_policy(self.job['request']['repository'])
         output = io.BytesIO()
         # --literal-pathspecs and -e prevent paths/patterns from becoming options.

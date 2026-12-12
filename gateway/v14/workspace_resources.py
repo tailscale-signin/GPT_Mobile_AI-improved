@@ -26,6 +26,9 @@ MIN_CPU_ALLOCATION_MILLIS = 10
 
 def cpu_capacity():
     """Effective processors, further bounded by every observed Linux v2 quota."""
+    if os.name == 'nt':
+        from v14.windows_resources import cpu_capacity as windows_cpu_capacity
+        return windows_cpu_capacity()
     try:
         affinity = getattr(os, 'sched_getaffinity', None)
         count = len(affinity(0)) if affinity else os.cpu_count()
@@ -118,9 +121,10 @@ class ResourcePool:
                 or not integer(cpu.get('capacity_millis'), 65536000) or not cpu['capacity_millis']):
             return None
         # Only known measurement dimensions cross the retained diagnostic boundary.
+        cpu_fields = ('capacity_millis', 'source', 'scope') if cpu.get('scope') else ('capacity_millis', 'source')
         return dict(observed_monotonic=stamp, memory={key: memory.get(key) for key in
                     ('total_bytes', 'available_bytes', 'reserve_bytes', 'source')},
-                    cpu={key: cpu.get(key) for key in ('capacity_millis', 'source')})
+                    cpu={key: cpu.get(key) for key in cpu_fields})
 
     def _allocation(self, ticket, sample):
         if sample is None:

@@ -40,10 +40,14 @@ def main():
         'GatewayAgentWorkspace.kt', 'GatewayWorkspaceObservation.kt', 'GatewayWorkspaceObservationStore.kt',
         'GatewayWorkspaceTransportFallback.kt', 'GatewayAdmissionException.kt', 'GatewayEngineeringAccessCoordinator.kt',
         'GatewayEngineeringControlPolicy.kt', 'GatewayEngineeringControlObservations.kt', 'GatewayEngineeringDecisions.kt',
-        'GatewayObservationPolicy.kt', 'GatewayObservationPages.kt'
+        'GatewayObservationPolicy.kt', 'GatewayObservationPages.kt', 'GatewayEngineeringReadHandoff.kt',
+        'GatewayGitHubHostPolicy.kt', 'GitHubApiOrigins.kt'
     ]] + [test + name for name in [
         'GatewayWorkspaceObservationTest.kt', 'GatewayWorkspaceTransportFallbackTest.kt', 'GatewayAgentWorkspaceTest.kt'
-    ]] + ['app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt']
+    ]] + ['app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt',
+          'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt',
+          'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/GatewayEngineeringBindingRecord.kt',
+          'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/GatewayEngineeringEventRecord.kt']
     receipt = {
         'scope': __doc__,
         'base_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
@@ -96,6 +100,13 @@ def main():
         ('gatewayDerivedWorkingBranch/gatewayWorkingBranchMatches', 'internal fun gatewayDerivedWorkingBranch(', '\n\n@Serializable\ndata class GatewayEngineeringPreflight(')
     ]
     declarations = []
+    identity_path = base + 'GatewayJobModels.kt'
+    identity_body = (root / identity_path).read_text()
+    begin = identity_body.index('internal fun gatewayIdentityKey(')
+    selected = identity_body[begin:identity_body.index('\n\ninternal fun requireGatewayIdentity(', begin)]
+    declarations.append(selected)
+    receipt['declaration_slices'].append({'path': identity_path, 'source_sha256': sha(identity_body.encode()),
+                                         'declaration': 'gatewayIdentityKey', 'declaration_sha256': sha(selected.encode())})
     for name, start, end in selections:
         begin = models.index(start)
         selected = models[begin:models.index(end, begin)]
@@ -120,14 +131,23 @@ def main():
     workspace_routes = repository[begin:repository.index('\n    suspend fun workspaceTree(', begin)]
     begin = repository.index('    private suspend fun workspaceRoute(')
     identity_route = repository[begin:repository.index('\n    suspend fun exportOutput(', begin)]
+    begin = repository.index('    suspend fun qualifiedReadRoutes(')
+    handoff_routes = repository[begin:repository.index('\n    /** False means an explicitly unsupported', begin)]
     begin = repository.index('    suspend fun observe(requestId: String)')
     polling_routes = repository[begin:repository.index('\n    private suspend fun observationCandidates(', begin)]
     begin = repository.index('    private fun controlObservationKey(')
     observation_helpers = repository[begin:repository.index('\n    companion object', begin)]
     for name, selected in [('workspace/workspaceBound/openWorkspace/savedWorkspace', workspace_routes), ('workspaceRoute', identity_route),
                            ('observe/poll/pollBound/verifyReceipt/mirror', polling_routes),
-                           ('controlObservationKey/recordControlObservation/withControlObservation/observationDecision', observation_helpers)]:
+                           ('controlObservationKey/recordControlObservation/withControlObservation/observationDecision', observation_helpers),
+                           ('qualifiedReadRoutes/handoffReadOnly', handoff_routes)]:
         receipt['declaration_slices'].append({'path': repository_path, 'source_sha256': sha(repository.encode()), 'declaration': name, 'declaration_sha256': sha(selected.encode())})
+    store_path = base + 'GatewayEngineeringStore.kt'
+    store = (root / store_path).read_text()
+    begin = store.index('    suspend fun save(binding:')
+    store_write = store[begin:store.index('\n    companion object', begin)]
+    receipt['declaration_slices'].append({'path': store_path, 'source_sha256': sha(store.encode()),
+                                         'declaration': 'save/record/events', 'declaration_sha256': sha(store_write.encode())})
     fixtures = root / 'scripts/validation/fixtures/gateway_workspace_observation'
     for path in sorted(fixtures.iterdir()):
         if path.suffix not in {'.kt', '.in'}:
@@ -136,9 +156,12 @@ def main():
         body = raw.decode()
         if path.name == 'RepositoryBoundary.kt.in':
             assert body.count('@WORKSPACE_DECLARATIONS@') == body.count('@WORKSPACE_ROUTE_DECLARATION@') == 1
-            body = body.replace('@WORKSPACE_DECLARATIONS@', workspace_routes).replace('@WORKSPACE_ROUTE_DECLARATION@', identity_route)
+            body = body.replace('@WORKSPACE_DECLARATIONS@', workspace_routes + '\n' + handoff_routes).replace('@WORKSPACE_ROUTE_DECLARATION@', identity_route)
             assert body.count('@POLL_DECLARATIONS@') == body.count('@OBSERVATION_HELPERS@') == 1
             body = body.replace('@POLL_DECLARATIONS@', polling_routes).replace('@OBSERVATION_HELPERS@', observation_helpers)
+        if path.name == 'EngineeringStoreBoundary.kt.in':
+            assert body.count('@STORE_SAVE_DECLARATIONS@') == 1
+            body = body.replace('@STORE_SAVE_DECLARATIONS@', store_write)
         (source / path.name.removesuffix('.in')).write_text(body)
         receipt['boundary_ports'].append({'path': str(path.relative_to(root)), 'source_sha256': sha(raw),
                                           'compiled_sha256': sha(body.encode()),
@@ -176,7 +199,8 @@ def main():
         tested = run('junit', ['java', '-Xmx256m', '-cp', str(out / 'tests.jar') + os.pathsep + classpath, 'org.junit.runner.JUnitCore',
                                *['dev.chungjungsoo.gptmobile.data.github.' + name for name in [
                                    'GatewayWorkspaceObservationTest', 'GatewayWorkspaceTransportFallbackTest',
-                                   'GatewayWorkspaceObservationStoreHostTest', 'GatewayWorkspaceObservationRoutesHostTest', 'GatewayAgentWorkspaceTest']]])
+                                   'GatewayWorkspaceObservationStoreHostTest', 'GatewayWorkspaceObservationRoutesHostTest',
+                                   'GatewayAgentWorkspaceTest', 'GatewayReadRouteRepositoryHostTest']]])
         status = tested.returncode
         expected = {
             'owner-rebind': ['everyOwnerIdentityAndAcceptedDefinitionMustStillMatch', 'changedOrMissingCredentialRecordCannotAdoptOldObservation'],

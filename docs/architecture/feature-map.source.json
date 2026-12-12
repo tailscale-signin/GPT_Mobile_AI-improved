@@ -959,28 +959,15 @@
         "gateway/v14/engineering_source.py",
         "gateway/v14/workspace_context_pack.py",
         "gateway/v14/workspace_lsp.py",
-        "gateway/v14/jobs.py",
-        "gateway/v14/task_context.py",
-        "gateway/desktop/control_store.py",
-        "gateway/v14/control_settings.py",
-        "gateway/v14/retained_work_control.py",
-        "gateway/v14/activity.py",
-        "gateway/v14/inference_scheduler.py",
         "gateway/v14/conversations.py",
-        "gateway/desktop/native_bridge.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
         "gateway/v14/code_graph/maintenance.py",
-        "gateway/v14/code_graph/sync.py",
         "gateway/v14/job_catalog.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
         "gateway/v14/acceptance_dependencies.py",
-        "gateway/v14/workspace_task_plan.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgress.kt"
       ],
       "tests": [
@@ -3579,24 +3566,19 @@
         "gateway/v14/engineering_defaults.py",
         "gateway/v14/conversations.py",
         "gateway/v14/workspace_task_plan.py",
-        "gateway/v14/inference_scheduler.py",
         "gateway/v14/retained_work_control.py",
         "gateway/v14/control_settings.py",
         "gateway/v14/jobs.py",
         "gateway/v14/activity.py",
-        "gateway/desktop/control_store.py",
         "gateway/v14/inference_resources.py",
-        "gateway/v14/engineering_cold_history.py",
         "gateway/v14/diagnostic_support.py",
         "gateway/desktop/build_windows.py",
-        "gateway/desktop/workspace_actions.py",
         "gateway/export_workspace_output.py",
         "gateway/v14/engineering_backend.py",
         "gateway/v14/engineering_routes.py",
         "gateway/v14/execution_binding.py",
         "gateway/v14/workspace_board.py",
-        "gateway/v14/workspace_discovery.py",
-        "gateway/v14/workspace_intelligence.py"
+        "gateway/v14/workspace_discovery.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -4358,7 +4340,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWindow.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNeighborhood.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt"
@@ -4375,18 +4356,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCoalescingTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/architecture/pocket-multilingual-acoustic-alignment.md",
         "docs/licenses/pocket-multilingual-alignment.md",
         "docs/audits/pocket-multilingual-acoustic-native.json",
-        "docs/repairs/pocket-word-timing-2026-12-05.md"
+        "docs/repairs/pocket-word-timing-2026-12-05.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Pin CPU CTC/Unicode source spans for seven Pocket languages.",
@@ -4437,13 +4415,22 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObserver.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserver.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPolling.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayCoordinatorRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayRecoveryCaptureEpochTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayRecoveryCaptureEpochTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPollingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwnerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlConnectionTransportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -4502,8 +4489,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
-        "local-kokoro-runtime/src/main/cpp/tiny_voca_portuguese.cpp"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfileTest.kt",
@@ -4523,7 +4509,8 @@
       "documents": [
         "docs/architecture/azorean-portuguese.md",
         "docs/android/azorean-dialect-bridge.md",
-        "docs/android/portuguese-android-speech.md"
+        "docs/android/portuguese-android-speech.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
@@ -4824,10 +4811,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSearchController.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSearchControls.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/AttachmentLibraryRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/MessageV2Dao.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchInvalidations.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/AttachmentLibraryRepository.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchDatabaseTest.kt",
@@ -4842,7 +4826,8 @@
       ],
       "documents": [
         "docs/architecture/conversation-search-and-history.md",
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/repairs/top-ten-performance-2026-12-05.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Search content remains in the encrypted conversation database. Temporary chat conversion and deletion remove search rows and tokens in the owner transaction.",
@@ -5287,8 +5272,7 @@
         "gateway/desktop/native/MainWindow.Tools.cs",
         "gateway/v14/engineering_ci_failure.py",
         "gateway/v14/engineering_secret_scan.py",
-        "scripts/collect_ci_diagnostics.py",
-        "scripts/github_conformance_core.py"
+        "scripts/collect_ci_diagnostics.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorizationTest.kt",
@@ -5310,7 +5294,8 @@
       ],
       "documents": [
         "docs/repairs/stateless-installation-tokens-2026-12-12.md",
-        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md"
+        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Treat credentials as opaque bounded data. A compatible token format does not establish installation identity, issue a token, renew a grant or bypass account validation.",
@@ -5410,8 +5395,6 @@
         "gateway/v14/engineering_source.py",
         "gateway/v14/github_credential_use.py",
         "gateway/v14/mcp.py",
-        "gateway/v14/repository_lifecycle.py",
-        "gateway/v14/tools.py",
         "gateway/v14/package.py"
       ],
       "tests": [
@@ -5425,7 +5408,8 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/gateway20-credential-suspension-2026-12-12.md"
+        "docs/repairs/gateway20-credential-suspension-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Use the existing host ControlStore, exact local command authority, installation identity, observed revision and durable command receipt for suspend/resume. A locally named remote principal is not host authority.",

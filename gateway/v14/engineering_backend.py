@@ -29,6 +29,7 @@ import requests
 from v14.batch import BatchExecutor, BatchJournal, BatchTransportWait, deferred_read, digest
 from v14.github_api_governor import GLOBAL_GITHUB_GOVERNOR
 from v14.github import ImmutableGitHubReads
+from v14.github_origins import GitHubOrigins, PUBLIC_GITHUB, accepts_storage_url, storage_hosts
 from v14.engineering_validation import validate as validate_checkout, patch_identity
 from v14.evidence import verification_only
 from v14.execution_binding import ExecutionBindingError
@@ -92,7 +93,7 @@ def pinned_model_context(job):
     receipts = [{key: row[key] for key in ('action', 'head_sha', 'base_sha', 'tree_sha', 'path', 'blob_sha',
                                           'trigger_http_status', 'trigger_type', 'contents_access_verified') if key in row}
                 for row in local if isinstance(row, dict) and row.get('head_sha') in {head, base}]
-    return {'repository': request['repository'], 'owner': request['repository'].split('/')[0],
+    return {'github_host': GitHubOrigins.from_endpoint(request.get('github_host')).host, 'repository': request['repository'], 'owner': request['repository'].split('/')[0],
             'repo': request['repository'].split('/')[1], 'branch': request['branch'], 'base_branch': request['base'],
             'head_sha': head, 'base_sha': base, 'pull_number': pull if type(pull) is int and pull > 0 else None,
             'workflow_run_id': run_ids[0] if len(run_ids) == 1 else None, 'workflow_run_ids': run_ids,
@@ -202,9 +203,18 @@ class ReadOnlyGraphGitHub:
         """Capture the admitted graph owner before a source worker is submitted."""
         return getattr(self._physical, 'observer', None)
 
+    @property
+    def origins(self):
+        return self.backend.origins
+
+    def require_host(self, request):
+        self.origins.require_request(request)
+        if self.origins.enterprise:
+            self.backend.qualify_origin(request)
+
     def available(self):
         try:
-            self.backend.token(read_only=True)
+            self.backend.transport_token(read_only=True)
             return True
         except (ValueError, PermissionError):
             return False
@@ -224,9 +234,10 @@ class ReadOnlyGraphGitHub:
     def download_graph_artifact(self, repository, artifact_id, maximum):
         from v14.engineering_release_checks import download_github_artifact
         observer = getattr(self._physical, 'observer', None)
-        return download_github_artifact(self.backend.token(read_only=True), self.backend.github_governor,
+        return download_github_artifact(self.backend.transport_token(read_only=True), self.backend.github_governor,
                                         '/repos/' + repository, artifact_id, maximum, self.backend.stopping,
-                                        observation=observer.context if observer is not None else None)
+                                        observation=observer.context if observer is not None else None, origins=self.origins,
+                                        approved_storage=self.backend.storage_hosts)
 
     def paged(self, path, key=None, job=None, maximum=1000):
         # The common paginator calls this adapter's guarded GET path on every page.
@@ -237,6 +248,10 @@ class GitHubEngineeringBackend:
     physical_operation_journal = True
     def __init__(self, runtime):
         self.runtime = runtime
+        # Host selection is immutable for this backend lifetime. Changing it
+        # requires a restart and cannot retarget already accepted jobs.
+        self.origins = GitHubOrigins.from_endpoint(os.getenv('GATEWAY_ENGINEERING_GITHUB_HOST'))
+        self.storage_hosts = storage_hosts(os.getenv('GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS'))
         self.reads = ImmutableGitHubReads(max_bytes=16 * 1024 * 1024, max_entries=256)
         self.batch = BatchExecutor()
         self.github_governor = GLOBAL_GITHUB_GOVERNOR
@@ -270,29 +285,44 @@ class GitHubEngineeringBackend:
                 return self.is_set()
         return Cancellation()
 
-    def token(self, *, read_only=False):
+    def token(self, *, read_only=False, api_origins=None):
         from v14.github_credential_use import require_managed_github_credential_use
         require_managed_github_credential_use()
+        if self.origins != (api_origins or PUBLIC_GITHUB):
+            raise PermissionError('This credential requires its explicitly bound GitHub Enterprise route')
         root = os.getenv('GATEWAY_DESKTOP_ROOT')
         if root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1':
             from desktop.github_credentials import read_token
             saved = read_token(root)
             if saved is not None:
+                if self.origins.enterprise:
+                    raise PermissionError('The saved Windows GitHub.com credential cannot authorize an Enterprise host')
                 return self.valid_token(saved)
-        return self.configured_credential(getattr(self.runtime, 'load_mcp_config', None), read_only=read_only)[1]
+        return self.configured_credential(getattr(self.runtime, 'load_mcp_config', None), read_only=read_only, expected_origins=self.origins)[1]
+
+    def transport_token(self, *, read_only=False):
+        if self.origins.enterprise:
+            return self.token(read_only=read_only, api_origins=self.origins)
+        return self.token(read_only=True) if read_only else self.token()
+
+    def job_token(self, job, *, read_only=False):
+        self.origins.require_request(job['request'], job.get('data'))
+        return self.transport_token(read_only=read_only)
 
     @classmethod
-    def configured_credential(cls, load_config, *, read_only=False):
+    def configured_credential(cls, load_config, *, read_only=False, expected_origins=PUBLIC_GITHUB):
         selected = os.getenv('GATEWAY_ENGINEERING_GITHUB_SERVER', '')
         dedicated = os.getenv('GATEWAY_ENGINEERING_GITHUB_TOKEN')
         if not selected and dedicated is not None:
+            if GitHubOrigins.from_endpoint(os.getenv('GATEWAY_ENGINEERING_GITHUB_HOST')) != expected_origins:
+                raise PermissionError('The dedicated credential belongs to a different GitHub host')
             return 'Gateway environment', cls.valid_token(dedicated)
         configs = load_config() if callable(load_config) else {}
         if not isinstance(configs, dict):
             raise ValueError('The host MCP configuration is invalid')
         if selected:
             # An explicit connection is authoritative, including when unavailable.
-            return selected, cls.connection_token(configs.get(selected), read_only=read_only)
+            return selected, cls.connection_token(configs.get(selected), read_only=read_only, expected_origins=expected_origins)
         # Reuse only a single known, enabled host GitHub connection. Unrelated
         # MCP/process credentials and ambiguous accounts are never substitutes.
         candidates = [name for name in ('github-official', 'github-codefirst')
@@ -300,7 +330,7 @@ class GitHubEngineeringBackend:
         if len(candidates) != 1:
             raise ValueError('Configure or explicitly select one host GitHub connection for autonomous engineering')
         name = candidates[0]
-        return name, cls.connection_token(configs[name], read_only=read_only)
+        return name, cls.connection_token(configs[name], read_only=read_only, expected_origins=expected_origins)
 
     @staticmethod
     def valid_token(value):
@@ -318,13 +348,13 @@ class GitHubEngineeringBackend:
         return enabled and not disabled
 
     @classmethod
-    def connection_token(cls, config, *, read_only=False):
+    def connection_token(cls, config, *, read_only=False, expected_origins=PUBLIC_GITHUB):
         if not cls.connection_enabled(config):
             raise ValueError('The host GitHub connection is disabled')
         env = config.get('env')
         if not isinstance(env, dict):
             raise ValueError('The host GitHub connection has no configured credential')
-        cls.connection_policy(config, env, read_only=read_only)
+        cls.connection_policy(config, env, read_only=read_only, expected_origins=expected_origins)
         values = [cls.valid_token(env[key]) for key in ('GITHUB_PERSONAL_ACCESS_TOKEN', 'GITHUB_TOKEN')
                   if key in env and env[key] not in (None, '')]
         if len(set(values)) != 1:
@@ -332,22 +362,15 @@ class GitHubEngineeringBackend:
         return values[0]
 
     @staticmethod
-    def connection_policy(config, env, *, read_only=False):
+    def connection_policy(config, env, *, read_only=False, expected_origins=PUBLIC_GITHUB):
+        observed_hosts = []
         def check(key, value):
             if key == 'GITHUB_READ_ONLY' and read_only and (value is True or isinstance(value, str) and value.lower() in {'true', '1', 'yes', 'on'}):
                 return
             if key == 'GITHUB_HOST':
-                if not isinstance(value, str):
-                    raise ValueError('The host GitHub API destination is invalid')
-                if not value:
-                    return
-                try:
-                    parsed = urlsplit(value if '://' in value else 'https://' + value)
-                    port = parsed.port
-                except ValueError:
-                    raise ValueError('The host GitHub API destination is invalid') from None
-                if parsed.scheme != 'https' or parsed.hostname not in {'github.com', 'api.github.com'} or port not in {None, 443} or parsed.username or parsed.password or parsed.path not in {'', '/'} or parsed.query or parsed.fragment:
+                if not isinstance(value, str) or GitHubOrigins.from_endpoint(value) != expected_origins:
                     raise ValueError('The host GitHub connection targets a different GitHub API')
+                observed_hosts.append(expected_origins.host)
             elif value is not False and not (isinstance(value, str) and value.lower() in {'', 'false', '0', 'no', 'off'}):
                 raise ValueError('The host GitHub connection restricts autonomous engineering')
         # The MCP subprocess inherits these restrictions unless its own env
@@ -368,10 +391,12 @@ class GitHubEngineeringBackend:
                     check(key, value)
                 elif name == flag:
                     check(key, args[index + 1] if key == 'GITHUB_HOST' and index + 1 < len(args) else True)
+        if expected_origins.enterprise and not observed_hosts:
+            raise ValueError('An Enterprise credential must explicitly name its selected host')
 
     def available(self):
         try:
-            self.token()
+            self.transport_token()
             return True
         except (ValueError, PermissionError):
             return False
@@ -403,6 +428,7 @@ class GitHubEngineeringBackend:
                         'source': 'github_api', 'request_role': role, 'method': 'GET', 'path': api_path,
                         'status': observed['status'], 'success': success, 'trusted': True,
                         'repository': job['request']['repository'], 'head_sha': job['data'].get('head_sha'),
+                        'github_host': getattr(getattr(self, 'origins', PUBLIC_GITHUB), 'host', 'github.com'),
                         'observed_at_ms': int(time.time() * 1000), 'job_id': job['id'],
                         'revision': job.get('revision'), 'physical_request_id': observed['physical_request_id'],
                         'transport_and_decode_ms': int((time.monotonic() - started) * 1000),
@@ -457,7 +483,7 @@ class GitHubEngineeringBackend:
                 value = engineering_ci_failure.log_excerpt(value)
             if job:
                 receipt = self.record_evidence(job, {'source': 'github_api', 'method': method, 'path': path, 'status': status,
-                    'success': success, 'trusted': True, 'repository': job['request']['repository'],
+                    'success': success, 'trusted': True, 'repository': job['request']['repository'], 'github_host': self.origins.host,
                     'head_sha': job['data'].get('head_sha'), 'observed_at_ms': int(time.time() * 1000),
                     'response_time_ms': max(0, int((time.monotonic() - started) * 1000)),
                     'job_id': job['id'], 'revision': job.get('revision'), 'physical_request_id': physical_request_id,
@@ -486,7 +512,11 @@ class GitHubEngineeringBackend:
             return self.stopping.is_set() or job is not None and (
                 self.cancelled(job['id']) or
                 job['state'] not in {'MERGE', 'VERIFY'} and time.time() >= job['deadline'])
-        token = self.token(read_only=True) if read_only else self.token()
+        if job:
+            self.origins.require_request(job['request'], job.get('data'))
+        url = self.origins.api_url(path)
+        token = self.transport_token(read_only=read_only)
+        pacing = self.origins.pacing_identity(token)
         if expected_credential_digest is not None and (mutating or hashlib.sha256(token.encode()).hexdigest() != expected_credential_digest):
             raise PermissionError('GitHub source credential changed before dispatch')
         headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
@@ -497,20 +527,20 @@ class GitHubEngineeringBackend:
             # Identity and the target request share this captured credential.
             # A settings rotation cannot substitute another account after the
             # identity response or while a durable dispatch fence is written.
-            with self.github_governor.lease(token, cancelled=admission_stopped):
+            with self.github_governor.lease(pacing, cancelled=admission_stopped):
                 require_managed_github_credential_use()
                 with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, managed_github_credential_dispatch(), \
-                        requests.get('https://api.github.com/user', headers=headers, timeout=(10, 30),
+                        requests.get(self.origins.api_url('/user'), headers=headers, timeout=(10, 30),
                                      allow_redirects=False, stream=True) as identity:
                     observation['status'] = identity.status_code
-                    self.github_governor.observe(token, identity.status_code, identity.headers)
+                    self.github_governor.observe(pacing, identity.status_code, identity.headers)
                     identity.raise_for_status()
                     actor_id = self.read_response(identity, False).get('id')
                     if type(actor_id) is not int or actor_id != bound_actor:
                         if expected_actor is not None:
                             raise PermissionError('GITHUB_ACCOUNT_CHANGED')
                         raise ValueError('GitHub account changed before dispatch')
-                    self.github_governor.bind_account(token, actor_id)
+                    self.github_governor.bind_account(pacing, actor_id, **({'host': self.origins.host} if self.origins.enterprise else {}))
         if mutating and job:
             if not callable(self.before_mutation) or self.operations is None:
                 raise ExecutionBindingError('EXECUTION_BINDING_REQUIRED', 'A fenced execution binding is required before dependent writes.')
@@ -524,7 +554,7 @@ class GitHubEngineeringBackend:
             resource = ('code_search' if path.startswith('/search/code?') or path == '/search/code'
                         else 'search' if path.startswith('/search/') else 'graphql' if path == '/graphql' else 'core')
             queued_at = time.monotonic()
-            with self.github_governor.lease(token, mutating=mutating, cancelled=admission_stopped,
+            with self.github_governor.lease(pacing, mutating=mutating, cancelled=admission_stopped,
                                            resource=resource, reserve=capacity_reserve):
                 admitted_at = time.monotonic()
                 require_managed_github_credential_use()
@@ -545,16 +575,16 @@ class GitHubEngineeringBackend:
                 # admission. A captured token cannot bypass a later suspension.
                 require_managed_github_credential_use()
                 dispatched_at = time.monotonic()
-                with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
+                with requests.request(method, url, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
                     observed_status = response.status_code
                     response_headers_ms = int((time.monotonic() - dispatched_at) * 1000)
-                    self.github_governor.observe(token, response.status_code, response.headers)
+                    self.github_governor.observe(pacing, response.status_code, response.headers)
                     if text and response.status_code == 302:
                         redirect_at = time.monotonic()
                         location = response.headers.get('Location', '')
                         parsed = urlsplit(location)
-                        if parsed.scheme != 'https' or parsed.username or not parsed.hostname or not (parsed.hostname.endswith('.blob.core.windows.net') or parsed.hostname.endswith('.actions.githubusercontent.com')):
+                        if not accepts_storage_url(location, self.origins, self.storage_hosts):
                             raise ValueError('Untrusted log download destination')
                         # GitHub credentials never accompany the signed storage redirect.
                         with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, managed_github_credential_dispatch(), \
@@ -589,10 +619,11 @@ class GitHubEngineeringBackend:
                         raise ValueError('Unexpected GitHub response status')
                     if page_info is not None:
                         page_info['link'] = response.headers.get('Link')
+                        page_info['api_origin'] = self.origins.rest
                     value = None if response.status_code == 204 and not text else self.read_response(response, text, ci_log=text and path.endswith('/logs'))
                     if (method == 'GET' and path == '/user' and response.status_code == 200
                             and isinstance(value, dict) and type(value.get('id')) is int and value['id'] > 0):
-                        self.github_governor.bind_account(token, value['id'])
+                        self.github_governor.bind_account(pacing, value['id'], **({'host': self.origins.host} if self.origins.enterprise else {}))
                     received_at = time.monotonic()
                     if operation:
                         self.operations.finish(job, operation, value, response.status_code)
@@ -655,6 +686,7 @@ class GitHubEngineeringBackend:
 
     def verification_pull_request(self, request):
         """Resolve only the complete, unique PR for an already selected immutable source."""
+        self.origins.require_request(request)
         from v14.evidence import verifies_existing_revision
         from v14.engineering_pr_adoption import verify_pull
         if (not verifies_existing_revision(request) or request.get('draft_repair')
@@ -675,8 +707,44 @@ class GitHubEngineeringBackend:
         verify_pull(request, pull, selection)
         return selection
 
+    def qualify_origin(self, request):
+        """Verify the configured REST/GraphQL installation with one captured account.
+
+        This read-only capability receipt qualifies basic routing for this live
+        installation; it does not imply successful CI, signing or publication.
+        """
+        self.origins.require_request(request)
+        if not self.origins.enterprise:
+            return None
+        token = self.transport_token(read_only=True)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        meta = self.api('/meta', read_only=True, expected_credential_digest=digest)
+        version = meta.get('installed_version') if isinstance(meta, dict) else None
+        if not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}(?:[-+][A-Za-z0-9.-]{1,64})?', version):
+            raise PermissionError('The configured Enterprise REST origin did not identify its server version')
+        actor = self.api('/user', read_only=True, expected_credential_digest=digest)
+        account = actor.get('id') if isinstance(actor, dict) else None
+        login = actor.get('login') if isinstance(actor, dict) else None
+        if type(account) is not int or account <= 0 or not isinstance(login, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,99}', login):
+            raise PermissionError('The configured Enterprise REST origin did not identify its account')
+        graph = self.api('/graphql', method='POST', body={'query': 'query GatewayHostQualification { viewer { login databaseId } }'},
+                         read_only=True, expected_credential_digest=digest)
+        graph_data = graph.get('data') if isinstance(graph, dict) else None
+        viewer = graph_data.get('viewer') if isinstance(graph_data, dict) else None
+        if (not isinstance(viewer, dict) or graph.get('errors') or type(viewer.get('databaseId')) is not int
+                or viewer['databaseId'] != account or viewer.get('login') != login):
+            raise PermissionError('Enterprise REST and GraphQL must identify the same configured account')
+        self.github_governor.bind_account(self.origins.pacing_identity(token), account, host=self.origins.host)
+        return {'schema': 'github.host-qualification.v1', 'github_host': self.origins.host,
+                'rest_origin': self.origins.rest, 'graphql_origin': self.origins.graphql,
+                'git_origin': self.origins.web, 'server_version': version, 'account_id': account,
+                'capabilities': ['REST_IDENTITY', 'GRAPHQL_IDENTITY'], 'observed_at_ms': int(time.time() * 1000),
+                'release_qualified': False}
+
     def preflight_access(self, request):
         """Check the engineering credential using bounded GETs, before a job exists."""
+        self.origins.require_request(request)
+        qualification = self.qualify_origin(request)
         root = self.root({'request': request})
         metadata = self.api(root)
         writable = accepted_scope(request) == 'implement'
@@ -705,14 +773,21 @@ class GitHubEngineeringBackend:
                         or run.get('head_sha') != repair['head_sha'] or run.get('head_branch') != repair['source_branch']
                         or run.get('status') != 'completed' or run.get('conclusion') not in {'failure', 'timed_out', 'action_required', 'startup_failure'}):
                     raise ExecutionBindingError('DRAFT_REPAIR_ATTEMPT_CHANGED', 'The original failed workflow attempt changed. Refresh the Status tile.', 412)
-        return {'host_github_connection': 'ready', 'repository_access': 'ready'}
+        return {'host_github_connection': 'ready', 'repository_access': 'ready',
+                **({'github_qualification': qualification} if qualification is not None else {})}
 
     def identity(self, job):
+        qualification = self.qualify_origin(job['request'])
         actor = self.api('/user', job=job)
+        if qualification is not None:
+            if actor.get('id') != qualification['account_id']:
+                raise PermissionError('The Enterprise account changed after route qualification')
+            job['data']['github_qualification'] = qualification
         expected = job['data'].get('actor_id')
         if expected is not None and actor['id'] != expected:
             raise ValueError('The GitHub account changed; job authorization is invalid')
-        job['data']['permission_scope'] = hashlib.sha256(json.dumps([actor['id'], job['principal'], 'api.github.com'], separators=(',', ':')).encode()).hexdigest()
+        job['data']['permission_scope'] = hashlib.sha256(json.dumps([actor['id'], job['principal'], urlsplit(self.origins.rest).netloc], separators=(',', ':')).encode()).hexdigest()
+        job['data']['github_host'] = self.origins.host
         return actor
 
     def ref(self, job, branch):
@@ -844,7 +919,7 @@ class GitHubEngineeringBackend:
         # delivered, including on a resumed task or after credential rotation.
         source_context = pinned_model_context(job)
         if source_context['local_source']['used']:
-            credential = self.token()
+            credential = self.job_token(job)
             revisions = [source_context['head_sha']]
             comparison = job['data'].get('source_comparison')
             if (isinstance(comparison, dict) and comparison.get('source_transport') == 'LOCAL_GIT_MIRROR'
@@ -853,7 +928,7 @@ class GitHubEngineeringBackend:
                 revisions.append(source_context['base_sha'])
             self.require_local_source_access(job, revisions, job['data'].get('actor_id'),
                                              hashlib.sha256(credential.encode()).hexdigest())
-            if self.token() != credential:
+            if self.job_token(job) != credential:
                 raise PermissionError('GitHub credential changed before model source delivery')
         remaining = job['data'].get('completion_verification', {}).get('remaining_requirements')
         requirements = job['request'].get('acceptance', [])
@@ -955,13 +1030,13 @@ class GitHubEngineeringBackend:
         cancel = self.cancellation(job)
         if cancel.is_set():
             raise InterruptedError('Local source read stopped')
-        token = self.token()
+        token = self.job_token(job)
         credential_digest = hashlib.sha256(token.encode()).hexdigest()
         # A private mirror is never an authorization cache. Both the actor and
         # exact Contents access must be verified under the captured credential.
         revisions = [revision] + ([selectors.get('base')] if action == 'compare' else [])
         observed_trees = self.require_local_source_access(job, revisions, actor, credential_digest)
-        if self.token() != token:
+        if self.job_token(job) != token:
             raise PermissionError('GitHub credential changed before local source recovery')
         if selectors.get('expected_tree') not in {None, observed_trees[revision]}:
             raise PermissionError('The observed GitHub tree differs from the retained tree')
@@ -978,7 +1053,7 @@ class GitHubEngineeringBackend:
             raise error from None
         if cancel.is_set():
             raise InterruptedError('Local source read stopped')
-        if self.token() != token:
+        if self.job_token(job) != token:
             raise PermissionError('GitHub credential changed during local source recovery')
         receipt.update(trigger_http_status=error.response.status_code if isinstance(error, requests.HTTPError) else None,
                        trigger_type=type(error).__name__, attempted_endpoint=endpoint.split('?', 1)[0],
@@ -1480,7 +1555,7 @@ class GitHubEngineeringBackend:
             if unchanged and parent.get('sha') != data['head_sha']:
                 raise ValueError('Host verification requires the exact accepted source commit')
             try:
-                data['source_preparation'] = prepare_source(job, self.token(), parent['tree']['sha'], self.cancellation(job))
+                data['source_preparation'] = prepare_source(job, self.job_token(job), parent['tree']['sha'], self.cancellation(job))
             except (OSError, ValueError) as error:
                 if self.cancellation(job).is_set():
                     raise InterruptedError('Source preparation cancelled') from error
@@ -1746,7 +1821,7 @@ class GitHubEngineeringBackend:
         if commit.get('sha') != head:
             raise ValueError('Adopted PR commit changed during validation preparation')
         cancel = self.cancellation(job)
-        prepare_source(job, self.token(), commit['tree']['sha'], cancel)
+        prepare_source(job, self.job_token(job), commit['tree']['sha'], cancel)
         validation = validate_checkout(job, [], cancel=cancel)
         self.identity(job)
         if job['request'].get('branch') and self.ref(job, job['request']['branch']) != head:

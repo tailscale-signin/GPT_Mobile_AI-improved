@@ -53,6 +53,12 @@ data class GatewayEngineeringCapabilities(
     } == true
     val supportsDurableChat: Boolean get() = taskScopeProtocol == 1 && taskScopes.containsAll(listOf("read", "plan", "implement")) && conversationSync && durableDetach
 
+    internal fun requireGitHubHost(selected: String?): String? = GatewayGitHubHostPolicy.requireMatch(
+        selected,
+        readiness?.githubHost,
+        readiness?.githubHostProtocol ?: 0
+    )
+
     internal fun requireAcceptanceProtocol(acceptance: List<GatewayEngineeringAcceptance>) {
         check(acceptance.none { it.dependsOn.isNotEmpty() } || acceptanceDependenciesProtocol == 1) {
             "Update the selected Gateway to preserve accepted requirement prerequisites before starting this job."
@@ -153,7 +159,9 @@ data class GatewayEngineeringReadiness(
     val ready: Boolean = false,
     @SerialName("graph_ready") val graphReady: Boolean = false,
     @SerialName("saved_results") val savedResults: Boolean = false,
-    val checks: GatewayEngineeringChecks = GatewayEngineeringChecks()
+    val checks: GatewayEngineeringChecks = GatewayEngineeringChecks(),
+    @SerialName("github_host") val githubHost: String? = null,
+    @SerialName("github_host_protocol") val githubHostProtocol: Int = 0
 )
 
 @Serializable
@@ -265,9 +273,11 @@ data class GatewayEngineeringRequest(
     // Retained pre-feature requests keep their exact omitted wire field on replay.
     @SerialName("context_variant") val contextVariant: GitHubContextVariant? = null,
     @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null,
-    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null
+    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null,
+    @SerialName("github_host") val githubHost: String? = null
 ) {
     init {
+        require(githubHost == null || GatewayGitHubHostPolicy.identity(githubHost) == githubHost) { "Retain one canonical GitHub host." }
         requireGatewayAcceptanceDependencies(acceptance)
     }
 }
@@ -290,6 +300,7 @@ data class GatewayPullRequestAdoption(
 }
 
 internal fun GatewayEngineeringRequest.withPreflight(result: GatewayEngineeringPreflight): GatewayEngineeringRequest {
+    require(GatewayGitHubHostPolicy.identity(result.githubHost) == GatewayGitHubHostPolicy.identity(githubHost)) { "The Gateway preflight belongs to a different GitHub host." }
     require(result.ready && result.sourceSha == sourceSha && result.objectiveSha256 == GitHubRepositoryStateStore.digest(objective))
     require(result.intentContract == null || result.intentContract == GitHubTaskIntent.compile(objective)) { "The Gateway intent contract differs from this exact request." }
     val adopted = result.adoptPr ?: adoptPr
@@ -377,7 +388,8 @@ data class GatewayEngineeringJob(
     @SerialName("pause_supported") val pauseSupported: Boolean = false,
     val pause: GatewayEngineeringPause? = null,
     @SerialName("pending_agent_decisions") val pendingAgentDecisions: GatewayAgentDecisionObservation? = null,
-    @kotlinx.serialization.Transient val controlObservation: GatewayEngineeringControlObservation? = null
+    @kotlinx.serialization.Transient val controlObservation: GatewayEngineeringControlObservation? = null,
+    @SerialName("github_host") val githubHost: String? = null
 ) {
     val agentDecisions: GatewayEngineeringDecisions.AgentView
         get() = GatewayEngineeringDecisions.agents(pendingAgentDecisions, id, revision, headSha)
@@ -438,6 +450,7 @@ data class GatewayEngineeringBinding(
     val budgetSelection: GatewayEngineeringBudgetSelection? = null,
     val workspaceCommand: GatewayWorkspacePendingCommand? = null,
     val workspaceUnresolvedCommands: List<GatewayWorkspacePendingCommand> = emptyList(),
+    val readRouteHandoffs: List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff> = emptyList(),
     @kotlinx.serialization.Transient val retainedUpdateCount: Int? = null,
     @kotlinx.serialization.Transient val unreadUpdateCount: Int? = null
 ) {
@@ -479,7 +492,8 @@ data class GatewayEngineeringPreflight(
     @SerialName("acceptance_preparation") val acceptancePreparation: JsonObject? = null,
     @SerialName("intent_contract") val intentContract: JsonObject? = null,
     @SerialName("resolved_intent_contract") val resolvedIntentContract: JsonObject? = null,
-    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null
+    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null,
+    @SerialName("github_host") val githubHost: String? = null
 )
 
 @Serializable

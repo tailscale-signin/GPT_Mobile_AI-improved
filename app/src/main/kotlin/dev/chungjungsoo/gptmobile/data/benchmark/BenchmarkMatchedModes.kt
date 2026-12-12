@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,11 +38,18 @@ private fun benchmarkExecutionTrial(run: BenchmarkRun, effort: BenchmarkTaskEffi
     ) {
         return null
     }
+    val manifest = run.caseManifest.orEmpty()
+    val manifestIds = manifest.map { it.id }
+    val sampleIds = run.samples.map { it.testId }
+    // The legacy manifest hash binds prompt and expected text, but not the
+    // complete fixture contract. Keep the full retained case definition in
+    // the comparison population, without changing the historical run hash.
+    val fullManifestDigest = benchmarkHash(Json.encodeToString(manifest))
     val population = benchmarkHash(
         listOf(
             run.profileUid, run.matchedProfileKey, run.fixtureManifestHash, run.fixtureRotationSeed,
             run.installedApkSetSha256, run.appCommit, run.suiteVersion, run.fixtureSetVersion, run.measurementVersion, run.scoringVersion, run.fixtureExecutionPolicy,
-            run.caseManifest?.map { it.id to it.validatorVersion }, run.fixtureContextTokens,
+            fullManifestDigest, run.fixtureContextTokens,
             run.outputBudgetPolicy, run.device, run.deviceBuild, run.thermalBefore, run.powerPolicy, run.networkPolicy, run.loadRegime
         ).joinToString("\u0000")
     )
@@ -83,7 +91,18 @@ private fun benchmarkExecutionTrial(run: BenchmarkRun, effort: BenchmarkTaskEffi
         if (!run.finished || run.canceled || run.stoppedReason != null || run.resumedFromCheckpoint) add("RUN_NOT_COMPLETE")
         if (run.targetedRetestOfRunId != null || run.setupMode != BenchmarkSetupMode.FULL_QUALIFICATION || run.readiness?.reuse != null) add("FULL_QUALIFICATION_REQUIRED")
         if (!run.appCommit.matches(Regex("[a-f0-9]{40}")) || run.installedApkSetSha256?.matches(Regex("[a-f0-9]{64}")) != true) add("SOURCE_OR_INSTALLED_ARTIFACT_UNKNOWN")
-        if (run.caseManifest.isNullOrEmpty() || run.caseManifest.map { it.id }.toSet() != run.samples.map { it.testId }.toSet()) add("COMPLETE_MANIFEST_REQUIRED")
+        if (manifest.isEmpty() || manifestIds.toSet() != sampleIds.toSet()) add("COMPLETE_MANIFEST_REQUIRED")
+        if (manifestIds.any(String::isBlank) ||
+            sampleIds.any(String::isBlank) ||
+            manifestIds.distinct().size != manifestIds.size ||
+            sampleIds.distinct().size != sampleIds.size ||
+            sampleIds.any { it !in manifestIds }
+        ) {
+            add("AMBIGUOUS_FIXTURE_OR_SAMPLE_IDENTITY")
+        }
+        if (manifest.isNotEmpty() && run.fixtureManifestHash != benchmarkHash(manifest.joinToString("\n") { it.id + it.prompt + it.expected })) {
+            add("FIXTURE_MANIFEST_HASH_MISMATCH")
+        }
         if (!run.local && (binding.observedRoutes.isEmpty() || binding.samplesWithoutObservedRoute > 0)) add("SERVING_PROVIDER_NOT_OBSERVED_FOR_EVERY_RESPONSE")
         if (!run.local && binding.observedRoutes.size > 1) add("MIXED_OBSERVED_SERVING_PROVIDERS")
         if (!run.local && (binding.observedModels.isEmpty() || binding.samplesWithoutObservedModel > 0)) add("SERVED_MODEL_NOT_OBSERVED")
@@ -175,20 +194,20 @@ internal fun benchmarkMatchedModes(trials: List<BenchmarkModeTrial>): JsonArray 
     for ((key, variants) in unique.groupBy { it.population }) {
         if (variants.map { it.factor }.distinct().size != 1) continue
         val paired = variants.map { it.variant }.distinct().size == 2
-        if (!paired && variants.first().factor != "saved_reasoning_setting") continue
         fun exclusions(trial: BenchmarkModeTrial): Set<String> = trial.enrollmentIssues + buildSet {
             if (trial.runId.isBlank() || trial.runId in duplicateRuns) add("CONFLICTING_OR_MISSING_RUN_IDENTITY")
             if (trial.physicalOwners.isEmpty()) add("PHYSICAL_EXECUTION_IDENTITY_MISSING")
             if (trial.physicalOwners.any(shared::contains)) add("SHARED_PHYSICAL_EXECUTION")
             if (trial.observedConditions == null) add("SERVING_CONDITIONS_OR_QUALIFIED_TIMING_UNKNOWN")
             if (trial.allInMs == null || trial.allInRequests <= 0) add("ALL_IN_MEASUREMENT_MISSING")
-            if (!paired) add("PAIRED_REASONING_SETTING_NOT_OBSERVED")
+            if (!paired) add(if (trial.factor == "saved_reasoning_setting") "PAIRED_REASONING_SETTING_NOT_OBSERVED" else "PAIRED_EXECUTION_POLICY_NOT_OBSERVED")
         }
         val eligible = variants.filter {
             exclusions(it).isEmpty()
         }
         add(
             buildJsonObject {
+                put("comparisonPolicy", "benchmark-matched-modes-v2")
                 put("matchedFixtureGroup", key)
                 put("declaredFactor", variants.first().factor)
                 put("enrolledRuns", JsonArray(variants.map { JsonPrimitive(it.runId) }))
@@ -202,7 +221,14 @@ internal fun benchmarkMatchedModes(trials: List<BenchmarkModeTrial>): JsonArray 
                     "allEnrolledOutcomes",
                     buildJsonObject {
                         variants.groupBy { it.variant }.forEach { (variant, observations) ->
-                            val independent = observations.filter { it.runId.isNotBlank() && it.runId !in duplicateRuns && it.physicalOwners.isNotEmpty() && it.physicalOwners.none(shared::contains) }
+                            val independent = observations.filter {
+                                it.runId.isNotBlank() &&
+                                    it.runId !in duplicateRuns &&
+                                    it.physicalOwners.isNotEmpty() &&
+                                    it.physicalOwners.none(shared::contains) &&
+                                    "AMBIGUOUS_FIXTURE_OR_SAMPLE_IDENTITY" !in it.enrollmentIssues &&
+                                    "FIXTURE_MANIFEST_HASH_MISMATCH" !in it.enrollmentIssues
+                            }
                             put(
                                 variant,
                                 buildJsonObject {

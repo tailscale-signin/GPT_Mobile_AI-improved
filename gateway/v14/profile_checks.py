@@ -26,7 +26,7 @@ class ProfileCheckRequestObserver:
         self.pending = {}
         self.bound = False
 
-    def _store(self, record):
+    def _store(self, record, *, insert):
         def update(db):
             self.checks.schema(db)
             row = db.execute(
@@ -34,16 +34,20 @@ class ProfileCheckRequestObserver:
                 (self.owner, self.request_id),
             ).fetchone()
             if not row:
-                return None
+                raise ValueError('Workspace check physical request owner is missing')
             receipt = json.loads(EngineeringCipher.decrypt(db, self.key, row[0]))
             requests = receipt.setdefault('physical_requests', [])
             position = next((index for index, item in enumerate(requests)
                              if item.get('physical_request_id') == record['physical_request_id']), None)
             if position is None:
+                if not insert:
+                    raise ValueError('Workspace check physical request start receipt is missing')
                 if len(requests) >= self.LIMIT:
                     raise ValueError('Workspace check physical request receipt capacity reached')
                 requests.append(record)
             else:
+                if insert or requests[position].get('finished') is not False:
+                    raise ValueError('Workspace check physical request receipt already retained')
                 requests[position] = record
             db.execute(
                 'UPDATE engineering_profile_checks SET updated=?,receipt=? WHERE owner=? AND request_id=?',
@@ -57,11 +61,13 @@ class ProfileCheckRequestObserver:
         self.bound = True
         receipt = None
         for record in self.pending.values():
-            receipt = self._store(record)
+            receipt = self._store(record, insert=True)
         return receipt
 
     def started(self, physical_request_id, *, method, path, preparation_ms,
                 queue_wait_ms, dispatch_preparation_ms):
+        if physical_request_id in self.pending:
+            raise ValueError('Workspace check physical request already started')
         record = {
             'physical_request_id': physical_request_id,
             'owner_kind': 'PROFILE_CHECK',
@@ -75,21 +81,25 @@ class ProfileCheckRequestObserver:
             'started_at_ms': int(time.time() * 1000),
             'finished': False,
         }
-        self.pending[physical_request_id] = record
         if self.bound:
-            self._store(record)
+            self._store(record, insert=True)
+        self.pending[physical_request_id] = record
 
     def finished(self, physical_request_id, *, status, success,
                  response_headers_ms, transport_and_decode_ms):
         record = self.pending.get(physical_request_id)
         if record is None:
             raise ValueError('Workspace check physical request start receipt is missing')
+        if record.get('finished') is not False:
+            raise ValueError('Workspace check physical request already finished')
+        record = dict(record)
         record.update(status=status, success=success,
                       response_headers_ms=response_headers_ms,
                       transport_and_decode_ms=transport_and_decode_ms,
                       finished_at_ms=int(time.time() * 1000), finished=True)
         if self.bound:
-            self._store(record)
+            self._store(record, insert=False)
+        self.pending[physical_request_id] = record
 
 
 class ProfileChecks:

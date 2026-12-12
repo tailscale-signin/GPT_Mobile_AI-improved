@@ -8,7 +8,9 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from v14.profile_checks import ProfileChecks
+from v14.profile_checks import ProfileCheckRequestObserver, ProfileChecks
+from v14.engineering_crypto import EngineeringCipher
+from v14.execution_binding import fingerprint
 
 
 class ProfileCheckTests(TestCase):
@@ -132,3 +134,44 @@ class ProfileCheckTests(TestCase):
             self.assertEqual(1, thread.call_count)
         self.assertTrue(all(row['finished'] and row['owner'] == 'user'
                             for row in repeated['physical_requests']))
+
+    def test_physical_receipt_rejects_duplicate_or_missing_admission(self):
+        args = dict(self.args, action='run', request_id='receipt-fences', check_index=0)
+        with patch('v14.profile_checks.threading.Thread'):
+            self.api.execute('user', args)
+        key = fingerprint(['user', 'receipt-fences'])
+        observer = ProfileCheckRequestObserver(self.api, 'user', 'receipt-fences', key)
+        observer.bind()
+
+        def start(target, request_id):
+            target.started(request_id, method='GET', path='/repos/owner/repo',
+                           preparation_ms=1, queue_wait_ms=2, dispatch_preparation_ms=3)
+
+        def finish(target, request_id):
+            target.finished(request_id, status=200, success=True,
+                            response_headers_ms=4, transport_and_decode_ms=5)
+
+        start(observer, 'ghr_one')
+        with self.assertRaises(ValueError):
+            start(observer, 'ghr_one')
+        finish(observer, 'ghr_one')
+        with self.assertRaises(ValueError):
+            finish(observer, 'ghr_one')
+        other = ProfileCheckRequestObserver(self.api, 'user', 'receipt-fences', key)
+        other.bind()
+        with self.assertRaises(ValueError):
+            start(other, 'ghr_one')
+        start(observer, 'ghr_two')
+        row = self.db.execute('SELECT receipt FROM engineering_profile_checks').fetchone()
+        import json
+        receipt = json.loads(EngineeringCipher.decrypt(self.db, key, row[0]))
+        self.assertTrue(receipt['physical_requests'][0]['finished'])
+        self.assertFalse(receipt['physical_requests'][1]['finished'])
+        receipt['physical_requests'].pop()
+        self.db.execute('UPDATE engineering_profile_checks SET receipt=?',
+                        (EngineeringCipher.encrypt(self.db, key, json.dumps(receipt)),))
+        with self.assertRaises(ValueError):
+            finish(observer, 'ghr_two')
+        self.db.execute('DELETE FROM engineering_profile_checks')
+        with self.assertRaises(ValueError):
+            start(observer, 'ghr_three')

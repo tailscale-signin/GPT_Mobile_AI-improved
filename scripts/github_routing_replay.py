@@ -168,9 +168,13 @@ def staged_runs(path, revision):
             start, end = event.get("started_at"), event.get("completed_at")
             elapsed = end - start if natural(start) and natural(end) and end >= start else None
             digest = receipt.get("source_result_sha256")
-            verified_pin = bool(pinned and isinstance(digest, str) and DIGEST.fullmatch(digest))
+            receipt_id = receipt.get("receipt_id")
+            verified_pin = bool(pinned and receipt.get("remote_mutation") is False
+                                and isinstance(receipt_id, str) and receipt_id
+                                and isinstance(digest, str) and DIGEST.fullmatch(digest))
             if verified_pin:
-                witnesses[receipt.get("receipt_id")] = len(projected)
+                check(receipt_id not in witnesses, "Duplicate pinned receipt identity")
+                witnesses[receipt_id] = len(projected)
             route = "cached-range" if receipt.get("evidence_origin") == "CACHED" and verified_pin else "lookup" if scoped and receipt.get("remote_mutation") is False else "other"
             projected.append(dict(key=key, route=route, elapsedMs=elapsed, result=digest if verified_pin else None))
         if not witnesses:
@@ -184,7 +188,8 @@ def staged_runs(path, revision):
             if row.get("required") is False:
                 continue
             ids = row.get("receipt_ids", [])
-            proof = [witnesses[i] for i in ids] if ids and all(i in witnesses for i in ids) else []
+            proof = [witnesses[i] for i in ids] if (isinstance(ids, list) and ids
+                    and all(isinstance(i, str) and i in witnesses for i in ids)) else []
             requirements.append(dict(key=sha256(canonical([task, row["id"]])).hexdigest(),
                                      witnesses=proof if row.get("state") == "PASS" else []))
         run_info = runs[run]

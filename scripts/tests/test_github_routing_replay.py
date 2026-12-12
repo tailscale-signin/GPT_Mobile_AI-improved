@@ -189,6 +189,33 @@ class RoutingReplayTest(unittest.TestCase):
             measured = replay.replay([path], revision)["runs"][0]
             self.assertEqual(321, measured["tokens"])
             self.assertIsNone(measured["tokensPerCompletedTask"])
+            # Malformed receipt identities or a mutation cannot witness a pinned read.
+            for identity, remote_mutation in ((None, False), ("", False), (1, False),
+                                              ("r", True), ("r", None)):
+                with self.subTest(identity=identity, remote_mutation=remote_mutation):
+                    receipt.update(receipt_id=identity, remote_mutation=remote_mutation)
+                    ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = [identity]
+                    archive()
+                    with self.assertRaisesRegex(ValueError, "No bound task"):
+                        replay.replay([path], revision)
+            receipt.update(receipt_id="r", remote_mutation=False)
+            ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = "r"
+            archive()
+            self.assertEqual(0, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = ["r"]
+            duplicate = copy.deepcopy(stages["workspace"][0])
+            duplicate["rowId"] = 8
+            duplicate["fields"]["payload"]["call_id"] = "second"
+            stages["workspace"].append(duplicate)
+            second = copy.deepcopy(stages["tool-receipts"][0])
+            second["rowId"] = 9
+            second["fields"].update(call_id="second", sequence=2)
+            stages["tool-receipts"].append(second)
+            archive()
+            with self.assertRaisesRegex(ValueError, "Duplicate pinned receipt identity"):
+                replay.replay([path], revision)
+            stages["workspace"].pop()
+            stages["tool-receipts"].pop()
             receipt["immutable"] = False
             archive()
             with self.assertRaisesRegex(ValueError, "No bound task"):

@@ -62,6 +62,31 @@ class TransportWindow(NamedTuple):
         return self._replace(probe_until=0) if permit.probe_until else self
 
 
+class PrimaryQuota(NamedTuple):
+    remaining: int | None = None
+    reset_at: float = 0
+
+    def observe(self, remaining, reset_at, now):
+        if reset_at <= now:
+            return self
+        if self.remaining is not None and self.reset_at > now:
+            # Concurrent regions and delayed responses can report a larger
+            # remaining count. Never replenish already reserved calls in an
+            # active window, including when another credential reports it.
+            return PrimaryQuota(min(self.remaining, remaining), max(self.reset_at, reset_at))
+        return PrimaryQuota(remaining, reset_at)
+
+    def admit(self, now, reserve):
+        if self.remaining is None or self.reset_at <= now:
+            return PrimaryQuota()
+        if self.remaining <= reserve:
+            reason = 'FOREGROUND_RESERVE' if reserve and self.remaining > 0 else 'OBSERVED_QUOTA_EXHAUSTED'
+            raise GitHubApiRateWait(self.reset_at - now, reason=reason)
+        # This is a conservative local admission, not an exact GitHub billing
+        # count. Responses remain authoritative for costs above one request.
+        return self._replace(remaining=self.remaining - 1)
+
+
 class DurableGitHubCooldowns:
     def __init__(self, transaction):
         self.transaction = transaction
@@ -71,6 +96,63 @@ class DurableGitHubCooldowns:
         db.execute('CREATE TABLE IF NOT EXISTS engineering_github_cooldowns ('
                    'credential_hash TEXT NOT NULL, resource TEXT NOT NULL, retry_at REAL NOT NULL, '
                    'PRIMARY KEY(credential_hash,resource))')
+
+    @staticmethod
+    def primary_schema(db):
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_github_accounts ('
+                   'credential_hash TEXT PRIMARY KEY, account_hash TEXT NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_github_primary ('
+                   'quota_hash TEXT NOT NULL, resource TEXT NOT NULL, remaining INTEGER NOT NULL, '
+                   'reset_at REAL NOT NULL, PRIMARY KEY(quota_hash,resource))')
+
+    @staticmethod
+    def primary_key(db, key):
+        row = db.execute('SELECT account_hash FROM engineering_github_accounts WHERE credential_hash=?', (key,)).fetchone()
+        return row[0] if row else key
+
+    @staticmethod
+    def primary_update(db, key, resource, transition):
+        row = db.execute('SELECT remaining,reset_at FROM engineering_github_primary WHERE quota_hash=? AND resource=?',
+                         (key, resource)).fetchone()
+        before = PrimaryQuota(*row) if row else PrimaryQuota()
+        after = transition(before)
+        if after != before:
+            if after.remaining is None:
+                db.execute('DELETE FROM engineering_github_primary WHERE quota_hash=? AND resource=?', (key, resource))
+            else:
+                db.execute('INSERT OR REPLACE INTO engineering_github_primary VALUES(?,?,?,?)', (key, resource, *after))
+        return after
+
+    def primary(self, key, resource, transition):
+        def update(db):
+            self.primary_schema(db)
+            return self.primary_update(db, self.primary_key(db, key), resource, transition)
+        return self.transaction(update)
+
+    def bind_account(self, key, account, now):
+        def bind(db):
+            self.primary_schema(db)
+            previous = self.primary_key(db, key)
+            if previous not in {key, account}:
+                raise ValueError('GitHub credential account identity changed')
+            self.schema(db)
+            # A throttle can precede identity verification or credential
+            # rotation. Join its absolute deadline without restarting the wait.
+            for resource, retry_at in db.execute(
+                    'SELECT resource,retry_at FROM engineering_github_cooldowns WHERE credential_hash=? AND retry_at>?',
+                    (key, now)).fetchall():
+                db.execute('INSERT INTO engineering_github_cooldowns VALUES(?,?,?) '
+                           'ON CONFLICT(credential_hash,resource) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)',
+                           (account, resource, retry_at))
+            db.execute('DELETE FROM engineering_github_cooldowns WHERE credential_hash=?', (key,))
+            if previous == account:
+                return
+            for resource, remaining, reset_at in db.execute(
+                    'SELECT resource,remaining,reset_at FROM engineering_github_primary WHERE quota_hash=?', (key,)).fetchall():
+                self.primary_update(db, account, resource, lambda window: window.observe(remaining, reset_at, now))
+            db.execute('DELETE FROM engineering_github_primary WHERE quota_hash=?', (key,))
+            db.execute('INSERT INTO engineering_github_accounts VALUES(?,?)', (key, account))
+        self.transaction(bind)
 
     def transport(self, key, transition):
         def update(db):
@@ -89,17 +171,22 @@ class DurableGitHubCooldowns:
     def load(self, key, now):
         def read(db):
             self.schema(db)
-            return dict(db.execute('SELECT resource,retry_at FROM engineering_github_cooldowns '
-                                   'WHERE credential_hash=? AND retry_at>?', (key, now)).fetchall())
+            self.primary_schema(db)
+            account = self.primary_key(db, key)
+            return dict(db.execute('SELECT resource,MAX(retry_at) FROM engineering_github_cooldowns '
+                                   'WHERE credential_hash IN (?,?) AND retry_at>? GROUP BY resource',
+                                   (key, account, now)).fetchall())
         return self.transaction(read)
 
     def save(self, key, deadlines, now):
         def write(db):
             self.schema(db)
+            self.primary_schema(db)
+            account = self.primary_key(db, key)
             db.execute('DELETE FROM engineering_github_cooldowns WHERE retry_at<=?', (now,))
             db.executemany('INSERT INTO engineering_github_cooldowns VALUES(?,?,?) '
                            'ON CONFLICT(credential_hash,resource) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)',
-                           ((key, resource, retry_at) for resource, retry_at in deadlines.items()))
+                           ((account, resource, retry_at) for resource, retry_at in deadlines.items()))
         self.transaction(write)
 
 
@@ -110,6 +197,58 @@ class GitHubApiGovernor:
         self.condition = threading.Condition(threading.RLock())
         self.accounts = {}
         self.local = threading.local()
+        self.verified_accounts = {}
+        self.primary_windows = {}
+        self.primary_clock_origin, self.primary_wall_origin = self.clock(), self.wall()
+
+    def _primary_now(self):
+        # An adjusted wall clock cannot extend a wait already measured by this
+        # process. Durable records still use absolute epochs across restarts.
+        return max(self.wall(), self.primary_wall_origin + self.clock() - self.primary_clock_origin)
+
+    def _primary(self, key, resource, transition):
+        if self.cooldowns is not None:
+            return self.cooldowns.primary(key, resource, transition)
+        identity = (self.verified_accounts.get(key, key), resource)
+        result = transition(self.primary_windows.get(identity, PrimaryQuota()))
+        self.primary_windows[identity] = result
+        return result
+
+    def _cooldown_record(self, key, record):
+        account = self.verified_accounts.get(key)
+        return self._record(account) if self.cooldowns is None and account is not None else record
+
+    def bind_account(self, token, actor_id):
+        """Bind pacing only after the captured credential's authenticated /user response.
+
+        This does not grant authorization or infer installation identity. Tokens
+        without a verified user continue to have isolated credential quotas.
+        """
+        if type(actor_id) is not int or actor_id <= 0:
+            raise ValueError('A verified GitHub account is required for shared capacity')
+        key = self._identity(token)
+        account = hashlib.sha256(('api.github.com:user:' + str(actor_id)).encode()).hexdigest()
+        with self.condition:
+            now = self._primary_now()
+            if self.cooldowns is not None:
+                self.cooldowns.bind_account(key, account, now)
+            else:
+                previous = self.verified_accounts.get(key)
+                if previous is not None and previous != account:
+                    raise ValueError('GitHub credential account identity changed')
+                for (owner, resource), window in list(self.primary_windows.items()):
+                    if owner == key:
+                        identity = (account, resource)
+                        self.primary_windows[identity] = self.primary_windows.get(identity, PrimaryQuota()).observe(
+                            window.remaining, window.reset_at, now)
+                        del self.primary_windows[(owner, resource)]
+                record = self.accounts.get(key)
+                if record is not None:
+                    shared = self._record(account)['cooldowns']
+                    for resource, deadline in record['cooldowns'].items():
+                        shared[resource] = max(shared.get(resource, 0), deadline)
+                self.verified_accounts[key] = account
+            self.condition.notify_all()
 
     def _transport(self, key, record, transition):
         if self.cooldowns is not None:
@@ -150,31 +289,30 @@ class GitHubApiGovernor:
                 if cancelled():
                     raise InterruptedError('GitHub request stopped before dispatch')
                 record = self._record(key)
+                quota_record = self._cooldown_record(key, record)
                 now = self.clock()
                 if not record['active'] and (not mutating or now >= record['next_mutation']):
-                    self._refresh_cooldowns(key, record, now)
-                account_until = record['cooldowns'].get('account', 0)
-                resource_until = record['cooldowns'].get(resource, 0)
+                    self._refresh_cooldowns(key, quota_record, now)
+                account_until = quota_record['cooldowns'].get('account', 0)
+                resource_until = quota_record['cooldowns'].get(resource, 0)
                 until = max(account_until, resource_until)
                 if until > now:
                     # Hand the authoritative wait back to the durable job journal.
                     reason = 'OBSERVED_QUOTA_EXHAUSTED' if resource_until > account_until else 'RATE_LIMIT_COOLDOWN'
                     raise GitHubApiRateWait(until - now, reason=reason)
-                # Source indexing shares the credential with foreground work.
-                # A reserve is local policy, never an assumed GitHub quota. Only
-                # an observed core remaining/reset pair can defer a source read.
-                if resource == 'core' and record.get('core_reset_at', 0) > now:
-                    remaining = record.get('core_remaining')
-                    if remaining is not None and remaining <= reserve:
-                        reason = 'FOREGROUND_RESERVE' if reserve and remaining > 0 else 'OBSERVED_QUOTA_EXHAUSTED'
-                        raise GitHubApiRateWait(record['core_reset_at'] - now, reason=reason)
                 if not record['active'] and (not mutating or now >= record['next_mutation']):
                     permit = self._transport(key, record, lambda window: window.admit(self.wall(), mutating))
+                    try:
+                        # Spend observed capacity atomically across jobs and
+                        # Gateway processes. Verified credentials of the same
+                        # user share it, including after credential rotation.
+                        self._primary(key, resource, lambda window: window.admit(
+                            self._primary_now(), reserve if resource == 'core' else 0))
+                    except BaseException:
+                        if permit.probe_until:
+                            self._transport(key, record, lambda window: window.finish(permit, self.wall(), None))
+                        raise
                     record['active'] = True
-                    if resource == 'core' and record.get('core_reset_at', 0) > now and record.get('core_remaining') is not None:
-                        # Spend the admission atomically even if the next response
-                        # lacks quota headers or its connection is interrupted.
-                        record['core_remaining'] = max(0, record['core_remaining'] - 1)
                     break
                 self.condition.wait(timeout=.1)
         prior = getattr(self.local, 'observation', None)
@@ -260,9 +398,11 @@ class GitHubApiGovernor:
             now = self.clock()
             reset = self._reset(headers)
             remaining = str(headers.get('x-ratelimit-remaining', ''))
-            if headers.get('x-ratelimit-resource') == 'core' and 1 <= len(remaining) <= 12 and remaining.isascii() and remaining.isdecimal() and reset is not None and reset > wall_now:
-                record.update(core_remaining=int(remaining), core_reset_at=now + reset - wall_now)
             resource = headers.get('x-ratelimit-resource')
+            if (resource in ('core', 'search', 'graphql', 'code_search', 'integration_manifest')
+                    and 1 <= len(remaining) <= 12 and remaining.isascii() and remaining.isdecimal()
+                    and reset is not None and reset > wall_now):
+                self._primary(key, resource, lambda window: window.observe(int(remaining), reset, self._primary_now()))
             primary_exhausted = remaining == '0' and reset is not None and reset > wall_now
             waits = {}
             if primary_exhausted and resource in ('core', 'search', 'graphql', 'code_search', 'integration_manifest'):
@@ -275,7 +415,7 @@ class GitHubApiGovernor:
                     waits['account'] = max(1.0, explicit_wait)
             elif cooldown is not None:
                 waits['account'] = cooldown
-            self._defer(key, record, waits, now, wall_now)
+            self._defer(key, self._cooldown_record(key, record), waits, now, wall_now)
             self.condition.notify_all()
 
     def _defer(self, key, record, waits, now, wall_now):

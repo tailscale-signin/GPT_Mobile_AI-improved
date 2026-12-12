@@ -855,51 +855,108 @@ class Graph:
                 'suggested_review_order': [row['number'] for row in ranked], 'order_reason': 'Smaller indexed impact first; inspect overlapping changes together',
                 'merge_authorized': False, 'revalidate_after_each_merge': True}
 
-    def wiki(self):
-        architecture = self.architecture()
-        lines = ['# Repository architecture', '', self.snapshot['repository'] + ' at `' + self.snapshot['sha'] + '`', '',
-                 'Generated from indexed source relationships. This is not runtime or test evidence.', '']
+    def wiki(self, limit=30, budget_bytes=16000, *, envelope=None):
+        """Render a bounded Docs preview of the canonical paged hierarchy."""
+        if type(limit) is not int or not 1 <= limit <= 100 or type(budget_bytes) is not int or not 2048 <= budget_bytes <= 64000:
+            raise ValueError('Invalid repository summary bound')
         summary = self.hierarchy()
-        directories = [row for row in summary['records'] if row['kind'] == 'directory']
-        files = collections.defaultdict(list)
-        for row in summary['records']:
-            if row['kind'] == 'file':
-                files[row['parent_id']].append(row)
-        rendered = 0
-        for directory in directories[:48]:
-            title = directory['path'].replace('\n', ' ').replace('`', '')
-            depth = min(5, directory['path'].count('/') + (1 if title == '.' else 2))
-            lines.extend(['#' * (depth + 1) + ' ' + title, '',
-                          str(directory['file_count']) + ' eligible files; ' + str(directory['symbol_count']) +
-                          ' indexed declarations. States: ' + ', '.join(str(v) + ' ' + k for k, v in sorted(directory['file_statuses'].items())) + '.', ''])
-            entries = files[directory['id']]
-            for row in entries[:12]:
-                path = row['path'].replace('[', '').replace(']', '').replace('\n', ' ')
-                names = ', '.join(node['name'].replace('\n', ' ') for node in row['symbol_samples'])
-                detail = names or row['status']
-                if row['omitted_symbols']:
-                    detail += '; ' + str(row['omitted_symbols']) + ' more declarations'
-                lines.append('- [' + path + '](' + row['source']['url'] + '): ' + detail)
-                rendered += 1
-            lines.append('')
-        omitted_files = summary['totals'].get('file', 0) - rendered
-        if omitted_files:
-            lines.extend([str(omitted_files) + ' file entries omitted from this preview; use the hierarchy action for complete bounded pages.', ''])
-        links = [(a, b) for a, targets in architecture['dependencies'].items() for b in targets][:30]
-        labels = sorted({p for link in links for p in link})
-        lines += ['## Dependency paths', '', '```mermaid', 'flowchart TD']
-        for i, path in enumerate(labels):
-            safe = path.replace('"', '').replace('\n', '').replace('`', '')
-            lines.append(f'  n{i}["{safe}"]')
-        for a, b in links:
-            lines.append(f'  n{labels.index(a)} --> n{labels.index(b)}')
-        lines += ['```', '']
-        return {'markdown': '\n'.join(lines),
-                'partial_document': bool(omitted_files or len(directories) > 48 or
-                                         len(links) < sum(len(v) for v in architecture['dependencies'].values()) or
-                                         not summary['coverage']['coverage_complete'] or
-                                         any(row.get('omitted_symbols', 0) for row in summary['records'])),
-                'omitted_file_entries': omitted_files, 'hierarchy_action': 'hierarchy'}
+        metadata = summary['coverage']
+        records, total = summary['records'], len(summary['records'])
+        dependencies = collections.defaultdict(set)
+        for edge in self.edges:
+            source, target = self.nodes[edge['source']]['path'], self.nodes[edge['target']]['path']
+            if source != target and edge['relation'] != 'contains':
+                dependencies[source].add(target)
+
+        def label(value):
+            text = re.sub(r'[\x00-\x1f\x7f]', ' ', str(value))
+            return re.sub(r'([\\`*_[\]<>])', r'\\\1', text)
+
+        def document(rows, reason):
+            omitted = total - len(rows)
+            omitted_files = summary['totals'].get('file', 0) - sum(row['kind'] == 'file' for row in rows)
+            hierarchy = {'schema': 'repository.hierarchy.v1', 'repository': self.snapshot['repository'],
+                         'commit_sha': self.snapshot['sha'], 'extractor_version': EXTRACTOR_VERSION,
+                         'entries': rows, 'total_entries': total, 'repository_totals': summary['totals'],
+                         'omitted_entries': omitted, 'display_complete': not omitted,
+                         'tree_complete': metadata['tree_complete'], 'coverage_complete': metadata['coverage_complete'],
+                         'source_level_only': True, 'runtime_verified': False, 'grants_authority': False}
+            lines = ['# Repository summary', '', label(self.snapshot['repository']) + ' at `' + self.snapshot['sha'] + '`', '',
+                     f"{metadata['expected_files']} known files; {metadata['processed_files']} processed; {metadata['pending_files']} pending.",
+                     'Tree discovery: ' + ('complete.' if metadata['tree_complete'] else 'incomplete; undiscovered paths may remain.'),
+                     'Source coverage: ' + ('complete for the permitted index.' if metadata['coverage_complete'] else 'incomplete; partial, failed or unread source remains.'),
+                     'Summaries describe indexed source, not executed behavior or test results.', '', '## Hierarchy', '']
+            # Canonical records already contain counts, memberships and source
+            # identities. Reorder their displayed directory tree without
+            # inventing another package or build-boundary interpretation.
+            children = collections.defaultdict(list)
+            for row in rows:
+                if row['kind'] in {'directory', 'file'}:
+                    children[row['parent_id']].append(row)
+            pending = [(row, 0) for row in reversed(children[None])]
+            while pending:
+                row, depth = pending.pop()
+                pending.extend((child, depth + 1) for child in reversed(children[row['id']]))
+                if row['kind'] == 'directory':
+                    lines += ['', '#' * min(depth + 2, 6) + ' ' + label(row['path']), '',
+                              f"{row['file_count']} files; {row['symbol_count']} observed symbols; " +
+                              ', '.join(f'{count} {status}' for status, count in sorted(row['file_statuses'].items())) + '.']
+                else:
+                    provenance = row['source']
+                    lines.append('- [' + label(row['path'].rsplit('/', 1)[-1]) + '](' + provenance['url'] + '): ' +
+                                 row['status'] + '; blob `' + provenance['blob_sha'] + '`; ' +
+                                 str(row['symbol_count']) + ' observed symbols')
+            containers = [row for row in rows if row['kind'] in {'module', 'package'}]
+            if containers:
+                lines += ['', '## Build and package summaries', '',
+                          'Build boundaries are source candidates. Package membership retains its recorded basis; neither grants execution authority.']
+                for row in containers:
+                    name = row['path'] if row['kind'] == 'module' else row['name']
+                    basis = row['confidence'] if row['kind'] == 'module' else row['basis']
+                    lines += ['', '### ' + row['kind'].title() + ' ' + label(name), '',
+                              f"{row['file_count']} files; {row['symbol_count']} observed symbols; " + basis + '.']
+                    sources = row.get('boundary_sources', row.get('source_samples', []))
+                    for item in sources:
+                        lines.append('- [' + label(item['path']) + '](' + item['url'] + '), blob `' + item['blob_sha'] + '`')
+            if omitted:
+                lines += ['', f'{omitted} hierarchy entries omitted ({reason}), including {omitted_files} file entries. '
+                          'Counts cover the known manifest; use the hierarchy action for complete bounded pages.']
+            sampled = any(row.get('omitted_symbols', 0) or row.get('omitted_sources', 0) or row.get('omitted_evidence', 0) for row in rows)
+            if sampled:
+                lines += ['', 'Symbol, package-source or relationship samples are bounded; their exact omission counts remain in the hierarchy records.']
+            selected = {row['path'] for row in rows if row['kind'] == 'file'}
+            links = [(source, target) for source in sorted(selected)
+                     for target in sorted(dependencies[source] & selected)][:12]
+            omitted_links = sum(len(targets) for targets in dependencies.values()) - len(links)
+            if links:
+                names = sorted({path for pair in links for path in pair})
+                lines += ['', '## Selected indexed dependencies', '', 'Up to 12 source relationships among displayed files.', '', '```mermaid', 'flowchart TD']
+                for index, path in enumerate(names):
+                    safe = path.replace('"', '').replace('\n', '').replace('\r', '').replace('`', '')
+                    lines.append(f'  n{index}["{safe}"]')
+                lines.extend(f'  n{names.index(source)} --> n{names.index(target)}' for source, target in links)
+                lines.append('```')
+            return dict(envelope or {}, hierarchy=hierarchy, markdown='\n'.join(lines) + '\n',
+                        partial_document=bool(omitted or omitted_links) or sampled or not metadata['coverage_complete'],
+                        omitted_file_entries=omitted_files, hierarchy_action='hierarchy',
+                        omitted_dependency_paths=omitted_links,
+                        summary_limit_reason=reason if omitted else None)
+
+        rows, reason = [], 'entry limit'
+        result = document(rows, reason)
+        if len(encoded(result).encode()) > budget_bytes:
+            return dict(envelope or {}, status='SUMMARY_BUDGET_TOO_SMALL', partial_document=True,
+                        minimum_budget_bytes=len(encoded(result).encode()), next_action='wiki', hierarchy_action='hierarchy')
+        for row in records:
+            if len(rows) >= limit:
+                break
+            candidate = document(rows + [row], reason)
+            if len(encoded(candidate).encode()) > budget_bytes:
+                result = document(rows, 'byte limit')
+                break
+            rows.append(row)
+            result = candidate
+        return result
 
 
 def is_test(path):

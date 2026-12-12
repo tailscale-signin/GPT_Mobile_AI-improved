@@ -412,6 +412,33 @@ class EngineeringCredentialTests(unittest.TestCase):
             self.assertEqual({'id': 42}, self.backend.api('/repos/owner/repo'))
             self.assertEqual(2, request.call_count)
 
+    def test_authenticated_identity_joins_rotated_credential_to_exhausted_account(self):
+        self.config['github-official'] = self.connection('original-quota-credential')
+        self.backend.github_governor = GitHubApiGovernor(clock=lambda: 0.0, wall=lambda: 1_800_000_000)
+        with patch('requests.request') as request:
+            response = request.return_value.__enter__.return_value
+            response.status_code = 200
+            response.iter_content.return_value = [b'{"id":42}']
+            response.headers = {'X-RateLimit-Resource': 'core', 'X-RateLimit-Remaining': '1',
+                                'X-RateLimit-Reset': '1800000600'}
+            self.assertEqual({'id': 42}, self.backend.api('/user'))
+            self.config['github-official'] = self.connection('replacement-quota-credential')
+            response.headers['X-RateLimit-Remaining'] = '0'
+            self.assertEqual({'id': 42}, self.backend.api('/user'))
+            request.reset_mock()
+            for token in ('original-quota-credential', 'replacement-quota-credential'):
+                self.config['github-official'] = self.connection(token)
+                with self.assertRaises(GitHubApiRateWait) as caught:
+                    self.backend.api('/repos/owner/repo')
+                self.assertFalse(caught.exception.dispatched)
+            request.assert_not_called()
+            self.config['github-official'] = self.connection('independent-quota-credential')
+            response.headers['X-RateLimit-Remaining'] = '2'
+            response.iter_content.return_value = [b'{"id":99}']
+            self.assertEqual({'id': 99}, self.backend.api('/user'))
+            self.assertEqual({'id': 99}, self.backend.api('/repos/owner/repo'))
+            self.assertEqual(2, request.call_count)
+
     def test_graph_reader_accepts_explicit_read_only_flags_but_preserves_lockdown_and_host_restrictions(self):
         reader = self.backend.graph_reader()
         for config in (
@@ -525,6 +552,33 @@ class EngineeringBackendTests(unittest.TestCase):
                 self.assertLogs('v14.engineering_backend', level='WARNING'), self.assertRaises(requests.Timeout) as error:
             backend.api('/repos/owner/repo', job=self.job)
         self.assertIs(failure, error.exception)
+
+    def test_unusable_physical_responses_keep_private_safe_timing_and_distinct_identities(self):
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='fixture-token')
+        backend.record_evidence = Mock(return_value='receipt-id')
+        identifiers = set()
+        for payload in ([b'not-json private-content-fixture'], [b'large-private-content' * 300000]):
+            with self.subTest(oversized=len(payload[0]) > 4 * 1024 * 1024), \
+                    patch('v14.engineering_backend.requests.request') as request:
+                backend.record_evidence.reset_mock()
+                response = request.return_value.__enter__.return_value
+                response.status_code = 200
+                response.headers = {}
+                response.iter_content.return_value = payload
+                with self.assertRaises(ValueError):
+                    backend.api('/repos/owner/repo', job=self.job)
+                backend.record_evidence.assert_called_once()
+                receipt = backend.record_evidence.call_args.args[1]
+                self.assertEqual({'response_error': 'GITHUB_RESPONSE_UNUSABLE'}, receipt['result'])
+                self.assertEqual((self.job['id'], 200, False),
+                                 tuple(receipt[key] for key in ('job_id', 'status', 'success')))
+                self.assertRegex(receipt['physical_request_id'], r'^ghr_[a-f0-9]{32}$')
+                identifiers.add(receipt['physical_request_id'])
+                for key in ('queue_wait_ms', 'preparation_ms', 'dispatch_preparation_ms', 'transport_and_decode_ms'):
+                    self.assertGreaterEqual(receipt[key], 0)
+                self.assertNotIn('private-content', json.dumps(receipt))
+        self.assertEqual(2, len(identifiers))
 
     def test_api_waiter_cannot_dispatch_after_its_job_deadline(self):
         backend = GitHubEngineeringBackend(SimpleNamespace(LLAMA_BASE='http://localhost:8080'))

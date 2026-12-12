@@ -55,6 +55,111 @@ class EngineeringMemoryTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    @staticmethod
+    def diagnostic_ci(head, run, fingerprint='f' * 64, excerpt='runner: no space left on device'):
+        return dict(checks_failed=True, head_sha=head, failure_fingerprint=fingerprint, failure_logs=[
+            dict(head_sha=head, run_id=run, attempt=2, job_id=run * 10, step_number=3,
+                 excerpt=excerpt, diagnosis={'fingerprint': 'forged', 'category': 'source'})])
+
+    def test_cross_revision_diagnostics_group_distinct_runs_after_restart(self):
+        original = self.diagnostic_ci('a' * 40, 10, 'd' * 64)
+        for revision in range(3):
+            self.job['revision'] = revision
+            self.memory.capture(self.job, 'CI', original)
+        self.job['id'] = 'successor'
+        current = self.diagnostic_ci('b' * 40, 20, 'e' * 64)
+        self.job['data'].update(head_sha='b' * 40, ci=current)
+        reopened = EngineeringMemory(self.store, self.runtime)
+        result = reopened.recall(self.job, 'unrelated question')
+        self.assertFalse(result['recurring_failed_checks'])
+        self.assertEqual([], result['records'])
+        group, = result['equivalent_failure_groups']
+        self.assertEqual('infrastructure', group['category'])
+        self.assertEqual([('b' * 40, 20, 2, 200, 3), ('a' * 40, 10, 2, 100, 3)], [
+            tuple(row[key] for key in ('head_sha', 'run_id', 'attempt', 'job_id', 'step_number')) for row in group['jobs']])
+        self.assertNotIn('memory_id', group['jobs'][0])
+        self.assertRegex(group['jobs'][1]['memory_id'], '^[a-f0-9]{64}$')
+        self.assertFalse(group['current_evidence'])
+        self.assertFalse(group['common_root_cause_verified'])
+        self.assertNotIn('excerpt', canonical(group))
+        self.assertNotIn(b'no space left', self.database.read_bytes())
+        self.assertNotIn(group['fingerprint'].encode(), self.database.read_bytes())
+        self.assertEqual(current, self.job['data']['ci'])
+
+    def test_diagnostic_groups_reject_claims_and_respect_permission_and_privacy_scope(self):
+        self.memory.capture(self.job, 'CI', self.diagnostic_ci('a' * 40, 10))
+        current = self.diagnostic_ci('b' * 40, 20)
+        self.job['data'].update(head_sha='b' * 40, ci=current)
+        self.assertTrue(self.memory.recall(self.job, '')['equivalent_failure_groups'])
+        for section, key, value in [('request', 'repository', 'other/repo'), ('request', 'branch', 'other'),
+                                    ('request', 'profile_id', 'other'), ('data', 'actor_id', 456),
+                                    ('data', 'permission_scope', 'changed')]:
+            changed = copy.deepcopy(self.job)
+            changed[section][key] = value
+            self.assertFalse(self.memory.recall(changed, '')['equivalent_failure_groups'])
+        for key, value in [('head_sha', 'c' * 40), ('run_id', True), ('attempt', 0), ('job_id', None),
+                           ('step_number', False), ('excerpt', 'Process completed with exit code 1.'),
+                           ('excerpt', 'FAIL: test_one (tests.Cases.test_one)')]:
+            changed = copy.deepcopy(self.job)
+            changed['data']['ci']['failure_logs'][0][key] = value
+            self.assertNotIn('equivalent_failure_groups', self.memory.recall(changed, ''))
+        stale = copy.deepcopy(self.job)
+        stale['data']['ci']['head_sha'] = 'c' * 40
+        self.assertNotIn('equivalent_failure_groups', self.memory.recall(stale, ''))
+        session = copy.deepcopy(self.job)
+        session['request']['memory_mode'] = 'SESSION_ONLY'
+        self.assertEqual('SESSION_ONLY', self.memory.recall(session, '')['status'])
+        contradictory = copy.deepcopy(self.job)
+        contradictory['data']['ci']['failure_logs'][0].update(run_id=10, job_id=100)
+        self.assertFalse(self.memory.recall(contradictory, '')['equivalent_failure_groups'])
+        self.runtime.LLAMA_BASE = 'https://cloud.example.com'
+        self.assertEqual('LOCAL_ONLY', self.memory.recall(self.job, '')['status'])
+
+    def test_legacy_diagnostic_index_migrates_in_bounded_batches(self):
+        for index in range(20):
+            self.store.now = lambda index=index: 1000. + index
+            self.job['revision'] = index
+            self.memory.capture(self.job, 'CI', self.diagnostic_ci('a' * 40, 10 + index,
+                excerpt='source.py:10: error: unrelated_' + str(index)))
+        self.store.now = lambda: 1021.
+        self.memory.capture(self.job, 'CI', self.diagnostic_ci('a' * 40, 99))
+        self.store.tx(lambda db: (db.execute('DELETE FROM engineering_memory_terms'),
+                                 db.execute('DELETE FROM engineering_memory_diagnostics_indexed')))
+        self.job['data'].update(head_sha='b' * 40, ci=self.diagnostic_ci('b' * 40, 100))
+        first = self.memory.recall(self.job, '')
+        self.assertFalse(first['diagnostic_history_index_complete'])
+        self.assertGreaterEqual(first['diagnostic_history_unindexed_records'], 5)
+        self.assertFalse(first['equivalent_failure_groups'])
+        for _ in range(21):
+            result = self.memory.recall(self.job, '')
+            if result['diagnostic_history_index_complete']:
+                break
+        self.assertTrue(result['diagnostic_history_index_complete'])
+        self.assertEqual([100, 99], [row['run_id'] for row in result['equivalent_failure_groups'][0]['jobs']])
+
+    def test_historical_diagnostic_groups_share_the_context_budget_and_deduplicate_polling(self):
+        for index in range(12):
+            head = f'{index:040x}'
+            self.job['data']['head_sha'] = head
+            self.store.now = lambda index=index: 1000. + index
+            for revision in range(3):
+                self.job['revision'] = revision
+                self.memory.capture(self.job, 'CI', self.diagnostic_ci(head, index + 1))
+        self.job['data'].update(head_sha='f' * 40, ci=self.diagnostic_ci('f' * 40, 100))
+        result = self.memory.recall(self.job, '')
+        group, = result['equivalent_failure_groups']
+        self.assertEqual(8, len(group['jobs']))
+        self.assertEqual(5, group['observations_omitted'])
+        self.assertEqual(8, len({row['head_sha'] for row in group['jobs']}))
+        self.assertLessEqual(result['diagnostic_groups_byte_length'], 4000)
+        self.assertLessEqual(result['records_byte_length'] + result['diagnostic_groups_byte_length'], 12000)
+        same_run = copy.deepcopy(self.job)
+        same_run['data']['ci']['failure_logs'][0].update(run_id=12, job_id=120)
+        # One Actions run cannot belong to two different heads. Contradictory
+        # identity cannot establish a historical match for the current failure.
+        again = self.memory.recall(same_run, '')
+        self.assertFalse(again['equivalent_failure_groups'])
+
     def test_incident_recall_precedes_unrelated_recent_history_after_restart(self):
         fingerprint = 'd' * 64
         self.memory.capture(self.job, 'CI', dict(checks_failed=True, head_sha='a' * 40,

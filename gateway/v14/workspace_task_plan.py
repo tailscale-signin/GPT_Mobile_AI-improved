@@ -32,6 +32,96 @@ def current_plan(job, plan):
             ('settings_binding' not in plan or plan['settings_binding'] == settings_binding(job['request'])))
 
 
+def continuation_binding(job):
+    from v14.engineering_scope import accepted_scope
+    request = job['request']
+    # A resumed job consumes the original budget. Other accepted controls still
+    # bind the topology, including settings not represented by the model binding.
+    controls = {key: value for key, value in request.items()
+                if key not in {'execution_budget', 'duration_hours', 'repair_attempts'}}
+    return fingerprint([identity(job), accepted_scope(request),
+                        {key: request.get(key) for key in ('repository', 'branch', 'base', 'objective',
+                                                          'model', 'profile_id', 'execution_binding_id')},
+                        settings_binding(controls)])
+
+
+def valid_continuation(checkpoint, job):
+    return (isinstance(checkpoint, dict)
+            and set(checkpoint) == {'schema', 'source_job_id', 'head_sha', 'binding', 'items', 'topology_sha256'}
+            and checkpoint['schema'] == 'gateway.task-plan-continuation.v1'
+            and isinstance(checkpoint['source_job_id'], str) and 1 <= len(checkpoint['source_job_id']) <= 256
+            and checkpoint['source_job_id'] != job.get('id')
+            and isinstance(checkpoint['head_sha'], str) and re.fullmatch('[a-f0-9]{40}', checkpoint['head_sha']) is not None
+            and checkpoint['topology_sha256'] == fingerprint(checkpoint['items']))
+
+
+def continuation_checkpoint(job):
+    """Retain validated dependency topology, never another job's check authority."""
+    plan = job['data'].get('workspace_task_plan')
+    try:
+        fields = ('id', 'requirement_ids', 'depends_on', 'paths', 'role')
+        if plan:
+            if not current_plan(job, plan):
+                return None
+            items = [{key: copy.deepcopy(item[key]) for key in fields} for item in plan['items']]
+            candidate = job
+        else:
+            checkpoint = (job.get('resumed_task') or {}).get('task_plan')
+            if not valid_continuation(checkpoint, job) or checkpoint['source_job_id'] != job.get('continuation_of'):
+                return None
+            # A successor can pause before PLAN observes a source revision. Carry
+            # the unchanged graph through that pause without presenting its head
+            # as a new observation. Fresh PLAN must still check the actual head.
+            candidate = dict(job, data=dict(job['data'], head_sha=job['data'].get('head_sha', checkpoint['head_sha'])))
+            if (checkpoint['head_sha'] != candidate['data']['head_sha']
+                    or checkpoint['binding'] != continuation_binding(candidate)):
+                return None
+            items = copy.deepcopy(checkpoint['items'])
+        # Validate topology without hydrating an offloaded source tree. Actual
+        # path ownership is rechecked against fresh repository data at restore.
+        accepted = {row['id']: row for row in job['request'].get('acceptance', [])}
+        rows = plan_rows(accepted, items, observed_paths=None)
+        items = [{key: item[key] for key in fields} for item in rows]
+        return {'schema': 'gateway.task-plan-continuation.v1', 'source_job_id': job['id'],
+                'head_sha': candidate['data']['head_sha'], 'binding': continuation_binding(candidate),
+                'items': items, 'topology_sha256': fingerprint(items)}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def restore_continuation(job):
+    """Restore the accepted graph only after fresh source/policy selection in PLAN.
+
+    The new job keeps its remaining budget. All prior proof, completion states,
+    patch identities and worker ownership stay with the original job.
+    """
+    checkpoint = (job.get('resumed_task') or {}).get('task_plan')
+    if checkpoint is None:
+        return None
+    data = job['data']
+    result = {'state': 'STALE', 'completion_authority': False, 'restored_packages': 0}
+    if not valid_continuation(checkpoint, job):
+        result['state'] = 'INVALID'
+    elif (checkpoint.get('source_job_id') == job.get('continuation_of')
+            and checkpoint.get('head_sha') == data.get('head_sha')
+            and checkpoint.get('binding') == continuation_binding(job)):
+        try:
+            existing = data.get('workspace_task_plan')
+            if existing is not None:
+                # A retried PLAN cannot overwrite instructions accepted by this
+                # job or reset progress that it has already independently made.
+                result['state'] = 'CURRENT_PLAN_RETAINED' if current_plan(job, existing) else 'STALE'
+            else:
+                candidate = dict(job, data=dict(data))
+                act(candidate, {'action': 'task_plan', 'items': copy.deepcopy(checkpoint['items'])})
+                data['workspace_task_plan'] = candidate['data']['workspace_task_plan']
+                result.update(state='RESTORED', restored_packages=len(data['workspace_task_plan']['items']))
+        except (KeyError, TypeError, ValueError):
+            result['state'] = 'INVALID'
+    data['task_plan_recovery'] = result
+    return result
+
+
 def unique_receipts(data, retained=()):
     """A content identity may occur repeatedly, but conflicting bodies cannot supply proof."""
     by_id = {}
@@ -248,38 +338,54 @@ def next_work(job, backend=None):
     return min(decisions, key=lambda candidate: candidate[0])[1]
 
 
+def plan_rows(accepted, values, *, observed_paths):
+    """Validate graph structure; only fresh planning may confirm source paths."""
+    if not accepted or not isinstance(values, list) or not 1 <= len(values) <= 80:
+        raise ValueError('Plan one to eighty work packages from existing accepted requirement IDs')
+    rows, seen = [], set()
+    for value in values:
+        if not isinstance(value, dict) or set(value) - {'id', 'requirement_ids', 'depends_on', 'paths', 'role'}:
+            raise ValueError('A task needs an ID, accepted requirement IDs, dependencies, role and observed paths')
+        name = identifier(value.get('id'))
+        requirements, dependencies, paths = value.get('requirement_ids'), value.get('depends_on', []), value.get('paths', [])
+        role = value.get('role', 'editor')
+        if name in seen or role not in ROLES:
+            raise ValueError('Choose unique task IDs and a supported worker role')
+        for selected, allowed, maximum in ((requirements, accepted, 32), (paths, observed_paths, 60)):
+            if (not isinstance(selected, list) or len(selected) > maximum or
+                    any(not isinstance(item, str) or allowed is not None and item not in allowed for item in selected) or
+                    len(selected) != len(set(selected))):
+                raise ValueError('Task references must be distinct, observed and within the accepted scope')
+        if (not isinstance(dependencies, list) or len(dependencies) > 79
+                or any(not isinstance(dep, str) for dep in dependencies) or len(set(dependencies)) != len(dependencies)):
+            raise ValueError('Choose up to sixteen distinct dependency IDs beyond the accepted prerequisites')
+        if not requirements:
+            raise ValueError('Every work package must map to at least one accepted requirement')
+        rows.append(dict(id=name, requirement_ids=list(requirements), depends_on=list(dependencies), paths=list(paths),
+                         role=role, state='PENDING', receipt_ids=[]))
+        seen.add(name)
+    if set(accepted) - {key for row in rows for key in row['requirement_ids']}:
+        raise ValueError('Every accepted requirement must remain covered by the task plan')
+    required = package_dependencies([dict(row, depends_on=[]) for row in rows], accepted)
+    for row, contract in zip(rows, required):
+        inherited = set(contract['depends_on'])
+        # Accepted prerequisites may span every other package. Revalidating a
+        # retained graph must not charge those host-derived edges against the
+        # separate allowance for dependencies proposed by the model.
+        if len(set(row['depends_on']) - inherited) > 16:
+            raise ValueError('Choose up to sixteen distinct dependency IDs beyond the accepted prerequisites')
+        row['depends_on'] += sorted(inherited - set(row['depends_on']))
+    return dependency_order(rows)
+
+
 def act(job, action, backend=None):
     data = job['data']
     accepted = {row['id']: row for row in job.get('request', {}).get('acceptance', [])}
     if action['action'] == 'task_plan':
-        values = action.get('items')
-        if not accepted or not isinstance(values, list) or not 1 <= len(values) <= 80:
-            raise ValueError('Plan one to eighty work packages from existing accepted requirement IDs')
-        rows, seen = [], set()
-        for value in values:
-            if not isinstance(value, dict) or set(value) - {'id', 'requirement_ids', 'depends_on', 'paths', 'role'}:
-                raise ValueError('A task needs an ID, accepted requirement IDs, dependencies, role and observed paths')
-            name = identifier(value.get('id'))
-            requirements, dependencies, paths = value.get('requirement_ids'), value.get('depends_on', []), value.get('paths', [])
-            role = value.get('role', 'editor')
-            if name in seen or role not in ROLES:
-                raise ValueError('Choose unique task IDs and a supported worker role')
-            for selected, allowed, maximum in ((requirements, accepted, 32), (paths, data['tree'], 60)):
-                if (not isinstance(selected, list) or len(selected) > maximum or
-                        any(not isinstance(item, str) or item not in allowed for item in selected) or
-                        len(selected) != len(set(selected))):
-                    raise ValueError('Task references must be distinct, observed and within the accepted scope')
-            if (not isinstance(dependencies, list) or len(dependencies) > 16
-                    or any(not isinstance(dep, str) for dep in dependencies) or len(set(dependencies)) != len(dependencies)):
-                raise ValueError('Choose up to sixteen distinct dependency IDs')
-            if not requirements:
-                raise ValueError('Every work package must map to at least one accepted requirement')
-            rows.append(dict(id=name, requirement_ids=list(requirements), depends_on=list(dependencies), paths=list(paths),
-                             role=role, state='PENDING', receipt_ids=[]))
-            seen.add(name)
-        if set(accepted) - {key for row in rows for key in row['requirement_ids']}:
-            raise ValueError('Every accepted requirement must remain covered by the task plan')
-        rows = dependency_order(package_dependencies(rows, accepted))
+        tree = data.get('tree')
+        if not isinstance(tree, dict) or isinstance(tree.get('result_ref'), str):
+            raise ValueError('Task planning requires a fully observed source tree')
+        rows = plan_rows(accepted, action.get('items'), observed_paths=tree)
         plan = dict(head_sha=data['head_sha'], binding=identity(job), settings_binding=settings_binding(job['request']),
                     items=rows, revision=0)
         previous = data.get('workspace_task_plan')

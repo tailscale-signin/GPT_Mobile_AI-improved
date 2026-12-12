@@ -316,6 +316,7 @@ class CopilotTasks:
         actor = self._identity(token)
         if actor['id'] != request['expected_actor_id']:
             raise CopilotTaskError('COPILOT_ACCOUNT_CHANGED', 'The host GitHub account changed before delegation.', 412)
+        self.backend.github_governor.bind_account(token, actor['id'])
         root = '/repos/' + request['repository']
         repo = self._api('GET', root, token)
         if (repo.get('full_name', '').lower() != request['repository'].lower() or repo.get('archived')
@@ -381,6 +382,7 @@ class CopilotTasks:
                     actor = self._identity(token)
                     if actor['id'] != task['request']['expected_actor_id']:
                         raise CopilotTaskError('COPILOT_ACCOUNT_CHANGED', 'The host GitHub account changed.', 412)
+                    self.backend.github_governor.bind_account(token, actor['id'])
                     path = '/agents/repos/' + task['request']['repository'] + '/tasks/' + quote(task['upstream_task_id'], safe='')
                     self._observe(task, self._api('GET', path, token))
                     return

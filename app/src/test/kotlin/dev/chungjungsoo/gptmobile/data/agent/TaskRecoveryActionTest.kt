@@ -68,6 +68,53 @@ class TaskRecoveryActionTest {
         assertNull(resolveTaskRecovery(listOf(user(1, "show the full report"))))
     }
 
+    @Test fun completionWordingResumesTheSavedContractWithoutDroppingAdditionalInstructions() {
+        val task = "Inspect and repair the GitHub project. Preserve all existing branches; do not merge."
+        val commands = listOf("Please continue and fully finish.", "Continue and complete the saved task please!", "Continue all remaining requirements")
+        val history = mutableListOf(user(1, task))
+        for ((index, command) in commands.withIndex()) {
+            history += user(index + 2, command)
+            val recovered = requireNotNull(resolveTaskRecovery(history))
+            assertEquals(1, recovered.sourceMessageId)
+            assertEquals(task, recovered.originalRequest)
+            assertFalse(recovered.renewsToolBudget)
+            assertFalse(recovered.retryUndispatchedBudgetFailures)
+        }
+        val ordinary = user(20, "Compare three durable building materials with sources. At most two searches.")
+        assertEquals(ordinary.content, resolveTaskRecovery(listOf(ordinary, user(21, commands.first())))?.originalRequest)
+        for (instruction in listOf(
+            "Continue and fully finish, then delete the branch",
+            "Continue and fully finish:\nDo not publish or merge",
+            "Continue\nBudget: at most 3 calls",
+            "Continue and merge"
+        )) {
+            val revised = history + user(10, instruction)
+            assertNull(resolveTaskRecovery(revised))
+            val continued = requireNotNull(resolveTaskRecovery(revised + user(11, "Continue")))
+            assertEquals(10, continued.sourceMessageId)
+            assertEquals(instruction, continued.originalRequest)
+        }
+    }
+
+    @Test fun remainingWorkReportsAndAppendedConstraintsRemainSubstantiveTurns() {
+        val original = user(1, "Inspect and repair the GitHub project; preserve all branches.")
+        for (instruction in listOf(
+            "Continue all remaining requirements:\nDo not publish or merge.",
+            "Continue all development:\nUse another repository.",
+            "Continue all missing implementation:\nArchitecture implementation: 40.5%",
+            "Continue all remaining requirements: include another feature"
+        )) {
+            assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.remainingWork(instruction))
+            assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.continuation(instruction))
+            assertNull(TaskRecoveryAction.fromText(instruction))
+            val revised = listOf(original, user(2, instruction))
+            assertNull(resolveTaskRecovery(revised))
+            val resumed = requireNotNull(resolveTaskRecovery(revised + user(3, "Continue")))
+            assertEquals(2, resumed.sourceMessageId)
+            assertEquals(instruction, resumed.originalRequest)
+        }
+    }
+
     @Test fun savedLookupReportsAndDiagnosticsUseTheOriginalMessageOnlyInTheSameWorkspace() {
         val header = "GitHub workspace: teams/app\nBranch: main\n\n"
         for (task in listOf("Summarize PR #42", "List open issues")) {

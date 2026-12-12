@@ -296,6 +296,149 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
                 {'id': 'only', 'requirement_ids': ['r1', 'r2'], 'depends_on': ['missing']}]})
         self.assertNotIn('workspace_task_plan', self.job['data'])
 
+    def test_live_plan_requires_observed_tree_before_accepting_path_claims(self):
+        action = {'action': 'task_plan', 'items': [
+            {'id': 'both', 'requirement_ids': ['r1', 'r2'], 'paths': ['src/a.py']}]}
+        for tree in (None, {'result_ref': 'offloaded-tree'}, ['src/a.py']):
+            with self.subTest(tree=tree):
+                self.job['data']['tree'] = tree
+                with self.assertRaisesRegex(ValueError, 'fully observed source tree'):
+                    workspace_task_plan.act(self.job, action)
+                self.assertNotIn('workspace_task_plan', self.job['data'])
+        self.job['data'].pop('tree')
+        with self.assertRaisesRegex(ValueError, 'fully observed source tree'):
+            workspace_task_plan.act(self.job, action)
+        self.job['data']['tree'] = {'result_ref': {'mode': '100644', 'sha': 'c' * 40}}
+        action['items'][0]['paths'] = ['result_ref']
+        self.assertEqual('CURRENT', workspace_task_plan.act(self.job, action)['state'])
+
+    def continuation(self):
+        checkpoint = workspace_task_plan.continuation_checkpoint(self.job)
+        return dict(self.job, id='job-successor', continuation_of=self.job['id'],
+                    request=copy.deepcopy(self.job['request']),
+                    resumed_task={'task_plan': checkpoint},
+                    data={key: copy.deepcopy(value) for key, value in self.job['data'].items()
+                          if key in {'head_sha', 'tree', 'admission'}})
+
+    def test_continuation_restores_dependencies_but_never_transfers_check_authority(self):
+        self.observe_check('proof', ['test.one'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'dependent', 'requirement_ids': ['r2'], 'depends_on': ['first'], 'paths': ['src/b.py']},
+            {'id': 'first', 'requirement_ids': ['r1'], 'paths': ['src/a.py']}]})
+        workspace_task_plan.act(self.job, dict(action='task_plan_complete', id='first', receipt_sha256=['proof']))
+        successor = self.continuation()
+        successor['request']['execution_budget'] = {'model_calls': 7}
+        result = workspace_task_plan.restore_continuation(successor)
+        self.assertEqual('RESTORED', result['state'])
+        self.assertFalse(result['completion_authority'])
+        restored = workspace_task_plan.status(successor)
+        self.assertEqual(['first', 'dependent'], [item['id'] for item in restored['items']])
+        self.assertEqual([[], ['first']], [item['depends_on'] for item in restored['items']])
+        self.assertEqual([True, False], [item['ready'] for item in restored['items']])
+        self.assertEqual(['PENDING', 'PENDING'], [item['state'] for item in restored['items']])
+        self.assertEqual([[], []], [item['receipt_ids'] for item in restored['items']])
+        self.assertEqual(0, restored['completed'])
+        self.assertNotIn('workspace_checks', successor['data'])
+        self.assertNotIn('workspace_receipts', successor['data'])
+        self.assertEqual('first', workspace_task_plan.next_work(successor)['id'])
+        self.assertEqual(1, workspace_task_plan.status(self.job)['completed'])
+        self.assertEqual('CURRENT_PLAN_RETAINED', workspace_task_plan.restore_continuation(successor)['state'])
+
+    def test_continuation_rejects_changed_source_contract_policy_and_owner(self):
+        self.job['data']['admission'] = {'policy_sha256': 'policy'}
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'both', 'requirement_ids': ['r1', 'r2'], 'paths': ['src/a.py']}]})
+        for changed in ('head', 'contract', 'policy', 'principal', 'predecessor', 'missing-path', 'repository', 'binding', 'objective', 'settings'):
+            with self.subTest(changed=changed):
+                successor = self.continuation()
+                if changed == 'head':
+                    successor['data']['head_sha'] = 'b' * 40
+                elif changed == 'contract':
+                    successor['request']['acceptance'][0]['evidence'][0]['name'] = 'test.changed'
+                elif changed == 'policy':
+                    successor['data']['admission']['policy_sha256'] = 'different-policy'
+                elif changed == 'principal':
+                    successor['principal'] = 'other'
+                elif changed == 'predecessor':
+                    successor['continuation_of'] = 'unrelated'
+                elif changed == 'repository':
+                    successor['request']['repository'] = 'other/repo'
+                elif changed == 'binding':
+                    successor['request']['execution_binding_id'] = 'other-binding'
+                elif changed == 'objective':
+                    successor['request']['objective'] = 'Another accepted task'
+                elif changed == 'settings':
+                    successor['request']['next_action_policy'] = 'ACTIVE'
+                else:
+                    del successor['data']['tree']['src/a.py']
+                result = workspace_task_plan.restore_continuation(successor)
+                self.assertIn(result['state'], {'STALE', 'INVALID'})
+                self.assertNotIn('workspace_task_plan', successor['data'])
+                self.assertIsNone(workspace_task_plan.next_work(successor))
+
+    def test_unplanned_continuation_preserves_only_bound_topology_and_waits_for_fresh_paths(self):
+        self.job['data']['admission'] = {'policy_sha256': 'policy'}
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'one', 'requirement_ids': ['r1'], 'paths': ['src/a.py']},
+            {'id': 'two', 'requirement_ids': ['r2'], 'depends_on': ['one'], 'paths': ['src/b.py']}]})
+        source = workspace_task_plan.continuation_checkpoint(self.job)
+        self.job['data']['tree'] = {'result_ref': 'offloaded-tree', 'sha256': 'f' * 64}
+        self.assertEqual(source, workspace_task_plan.continuation_checkpoint(self.job))
+        successor = self.continuation()
+        successor['data'].pop('head_sha')
+        successor['data'].pop('tree')
+        successor['request']['execution_budget'] = {'model_calls': 4}
+        retained = workspace_task_plan.continuation_checkpoint(successor)
+        self.assertEqual(successor['id'], retained['source_job_id'])
+        self.assertEqual(source['items'], retained['items'])
+        self.assertNotIn('head_sha', successor['data'])
+        self.assertNotIn('workspace_task_plan', successor['data'])
+        for change in ('policy', 'lineage', 'settings', 'topology', 'head'):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(successor)
+                if change == 'policy':
+                    changed['data']['admission']['policy_sha256'] = 'other-policy'
+                elif change == 'lineage':
+                    changed['continuation_of'] = 'unrelated-job'
+                elif change == 'settings':
+                    changed['request']['memory_mode'] = 'DISABLED'
+                elif change == 'topology':
+                    changed['resumed_task']['task_plan']['items'][1]['depends_on'] = []
+                else:
+                    changed['data']['head_sha'] = 'b' * 40
+                self.assertIsNone(workspace_task_plan.continuation_checkpoint(changed))
+        later = dict(successor, id='job-later', continuation_of=successor['id'], resumed_task={'task_plan': retained},
+                     data={'head_sha': 'a' * 40, 'admission': {'policy_sha256': 'policy'}, 'tree': {'src/a.py': {}}})
+        self.assertEqual('INVALID', workspace_task_plan.restore_continuation(later)['state'])
+        self.assertNotIn('workspace_task_plan', later['data'])
+        later['data']['tree']['src/b.py'] = {}
+        self.assertEqual('RESTORED', workspace_task_plan.restore_continuation(later)['state'])
+        self.assertEqual(['PENDING', 'PENDING'], [row['state'] for row in workspace_task_plan.status(later)['items']])
+
+    def test_continuation_revalidates_graph_and_does_not_overwrite_the_current_job_plan(self):
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'one', 'requirement_ids': ['r1']},
+            {'id': 'two', 'requirement_ids': ['r2'], 'depends_on': ['one']}]})
+        successor = self.continuation()
+        successor['resumed_task']['task_plan']['items'][0]['depends_on'] = ['two']
+        self.assertEqual('INVALID', workspace_task_plan.restore_continuation(successor)['state'])
+        self.assertNotIn('workspace_task_plan', successor['data'])
+        successor['resumed_task']['task_plan']['topology_sha256'] = fingerprint(successor['resumed_task']['task_plan']['items'])
+        self.assertEqual('INVALID', workspace_task_plan.restore_continuation(successor)['state'])
+        self.assertNotIn('workspace_task_plan', successor['data'])
+        changed = self.continuation()
+        changed['resumed_task']['task_plan']['items'][1]['depends_on'] = []
+        self.assertEqual('INVALID', workspace_task_plan.restore_continuation(changed)['state'])
+        self.assertNotIn('workspace_task_plan', changed['data'])
+        existing = self.continuation()
+        workspace_task_plan.act(existing, {'action': 'task_plan', 'items': [
+            {'id': 'newly-accepted', 'requirement_ids': ['r1', 'r2']}]})
+        current = copy.deepcopy(existing['data']['workspace_task_plan'])
+        self.assertEqual('CURRENT_PLAN_RETAINED', workspace_task_plan.restore_continuation(existing)['state'])
+        self.assertEqual(current, existing['data']['workspace_task_plan'])
+        self.job['data']['head_sha'] = 'b' * 40
+        self.assertIsNone(workspace_task_plan.continuation_checkpoint(self.job))
+
     def observe_check(self, name, cases, patch_id='p' * 64, **extra):
         self.job['data']['admission'] = {'policy_sha256': 'policy'}
         self.job['data'].setdefault('workspace_checks', {})[name] = {
@@ -333,6 +476,54 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
             {'id': 'both', 'requirement_ids': ['r1', 'r2']}]})
         self.assertTrue(result['items'][0]['ready'])
+
+    def test_accepted_prerequisites_survive_replan_and_continuation_above_model_edge_limit(self):
+        first, dependent = copy.deepcopy(self.job['request']['acceptance'])
+        prerequisites = [dict(first, id='requirement-' + str(index)) for index in range(20)]
+        dependent['depends_on'] = [row['id'] for row in prerequisites]
+        self.job['request']['acceptance'] = prerequisites + [dependent]
+        plan = [{'id': 'dependent', 'requirement_ids': [dependent['id']]}] + [
+            {'id': 'package-' + str(index), 'requirement_ids': [row['id']]}
+            for index, row in enumerate(prerequisites)]
+        self.observe_check('proof', ['test.one'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': 'package-0', 'receipt_sha256': ['proof']})
+        plan[0]['paths'] = ['src/b.py']
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan,
+            'expected_plan_revision': 0, 'reason': 'Observed the dependent implementation in src/b.py'})
+        self.assertEqual(1, result['plan_revision'])
+        self.assertEqual(1, result['completed'])
+        self.assertEqual(20, len(result['items'][-1]['depends_on']))
+        successor = self.continuation()
+        self.assertIsNotNone(successor['resumed_task']['task_plan'])
+        successor = json.loads(json.dumps(successor))
+        self.assertEqual('RESTORED', workspace_task_plan.restore_continuation(successor)['state'])
+        restored = workspace_task_plan.status(successor)
+        self.assertEqual(0, restored['plan_revision'])
+        self.assertEqual(0, restored['completed'])
+        self.assertTrue(all(not row['receipt_ids'] for row in restored['items']))
+        self.assertEqual(result['items'][-1]['depends_on'], restored['items'][-1]['depends_on'])
+        self.assertEqual(['src/b.py'], restored['items'][-1]['paths'])
+        self.assertFalse(restored['items'][-1]['ready'])
+        changed = self.continuation()
+        changed['request']['acceptance'][-1]['depends_on'].pop()
+        self.assertEqual('STALE', workspace_task_plan.restore_continuation(changed)['state'])
+        self.assertNotIn('workspace_task_plan', changed['data'])
+
+    def test_accepted_edges_do_not_expand_the_allowance_for_model_added_prerequisites(self):
+        plan = [{'id': 'first-' + str(index), 'requirement_ids': ['r1']} for index in range(18)]
+        plan.append({'id': 'dependent', 'requirement_ids': ['r2'],
+                     'depends_on': [row['id'] for row in plan[:17]]})
+        original = copy.deepcopy(plan)
+        with self.assertRaisesRegex(ValueError, 'sixteen'):
+            workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        self.assertEqual(original, plan)
+        self.assertNotIn('workspace_task_plan', self.job['data'])
+        self.job['request']['acceptance'][1]['depends_on'] = ['r1']
+        result = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        self.assertEqual(original, plan)
+        self.assertEqual(18, len(result['items'][-1]['depends_on']))
+        self.assertFalse(result['items'][-1]['ready'])
 
     def test_replan_preserves_current_completed_packages_and_original_authority(self):
         self.job['request']['acceptance'][1]['depends_on'] = ['r1']

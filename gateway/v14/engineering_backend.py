@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 from types import SimpleNamespace
@@ -345,7 +346,7 @@ class GitHubEngineeringBackend:
     def auxiliary_request(self, job, role, api_path):
         # Keep the caller's primary result evidence separate. Auxiliary receipts
         # carry timing and HTTP status only, never headers, URLs or a body.
-        observed = {'status': None}
+        observed = {'status': None, 'physical_request_id': 'ghr_' + uuid.uuid4().hex}
         started = time.monotonic()
         success = False
         try:
@@ -359,7 +360,7 @@ class GitHubEngineeringBackend:
                         'status': observed['status'], 'success': success, 'trusted': True,
                         'repository': job['request']['repository'], 'head_sha': job['data'].get('head_sha'),
                         'observed_at_ms': int(time.time() * 1000), 'job_id': job['id'],
-                        'revision': job.get('revision'),
+                        'revision': job.get('revision'), 'physical_request_id': observed['physical_request_id'],
                         'transport_and_decode_ms': int((time.monotonic() - started) * 1000),
                     })
                 except Exception:
@@ -385,6 +386,7 @@ class GitHubEngineeringBackend:
         observed_status = None
         response_recorded = False
         response_headers_ms = None
+        physical_request_id = None
 
         def recorded(value, status, success):
             nonlocal response_recorded
@@ -396,7 +398,7 @@ class GitHubEngineeringBackend:
                     'success': success, 'trusted': True, 'repository': job['request']['repository'],
                     'head_sha': job['data'].get('head_sha'), 'observed_at_ms': int(time.time() * 1000),
                     'response_time_ms': max(0, int((time.monotonic() - started) * 1000)),
-                    'job_id': job['id'], 'revision': job.get('revision'),
+                    'job_id': job['id'], 'revision': job.get('revision'), 'physical_request_id': physical_request_id,
                     'preparation_ms': int((queued_at - started) * 1000),
                     'queue_wait_ms': int((admitted_at - queued_at) * 1000),
                     'dispatch_preparation_ms': int((dispatched_at - admitted_at) * 1000),
@@ -433,10 +435,12 @@ class GitHubEngineeringBackend:
                     observation['status'] = identity.status_code
                     self.github_governor.observe(token, identity.status_code, identity.headers)
                     identity.raise_for_status()
-                    if self.read_response(identity, False).get('id') != bound_actor:
+                    actor_id = self.read_response(identity, False).get('id')
+                    if type(actor_id) is not int or actor_id != bound_actor:
                         if expected_actor is not None:
                             raise PermissionError('GITHUB_ACCOUNT_CHANGED')
                         raise ValueError('GitHub account changed before dispatch')
+                    self.github_governor.bind_account(token, actor_id)
         if mutating and job:
             if not callable(self.before_mutation) or self.operations is None:
                 raise ExecutionBindingError('EXECUTION_BINDING_REQUIRED', 'A fenced execution binding is required before dependent writes.')
@@ -455,6 +459,7 @@ class GitHubEngineeringBackend:
                     self.operations.dispatch(job, operation)
                 if before_dispatch is not None:
                     before_dispatch()
+                physical_request_id = 'ghr_' + uuid.uuid4().hex
                 dispatched_at = time.monotonic()
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
@@ -500,6 +505,9 @@ class GitHubEngineeringBackend:
                     if page_info is not None:
                         page_info['link'] = response.headers.get('Link')
                     value = None if response.status_code == 204 and not text else self.read_response(response, text, ci_log=text and path.endswith('/logs'))
+                    if (method == 'GET' and path == '/user' and response.status_code == 200
+                            and isinstance(value, dict) and type(value.get('id')) is int and value['id'] > 0):
+                        self.github_governor.bind_account(token, value['id'])
                     received_at = time.monotonic()
                     if operation:
                         self.operations.finish(job, operation, value, response.status_code)
@@ -510,21 +518,24 @@ class GitHubEngineeringBackend:
             transport_error = isinstance(error, (requests.Timeout, requests.ConnectionError,
                                                   requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError))
             failed_redirect = text and observed_status == 302
-            if job and dispatched_at is not None and not response_recorded and (transport_error or failed_redirect):
+            if job and dispatched_at is not None and not response_recorded:
                 received_at = time.monotonic()
                 if isinstance(error, requests.Timeout):
                     code = 'GITHUB_TRANSPORT_TIMEOUT'
                 elif transport_error:
                     code = 'GITHUB_TRANSPORT_INTERRUPTED'
-                else:
+                elif failed_redirect:
                     code = 'GITHUB_LOG_DOWNLOAD_UNAVAILABLE'
+                else:
+                    code = 'GITHUB_RESPONSE_UNUSABLE'
                 # Report observed headers, if any, without retaining a raw exception
                 # that might contain a signed storage URL or connection details.
                 try:
-                    recorded({'transport_error': code}, observed_status, False)
+                    field = 'transport_error' if transport_error or failed_redirect else 'response_error'
+                    recorded({field: code}, observed_status, False)
                 except Exception:
                     # Preserve the original error for retry and mutation reconciliation.
-                    logger.warning('Unable to retain GitHub transport failure evidence')
+                    logger.warning('Unable to retain GitHub request failure evidence')
             raise
 
     @staticmethod
@@ -966,6 +977,10 @@ class GitHubEngineeringBackend:
                 data['initial_permission_revision'] = digest(metadata['permissions'])
             from v14.engineering_specialists import investigate
             selection = {'paths': self.planning_paths(job, tree), 'total_paths': len(tree), 'head_sha': head}
+            from v14.workspace_task_plan import restore_continuation
+            retained_plan = restore_continuation(job)
+            if retained_plan is not None:
+                selection['task_plan_recovery'] = retained_plan
             comparison = None
             if not writable and re.match(r'(?is)^\s*(?:please\s+)?(?:review|compare|inspect)\b[^\n]{0,160}\b(?:branch|diff|changes|base|head)\b', job['request']['objective']):
                 try:

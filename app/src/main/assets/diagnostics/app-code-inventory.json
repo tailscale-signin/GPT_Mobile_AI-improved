@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c848398d42b70c5202e740cc21a96bf02bff9a9986015e077e171873ebccaa9c",
+  "source_digest": "d5ce07934e9ce2a78ff54babaf1b882f4af6e971021a833ea1caeab7aeab1183",
   "file_count": 3730,
-  "indexed_line_count": 655512,
+  "indexed_line_count": 656148,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 438,
-      "indexed_line_count": 85157
+      "indexed_line_count": 85158
     },
     {
       "id": "research",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 327,
-      "indexed_line_count": 119389
+      "indexed_line_count": 120024
     },
     {
       "id": "authentication_service",
@@ -2475,7 +2475,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "82efed8e7fd06a7e55ffe6d65eead8651fde981bc743e63b6527562f7bee5821",
+      "sha256": "43cb9da0e271b3c9f6facfc021114a5ae479c511abf31b65d966410b85b3810d",
       "indexed_lines": 179
     },
     {
@@ -10287,8 +10287,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "daa6022c855fb243e673900a126ea77411137e88079d09371a4244701dc8fcdf",
-      "indexed_lines": 254
+      "sha256": "675122ab9af73d0640676237a89a9161b3a6428e0a6dad93de39e6e770da58e6",
+      "indexed_lines": 255
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
@@ -24721,8 +24721,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
-      "indexed_lines": 991
+      "sha256": "5c7f749ebca848178cdd7428464ab30fb52968ebfed5c9a35260d96e3386b226",
+      "indexed_lines": 1048
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -24805,8 +24805,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
-      "indexed_lines": 928
+      "sha256": "612b71c8e0cdbe207378ac25fc15d25f26a3dbee17d3d0a62d5aa80592967d6c",
+      "indexed_lines": 929
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -24882,8 +24882,8 @@
       "path": "gateway/v14/copilot_tasks.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "65b6a9cfc425f2e7fdf6a837f32abcfe8aa79b2603ccd419fc38ca439cebca8f",
-      "indexed_lines": 459
+      "sha256": "83f225581e1b7ca8729b92e17bdd5301ba21a129ac064b10954d6f403fab7620",
+      "indexed_lines": 461
     },
     {
       "path": "gateway/v14/deadlines.py",
@@ -24931,8 +24931,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
-      "indexed_lines": 2449
+      "sha256": "23e6fcc6332c2a60ad77a1f8c8c8d09127429ad2bbd68c716c6084ba3444f550",
+      "indexed_lines": 2491
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -24959,8 +24959,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
-      "indexed_lines": 1822
+      "sha256": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
+      "indexed_lines": 1837
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -25015,7 +25015,7 @@
       "path": "gateway/v14/engineering_crypto.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
+      "sha256": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9",
       "indexed_lines": 73
     },
     {
@@ -25036,8 +25036,8 @@
       "path": "gateway/v14/engineering_memory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "249f3ed9da8f94f0be81a680e8271e67dccb99abfc95bbefa15d07c3bab13c4c",
-      "indexed_lines": 354
+      "sha256": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+      "indexed_lines": 471
     },
     {
       "path": "gateway/v14/engineering_operations.py",
@@ -25099,8 +25099,8 @@
       "path": "gateway/v14/engineering_release_checks.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cda14a2d94f39d4d30b1bf78b274cd6553ea9c79101fda8a2622f019ab588a6a",
-      "indexed_lines": 140
+      "sha256": "d73cef70f96d0ee2ffa0d75862ba3fc50393605f57c5dab2ec78a7cfba9bfbf2",
+      "indexed_lines": 149
     },
     {
       "path": "gateway/v14/engineering_report.py",
@@ -25183,8 +25183,8 @@
       "path": "gateway/v14/evidence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "fb5d0a49c1781b39bd59ce5f0b7d5c6df954cc97bfbd4e7142c4a133173b6d76",
-      "indexed_lines": 236
+      "sha256": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+      "indexed_lines": 259
     },
     {
       "path": "gateway/v14/execution_binding.py",
@@ -25225,8 +25225,8 @@
       "path": "gateway/v14/github_api_governor.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee",
-      "indexed_lines": 290
+      "sha256": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+      "indexed_lines": 430
     },
     {
       "path": "gateway/v14/github_collection.py",
@@ -25435,8 +25435,8 @@
       "path": "gateway/v14/repository_lifecycle.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "331a58920028480718f5b3fc829a3bec71e0d3311a3a2cf180fee5a36de84b9e",
-      "indexed_lines": 734
+      "sha256": "ccc34b10914bbafb10e8e468b2fb1a9773a63d0d378fc5111a04b1edfb6b1d68",
+      "indexed_lines": 857
     },
     {
       "path": "gateway/v14/repository_providers.py",
@@ -25666,8 +25666,8 @@
       "path": "gateway/v14/workspace_task_plan.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
-      "indexed_lines": 361
+      "sha256": "ef634bbda958e6a62f9b8abe17d3077b743847196f4f2e2a23c6264fe1dbc596",
+      "indexed_lines": 467
     },
     {
       "path": "gateway/v14/workspace_terminal.py",

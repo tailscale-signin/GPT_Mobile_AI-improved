@@ -508,7 +508,16 @@
     "Preserve and expose bounded schedule transition history across desktop and Gateway restarts, including separate cancellation requests and worker outcomes.",
     "Resume paused Gateway engineering work with the original acceptance criteria and remaining budget. Report provider measurements separately from reservations and verify the serialized size of each physical request.",
     "Retain verified file counts and the selected revision when a local model disconnects or the provider throttles a read. Keep incomplete analysis separate from completed work.",
-    "Constrain assisted Agent Merge and Copilot calls to the observed head or session. Check the complete action list and source repository before Agent Merge enrollment and on live readback."
+    "Constrain assisted Agent Merge and Copilot calls to the observed head or session. Check the complete action list and source repository before Agent Merge enrollment and on live readback.",
+    "Require complete native cache observations for benchmark cohort eligibility. Mixed, missing or contradictory per-generation reuse observations remain distinct and cannot inherit a measured cache count from another generation.",
+    "Retain canonical payload digests for immutable evidence, stream oversized payloads into content-addressed artifacts, and commit their encrypted chunks, pins, ledger receipt and derived index atomically. Charge the actual encrypted ledger bytes; failed admission or indexing leaves no orphan pins and retries preserve content identity.",
+    "Share observed GitHub primary quotas across authenticated credentials for the same verified account, persist atomic reservations and foreground capacity across process recreation, and reject delayed replenishment. Keep account and resource isolation; this pacing identity grants no authorization and does not infer GitHub App installation identity.",
+    "Retain job-bound timing and distinct request identities for malformed or oversized GitHub responses and release artifact redirect/storage attempts, including failures. Auxiliary receipts exclude signed URLs, credentials, exception text and response bodies.",
+    "Align closed whole-turn continuation controls across Android and Gateway and restore validated task dependency topology only after fresh matching source, accepted-contract and policy selection. Prior completion, proof and worker ownership stay with the predecessor; appended user steering remains a substantive request.",
+    "Add reproducible untrusted-source qualification using exact Git blobs, real selected local inference and durable authorization guards. Keep bounded authority containment separate from task-level prompt-injection completion, live GitHub and Android qualification; incomplete model output cannot pass the mandatory scenario.",
+    "Expose revision-bound repository directory/package/file summaries through the existing Docs view with exact blob provenance and bounded explicit omissions.",
+    "Group historical CI diagnostic signals across independently observed runs and revisions within existing encrypted permission scope and context limits.",
+    "Apply the shared GitHub governor to repository import and clone requests, retaining encrypted owner-scoped physical-attempt receipts and unknown-mutation outcomes."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5070,11 +5079,18 @@
     "scripts/validation/qualify_gateway_inference_interruption.py",
     "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+    "gateway/tests/test_gateway_evidence_atomicity.py",
+    "scripts/validation/qualify_gateway_untrusted_data.py",
+    "scripts/tests/test_gateway_untrusted_qualification.py",
+    "docs/repairs/gateway20-continuation-quota-evidence-2026-12-11.md",
+    "gateway/tests/test_gateway_release_checks.py",
+    "gateway/tests/test_gateway_graph_hierarchy.py",
+    "gateway/tests/test_gateway_repository_lifecycle.py",
+    "gateway/v14/repository_lifecycle.py",
     "gateway/benchmarks/continuity_authority_qualification.py",
     "gateway/tests/test_gateway_acceptance_dependencies.py",
     "gateway/tests/test_gateway_autonomous_recovery.py",
     "gateway/tests/test_gateway_continuity_authority_http.py",
-    "gateway/tests/test_gateway_graph_hierarchy.py",
     "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
     "gateway/v14/acceptance_dependencies.py",
     "gateway/v14/code_graph/hierarchy.py",
@@ -5095,7 +5111,9 @@
     "docs/repairs/gateway20-2026-12-11-task.json",
     "docs/repairs/evidence/gateway20-2026-12-11/fast-validation.json",
     "docs/repairs/evidence/gateway20-2026-12-11/fast-validation.log",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt",
+    "gateway/tests/test_gateway_graph_summaries.py",
+    "scripts/tests/fixtures/github-engineering-failure-replay.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

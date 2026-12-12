@@ -582,7 +582,8 @@ class GraphService:
                                                 validation=self.requirement_evidence(n, snapshot)) for n in requirements],
                           'complete': False, 'instruction': 'Linked implementation and tests are inspection. Only exact-commit execution receipts establish passed checks.'}
             elif action == 'wiki':
-                result = graph.wiki()
+                result = graph.wiki(request.get('limit', 30), request.get('budget_bytes', 16000), envelope={
+                    'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head})
             elif action == 'metrics':
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}

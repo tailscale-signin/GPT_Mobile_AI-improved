@@ -637,7 +637,15 @@
             "paused-task-repeated",
             "paused-task-scope",
             "paused-task-head",
-            "http-continue-source-authority"
+            "http-continue-source-authority",
+            "task-continuation-directives",
+            "task-topology-roundtrip",
+            "android-completion-directives",
+            "android-continuation-steering",
+            "task-progress-preplan",
+            "task-progress-binding",
+            "task-preflight-wire",
+            "task-preflight-admission"
           ]
         },
         {
@@ -698,7 +706,13 @@
             "accepted-prerequisite-invalid",
             "accepted-prerequisite-phase",
             "plan-derived-prerequisites",
-            "plan-collapsed-cycle"
+            "plan-collapsed-cycle",
+            "task-topology-authority",
+            "task-topology-revision",
+            "task-topology-pending",
+            "task-topology-live-paths",
+            "task-derived-edges-resume",
+            "task-derived-edge-bounds"
           ],
           "implementation_scope": "Accepted requirement prerequisites are validated and projected onto every owning task package. Omitted dependencies preserve legacy behavior; invalid/cyclic/post-merge prerequisites are rejected. Android requires the advertised dependency protocol before dispatch."
         },
@@ -724,7 +738,9 @@
             "plan-revision-preserves-proof",
             "plan-revision-preserves-contract",
             "plan-revision-bounds",
-            "plan-revision-rechecks-proof"
+            "plan-revision-rechecks-proof",
+            "task-derived-edges-resume",
+            "task-derived-edge-bounds"
           ],
           "implementation_scope": "The existing task-plan owner supports revision-bound pending replans with bounded history, immutable acceptance/authority/settings, and preserved current evidence for completed work. Replan reasons are model statements, not verification evidence."
         },
@@ -1312,7 +1328,10 @@
             "A02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "lifecycle-retired-queue",
+            "lifecycle-owner-takeover"
+          ]
         },
         {
           "id": "H06",
@@ -1519,7 +1538,17 @@
           "evidence": [
             "paused-task-checkpoint",
             "paused-task-repeated",
-            "http-continue-source-authority"
+            "http-continue-source-authority",
+            "task-continuation-directives",
+            "task-continuation-steering",
+            "task-continuation-no-merge",
+            "task-topology-roundtrip",
+            "task-progress-preplan",
+            "task-progress-binding",
+            "task-preflight-wire",
+            "task-preflight-admission",
+            "task-derived-edges-resume",
+            "task-derived-edge-bounds"
           ]
         }
       ]
@@ -1743,7 +1772,18 @@
             "H01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "verified-account-quota",
+            "durable-account-quota",
+            "account-foreground-reserve",
+            "account-identity-admission",
+            "account-secondary-cooldown",
+            "account-cooldown-migration",
+            "lifecycle-account-quota",
+            "lifecycle-account-throttle",
+            "lifecycle-queued-admission"
+          ],
+          "implementation_scope": "Verified GitHub user credentials share durable observed primary resource allowances and atomic reservations across engineering, Copilot and repository lifecycle adapters. Account binding governs pacing only. Desktop setup reads and other remaining adapter integration keep the broader account-workload criterion partial; real quota exhaustion remains separately unqualified."
         },
         {
           "id": "K07",
@@ -1800,7 +1840,17 @@
             "github-dispatch-retained-interruption",
             "github-dispatch-evidence-retry",
             "github-dispatch-actor-timing",
-            "github-dispatch-log-redirect-timing"
+            "github-dispatch-log-redirect-timing",
+            "unusable-response-timing",
+            "artifact-request-timing",
+            "lifecycle-request-receipts",
+            "lifecycle-request-admission",
+            "lifecycle-queued-admission",
+            "lifecycle-unknown-post",
+            "lifecycle-unknown-patch",
+            "lifecycle-key-loss",
+            "lifecycle-retired-queue",
+            "lifecycle-owner-takeover"
           ],
           "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Other adapters and non-job API reads remain outside this accounting.",
           "request_timing_receipt": {
@@ -2411,9 +2461,14 @@
             "hierarchy-complete-pages",
             "hierarchy-filtered-ancestors",
             "hierarchy-live-access",
-            "hierarchy-cached-access"
+            "hierarchy-cached-access",
+            "summary-hierarchy",
+            "summary-coverage",
+            "summary-byte-budget",
+            "summary-revisions",
+            "summary-authorization"
           ],
-          "implementation_scope": "The retained graph exposes directory/module/package/file hierarchy and bounded wiki previews, with scoped paginated retrieval, exact remaining counts, and current access checks."
+          "implementation_scope": "The retained graph provides directory, module, declared-package and file hierarchy with scoped pagination and exact provenance. The existing Docs view exposes bounded hierarchical summaries with byte/entry limits, source coverage, current access checks and explicit omissions. Indexed source descriptions do not establish runtime behavior or semantic architecture quality."
         },
         {
           "id": "P06",
@@ -3421,12 +3476,16 @@
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-signal",
-            "ci-run-groups"
+            "ci-run-groups",
+            "ci-history-groups",
+            "ci-history-boundary",
+            "ci-history-upgrade",
+            "ci-history-budget"
           ],
-          "implementation_scope": "Groups equivalent actionable signals across the observed runs in a revision-bound CI inspection. Multi-revision historical grouping remains partial."
+          "implementation_scope": "Equivalent explicit diagnostic signals are grouped across independently observed runs and prior revisions in the existing local repair-memory path. Encrypted account/permission/repository scope, exact head/run/attempt/job/step provenance, bounded legacy indexing and shared context budgets remain enforced. Historical signal matches do not establish a common root cause or current CI proof."
         },
         {
           "id": "X08",
@@ -4022,7 +4081,9 @@
             "AB01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "lifecycle-key-loss"
+          ]
         },
         {
           "id": "AC02",
@@ -5176,8 +5237,14 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "evidence-inline-identity",
+            "evidence-atomic-chunks",
+            "evidence-atomic-repin",
+            "evidence-utf8-bytes"
+          ],
+          "implementation_scope": "Canonical inline payload identities and job-scoped content-addressed encrypted artifacts, with immutable observation receipts and atomic artifact/ledger commits. These host fixtures do not establish Android lifecycle or publication qualification."
         },
         {
           "id": "AM02",
@@ -5197,7 +5264,10 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "evidence-atomic-chunks",
+            "evidence-encrypted-capacity"
+          ]
         },
         {
           "id": "AM04",
@@ -5426,8 +5496,8 @@
       "case": "test_planner_reuses_broad_receipts_despite_newer_fragmented_checks",
       "scope": "Twenty individually observed tests can reuse two valid prior receipts without a model request.",
       "sha256": {
-        "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
-        "gateway/v14/workspace_task_plan.py": "b52e5b2eecff36af60b1fcd898d6340fc5dc273d1dc8f3e8a3c48489f35725c7"
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
       }
     },
     "no-plan-scan": {
@@ -5436,8 +5506,8 @@
       "case": "test_job_without_a_current_plan_does_not_scan_evidence",
       "scope": "Skipping the receipt store for a job without a current plan.",
       "sha256": {
-        "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
-        "gateway/v14/workspace_task_plan.py": "b52e5b2eecff36af60b1fcd898d6340fc5dc273d1dc8f3e8a3c48489f35725c7"
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
       }
     },
     "timing": {
@@ -5446,8 +5516,8 @@
       "case": "test_no_content_response_and_disjoint_observed_timing_are_retained",
       "scope": "A 204 request records its owning job, preflight, queue, dispatch preparation, and transport / decode duration.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "scale": {
@@ -5456,9 +5526,9 @@
       "case": "test_1001_checks_preserve_last_page_acceptance_with_bounded_preview",
       "scope": "A 1,001-context fixture retains final-page evidence and hashes a changed context beyond the bounded preview.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "duplicates": {
@@ -5467,9 +5537,9 @@
       "case": "test_duplicate_check_identity_and_disappearing_rollup_fail_closed",
       "scope": "Overlapping and disappearing check pages cannot yield complete evidence.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "policy": {
@@ -5478,9 +5548,9 @@
       "case": "test_rules_and_classic_producers_must_each_have_matching_success",
       "scope": "Same-name checks from two configured producers on the same base and head.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "ci-inventory-job-readback": {
@@ -5490,7 +5560,7 @@
       "scope": "Authenticated job readback projects a persisted zero-context inventory, excludes raw provider rows, and withholds the receipt from a different owner or a changed job head.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5500,9 +5570,9 @@
       "case": "test_empty_check_inventory_differs_from_unavailable_rollup",
       "scope": "The production inspection distinguishes a complete zero-context page from a missing GitHub rollup and emits no digest for the missing rollup.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "hidden-policy": {
@@ -5511,9 +5581,9 @@
       "case": "test_unobservable_policy_keeps_clean_pr_blocked",
       "scope": "A clean PR with unreadable applicable rules stays blocked.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "policy-recheck-single-page": {
@@ -5522,9 +5592,9 @@
       "case": "test_single_page_green_checks_block_when_rules_visibility_is_lost",
       "scope": "A green single-page PR inspection loses branch-rules visibility on revalidation. Readiness is withheld and no changed-file review begins.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "index-resume": {
@@ -5556,7 +5626,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "webhook-auth": {
@@ -5567,7 +5637,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "branch-pinned-verification": {
@@ -5577,7 +5647,7 @@
       "scope": "A durable verification job parks when its PR moves, retaining the accepted revision without trying to adopt the new head.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "branch-adopted-validation": {
@@ -5587,7 +5657,7 @@
       "scope": "An adopted head discards the prior validation, records a fresh host receipt, and observes CI again before merge readiness.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "branch-adopted-clean-tree": {
@@ -5596,8 +5666,8 @@
       "case": "test_adopted_validation_uses_the_published_tree_without_reapplying_patch",
       "scope": "The production adapter validates the exact adopted Git tree with no patch and refuses mismatched commit metadata.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "ref-fence": {
@@ -5606,8 +5676,8 @@
       "case": "test_reconciles_only_disjoint_descendants_of_the_verified_pr_head",
       "scope": "Concurrent head advancement is adopted only for disjoint verified descendants.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "resume-lease": {
@@ -5659,7 +5729,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "rest-link": {
@@ -5670,7 +5740,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "rest-integrity": {
@@ -5681,7 +5751,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "ci-attempt": {
@@ -5692,7 +5762,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5704,7 +5774,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5716,7 +5786,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5728,7 +5798,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5738,9 +5808,9 @@
       "case": "test_lost_diagnostic_log_access_preserves_verified_failed_check",
       "scope": "A missing supplemental log retains the observed failed check and the HTTP status.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5887,8 +5957,8 @@
       "case": "test_queue_required_by_ruleset_blocks_direct_merge_after_successful_checks",
       "scope": "A required queue on the target branch blocks the direct merge path even with successful checks and no visible queue entry.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5898,8 +5968,8 @@
       "case": "test_queue_receipt_requires_matching_queue_pr_and_head",
       "scope": "Queue evidence must match the observed queue, pull request and head revision. Mismatches prevent direct publication.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5937,8 +6007,8 @@
       "case": "test_legacy_or_mismatched_queue_receipt_cannot_reach_mutation",
       "scope": "Absent queue evidence, base drift and a changed queue state are rejected before repository I/O.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5948,8 +6018,8 @@
       "case": "test_repository_policy_and_requested_validation_remain_independent",
       "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration’s successful result.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -5991,7 +6061,7 @@
       "sha256": {
         "gateway/tests/test_gateway_pull_change_review.py": "c041435583e2f2db029a6b457b269215c192c7b25d7c0443adaded2c7292a719",
         "gateway/v14/pull_change_review.py": "06a2a8fa22bf7ec75135d09c5391ad18f98bf1393850156c0de3f6c1ab9d1cc1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_report.py": "f98cbf58393a8fb07a93a65df0317878dc2bfec23e0c7b98e16510deba57d324"
       }
     },
@@ -6001,8 +6071,8 @@
       "case": "test_inspection_returns_revision_bound_change_review",
       "scope": "The engineering CI inspection entry point supplies reviewed head, subsystem counts and out-of-scope paths from its collected GitHub inventory.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/pull_change_review.py": "06a2a8fa22bf7ec75135d09c5391ad18f98bf1393850156c0de3f6c1ab9d1cc1"
       }
     },
@@ -6145,7 +6215,7 @@
       "scope": "A disconnected client is unnecessary for the host job to reach readiness. Reopening the store recovers the original job, owner and revision.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "parent-epoch": {
@@ -6166,8 +6236,8 @@
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "dependency-reopen": {
@@ -6176,8 +6246,8 @@
       "case": "test_forward_dependencies_resume_in_order_and_conflicting_receipts_reopen_dependents",
       "scope": "Forward dependencies order execution, and conflicting evidence reopens dependent work.",
       "sha256": {
-        "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
-        "gateway/v14/workspace_task_plan.py": "b52e5b2eecff36af60b1fcd898d6340fc5dc273d1dc8f3e8a3c48489f35725c7"
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
       }
     },
     "original-mutation": {
@@ -6187,7 +6257,7 @@
       "scope": "Remote write reconciliation recovers the physical operation identity, response and verified head from its retained receipt.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
       }
     },
@@ -6198,7 +6268,7 @@
       "scope": "Two preparations compete for the same physical write. Only one dispatch can win and later preparation returns the original terminal receipt.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
       }
     },
@@ -6209,7 +6279,7 @@
       "scope": "Gateway invalidates an approved merge after a head, base, policy, review, draft, CI or expiry change.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "post-merge-revision": {
@@ -6229,7 +6299,7 @@
       "scope": "A stopped job resumes the retained read-only stage after journal recovery.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "principal-binding": {
@@ -6239,7 +6309,7 @@
       "scope": "Merge approval rejects a different owner or revision.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "cooldown-reopen": {
@@ -6249,7 +6319,7 @@
       "scope": "The durable store preserves the scheduled wait and resumes the same job and stage.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "issue-detail-triage": {
@@ -6316,7 +6386,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "ci-run-groups": {
@@ -6327,7 +6397,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "external-text-authority": {
@@ -6338,7 +6408,7 @@
       "sha256": {
         "gateway/tests/test_gateway_workspace_discovery.py": "2eda46efde18fcf2f1ceaeccbde68ebf5b857f3e217b4e1043f3a14aa578a9b6",
         "gateway/v14/workspace_guidance.py": "97b06c30660ee4e28750a94e37b10e7bd7fdda2e02db69112a59c79cd2d3d6ed",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/workspace_discovery.py": "beaba1019b2cd9712807319ef1fdf2a98e54cbfc991bbc578291c520e9c65b2c"
       }
     },
@@ -6500,7 +6570,7 @@
       "scope": "At the last dispatch boundary, a changed head or base, a closed or draft PR, and a different PR number are rejected with only a GET, whether an operation journal is installed or absent.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "merge-current-selection": {
@@ -6510,7 +6580,7 @@
       "scope": "A matching live open PR dispatches with the approved SHA in both modes. Only the journaling mode attaches recovery context.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "lost-pull-creation": {
@@ -6519,7 +6589,7 @@
       "case": "test_lost_pull_creation_response_requires_exact_source_and_actor_before_recovery",
       "scope": "Gateway reconciles a matching REST pull observation without a second write and rejects missing or foreign author, marker, branch, or repository identity.",
       "sha256": {
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b"
       }
     },
@@ -6555,8 +6625,8 @@
       "case": "test_reconciliation_respects_review_paths_and_directory_boundaries",
       "scope": "Gateway rejects concurrent edits that overlap accepted review paths, including renamed paths or a directory replaced by a file. A disjoint descendant remains eligible without a write.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "post-merge-large-squash": {
@@ -6567,7 +6637,7 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
         "gateway/v14/engineering_workflows.py": "f268502e86f6fc6aa699f76f302a67320647a6080f978d894530849ff1f98a9a",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "reviewed-release-pair": {
@@ -6649,8 +6719,8 @@
       "case": "test_successful_required_check_with_an_unidentified_producer_blocks_promotion",
       "scope": "An unresolved same-name check producer keeps draft promotion blocked even when an integration-pinned check succeeded.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -6660,8 +6730,8 @@
       "case": "test_draft_promotion_rereads_exact_revisions_and_policy_before_dispatch",
       "scope": "Draft promotion re-reads policy and matches the admitted PR node, head, base, and open draft state before sending a mutation.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -6671,7 +6741,7 @@
       "case": "test_job_readback_withholds_green_checks_and_readiness_after_head_or_pr_changes",
       "scope": "The HTTP job readback retains passing CI and merge readiness for the selected PR and revision, then suppresses checks, readiness, coverage and completion verification after the PR or head changes or disappears.",
       "sha256": {
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
@@ -6682,7 +6752,7 @@
       "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
       "scope": "The HTTP job readback reports the selected revision’s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
       "sha256": {
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/tests/test_gateway_v14_engineering_http.py": "ee2431871aa56ccbf736046595be4c9eb9698146bfa057da2bd3cd5303e23aea",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
@@ -6706,8 +6776,8 @@
       "scope": "An accepted unchanged-source verification uses the original selected binding, rechecks the exact pull request and source tree, retains host evidence and reaches CI without model activity. GitHub and host validation responses are fixtures.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "github-independent-quota-cooldowns": {
@@ -6716,8 +6786,8 @@
       "case": "test_mixed_throttle_keeps_resource_reset_and_credential_wait_across_restart",
       "scope": "A simulated GitHub response with a resource reset and explicit Retry-After retains both deadlines in SQLite. After restart, the credential-wide wait fences other workloads and expires independently of the exhausted resource.",
       "sha256": {
-        "gateway/tests/test_gateway_github_api_governor.py": "1f54f07c3b63f09f7b551cac52f35432bc87b151ac3bc2a01e4b4c11af2a5f7d",
-        "gateway/v14/github_api_governor.py": "0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee"
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
       }
     },
     "ci-unittest-identity": {
@@ -6779,7 +6849,7 @@
       "scope": "The durable job status returns separately observed active phase time and post-eligibility queue wait. Provider or scheduler deferrals are excluded from the queue observation.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "engineering-recovered-phase-timing": {
@@ -6789,7 +6859,7 @@
       "scope": "A stale worker cannot add a timing sample. Lease recovery and a backward wall-clock jump preserve measured execution time and leave unobserved queue wait absent.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "a453d9135700f5afda9ea2c005438ee782944742e0e1e6000a8e6318e3aa22b1",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "github-dispatch-success-timing": {
@@ -6798,8 +6868,8 @@
       "case": "test_no_content_response_and_disjoint_observed_timing_are_retained",
       "scope": "A successful no-content GitHub response retains separated preparation, admission and transport durations under its job.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "github-dispatch-network-timing": {
@@ -6808,8 +6878,8 @@
       "case": "test_dispatched_transport_failures_keep_job_timing_and_observed_http_status",
       "scope": "Injected pre-header timeout and interrupted response body retain the job identity and observed status without raw connection detail.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "github-dispatch-retained-interruption": {
@@ -6819,8 +6889,8 @@
       "scope": "The production adapter decodes a real deliberately truncated loopback HTTP response. The timed failed dispatch survives reopening the encrypted SQLite evidence ledger and stays scoped to the original job.",
       "sha256": {
         "gateway/tests/test_gateway_v14_evidence.py": "bac7b65ce6271d533b31e4f7e7bdbf59c16ccb4ba3196d23d8d43d87b494c771",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
-        "gateway/v14/evidence.py": "fb5d0a49c1781b39bd59ce5f0b7d5c6df954cc97bfbd4e7142c4a133173b6d76"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095"
       }
     },
     "github-dispatch-evidence-retry": {
@@ -6829,8 +6899,8 @@
       "case": "test_transport_evidence_storage_failure_preserves_the_original_network_error",
       "scope": "A failed timing-evidence write preserves the original network error for retry and reconciliation.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "github-dispatch-actor-timing": {
@@ -6839,8 +6909,8 @@
       "case": "test_token_account_change_blocks_mutation_before_dispatch",
       "scope": "A mismatched GitHub actor records its identity-check timing without identifying the account or sending the proposed mutation.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "github-dispatch-log-redirect-timing": {
@@ -6850,7 +6920,7 @@
       "scope": "The API redirect and successful or rejected log storage transfer retain separate elapsed observations without a signed URL, credentials or an auxiliary response body.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "fd13fd008324dcac43cc77ddac7e3f67b7a55fa769723004ebb546cd90e4801a",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "delivered-source-reference": {
@@ -6870,7 +6940,7 @@
       "scope": "After verified source acquisition, a terminal inference budget error preserves a partial report with file identities, incomplete delivery and the original error.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_source_authority.py": "c9d9626c18785a16724e4f5d51522403fa9258323dd021558bf11e9fba9bb0c5",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "retained-intervening-constraints": {
@@ -6999,8 +7069,8 @@
       "case": "test_next_ready_work_prioritizes_new_behavior_evidence_on_the_selected_patch",
       "scope": "Order ready work using missing behavior observations specific to the selected patch and expose outstanding cases in the plan.",
       "sha256": {
-        "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
-        "gateway/v14/workspace_task_plan.py": "b52e5b2eecff36af60b1fcd898d6340fc5dc273d1dc8f3e8a3c48489f35725c7"
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
       }
     },
     "relative-web-import-bindings": {
@@ -7200,8 +7270,8 @@
       "case": "test_hidden_classic_policy_cannot_be_overridden_by_empty_visible_rules",
       "scope": "Inspect and draft promotion both refuse unavailable classic protection even when the base rules endpoint returns an empty list.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4"
       }
     },
@@ -7317,10 +7387,10 @@
       "case": "test_bare_continue_retains_objective_spend_and_unfinished_work_after_restart",
       "scope": "Gateway admission retains the objective and instructions, charges dispatched calls and tokens, preserves expiry, and reopens without duplicating the command. Android recovery is untested here.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7330,10 +7400,10 @@
       "case": "test_repeated_continuation_keeps_only_same_head_hints_and_charges_each_dispatch",
       "scope": "Chained resumes charge each physical dispatch once. Matching revisions retain remaining-work hints and a different revision clears them.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7343,10 +7413,10 @@
       "case": "test_bare_continue_rejects_scope_changes_and_exhaustion_without_retiring_the_checkpoint",
       "scope": "Conflicting settings, acceptance, scope, exhausted calls or expired time roll back admission without superseding the paused task.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7356,10 +7426,10 @@
       "case": "test_bare_continue_keeps_an_unknown_write_parked",
       "scope": "An uncertain mutation prevents an implicit restart and leaves the original job available for reconciliation.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7369,10 +7439,10 @@
       "case": "test_bare_continue_resets_stale_verification_hints",
       "scope": "A different verification revision cannot suppress work on the current head.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7382,10 +7452,10 @@
       "case": "test_bare_continue_never_confers_approval",
       "scope": "A generic continuation cannot retire merge readiness or provide approval.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_continuity.py": "fd4dfebba052b32c847406621d8035ef3172e63427bc7d05f4c62fa48563a579",
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
       }
     },
@@ -7396,7 +7466,7 @@
       "scope": "Loopback transport compares forecast and prepared body bytes to Content-Length and associates verified role, model and provider counts with the retained job after reopening the database.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb"
       }
@@ -7408,7 +7478,7 @@
       "scope": "Missing and inconsistent measurements cannot produce a complete total. An interrupted dispatch retains its reservation.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb"
       }
@@ -7420,7 +7490,7 @@
       "scope": "A version-one database keeps measured attempts when indexed, denies cross-principal access and rejects an unsupported future version.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb"
       }
@@ -7432,7 +7502,7 @@
       "scope": "An HTTP 429 releases the token reservation but retains the physical dispatch count with unknown measured usage.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb"
       }
@@ -7444,9 +7514,9 @@
       "scope": "HTTP 429 interrupts the selected answer model. The reopened job reports the verified fraction before supervisor completion, retains the original failure and excludes private paths and text from status.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_report.py": "f98cbf58393a8fb07a93a65df0317878dc2bfec23e0c7b98e16510deba57d324",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa"
       }
     },
@@ -7457,9 +7527,9 @@
       "scope": "Different heads, mismatched bytes, unverified progress, TLS and identity errors cannot mint a partial report.",
       "sha256": {
         "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
         "gateway/v14/engineering_report.py": "f98cbf58393a8fb07a93a65df0317878dc2bfec23e0c7b98e16510deba57d324",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
         "gateway/v14/inference_execution.py": "4fd3e9c876a4da6a68d4748b1bd90b948ca6647b085fb681700e2ba9c27cf1aa"
       }
     },
@@ -7469,8 +7539,8 @@
       "case": "test_parallel_wave_cannot_overdraw_the_real_shared_dispatch_budget",
       "scope": "An unrelated model binding is rejected. Three simultaneous workers contend for one unreserved physical call. Only one can start.",
       "sha256": {
-        "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
-        "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5"
       }
     },
     "agent-merge-assistance": {
@@ -7535,9 +7605,9 @@
       "case": "test_ten_thousand_checks_bind_terminal_producer_and_public_receipt",
       "scope": "At 10,000 contexts the last producer must match policy. Contradictory persisted counts and a 10,001st check are rejected.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_backend.py": "43f7cf2b2871acf16a589c37147081f23a6802cc183cf1de39a3bbacbd2e24fc",
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
         "gateway/v14/engineering_check_inventory.py": "27f0a1b92695c70ae72a6c0f30e7de6f21c9788b0d08d001dc15f0f81a4ffed4",
-        "gateway/v14/engineering_backend.py": "52f40dad312779feaa6cffa957f7d5b4011b3d2a438f03ec8d285ddfe7a300c3"
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
       }
     },
     "scoped-incident-recall": {
@@ -8346,6 +8416,540 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentation.kt": "11cfa2a0e570fe312feddc5a19781cb120c2b29003a7e065335ff8b450b63f60",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "8ee8c8e11c2bdcddca3bca15df4a737523be253ec93f81fa7cb890ee28bb1053",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt": "631893c34cd858fe56e8b8785003726f5f5b184b42573e8d0cb45ee5301f34c6"
+      }
+    },
+    "evidence-inline-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_evidence_atomicity.py",
+      "case": "test_inline_content_identity_is_stable_but_observations_remain_distinct",
+      "scope": "Canonical payload digests survive SQLite reopen and dictionary order changes while separate observations retain separate immutable receipt identities; foreign jobs cannot read them.",
+      "sha256": {
+        "gateway/tests/test_gateway_evidence_atomicity.py": "1206835fb11c074f960fadd12b3aa03563e3378ce382f04873ccb4d65d519207",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "evidence-atomic-chunks": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_evidence_atomicity.py",
+      "case": "test_failed_index_append_rolls_back_large_artifact_chunks_and_pins",
+      "scope": "Large content-addressed evidence, encrypted chunks, pins and ledger append commit together. An index failure leaves no orphan; a subsequent retry restores the original bytes.",
+      "sha256": {
+        "gateway/tests/test_gateway_evidence_atomicity.py": "1206835fb11c074f960fadd12b3aa03563e3378ce382f04873ccb4d65d519207",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "evidence-atomic-repin": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_evidence_atomicity.py",
+      "case": "test_repin_failure_preserves_original_content_and_retry_reuses_its_identity",
+      "scope": "Failed duplicate-content append preserves the original immutable artifact without an extra pin; a successful retry reuses its content identity and extends the evidence chain.",
+      "sha256": {
+        "gateway/tests/test_gateway_evidence_atomicity.py": "1206835fb11c074f960fadd12b3aa03563e3378ce382f04873ccb4d65d519207",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "evidence-encrypted-capacity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_evidence_atomicity.py",
+      "case": "test_ledger_byte_capacity_counts_encryption_and_leaves_no_orphan_artifact",
+      "scope": "Ledger capacity includes the stored encrypted envelope and an oversized receipt rejected by that capacity leaves no pinned artifact.",
+      "sha256": {
+        "gateway/tests/test_gateway_evidence_atomicity.py": "1206835fb11c074f960fadd12b3aa03563e3378ce382f04873ccb4d65d519207",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "evidence-utf8-bytes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_evidence_atomicity.py",
+      "case": "test_utf8_byte_limit_preserves_exact_content_across_restart",
+      "scope": "The inline threshold counts UTF-8 bytes. A multibyte payload above the limit reconstructs exactly from authenticated artifact pages after store reopen.",
+      "sha256": {
+        "gateway/tests/test_gateway_evidence_atomicity.py": "1206835fb11c074f960fadd12b3aa03563e3378ce382f04873ccb4d65d519207",
+        "gateway/v14/evidence.py": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "verified-account-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_verified_rotated_credentials_share_capacity_without_merging_other_accounts",
+      "scope": "Verified user credentials share primary capacity; unrelated accounts and resource buckets remain separate, and delayed observations cannot replenish an active allowance.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+      }
+    },
+    "durable-account-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_primary_reservation_is_atomic_across_governors_and_survives_restart",
+      "scope": "Concurrent governors reserve the observed account allowance atomically through SQLite, preserve it after process recreation, and resume after its reset.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+      }
+    },
+    "account-foreground-reserve": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_foreground_reserve_and_resource_cooldown_follow_verified_account_after_restart",
+      "scope": "Primary quota and source-index foreground reservations remain effective after credential replacement and store reopen.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+      }
+    },
+    "account-identity-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_authenticated_identity_joins_rotated_credential_to_exhausted_account",
+      "scope": "The real API admission path binds the captured credential only after authenticated identity verification, then respects the account capacity observed by another credential.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "unusable-response-timing": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_unusable_physical_responses_keep_private_safe_timing_and_distinct_identities",
+      "scope": "Malformed JSON and oversized responses retain separate job-bound request identities and observed status/timing without exposing exception text.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "9cd115ad1e766a2fe834ac9443f4afc033ad2918fa2eb29a0e009c69d96d0135",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "artifact-request-timing": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_release_checks.py",
+      "case": "test_artifact_physical_requests_keep_job_receipts_when_storage_fails",
+      "scope": "Release artifact redirect and object-storage download attempts retain distinct job-bound timing receipts after storage failure without retaining signed URLs or credentials.",
+      "sha256": {
+        "gateway/tests/test_gateway_release_checks.py": "92a4a339ddd7ace9207c752cebfefe0defd272a7017cb93e0587e13cac59de69",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4",
+        "gateway/v14/engineering_release_checks.py": "d73cef70f96d0ee2ffa0d75862ba3fc50393605f57c5dab2ec78a7cfba9bfbf2"
+      }
+    },
+    "task-continuation-directives": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_completion_directives_keep_the_original_contract_through_repeated_restarts",
+      "scope": "Whole-turn completion controls retain the same original objective, acceptance, deadline and remaining budget across repeated durable resumes.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-continuation-steering": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_completion_recognition_cannot_swallow_additional_user_instructions",
+      "scope": "Additional clauses, inline instructions and report text are not discarded by the closed completion-control grammar.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-continuation-no-merge": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_completion_directives_cannot_change_scope_or_approve_a_paused_merge",
+      "scope": "A completion directive cannot alter accepted task scope or approve a parked merge.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-topology-roundtrip": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_original_dependency_graph_survives_admission_restart_and_fresh_planning",
+      "scope": "Real SQLite admission and reopening preserve the dependency graph across successive pre-PLAN pauses. Production PLAN validates fresh source and policy, restores topology, and leaves every node pending without inherited proof.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "b2bac30c2780d8b55ee8b21cbf6f01ac889f50966f076a1f2ac978b61af80fb9",
+        "gateway/v14/engineering.py": "ace4b93a797323b5c89dc134323fa91b92cebe9de46124feb1bb71557d5decb5",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-topology-authority": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_continuation_restores_dependencies_but_never_transfers_check_authority",
+      "scope": "Restoration retains accepted prerequisites and path ownership but excludes predecessor completion, receipts, patches and worker authority.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
+      }
+    },
+    "task-topology-revision": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_continuation_rejects_changed_source_contract_policy_and_owner",
+      "scope": "Changed source, accepted instructions/settings, policy, owner or lineage cannot restore a retained task plan.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
+      }
+    },
+    "task-topology-pending": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_unplanned_continuation_preserves_only_bound_topology_and_waits_for_fresh_paths",
+      "scope": "Repeated continuation before PLAN preserves only the exact validated checkpoint. Artifact-backed source snapshots do not require speculative hydration; fresh PLAN must verify paths.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
+      }
+    },
+    "task-topology-live-paths": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_live_plan_requires_observed_tree_before_accepting_path_claims",
+      "scope": "A live task plan requires an observed source tree. Missing, malformed and artifact-reference trees cannot bypass path validation.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c57cc50c49011131ffe4385b6526a60ecefe5bfc4ea2b09e1da3b9b12ef9278b",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e"
+      }
+    },
+    "android-completion-directives": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
+      "case": "completionWordingResumesTheSavedContractWithoutDroppingAdditionalInstructions",
+      "scope": "Selected JVM behavior test using the whole production continuity and recovery files with unrelated routing/data boundary stubs. Completion wording resolves the saved request; appended instructions remain substantive. This does not establish Android lifecycle execution.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt": "d1938615cc3fb4828f0687da7820bff3838c0d26b50d2b6357ea07791cd8add9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "675122ab9af73d0640676237a89a9161b3a6428e0a6dad93de39e6e770da58e6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt": "43cb9da0e271b3c9f6facfc021114a5ae479c511abf31b65d966410b85b3810d"
+      }
+    },
+    "account-secondary-cooldown": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_verified_account_secondary_cooldown_covers_rotated_credentials_and_restart",
+      "scope": "Verified account-wide secondary throttles block existing and rotated credentials across resources and process restart while unrelated accounts remain eligible.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+      }
+    },
+    "account-cooldown-migration": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_api_governor.py",
+      "case": "test_identity_binding_migrates_an_existing_secondary_wait_without_extending_it",
+      "scope": "Identity binding atomically migrates a previously observed credential cooldown. Reopening and shorter delayed observations preserve the original absolute deadline.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+      }
+    },
+    "android-continuation-steering": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
+      "case": "remainingWorkReportsAndAppendedConstraintsRemainSubstantiveTurns",
+      "scope": "Selected JVM behavior test with whole production continuity and recovery files and unrelated boundary stubs. A colon-prefixed status report, added constraint, repository change or inline objective stays substantive; a later continuation cannot skip that steering. The test fails against the prior shortcut. Android lifecycle remains unqualified.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt": "d1938615cc3fb4828f0687da7820bff3838c0d26b50d2b6357ea07791cd8add9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "675122ab9af73d0640676237a89a9161b3a6428e0a6dad93de39e6e770da58e6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt": "43cb9da0e271b3c9f6facfc021114a5ae479c511abf31b65d966410b85b3810d"
+      }
+    },
+    "summary-hierarchy": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_summaries.py",
+      "case": "test_docs_group_declared_packages_inside_directories_with_exact_file_provenance",
+      "scope": "The existing Docs representation preserves repository, directory, declared-package and file parentage with exact commit, blob and source URL identities.",
+      "sha256": {
+        "gateway/v14/code_graph/engine.py": "5b139b64f7cf135e3683a5cf359f371e60dc4473274dfd7f552863239835e693",
+        "gateway/v14/code_graph/service.py": "6a525cff29d6617545973bd228a62e197c0841a8b0e631f1959e4d73a64bdd68",
+        "gateway/tests/test_gateway_graph_summaries.py": "2afa2b689b3b54a9a86e87df019cbb3745d44b6d46c40cc92c9533990a782102"
+      }
+    },
+    "summary-coverage": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_summaries.py",
+      "case": "test_pending_failed_and_undiscovered_source_keep_the_document_partial",
+      "scope": "Pending, failed and undiscovered source cannot become a complete repository summary.",
+      "sha256": {
+        "gateway/v14/code_graph/engine.py": "5b139b64f7cf135e3683a5cf359f371e60dc4473274dfd7f552863239835e693",
+        "gateway/v14/code_graph/service.py": "6a525cff29d6617545973bd228a62e197c0841a8b0e631f1959e4d73a64bdd68",
+        "gateway/tests/test_gateway_graph_summaries.py": "2afa2b689b3b54a9a86e87df019cbb3745d44b6d46c40cc92c9533990a782102"
+      }
+    },
+    "summary-byte-budget": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_summaries.py",
+      "case": "test_byte_limit_never_truncates_a_path_blob_or_hierarchy_entry",
+      "scope": "UTF-8 output stays within the requested budget while whole path/blob entries and their ancestry remain intact; omissions are explicit.",
+      "sha256": {
+        "gateway/v14/code_graph/engine.py": "5b139b64f7cf135e3683a5cf359f371e60dc4473274dfd7f552863239835e693",
+        "gateway/v14/code_graph/service.py": "6a525cff29d6617545973bd228a62e197c0841a8b0e631f1959e4d73a64bdd68",
+        "gateway/tests/test_gateway_graph_summaries.py": "2afa2b689b3b54a9a86e87df019cbb3745d44b6d46c40cc92c9533990a782102"
+      }
+    },
+    "summary-revisions": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_summaries.py",
+      "case": "test_existing_docs_operation_retains_old_revision_and_refreshes_changed_blobs",
+      "scope": "The real graph service with a controlled provider boundary keeps stale summaries pinned and adopts new blob identities only after indexing the new revision.",
+      "sha256": {
+        "gateway/v14/code_graph/engine.py": "5b139b64f7cf135e3683a5cf359f371e60dc4473274dfd7f552863239835e693",
+        "gateway/v14/code_graph/service.py": "6a525cff29d6617545973bd228a62e197c0841a8b0e631f1959e4d73a64bdd68",
+        "gateway/tests/test_gateway_graph_summaries.py": "2afa2b689b3b54a9a86e87df019cbb3745d44b6d46c40cc92c9533990a782102"
+      }
+    },
+    "summary-authorization": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_summaries.py",
+      "case": "test_docs_budget_includes_the_live_service_envelope_and_access_is_rechecked",
+      "scope": "The budget includes the full service envelope; each Docs query rechecks repository authorization.",
+      "sha256": {
+        "gateway/v14/code_graph/engine.py": "5b139b64f7cf135e3683a5cf359f371e60dc4473274dfd7f552863239835e693",
+        "gateway/v14/code_graph/service.py": "6a525cff29d6617545973bd228a62e197c0841a8b0e631f1959e4d73a64bdd68",
+        "gateway/tests/test_gateway_graph_summaries.py": "2afa2b689b3b54a9a86e87df019cbb3745d44b6d46c40cc92c9533990a782102"
+      }
+    },
+    "ci-history-groups": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_cross_revision_diagnostics_group_distinct_runs_after_restart",
+      "scope": "Repeated polling is deduplicated while different failed-check sets on independent runs and revisions share a historical explicit diagnostic signal after encrypted-store reopening.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "acf499efbe80718ae98ddc56974e1ddf0d4632ec12ee385081118f45d95d811e",
+        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+        "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed"
+      }
+    },
+    "ci-history-boundary": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_diagnostic_groups_reject_claims_and_respect_permission_and_privacy_scope",
+      "scope": "Changed principal/account/permission/repository/model scope, stale revisions, malformed identities, generic exits and supplied fingerprints cannot authorize a cross-revision group or bypass local/session-only privacy.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "acf499efbe80718ae98ddc56974e1ddf0d4632ec12ee385081118f45d95d811e",
+        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+        "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed"
+      }
+    },
+    "ci-history-upgrade": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_legacy_diagnostic_index_migrates_in_bounded_batches",
+      "scope": "Previously indexed encrypted repair history is upgraded in bounded batches and explicitly reports incomplete diagnostic-index coverage.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "acf499efbe80718ae98ddc56974e1ddf0d4632ec12ee385081118f45d95d811e",
+        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+        "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed"
+      }
+    },
+    "ci-history-budget": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_historical_diagnostic_groups_share_the_context_budget_and_deduplicate_polling",
+      "scope": "Historical groups retain distinct revision/run identities, exclude contradictory run/head observations, and fit within 4,000 bytes while combined groups and recalled records fit within 12,000 bytes.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "acf499efbe80718ae98ddc56974e1ddf0d4632ec12ee385081118f45d95d811e",
+        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+        "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed"
+      }
+    },
+    "lifecycle-account-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_verified_clone_credentials_share_primary_capacity_after_rotation_and_restart",
+      "scope": "Actual lifecycle HTTP adapter observes verified account capacity across credential rotation and persistent governor reopening. Provider responses are controlled fixtures.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-account-throttle": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_clone_throttle_blocks_verified_rotated_credential_after_restart_without_dispatch",
+      "scope": "Observed account cooldown blocks the lifecycle adapter before network dispatch after credential rotation and restart.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-request-receipts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_import_http_requests_retain_private_bounded_owner_scoped_receipts_after_restart",
+      "scope": "Real local Git import with controlled HTTP responses records separate encrypted physical-attempt receipts, available only to the admitted owner after reopening.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-request-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_predispatch_journal_failure_and_capacity_never_send_a_request",
+      "scope": "Durable request-journal failure or receipt capacity blocks physical dispatch instead of losing observability.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-queued-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_authorization_stop_and_deadline_are_rechecked_after_governor_admission",
+      "scope": "Owner authorization, cancellation and deadline are rechecked after quota waiting and before the actual HTTP request.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-unknown-post": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_lost_create_response_remains_uncertain_and_never_replays_the_post",
+      "scope": "A controlled lost create response stays uncertain and does not replay the POST. This is not a real GitHub lost-response qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-unknown-patch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_lost_patch_response_needs_readback_and_keeps_the_failed_attempt",
+      "scope": "A controlled lost PATCH response requires readback and retains the failed physical-attempt receipt.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-key-loss": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_missing_journal_encryption_key_is_not_recreated_before_dispatch",
+      "scope": "A missing key protecting retained lifecycle receipts cannot silently be replaced before dispatch.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "1d0b59fc7b6bd2467e881b2f0bd286fd2440bffa1b6f451bfa28571a741b0a7e",
+        "gateway/v14/repository_lifecycle.py": "8546b198989ae3537f4f2354ecb13a6cfc85da1b6d3ba2e617198bf5c87a4a24",
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "task-progress-preplan": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_repeated_preplan_progress_survives_restart_and_waits_for_fresh_source",
+      "scope": "Three pre-PLAN resumes plus SQLite reopening preserve the original unresolved-requirement hint. Actual PLAN/model payloads use it only after a fresh matching source head.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
+        "gateway/v14/engineering.py": "2979a804db8c7fb0a359531d973cae4d7770199816ea13dd5816e332dd589a19",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-progress-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_preplan_progress_does_not_cross_changed_policy_or_acceptance",
+      "scope": "Changed policy, acceptance, source or unbound legacy progress cannot suppress requirements, transfer completion proof or create merge approval.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
+        "gateway/v14/engineering.py": "2979a804db8c7fb0a359531d973cae4d7770199816ea13dd5816e332dd589a19",
+        "gateway/v14/workspace_task_plan.py": "a4d027109514e92bdbb9167c21bb1ea05a2c4523e80b17b823cc6eee362d5b4e",
+        "gateway/v14/engineering_backend.py": "5e3d69af3eaabf3053ecfabdd66709b4ca172b2b4bbc8db3fa6a58e4086e5ff4"
+      }
+    },
+    "task-preflight-wire": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_desktop_continuation_preflight_preserves_wire_and_resolved_objective_over_http",
+      "scope": "Actual desktop requests.Session uses loopback HTTP and production Gateway route/service for continuation preflight, submission and idempotent replay. The submitted command digest and resolved objective digest stay distinct; unrelated selection/provider boundaries use controlled fixtures.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
+        "gateway/v14/engineering.py": "2979a804db8c7fb0a359531d973cae4d7770199816ea13dd5816e332dd589a19",
+        "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
+        "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
+      }
+    },
+    "task-preflight-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_continuation_admission_binds_preflight_to_submitted_and_resolved_objectives",
+      "scope": "Submitted and accepted-objective identity checks reject changed objectives and individually missing or tampered digests atomically, retaining predecessor ownership and preventing unvalidated continuation acceptance.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_continuity.py": "c15ddf8a86ac6ad3e67744b6eb261136dbcb94ca3ffd65b97400ea11081fcac2",
+        "gateway/v14/engineering.py": "2979a804db8c7fb0a359531d973cae4d7770199816ea13dd5816e332dd589a19",
+        "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5",
+        "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
+      }
+    },
+    "lifecycle-retired-queue": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_retired_operation_after_governor_queue_never_dispatches_a_stale_mutation",
+      "scope": "A real durable owner retirement while the governor is waiting prevents the stale production HTTP adapter from dispatching its queued mutation.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
+        "gateway/v14/repository_lifecycle.py": "ccc34b10914bbafb10e8e468b2fb1a9773a63d0d378fc5111a04b1edfb6b1d68",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "lifecycle-owner-takeover": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_lifecycle.py",
+      "case": "test_owner_takeover_after_start_journal_cannot_dispatch_or_record_mutation_success",
+      "scope": "Durable owner takeover after the request-start record is detected by the final dispatch fence; no remote mutation or successful receipt is emitted.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
+        "gateway/v14/repository_lifecycle.py": "ccc34b10914bbafb10e8e468b2fb1a9773a63d0d378fc5111a04b1edfb6b1d68",
+        "gateway/v14/engineering_crypto.py": "da0a0bf95318c4b80bc10f243178a81716ab7ed1b78aa8a66b245eca547879d9"
+      }
+    },
+    "task-derived-edges-resume": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_accepted_prerequisites_survive_replan_and_continuation_above_model_edge_limit",
+      "scope": "Twenty accepted prerequisites survive revisioned replanning and continuation with fresh source/contract binding, while prior completion proof and approval remain reset.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c298878b9053d2685b290f8df0ac33a289c53837a36a7d6e3c21e39a36288f70",
+        "gateway/v14/workspace_task_plan.py": "ef634bbda958e6a62f9b8abe17d3077b743847196f4f2e2a23c6264fe1dbc596",
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d"
+      }
+    },
+    "task-derived-edge-bounds": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_accepted_edges_do_not_expand_the_allowance_for_model_added_prerequisites",
+      "scope": "Automatically derived accepted dependencies do not consume or expand the sixteen-edge allowance for additional model prerequisites. Inputs remain unchanged on rejection and accepted dependencies remain mandatory.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "c298878b9053d2685b290f8df0ac33a289c53837a36a7d6e3c21e39a36288f70",
+        "gateway/v14/workspace_task_plan.py": "ef634bbda958e6a62f9b8abe17d3077b743847196f4f2e2a23c6264fe1dbc596",
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d"
       }
     }
   },

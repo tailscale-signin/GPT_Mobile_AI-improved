@@ -6,6 +6,9 @@ import time
 from v14.engineering_crypto import EngineeringCipher
 
 MAX_AGE_MS = 120000
+MAX_INLINE_BYTES = 128 * 1024
+MAX_LEDGER_BYTES = 128 * 1024 * 1024
+MAX_RECEIPTS = 10000
 OMITTED = {'content', 'body', 'text', 'patch', 'message', 'summary', 'description', 'instructions', 'log', 'logs', 'error', 'error_message'}
 CRITERION_TYPES = {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'}
 VERIFIED_CRITERIA = {'BEHAVIOR_VERIFIED', 'REMOTE_ACTION_VERIFIED', 'DEVICE_QUALIFIED', 'RELEASE_PUBLISHED'}
@@ -58,6 +61,18 @@ def criterion_observed(kind, row, target_sha):
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+
+
+def inline_payload(value):
+    """Stop aggregate serialization at the inline limit; larger values stream to artifacts."""
+    parts, size = [], 0
+    encoder = json.JSONEncoder(sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+    for part in encoder.iterencode(value):
+        size += len(part.encode('utf-8'))
+        if size > MAX_INLINE_BYTES:
+            return None
+        parts.append(part)
+    return ''.join(parts)
 
 
 def facts(result, limit=256):
@@ -114,22 +129,28 @@ class EvidenceLedger:
 
     def append(self, job, kind, payload):
         # Private storage only. Headers, credentials and signed redirect URLs are never accepted.
-        raw = canonical(payload)
-        if len(raw.encode()) > 128 * 1024:
-            from v14.engineering_artifacts import EngineeringArtifacts
-            reference = EngineeringArtifacts(self.store).put_json(job, payload, 'evidence:' + kind[:80])
-            raw = canonical({'result_ref': reference, 'source': payload.get('source'), 'success': payload.get('success'),
-                             'trusted': payload.get('trusted'), 'head_sha': payload.get('head_sha'),
-                             'observed_at_ms': payload.get('observed_at_ms'), 'facts': facts(payload)})
+        inline = inline_payload(payload)
         observed = int(self.store.now() * 1000)
         def save(db):
             self.schema(db)
             count, size = db.execute('SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM engineering_evidence WHERE job_id=?', (job['id'],)).fetchone()
-            if count >= 10000 or size + len(raw.encode()) > 128 * 1024 * 1024:
+            if count >= MAX_RECEIPTS:
                 raise ValueError('Job evidence capacity reached; retained receipts were not discarded')
+            raw = inline
+            if raw is None:
+                from v14.engineering_artifacts import EngineeringArtifacts
+                # Pins, content-addressed chunks, the receipt and its derived index
+                # are one commit. A failed append cannot strand pinned evidence.
+                reference = EngineeringArtifacts(self.store).put_json(
+                    job, payload, 'evidence:' + kind[:80], transaction=db)
+                raw = canonical({'result_ref': reference, 'source': payload.get('source'), 'success': payload.get('success'),
+                                 'trusted': payload.get('trusted'), 'head_sha': payload.get('head_sha'),
+                                 'observed_at_ms': payload.get('observed_at_ms'), 'facts': facts(payload)})
             previous = db.execute('SELECT hash FROM engineering_evidence WHERE job_id=? ORDER BY sequence DESC LIMIT 1', (job['id'],)).fetchone()
             previous_hash = previous[0] if previous else ''
             encrypted = EngineeringCipher.encrypt(db, job['id'] + ':' + str(count), raw)
+            if size + len(encrypted.encode()) > MAX_LEDGER_BYTES:
+                raise ValueError('Job evidence capacity reached; retained receipts were not discarded')
             row = canonical([job['id'], count, observed, kind, encrypted, previous_hash])
             digest = hashlib.sha256(row.encode()).hexdigest()
             receipt_id = 'ev_' + digest[:24]
@@ -137,7 +158,8 @@ class EvidenceLedger:
                        (job['id'], count, receipt_id, observed, kind, encrypted, previous_hash, digest))
             from v14.workspace_evidence import index as index_workspace
             index_workspace(db, job, payload, count, receipt_id)
-            return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest}
+            return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest,
+                    'payload_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest()}
         return self.store.tx(save)
 
     def page(self, job_id, after=-1):
@@ -161,7 +183,8 @@ class EvidenceLedger:
             if expected != row[5]:
                 raise ValueError('Evidence integrity mismatch')
             plaintext = EngineeringCipher.decrypt(db, job_id + ':' + str(row[0]), row[3])
-            return {'receipt_id': receipt_id, 'observed_at_ms': row[1], 'kind': row[2], 'payload': json.loads(plaintext), 'sha256': row[5]}
+            return {'receipt_id': receipt_id, 'observed_at_ms': row[1], 'kind': row[2], 'payload': json.loads(plaintext),
+                    'sha256': row[5], 'payload_sha256': hashlib.sha256(plaintext.encode('utf-8')).hexdigest()}
         return self.store.tx(fetch)
 
 

@@ -14,6 +14,172 @@ from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, G
 
 
 class GovernorTests(unittest.TestCase):
+    def durable(self, path):
+        def transaction(action):
+            db = sqlite3.connect(path, timeout=10)
+            try:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    return action(db)
+            finally:
+                db.close()
+        return DurableGitHubCooldowns(transaction)
+
+    def test_verified_rotated_credentials_share_capacity_without_merging_other_accounts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for persistent in (False, True):
+                with self.subTest(persistent=persistent):
+                    elapsed = [0.0]
+                    now = lambda: 1_800_000_000 + elapsed[0]
+                    store = self.durable(Path(directory) / 'primary.sqlite3') if persistent else None
+                    governor = GitHubApiGovernor(clock=lambda: elapsed[0], wall=now, cooldowns=store)
+                    governor.observe('before-rotation', 200, {'X-RateLimit-Resource': 'core',
+                        'X-RateLimit-Remaining': '2', 'X-RateLimit-Reset': '1800000120'})
+                    governor.bind_account('before-rotation', 42)
+                    governor.bind_account('after-rotation', 42)
+                    governor.bind_account('another-account', 99)
+                    with governor.lease('before-rotation'):
+                        pass
+                    # A delayed response or a higher-limit credential cannot
+                    # refill the shared allowance in the same observed window.
+                    governor.observe('after-rotation', 200, {'X-RateLimit-Resource': 'core',
+                        'X-RateLimit-Remaining': '800', 'X-RateLimit-Reset': '1800000120'})
+                    with governor.lease('after-rotation'):
+                        pass
+                    for token in ('before-rotation', 'after-rotation'):
+                        with self.assertRaises(GitHubApiRateWait) as caught, governor.lease(token):
+                            self.fail('Rotating credentials must not restore primary capacity')
+                        self.assertFalse(caught.exception.dispatched)
+                        self.assertEqual('OBSERVED_QUOTA_EXHAUSTED', caught.exception.reason)
+                    with governor.lease('another-account'), governor.lease('unverified-credential'):
+                        pass
+                    with governor.lease('after-rotation', resource='search'):
+                        pass
+                    with self.assertRaises(ValueError):
+                        governor.bind_account('after-rotation', 99)
+                    for invalid in (True, 0, -1, '42', None):
+                        with self.assertRaises(ValueError):
+                            governor.bind_account('invalid-actor', invalid)
+                    elapsed[0] = 121
+                    with governor.lease('after-rotation'):
+                        pass
+
+    def test_primary_reservation_is_atomic_across_governors_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'primary.sqlite3'
+            elapsed = [0.0]
+            start = lambda: GitHubApiGovernor(clock=lambda: elapsed[0], wall=lambda: 1_800_000_000 + elapsed[0],
+                                               cooldowns=self.durable(path))
+            first, second = start(), start()
+            first.bind_account('first-credential', 42)
+            second.bind_account('second-credential', 42)
+            first.observe('first-credential', 200, {'X-RateLimit-Resource': 'core',
+                'X-RateLimit-Remaining': '1', 'X-RateLimit-Reset': '1800000120'})
+            barrier = threading.Barrier(2)
+            results = []
+            def enter(governor, token):
+                barrier.wait(timeout=5)
+                try:
+                    with governor.lease(token):
+                        results.append('admitted')
+                except GitHubApiRateWait:
+                    results.append('deferred')
+            workers = [threading.Thread(target=enter, args=pair) for pair in
+                       ((first, 'first-credential'), (second, 'second-credential'))]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join(timeout=5)
+                self.assertFalse(worker.is_alive())
+            self.assertCountEqual(['admitted', 'deferred'], results)
+            restarted = start()
+            with self.assertRaises(GitHubApiRateWait), restarted.lease('second-credential'):
+                self.fail('A restart must retain reservations without response headers')
+            elapsed[0] = 121
+            restarted.observe('second-credential', 200, {'X-RateLimit-Resource': 'core',
+                'X-RateLimit-Remaining': '4', 'X-RateLimit-Reset': '1800000240'})
+            with restarted.lease('first-credential'):
+                pass
+            data = path.read_bytes()
+            self.assertNotIn(b'first-credential', data)
+            self.assertNotIn(b'second-credential', data)
+
+    def test_verified_account_secondary_cooldown_covers_rotated_credentials_and_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for persistent in (False, True):
+                with self.subTest(persistent=persistent):
+                    elapsed = [0.0]
+                    wall = lambda: 1_800_000_000 + elapsed[0]
+                    path = Path(directory) / 'secondary.sqlite3'
+                    start = lambda: GitHubApiGovernor(clock=lambda: elapsed[0], wall=wall,
+                        cooldowns=self.durable(path) if persistent else None)
+                    first = start()
+                    first.bind_account('original-secondary-credential', 42)
+                    first.bind_account('same-secondary-account', 42)
+                    first.bind_account('independent-secondary-account', 99)
+                    first.observe('original-secondary-credential', 403, {'Retry-After': '120',
+                        'X-RateLimit-Resource': 'core', 'X-RateLimit-Remaining': '25', 'X-RateLimit-Reset': '1800000600'})
+                    elapsed[0] = 30
+                    after = start() if persistent else first
+                    after.bind_account('rotated-secondary-credential', 42)
+                    # A response from an already-running request cannot shorten
+                    # the original shared deadline through a second credential.
+                    after.observe('rotated-secondary-credential', 429, {'Retry-After': '15'})
+                    for token in ('original-secondary-credential', 'same-secondary-account', 'rotated-secondary-credential'):
+                        with self.assertRaises(GitHubApiRateWait) as caught, after.lease(token, resource='graphql'):
+                            self.fail('An account-wide wait must fence every verified credential')
+                        self.assertEqual('RATE_LIMIT_COOLDOWN', caught.exception.reason)
+                        self.assertEqual('90', caught.exception.response.headers['Retry-After'])
+                        self.assertFalse(caught.exception.dispatched)
+                    with after.lease('independent-secondary-account', mutating=True):
+                        pass
+                    elapsed[0] = 120
+                    with after.lease('rotated-secondary-credential', resource='graphql'):
+                        pass
+
+    def test_identity_binding_migrates_an_existing_secondary_wait_without_extending_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for persistent in (False, True):
+                with self.subTest(persistent=persistent):
+                    elapsed = [0.0]
+                    wall = lambda: 1_800_000_000 + elapsed[0]
+                    store = self.durable(Path(directory) / 'unbound-secondary.sqlite3') if persistent else None
+                    governor = GitHubApiGovernor(clock=lambda: elapsed[0], wall=wall, cooldowns=store)
+                    governor.observe('not-yet-bound', 429, {'Retry-After': '120'})
+                    elapsed[0] = 30
+                    governor.bind_account('not-yet-bound', 42)
+                    governor.bind_account('same-verified-account', 42)
+                    with self.assertRaises(GitHubApiRateWait) as caught, governor.lease('same-verified-account'):
+                        self.fail('Identity binding cannot discard a previously observed throttle')
+                    self.assertEqual('90', caught.exception.response.headers['Retry-After'])
+                    elapsed[0] = 120
+                    with governor.lease('same-verified-account'):
+                        pass
+
+    def test_foreground_reserve_and_resource_cooldown_follow_verified_account_after_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'primary.sqlite3'
+            now = lambda: 1_800_000_000.0
+            first = GitHubApiGovernor(clock=lambda: 10.0, wall=now, cooldowns=self.durable(path))
+            first.bind_account('first-credential', 42)
+            first.observe('first-credential', 200, {'X-RateLimit-Resource': 'core',
+                'X-RateLimit-Remaining': '101', 'X-RateLimit-Reset': '1800000600'})
+            with first.lease('first-credential', reserve=100):
+                pass
+            after = GitHubApiGovernor(clock=lambda: 0.0, wall=now, cooldowns=self.durable(path))
+            after.bind_account('replacement-credential', 42)
+            with self.assertRaises(GitHubApiRateWait) as caught, after.lease('replacement-credential', reserve=100):
+                self.fail('The foreground reserve must survive credential and process replacement')
+            self.assertEqual('FOREGROUND_RESERVE', caught.exception.reason)
+            with after.lease('replacement-credential'):
+                pass
+            first.observe('first-credential', 403, {'X-RateLimit-Resource': 'search',
+                'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1800000120'})
+            with self.assertRaises(GitHubApiRateWait), after.lease('replacement-credential', resource='search'):
+                self.fail('The exhausted primary resource is shared across verified credentials')
+            with after.lease('replacement-credential', resource='graphql'):
+                pass
+
     def test_transport_outage_restart_single_probe_and_mutation_fence(self):
         wall = [1_800_000_000.0]
         db = sqlite3.connect(':memory:')

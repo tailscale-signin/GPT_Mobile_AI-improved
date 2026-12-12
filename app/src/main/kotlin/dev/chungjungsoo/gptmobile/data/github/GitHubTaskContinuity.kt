@@ -169,17 +169,18 @@ internal object GitHubTaskContinuity {
         "^continue (?:all development|(?:all missing|all remaining|the remaining|remaining|unfinished) (?:features?|requirements?|work|implementation))$"
     )
 
-    /** A pasted report may follow a colon on its own line. Inline instructions are a new request. */
-    fun remainingWork(text: String): Boolean {
-        val request = request(text)
-        val firstLine = request.lineSequence().first()
-        val directive = if ('\n' in request && firstLine.trimEnd().endsWith(":")) {
-            firstLine.trimEnd().dropLast(1)
-        } else {
-            request
-        }
-        return remainingWorkDirective.matches(normalized(directive))
+    private val completionDirective = Regex(
+        "^continue and (?:fully )?(?:finish|complete)(?: (?:(?:the|this) )?(?:(?:original|saved) )?(?:task|work))?(?: please)?$"
+    )
+
+    /** Whole-turn controls preserve a saved task; appended steering is a new intent. */
+    fun originalTaskDirective(text: String): Boolean {
+        val directive = normalized(text).removeSuffix(" please")
+        return remainingWorkDirective.matches(directive) || completionDirective.matches(directive)
     }
+
+    /** Appended reports and constraints remain substantive turns for intent compilation. */
+    fun remainingWork(text: String): Boolean = originalTaskDirective(text)
 
     fun followUp(text: String): Boolean = normalized(text) in followUpControls || remainingWork(text)
 

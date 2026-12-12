@@ -172,7 +172,10 @@ class HierarchyTests(unittest.TestCase):
             graph_page(changed_graph, 'scope', request, {'graph': changed_graph.metadata()})
         wiki = graph.wiki()
         self.assertTrue(wiki['partial_document'])
-        self.assertEqual(400 - 5 * 12, wiki['omitted_file_entries'])
+        displayed = [row for row in wiki['hierarchy']['entries'] if row['kind'] == 'file']
+        self.assertEqual(400 - len(displayed), wiki['omitted_file_entries'])
+        self.assertGreater(wiki['omitted_file_entries'], 0)
+        self.assertLessEqual(len(encoded(wiki).encode()), 16000)
 
     def test_filtered_hierarchy_preserves_container_chain_without_unrelated_files(self):
         graph = Graph(fixtures.snapshot({'package.json': '{}', 'app/deep/file.py': '', 'other.py': ''}))

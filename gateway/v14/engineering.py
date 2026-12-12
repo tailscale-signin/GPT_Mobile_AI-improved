@@ -3,6 +3,7 @@ from v14.pull_change_review import current_review
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import validate_policy
 import json
+import hashlib
 import contextvars
 import os
 import re
@@ -42,8 +43,15 @@ SHA = re.compile(r'^[0-9a-f]{40}$')
 
 
 def resumes_objective(request):
-    return re.fullmatch(r'(?:please\s+)?(?:continue|resume|keep going)(?:\s+please)?[.!]?',
-                        request['objective'].strip(), re.I) is not None
+    # Match the entire user turn. Extra clauses, pasted reports and changed
+    # constraints need normal intent compilation and must never be discarded
+    # when restoring the saved acceptance contract.
+    return re.fullmatch(
+        r'(?:please\s+)?(?:continue|resume|keep going|continue\s+all\s+development|'
+        r'continue\s+(?:all missing|all remaining|the remaining|remaining|unfinished)\s+'
+        r'(?:features?|requirements?|work|implementation)|'
+        r'continue\s+and\s+(?:fully\s+)?(?:finish|complete)(?:\s+(?:(?:the|this)\s+)?(?:(?:original|saved)\s+)?(?:task|work))?)'
+        r'(?:\s+please)?[.!?]?', request['objective'].strip(), re.I) is not None
 
 
 def original_task(previous, request):
@@ -468,6 +476,9 @@ class EngineeringStore:
         if admission is not None:
             if not admission.get('ready'):
                 raise ValueError('Admission has unresolved prerequisites')
+            if (('validation_objective_sha256' in admission or 'objective_sha256' in admission) and
+                    admission.get('objective_sha256') != hashlib.sha256(request['objective'].encode()).hexdigest()):
+                raise ValueError('Preflight does not match the submitted objective')
             normalized = dict(request, acceptance=admission['acceptance'])
             if admission.get('adopt_pr'):
                 if request.get('adopt_pr') not in (None, admission['adopt_pr']):
@@ -555,6 +566,14 @@ class EngineeringStore:
                                         next_action_policy=request.get('next_action_policy', 'LEGACY'))
             receipt = self.conversations.admission(db, principal, request.get('command_id', request['request_id']), 'engineering', job['id'], request,
                 conversation_binding, request['objective'], now=now, replace_paused=replace_paused)
+            # Continuation resolves the saved objective inside this transaction.
+            # The wire digest only binds the user's command; it cannot stand in
+            # for the objective whose acceptance producers were validated.
+            if admission is not None:
+                validated = admission.get('validation_objective_sha256', admission.get('objective_sha256'))
+                if (('validation_objective_sha256' in admission or 'objective_sha256' in admission) and
+                        validated != hashlib.sha256(job['request']['objective'].encode()).hexdigest()):
+                    raise ValueError('Preflight does not match the resolved accepted objective')
             # An explicit continuation may retire its own paused predecessor in
             # this transaction. Check the resulting occupancy; an unrelated full
             # queue still rolls back the admission and every conversation change.
@@ -641,21 +660,42 @@ class EngineeringStore:
             successor['execution_session'] = deepcopy(previous['execution_session'])
         if data.get('user_instructions'):
             successor['data']['user_instructions'] = deepcopy(data['user_instructions'])
+        from v14.workspace_task_plan import continuation_binding, continuation_checkpoint
         head = data.get('head_sha')
         verification = data.get('completion_verification') or {}
         ids = [item['id'] for item in resumed['acceptance']]
         verified = set()
         prior_hint = previous.get('resumed_task', {})
+        retained_head = prior_hint.get('head_sha')
+        if 'head_sha' not in data and isinstance(retained_head, str) and SHA.fullmatch(retained_head):
+            pending = dict(previous, data=dict(data, head_sha=retained_head))
+            if prior_hint.get('selection_binding') == continuation_binding(pending):
+                # A pre-PLAN pause has made no newer source observation. Keep
+                # the old head as a hint, never install it as current job data.
+                head = retained_head
+        selection_binding = None
         if isinstance(head, str) and SHA.fullmatch(head):
-            if verification.get('head_sha') == head and verification.get('schema') == 'github.completion.v2':
-                verified = set(verification.get('verified_requirements', []))
-            elif not verification and prior_hint.get('head_sha') == head:
-                verified = set(ids) - set(prior_hint['remaining_requirements'])
+            source_binding = continuation_binding(dict(previous, data=dict(data, head_sha=head)))
+            selection_binding = continuation_binding(dict(successor, data=dict(successor['data'], head_sha=head)))
+            if source_binding == selection_binding:
+                if verification.get('head_sha') == head and verification.get('schema') == 'github.completion.v2':
+                    verified = set(verification.get('verified_requirements', []))
+                elif (not verification and prior_hint.get('head_sha') == head
+                        and prior_hint.get('selection_binding') == source_binding):
+                    remaining = prior_hint.get('remaining_requirements')
+                    if (isinstance(remaining, list) and all(isinstance(key, str) and key in ids for key in remaining)
+                            and len(remaining) == len(set(remaining))):
+                        verified = set(ids) - set(remaining)
         # Prior results guide work selection only. The new job must pass the
         # complete acceptance gate with its own receipts on the current head.
         successor['resumed_task'] = {
             'original_job_id': previous.get('resumed_task', {}).get('original_job_id', previous['id']),
             'head_sha': head, 'remaining_requirements': [key for key in ids if key not in verified]}
+        if selection_binding is not None:
+            successor['resumed_task']['selection_binding'] = selection_binding
+        task_plan = continuation_checkpoint(previous)
+        if task_plan is not None:
+            successor['resumed_task']['task_plan'] = task_plan
         if not previous.get('recovery_of') and resumed.get('execution_mode') == 'full':
             successor['data']['integration_batch'] = new_plan(successor, load_batch_policy())
 
@@ -1492,6 +1532,8 @@ class EngineeringService:
                 pass
         if value.get('adopt_pr'):
             result['adopt_pr'] = value['adopt_pr']
+        result['validation_objective_sha256'] = hashlib.sha256(value['objective'].encode()).hexdigest()
+        result['objective_sha256'] = hashlib.sha256(request['objective'].encode()).hexdigest()
         result['validation_source_sha'] = value.get('source_sha')
         result['source_sha'] = request.get('source_sha')
         result['checks']['selected_model'] = 'ready'

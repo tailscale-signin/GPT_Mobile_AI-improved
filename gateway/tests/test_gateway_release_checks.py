@@ -8,8 +8,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering_release_checks import contract, download, verify
+from v14.engineering_backend import GitHubEngineeringBackend
 
 
 class ReleaseChecksTests(unittest.TestCase):
@@ -34,7 +37,7 @@ class ReleaseChecksTests(unittest.TestCase):
                     'installation_checks': [0], 'smoke_checks': [1]}
         self.policy = {'commands': [['install'], ['smoke']], 'post_merge': self.cfg}
         policy_sha = hashlib.sha256(json.dumps(self.policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-        self.job = {'request': {'repository': 'owner/repo'}, 'data': {'head_sha': 'a' * 40, 'merge_sha': 'b' * 40,
+        self.job = {'id': 'eng_release_fixture', 'revision': 3, 'request': {'repository': 'owner/repo'}, 'data': {'head_sha': 'a' * 40, 'merge_sha': 'b' * 40,
                     'admission': {'policy_sha256': policy_sha, 'post_merge_contract': self.cfg}}}
         self.artifact = {'id': 7, 'name': 'package', 'expired': False, 'created_at': '2026-11-14T02:01:00Z',
                          'digest': 'sha256:' + hashlib.sha256(self.body).hexdigest(), 'size_in_bytes': len(self.body)}
@@ -42,7 +45,9 @@ class ReleaseChecksTests(unittest.TestCase):
         self.backend = SimpleNamespace(root=lambda job: '/repos/owner/repo', paged=Mock(return_value=[self.artifact]),
             token=Mock(return_value='private-fixture-token'), cancellation=lambda job: threading.Event(),
             api=Mock(return_value={'tree': {'sha': 'c' * 40}}),
-            github_governor=SimpleNamespace(lease=lambda *args, **kw: nullcontext(), observe=Mock()))
+            github_governor=SimpleNamespace(lease=lambda *args, **kw: nullcontext(), observe=Mock()), record_evidence=Mock())
+        self.backend.auxiliary_request = lambda job, role, path: GitHubEngineeringBackend.auxiliary_request(
+            self.backend, job, role, path)
 
     def verification(self):
         return patch('v14.engineering_validation.load_policy', return_value=(self.policy, None, None, self.policy['commands'], []))
@@ -97,6 +102,38 @@ class ReleaseChecksTests(unittest.TestCase):
         with patch('v14.engineering_release_checks.requests.get', return_value=redirect) as get, self.assertRaises(ValueError):
             download(self.backend, self.job, 7, 4)
         self.assertEqual(1, get.call_count)
+
+    def test_artifact_physical_requests_keep_job_receipts_when_storage_fails(self):
+        redirect = Mock(status_code=302, headers={'Location': 'https://fixture.blob.core.windows.net/file?private-signature=fixture'})
+        redirect.__enter__ = Mock(return_value=redirect)
+        redirect.__exit__ = Mock(return_value=False)
+        for storage_failure in (None, requests.Timeout('private-download-detail'), ValueError('private-byte-detail')):
+            with self.subTest(failure=type(storage_failure).__name__):
+                storage = Mock(status_code=200, headers={})
+                storage.__enter__ = Mock(return_value=storage)
+                storage.__exit__ = Mock(return_value=False)
+                storage.iter_content.return_value = [b'artifact']
+                storage.iter_content.side_effect = storage_failure
+                self.backend.record_evidence.reset_mock()
+                with patch('v14.engineering_release_checks.requests.get', side_effect=[redirect, storage]):
+                    if storage_failure is None:
+                        self.assertEqual(b'artifact', download(self.backend, self.job, 7, 10))
+                    else:
+                        with self.assertRaises(type(storage_failure)) as caught:
+                            download(self.backend, self.job, 7, 10)
+                        self.assertIs(storage_failure, caught.exception)
+                receipts = [call.args[1] for call in self.backend.record_evidence.call_args_list]
+                self.assertEqual(['ARTIFACT_REDIRECT', 'ARTIFACT_DOWNLOAD'], [row['request_role'] for row in receipts])
+                self.assertEqual([302, 200], [row['status'] for row in receipts])
+                self.assertEqual([True, storage_failure is None], [row['success'] for row in receipts])
+                self.assertEqual(2, len({row['physical_request_id'] for row in receipts}))
+                for row in receipts:
+                    self.assertEqual(self.job['id'], row['job_id'])
+                    self.assertGreaterEqual(row['transport_and_decode_ms'], 0)
+                    self.assertNotIn('result', row)
+                text = json.dumps(receipts)
+                for private in ('private-signature', 'private-download-detail', 'private-byte-detail', 'private-fixture-token'):
+                    self.assertNotIn(private, text)
 
     def test_invalid_contract_and_changed_policy_do_not_execute(self):
         for change in ({'installation_checks': [True]}, {'smoke_checks': [[]]}, {'artifacts': [{'name': '../escape'}]}):

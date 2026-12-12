@@ -1,4 +1,5 @@
 """Revision/attempt-bound artifact downloads and host-approved release checks."""
+from contextlib import nullcontext
 from datetime import datetime
 import hashlib
 import json
@@ -36,18 +37,24 @@ def contract(value, command_count):
 
 def download(backend, job, artifact_id, maximum):
     return download_github_artifact(backend.token(), backend.github_governor, backend.root(job),
-                                    artifact_id, maximum, backend.cancellation(job))
+                                    artifact_id, maximum, backend.cancellation(job),
+                                    observation=lambda role, path: backend.auxiliary_request(job, role, path))
 
 
-def download_github_artifact(token, governor, root, artifact_id, maximum, cancel):
+def download_github_artifact(token, governor, root, artifact_id, maximum, cancel, *, observation=None):
     if type(artifact_id) is not int or artifact_id <= 0:
         raise ValueError('Artifact identity is invalid')
     if cancel.is_set():
         raise InterruptedError('Artifact verification cancelled')
     headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
-    url = 'https://api.github.com' + root + '/actions/artifacts/' + str(artifact_id) + '/zip'
+    path = root + '/actions/artifacts/' + str(artifact_id) + '/zip'
+    url = 'https://api.github.com' + path
+    def observe(role):
+        return observation(role, path) if observation is not None else nullcontext({'status': None})
     with governor.lease(token, cancelled=cancel.is_set):
-        with requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+        with observe('ARTIFACT_REDIRECT') as receipt, \
+                requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+            receipt['status'] = response.status_code
             governor.observe(token, response.status_code, response.headers)
             response.raise_for_status()
             if response.status_code != 302:
@@ -62,7 +69,9 @@ def download_github_artifact(token, governor, root, artifact_id, maximum, cancel
     raw = bytearray()
     if cancel.is_set():
         raise InterruptedError('Artifact verification cancelled')
-    with requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+    with observe('ARTIFACT_DOWNLOAD') as receipt, \
+            requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+        receipt['status'] = response.status_code
         response.raise_for_status()
         if response.status_code != 200:
             raise ValueError('Artifact storage returned an unexpected response')

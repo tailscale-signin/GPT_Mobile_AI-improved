@@ -141,7 +141,8 @@ internal object AuthoritativeSearchEvidence {
         val uncertainty = Regex("""\b(?:if|whether|hoax|rumou?r|unconfirmed|hypothetical|fictional)\b|\?""")
         // Do not manufacture a subject/predicate by joining independently returned fields.
         return !uncertainty.containsMatchIn("$title $snippet") &&
-            !statusDispute.containsMatchIn("$title $snippet") && listOf(title, snippet).any(clause::containsMatchIn)
+            !statusDispute.containsMatchIn("$title $snippet") &&
+            listOf(title, snippet).any(clause::containsMatchIn)
     }
 
     private fun text(source: JsonObject, key: String) = (source[key] as? JsonPrimitive)?.content.orEmpty()

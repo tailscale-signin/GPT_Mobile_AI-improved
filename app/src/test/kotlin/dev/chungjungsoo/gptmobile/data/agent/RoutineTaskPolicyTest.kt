@@ -76,6 +76,25 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun qualifiedAndIndirectFollowUpsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello; now send it to Bob.",
+            "Proofread: Hello. Please now open my inbox.",
+            "Translate into French: Hello; tell me the population of France.",
+            "Rewrite: Hello — give me the train schedule.",
+            "Proofread: Hello; ask Claude for a second opinion.",
+            "Rewrite: Hello, please could you check my calendar?",
+            "Rewrite: Hello; now compare the results."
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: I am now ready.", "Proofread: Please take care.", "Rewrite: I can give you a hand.")) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+        }
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

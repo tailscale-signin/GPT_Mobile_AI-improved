@@ -1,6 +1,7 @@
 """Actual settings transactions and signed HTTPS API, including lost responses."""
 import base64
 import asyncio
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -177,13 +178,13 @@ class ControlSettingsTests(unittest.TestCase):
         legacy = self.root / 'legacy'
         path = legacy / 'data' / 'jobs.sqlite3'
         path.parent.mkdir(parents=True)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute('CREATE TABLE gateway_jobs (id TEXT PRIMARY KEY)')
         before = path.read_bytes()
         require_github_credential_use(legacy)
         self.assertFalse(github_credentials_suspended(legacy))
         self.assertEqual(before, path.read_bytes())
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             self.assertEqual(['gateway_jobs'], [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")])
 
     def test_pre_feature_settings_migrate_once_without_resetting_other_admission_state(self):
@@ -220,14 +221,14 @@ class ControlSettingsTests(unittest.TestCase):
                         ('{"github_credentials_suspended":true,"github_credentials_suspended":false}', original[1])])
         try:
             for documents in invalid:
-                with sqlite3.connect(self.store.path) as db:
+                with closing(sqlite3.connect(self.store.path)) as db, db:
                     db.execute('UPDATE gateway_control_settings SET desired=?,effective=? WHERE id=1', documents)
                 before = self.store.path.read_bytes()
                 with self.subTest(documents=documents), self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
                     require_github_credential_use(self.root)
                 self.assertEqual(before, self.store.path.read_bytes())
         finally:
-            with sqlite3.connect(self.store.path) as db:
+            with closing(sqlite3.connect(self.store.path)) as db, db:
                 db.execute('UPDATE gateway_control_settings SET desired=?,effective=? WHERE id=1', original)
 
     def test_unreadable_or_incomplete_existing_policy_cannot_enable_credential_fallback(self):
@@ -243,7 +244,7 @@ class ControlSettingsTests(unittest.TestCase):
             db.execute('DELETE FROM gateway_control_settings')
         with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
             require_github_credential_use(self.root)
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             db.execute('DROP TABLE gateway_control_settings')
         with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
             require_github_credential_use(self.root)

@@ -317,7 +317,7 @@
     "tests/test_gateway_continuity_authority_http.py": "c6fbfb65e64de02fb7b63a3849308eff4a4fe1e4b0ed6f5551af02039b7253b1",
     "tests/test_gateway_control_host_requests.py": "1cd679c181371f7a8e062fb0f4d5ee1dc76d2a813cd11faea9b35a9d5ba0bcb1",
     "tests/test_gateway_control_policies.py": "21e10ada39fdcbf9d80f238bce7eb939bb5b8b11517b70c5aebf731c3214c259",
-    "tests/test_gateway_control_settings.py": "cbbdc75062c3649a6dd55fe89c4f87d74e30583c35412a7ab57e0e2900823b52",
+    "tests/test_gateway_control_settings.py": "a83026a3cc7d643a078568b3015af4aad98bae8317a825f3b759d55a2f3411fb",
     "tests/test_gateway_control_tls.py": "dc3445f33813cf139823af928842d06745619ac8d44e9287b46f26a6458ff38e",
     "tests/test_gateway_conversation_metadata.py": "b7c08f56862459bb52340949ec00980e81f2210bcad169128c1384f787f491f5",
     "tests/test_gateway_conversations.py": "71bc61f1852e6b755bac8517048696ad0a1b3629794f70b3a848e34f2753b63f",

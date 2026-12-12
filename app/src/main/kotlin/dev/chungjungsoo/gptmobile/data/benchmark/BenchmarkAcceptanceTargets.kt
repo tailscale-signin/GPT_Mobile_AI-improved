@@ -6,15 +6,21 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal fun benchmarkAcceptanceTerminalDispatch(sample: BenchmarkSample): Boolean =
-    sample.requestDispatched == true && sample.requestAdmitted != false &&
-        sample.terminalReceived == true && !sample.dispositionOnly
+    sample.requestDispatched == true &&
+        sample.requestAdmitted != false &&
+        sample.terminalReceived == true &&
+        !sample.dispositionOnly
 
 internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean {
     val units = sample.referenceDecodeTokens ?: return false
-    return sample.outcome == BenchmarkOutcome.PASSED && sample.timingEligible == true &&
-        benchmarkAcceptanceTerminalDispatch(sample) && sample.validation?.gradePassed != false &&
-        sample.timingExclusionReason == null && (sample.firstTextMs ?: -1L) >= 0L &&
-        sample.referenceTokens?.let { it >= units } != false && sample.referenceSpeed != null
+    return sample.outcome == BenchmarkOutcome.PASSED &&
+        sample.timingEligible == true &&
+        benchmarkAcceptanceTerminalDispatch(sample) &&
+        sample.validation?.gradePassed != false &&
+        sample.timingExclusionReason == null &&
+        (sample.firstTextMs ?: -1L) >= 0L &&
+        sample.referenceTokens?.let { it >= units } != false &&
+        sample.referenceSpeed != null
 }
 
 internal data class BenchmarkAcceptanceBudgetEvidence(val observedFailures: Int, val qualifiedFailures: Int?)
@@ -38,7 +44,8 @@ internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>): 
 internal fun benchmarkAcceptanceUnexpectedUnits(fixture: BenchmarkCase, sample: BenchmarkSample): Int? {
     if (!benchmarkAcceptanceTerminalDispatch(sample) || !sample.completed || sample.answerTruncated) return null
     val evidence = sample.intelligenceSemantics ?: return null
-    if (evidence.status != BenchmarkSemanticStatus.GRADED || evidence.fixtureVersion != fixture.fixtureSetVersion ||
+    if (evidence.status != BenchmarkSemanticStatus.GRADED ||
+        evidence.fixtureVersion != fixture.fixtureSetVersion ||
         evidence.answerObservations.keys != fixture.intelligenceQuestions.map { it.id }.toSet()
     ) {
         return null

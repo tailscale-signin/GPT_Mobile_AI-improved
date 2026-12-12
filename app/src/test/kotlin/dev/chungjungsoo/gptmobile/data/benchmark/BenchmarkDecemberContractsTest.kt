@@ -58,8 +58,12 @@ class BenchmarkDecemberContractsTest {
 
     @Test fun acceptanceBudgetObservesBothFailureFieldsAndWithholdsUncertainZero() {
         val sample = BenchmarkSample(
-            "case", "Case", "text", BenchmarkOutcome.PASSED,
-            requestDispatched = true, terminalReceived = true
+            "case",
+            "Case",
+            "text",
+            BenchmarkOutcome.PASSED,
+            requestDispatched = true,
+            terminalReceived = true
         )
         assertEquals(BenchmarkAcceptanceBudgetEvidence(0, 0), benchmarkAcceptanceBudgetEvidence(listOf(sample)))
         assertEquals(BenchmarkAcceptanceBudgetEvidence(0, null), benchmarkAcceptanceBudgetEvidence(listOf(sample.copy(answerTruncated = true))))
@@ -77,8 +81,13 @@ class BenchmarkDecemberContractsTest {
         val fixture = BenchmarkIntelligenceFixtures.batches(0).first().withTypedIntelligenceFields()
         val evidence = requireNotNull(benchmarkIntelligenceEvidence(fixture, requireNotNull(fixture.expected), true))
         val sample = BenchmarkSample(
-            fixture.id, "Semantic", fixture.category, BenchmarkOutcome.PASSED,
-            requestDispatched = true, terminalReceived = true, intelligenceSemantics = evidence
+            fixture.id,
+            "Semantic",
+            fixture.category,
+            BenchmarkOutcome.PASSED,
+            requestDispatched = true,
+            terminalReceived = true,
+            intelligenceSemantics = evidence
         )
         assertEquals(0, benchmarkAcceptanceUnexpectedUnits(fixture, sample))
         val id = fixture.intelligenceQuestions.first().id

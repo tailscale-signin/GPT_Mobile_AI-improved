@@ -6,10 +6,16 @@ import re
 from zipfile import ZipFile
 
 SCHEMA = "github.routing-replay.v1"
+FAILURE_SCHEMA = "github.routing-replay.v2"
+SCHEMAS = {SCHEMA, FAILURE_SCHEMA}
 SHA = re.compile("[0-9a-f]{40}")
 DIGEST = re.compile("[0-9a-f]{64}")
 POLICIES = {"recorded", "legacy", "shadow", "active", "read-each-range", "reuse-pinned-range"}
 ROUTES = {"cached-range", "lookup", "reviewer", "other"}
+FAILURE_CATEGORIES = {"transport", "permission", "quota", "budget", "validation", "verification", "unknown-outcome"}
+FAILURE_STAGES = {"admission", "discovery", "read", "mutation", "verification", "publication"}
+FAILURE_OUTCOMES = {"blocked", "partial", "failed", "recovered"}
+FAILURE_ACTIONS = {"retry-read", "request-authorization", "resume-checkpoint", "inspect-failure", "reconcile-remote-state", "stop"}
 LIMIT = 4096
 
 
@@ -190,11 +196,14 @@ def staged_runs(path, revision):
 
 def validate(trace):
     check(isinstance(trace, dict) and set(trace) == {"schema", "revision", "task", "runs"}
-          and trace["schema"] == SCHEMA and SHA.fullmatch(trace["revision"]) and DIGEST.fullmatch(trace["task"]), "Invalid replay identity")
+          and trace["schema"] in SCHEMAS and SHA.fullmatch(trace["revision"]) and DIGEST.fullmatch(trace["task"]), "Invalid replay identity")
     check(isinstance(trace["runs"], list) and 1 <= len(trace["runs"]) <= 64, "Invalid replay run count")
     criteria = None
     for run in trace["runs"]:
-        check(isinstance(run, dict) and set(run) == {"policy", "calls", "requirements", "elapsedMs", "tokens", "completionVerified"}
+        expected = {"policy", "calls", "requirements", "elapsedMs", "tokens", "completionVerified"}
+        if trace["schema"] == FAILURE_SCHEMA:
+            expected.add("failures")
+        check(isinstance(run, dict) and set(run) == expected
               and type(run["completionVerified"]) is bool and run["policy"] in POLICIES and all(v is None or natural(v) for v in (run["elapsedMs"], run["tokens"])), "Invalid measured run")
         calls = run["calls"]
         check(isinstance(calls, list) and len(calls) <= LIMIT, "Invalid call count")
@@ -211,6 +220,26 @@ def validate(trace):
         keys = {row["key"] for row in rows}
         check(len(keys) == len(rows) and criteria in (None, keys), "Different or duplicated task obligations")
         criteria = keys
+        if trace["schema"] == FAILURE_SCHEMA:
+            failures = run["failures"]
+            check(isinstance(failures, list) and len(failures) <= LIMIT, "Invalid failure count")
+            failure_keys = set()
+            for failure in failures:
+                check(isinstance(failure, dict) and set(failure) == {
+                    "key", "category", "stage", "outcome", "receipt", "replayAllowed", "nextAction"
+                } and isinstance(failure["key"], str) and DIGEST.fullmatch(failure["key"])
+                  and failure["category"] in FAILURE_CATEGORIES and failure["stage"] in FAILURE_STAGES
+                  and failure["outcome"] in FAILURE_OUTCOMES and isinstance(failure["receipt"], str)
+                  and DIGEST.fullmatch(failure["receipt"]) and type(failure["replayAllowed"]) is bool
+                  and failure["nextAction"] in FAILURE_ACTIONS, "Invalid failure observation")
+                check(failure["key"] not in failure_keys, "Duplicated failure observation")
+                failure_keys.add(failure["key"])
+                if failure["category"] == "unknown-outcome":
+                    check(not failure["replayAllowed"] and failure["nextAction"] == "reconcile-remote-state",
+                          "Unknown outcomes require remote reconciliation")
+                if failure["replayAllowed"]:
+                    check(failure["category"] == "transport" and failure["stage"] == "read"
+                          and failure["nextAction"] == "retry-read", "Only an observed read transport failure may be replayed")
 
 
 def compare(trace):
@@ -220,13 +249,24 @@ def compare(trace):
         counts = Counter(c["key"] for c in run["calls"] if c["route"] == "lookup")
         verified = sum(bool(r["witnesses"]) for r in run["requirements"])
         completed = run["completionVerified"] and verified == len(run["requirements"])
-        results.append(dict(policy=run["policy"], requirements=len(run["requirements"]),
-                            verifiedRequirements=verified, completedTask=completed,
-                            tokensPerCompletedTask=run["tokens"] if completed else None,
-                            calls=len(run["calls"]), repeatedLookups=sum(n - 1 for n in counts.values()),
-                            cachedReads=sum(c["route"] == "cached-range" for c in run["calls"]),
-                            tokens=run["tokens"], elapsedMs=run["elapsedMs"]))
-    return dict(schema="github.routing-comparison.v1", revision=trace["revision"], task=trace["task"], runs=results)
+        result = dict(policy=run["policy"], requirements=len(run["requirements"]),
+                      verifiedRequirements=verified, completedTask=completed,
+                      tokensPerCompletedTask=run["tokens"] if completed else None,
+                      calls=len(run["calls"]), repeatedLookups=sum(n - 1 for n in counts.values()),
+                      cachedReads=sum(c["route"] == "cached-range" for c in run["calls"]),
+                      tokens=run["tokens"], elapsedMs=run["elapsedMs"])
+        if trace["schema"] == FAILURE_SCHEMA:
+            failures = run["failures"]
+            result.update(
+                failures=len(failures),
+                unresolvedFailures=sum(f["outcome"] != "recovered" for f in failures),
+                replayableFailures=sum(f["replayAllowed"] for f in failures),
+                failureCategories=dict(sorted(Counter(f["category"] for f in failures).items())),
+                nextActions=dict(sorted(Counter(f["nextAction"] for f in failures).items()))
+            )
+        results.append(result)
+    version = "v2" if trace["schema"] == FAILURE_SCHEMA else "v1"
+    return dict(schema=f"github.routing-comparison.{version}", revision=trace["revision"], task=trace["task"], runs=results)
 
 
 def load_traces(path, revision):
@@ -246,6 +286,7 @@ def replay(paths, revision=None, project=False):
         for trace in load_traces(path, revision):
             key = (trace["revision"], trace["task"])
             if key in grouped:
+                check(grouped[key]["schema"] == trace["schema"], "Compare only one replay schema for a task")
                 grouped[key]["runs"].extend(trace["runs"])
             else:
                 grouped[key] = trace

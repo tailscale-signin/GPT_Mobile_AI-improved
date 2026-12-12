@@ -3286,8 +3286,11 @@
           "depends_on": [
             "U02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "implementation_scope": "The existing revision- and task-bound routing replay entry point accepts a typed failure schema, projects only bounded failure categories and recovery actions, and refuses duplicate failures, unsafe automatic replay, and unreconciled unknown mutation outcomes. The retained host fixture is sanitized; the original protected diagnostic and live provider/device replay remain unqualified.",
+          "evidence": [
+            "typed-engineering-failure-replay"
+          ]
         },
         {
           "id": "W10",
@@ -6898,6 +6901,17 @@
       "sha256": {
         "gateway/tests/test_gateway_inference_resources.py": "41021e86288e6ee64bc9aa1f4cfe9a5d6fd3292272ddab7ad70ad72e825fb90a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+      }
+    },
+    "typed-engineering-failure-replay": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_routing_replay.py",
+      "case": "test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work",
+      "scope": "The revision- and task-bound replay entry point deterministically projects a sanitized quota failure with one verified and one unfinished criterion, retains its partial outcome, and grants no automatic replay. Duplicate failures, unsafe replay and an unknown mutation outcome without remote reconciliation fail closed. This does not replay the original protected diagnostic or a live provider/device incident.",
+      "sha256": {
+        "scripts/github_routing_replay.py": "5335ea137ce2e7cea96e39c21efe665cc03d0f7e41f0046f8221c77dd96d7045",
+        "scripts/tests/test_github_routing_replay.py": "b2de75e71f8d29c78f8644d85e8958f0e4b14d94e2dba25d24195fc49736a38d",
+        "scripts/tests/fixtures/github-engineering-failure-replay.json": "79c4891ca030fd6ce278d9a5a147d4f90f398abccfc8addd98c5dec0f59db4c7"
       }
     },
     "two-equation-projection": {

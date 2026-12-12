@@ -14,9 +14,35 @@ import github_routing_replay as replay
 from replay_conversation_debug import STAGED_SCHEMA
 
 FIXTURE = Path(__file__).parent / "fixtures/github-routing-pr-2568.json"
+FAILURE_FIXTURE = Path(__file__).parent / "fixtures/github-engineering-failure-replay.json"
 
 
 class RoutingReplayTest(unittest.TestCase):
+    def test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work(self):
+        first = replay.replay([FAILURE_FIXTURE])
+        second = replay.replay([FAILURE_FIXTURE])
+        self.assertEqual(first, second)
+        self.assertEqual("github.routing-comparison.v2", first["schema"])
+        run = first["runs"][0]
+        self.assertEqual((1, 1, 0), (run["failures"], run["unresolvedFailures"], run["replayableFailures"]))
+        self.assertEqual({"quota": 1}, run["failureCategories"])
+        self.assertEqual({"resume-checkpoint": 1}, run["nextActions"])
+        self.assertFalse(run["completedTask"])
+
+        trace = json.loads(FAILURE_FIXTURE.read_bytes())
+        failure = trace["runs"][0]["failures"][0]
+        failure["replayAllowed"] = True
+        with self.assertRaisesRegex(ValueError, "Only an observed read transport failure"):
+            replay.validate(trace)
+        failure.update(category="unknown-outcome", stage="mutation", replayAllowed=False, nextAction="retry-read")
+        with self.assertRaisesRegex(ValueError, "Unknown outcomes require remote reconciliation"):
+            replay.validate(trace)
+        failure.update(nextAction="reconcile-remote-state")
+        replay.validate(trace)
+        trace["runs"][0]["failures"].append(copy.deepcopy(failure))
+        with self.assertRaisesRegex(ValueError, "Duplicated failure observation"):
+            replay.validate(trace)
+
     def test_workspace_body_references_preserve_envelopes_and_require_prior_verified_bodies(self):
         body = {"checks": [{"state": "PASS", "id": n} for n in range(100)]}
         def ref(row_id, pointer, value):

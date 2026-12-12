@@ -135,6 +135,28 @@ def single_workload_readiness_evidence(probes, passed, checks, check_id, probe_i
     return check.get("sample") == matching[0]["sample"]
 
 
+def earlier_visible_usage_consistent(sample, allowance):
+    """Reject contradictory reported usage without inventing historical counts."""
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
+    if not isinstance(rounds, list) or any(not isinstance(row, dict) for row in rounds):
+        return False
+    projections = [sample] + (rounds if len(rounds) == 1 else [])
+    outputs, debts = [], []
+    for projection in projections:
+        for confidence, field, values in (("outputTokenConfidence", "outputTokens", outputs),
+                                          ("reasoningTokenConfidence", "reasoningTokens", debts)):
+            if projection.get(confidence) == "final_reported" and projection.get(field) is not None:
+                value = projection[field]
+                if type(value) is not int or not 0 <= value <= allowance:
+                    return False
+                values.append(value)
+    return (len(set(outputs)) <= 1 and len(set(debts)) <= 1
+            and not (outputs and debts and debts[0] > outputs[0])
+            and not (sample.get("outcome") == "PASSED" and outputs and debts and debts[0] == outputs[0]))
+
+
 def visible_budget_evidence(run, stages):
     """Reject a declared remote envelope that contradicts its final probe."""
     if run.get("local") is True:
@@ -196,6 +218,8 @@ def visible_budget_evidence(run, stages):
             continue
         if (type(observed) is not int or not visible <= observed < allowance
                 or last_known is not None and observed <= last_known):
+            return False
+        if not earlier_visible_usage_consistent(earlier, observed):
             return False
         last_known = observed
     if sample.get("outputBudgetPolicy") not in (None, policy):

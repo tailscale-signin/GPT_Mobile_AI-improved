@@ -916,6 +916,54 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(stages[-1]["sample"])
                 self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
 
+    def test_declared_visible_budget_rejects_contradictory_earlier_usage(self):
+        policy = "benchmark-visible-answer-v2"
+        for changes, expected in (
+            ({}, True),
+            ({"reasoningTokens": 1761}, False),
+            ({"outputTokens": 1761}, False),
+            ({"reasoningTokens": True}, False),
+            ({"outputTokens": -1}, False),
+            ({"reasoningTokens": -1}, False),
+            ({"outputTokens": 1700}, False),
+            ({"outcome": "PASSED"}, False),
+            ({"outcome": "PASSED", "reasoningTokens": 1600}, True),
+            ({"rounds": [dict(reasoningTokenConfidence="final_reported", reasoningTokens=1759)]}, False),
+            ({"rounds": [dict(outputTokenConfidence="final_reported", outputTokens=1759)]}, False),
+            ({"rounds": {}}, False),
+            ({"rounds": [None]}, False),
+            ({"reasoningTokenConfidence": "unknown", "reasoningTokens": 9999}, True),
+            ({"outputTokenConfidence": "unknown", "outputTokens": 0}, True),
+            ({"reasoningTokens": None, "outputTokens": None}, True),
+            ({"rounds": [dict(reasoningTokenConfidence="final_reported", reasoningTokens=1760,
+                              outputTokenConfidence="final_reported", outputTokens=1760)]}, True),
+        ):
+            with self.subTest(changes=changes):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                receipt = run["readiness"]
+                run["outputBudgetPolicy"] = receipt["outputBudgetPolicy"] = policy
+                receipt["outputBudgets"] = {"speed": dict(
+                    policy=policy, category="speed", outputTokens=2640,
+                    visibleAnswerReserveTokens=880, reasoningReserveTokens=1760,
+                    ceilingTokens=4096, previousOutputTokens=1760,
+                    sourceProbeId="earlier-visible-attempt")}
+                final = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                earlier = copy.deepcopy(final)
+                earlier["sample"].update(
+                    outcome="FAILED", attemptId="earlier-visible-attempt",
+                    physicalRequestIds=["earlier-visible-physical"],
+                    outputBudgetPolicy=policy, effectiveRequestOutputTokens=1760,
+                    outputTokens=1760, outputTokenConfidence="final_reported",
+                    reasoningTokens=1760, reasoningTokenConfidence="final_reported", rounds=[])
+                earlier["sample"].update(changes)
+                earlier["passed"] = earlier["sample"]["outcome"] == "PASSED"
+                final["id"] = "readiness-visible-answer-1"
+                final["sample"].update(testId=final["id"], outputBudgetPolicy=policy,
+                                       effectiveRequestOutputTokens=2640)
+                receipt["probes"].insert(receipt["probes"].index(final), earlier)
+                next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(final["sample"])
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
     def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
         digest = "a" * 64
         mode = "NATIVE_JSON_SAFE_V1"

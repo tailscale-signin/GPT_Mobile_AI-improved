@@ -1,9 +1,9 @@
 # Gateway update settings backup and rollback
 
-Repository: `tailscale-signin/GPT_Mobile_AI-improved`  
-Base branch: `main` at `6435462ac6f306d63b720205a9f2aafc33de1e4d`  
-Working branch: `feature/windows-native-benchmark-kit`  
-Integrated parent: `1cca3f682a007738075be71432fb52be8f819cb2`  
+Repository: `tailscale-signin/GPT_Mobile_AI-improved`
+Base branch: `main` at `6435462ac6f306d63b720205a9f2aafc33de1e4d`
+Working branch: `feature/windows-native-benchmark-kit`
+Integrated parent: `1cca3f682a007738075be71432fb52be8f819cb2`
 Product revision: `090554718ca52263b09fb5a671844ea9efa7964d`
 
 ## Intent

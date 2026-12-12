@@ -12,4 +12,3 @@ java.lang.AssertionError: expected:<INSPECT_FAILURE> but was:<CONTINUE_WORK>
 
 FAILURES!!!
 Tests run: 15,  Failures: 1
-

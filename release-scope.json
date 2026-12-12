@@ -5926,7 +5926,18 @@
     "docs/repairs/gateway20-engineering-policy-review-2026-12-12.md",
     "gateway/benchmarks/engineering_gate.py",
     "gateway/tests/test_gateway_engineering_gate.py",
-    "gateway/qualify_engineering.py"
+    "gateway/qualify_engineering.py",
+    "docs/repairs/evidence/gateway20-local-wake-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-local-wake-2026-12-12/host.log",
+    "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.json",
+    "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-0.log",
+    "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-1.json",
+    "docs/repairs/evidence/gateway20-local-wake-refresh-2026-12-12/group-1.log",
+    "docs/repairs/gateway20-local-git-and-ci-wake-2026-12-12.md",
+    "gateway/local_repository.py",
+    "gateway/tests/test_gateway_ci_wake.py",
+    "gateway/tests/test_gateway_local_repository.py",
+    "gateway/v14/engineering_ci_wake.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -35,7 +35,7 @@ from v14.engineering_batch_policy import authorize_request, load_policy as load_
 from v14.engineering_batch_plan import new_plan, claimed as batch_claimed, transition as batch_transition, control_transition as batch_control, summary as batch_summary
 from v14.debug import capture_context_snapshot, execution_diagnostic_context
 from v14.conversations import Conversations, ConversationConflict, short_title
-from v14 import engineering_pause
+from v14 import engineering_ci_wake, engineering_pause
 
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
@@ -416,35 +416,7 @@ class EngineeringStore:
             if db.execute('SELECT COUNT(*) FROM engineering_webhooks').fetchone()[0] >= 100000:
                 raise ValueError('Webhook replay filter is full; polling remains available')
             db.execute('INSERT INTO engineering_webhooks VALUES(?,?,?,?)', (principal, delivery, body_digest, self.now()))
-            now = self.now()
-            query = ("UPDATE engineering_jobs SET next_at=? WHERE principal=? AND state='CI' AND lease IS NULL "
-                     "AND next_at>? AND json_extract(data, '$.provider_wait') IS NULL")
-            params = [now, principal, now]
-            if 'repository' in payload:
-                repository = payload['repository']
-                if not isinstance(repository, dict) or not isinstance(repository.get('full_name'), str) or not repository['full_name']:
-                    raise ValueError('Missing webhook repository identity')
-                query += " AND LOWER(json_extract(data, '$.request.repository'))=?"
-                params.append(repository['full_name'].lower())
-                pull = payload.get('pull_request')
-                if isinstance(pull, dict):
-                    if type(pull.get('number')) is not int or pull['number'] <= 0:
-                        raise ValueError('Missing webhook pull request identity')
-                    query += " AND json_extract(data, '$.data.pr')=?"
-                    params.append(pull['number'])
-                else:
-                    observation = next((payload[key] for key in ('check_run', 'check_suite', 'workflow_run')
-                                        if key in payload), None)
-                    sha = observation.get('head_sha') if isinstance(observation, dict) else payload.get('sha')
-                    if sha is not None:
-                        if not isinstance(sha, str) or not SHA.fullmatch(sha):
-                            raise ValueError('Invalid webhook commit identity')
-                        query += " AND json_extract(data, '$.data.head_sha')=?"
-                        params.append(sha)
-                    elif isinstance(payload.get('ref'), str) and payload['ref'].startswith('refs/heads/'):
-                        query += " AND json_extract(data, '$.request.branch')=?"
-                        params.append(payload['ref'][11:])
-            db.execute(query, params)
+            engineering_ci_wake.schedule(db, principal, payload, self.now())
             return True
         return self.tx(accept)
 
@@ -1073,7 +1045,9 @@ class EngineeringStore:
                 self.conversations.consume_instructions(db, job)
                 batch_claimed(job)
             checkpoint = {key: value for key, value in job.items() if not key.startswith('_')}
-            db.execute('UPDATE engineering_jobs SET lease=?,data=? WHERE id=? AND lease IS NULL', (lease, json.dumps(checkpoint), job_id))
+            db.execute('UPDATE engineering_jobs SET lease=?,data=?,next_at=CASE WHEN next_at=? THEN ? ELSE next_at END '
+                       'WHERE id=? AND lease IS NULL',
+                       (lease, json.dumps(checkpoint), engineering_ci_wake.DURING_INSPECTION, claimed_at, job_id))
             db.execute('INSERT INTO engineering_owner_epochs VALUES(?,1) ON CONFLICT(job_id) DO UPDATE SET epoch=epoch+1', (job_id,))
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job_id,)).fetchone()[0]
             self._record_owner(db, job_id, 'CLAIMED', after=lease)
@@ -1255,6 +1229,11 @@ class EngineeringStore:
                     db.execute('RELEASE final_report_artifact')
                 job['data']['final_report'] = checkpoint['data']['final_report'] = report
                 phase_result['terminal_receipt'] = report['terminal_receipt']
+            next_at = self.now() + delay
+            if (job['state'] == phase == 'CI' and delay > 0 and not job.get('provider_wait')
+                    and engineering_ci_wake.during_inspection(db, job, lease)):
+                next_at = self.now()
+                checkpoint['queued_at'] = job['queued_at'] = next_at
             serializing = time.perf_counter_ns()
             payload, _ = canonical_json(checkpoint, maximum_bytes=4 * 1024 * 1024)
             output_json, _ = canonical_json(phase_result, maximum_bytes=2 * 1024 * 1024)
@@ -1267,7 +1246,7 @@ class EngineeringStore:
                 unchanged = previous is not None and previous[0] == output_json
             writing = time.perf_counter_ns()
             changed = db.execute('UPDATE engineering_jobs SET state=?,revision=revision+1,next_at=?,lease=NULL,data=? WHERE id=? AND revision=? AND lease=?',
-                                 (phase, self.now() + delay, payload, job['id'], job['revision'], lease))
+                                 (phase, next_at, payload, job['id'], job['revision'], lease))
             if changed.rowcount != 1:
                 # Returning from this exact owner's phase confirms its stop,
                 # without publishing the output that lost to cancellation.

@@ -20,7 +20,7 @@ REQUIRED.update({'benchmarks/github_intelligence.py', 'benchmarks/github_intelli
                  'benchmarks/product_trials.py', 'benchmarks/preview_study.py', 'benchmarks/target_review.py', 'grade_external_reference.py'})
 REQUIRED.update({'benchmarks/context_experiment.py', 'benchmarks/context_fixture.py', 'benchmarks/context_semantic.py'})
 REQUIRED.add('benchmarks/continuity_authority_qualification.py')
-REQUIRED.add('benchmarks/engineering_gate.py')
+REQUIRED.update({'benchmarks/engineering_gate.py', 'local_repository.py'})
 REQUIRED.update({'benchmarks/architecture_corpus.py', 'benchmarks/architecture-corpus-v1.json',
                  'benchmarks/architecture_quality.py'})
 REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'benchmarks/campaign_synthetic.py',
@@ -89,7 +89,7 @@ REQUIRED.update({
     'v14/diagnostic_schema.py',
     'v14/diagnostic_support.py',
     'v14/engineering_artifacts.py',
-    'v14/engineering_check_inventory.py', 'v14/engineering_ci_failure.py', 'v14/github_collection.py',
+    'v14/engineering_check_inventory.py', 'v14/engineering_ci_failure.py', 'v14/engineering_ci_wake.py', 'v14/github_collection.py',
     'v14/engineering_defaults.py',
     'v14/engineering_operations.py',
     'v14/engineering_preflight.py',

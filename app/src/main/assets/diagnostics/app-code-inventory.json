@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6dc406c789d3d5b36f5fcaea354c823597741d3b6823a4af2a37a26ebae433be",
-  "file_count": 3814,
-  "indexed_line_count": 675440,
+  "source_digest": "d063da3b82ae0ff48c46ab625a7e35ba0e6ee8951784415b24b625301cfe0c3a",
+  "file_count": 3816,
+  "indexed_line_count": 675635,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -168,8 +168,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 351,
-      "indexed_line_count": 129521
+      "file_count": 353,
+      "indexed_line_count": 129716
     },
     {
       "id": "authentication_service",
@@ -24965,6 +24965,13 @@
       "indexed_lines": 32
     },
     {
+      "path": "gateway/local_repository.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "f2ba4ff5238a3ab0855ca77d0584f0284a3a8459e7c536c56fb0388eb5ee8682",
+      "indexed_lines": 129
+    },
+    {
       "path": "gateway/prepare_voice_pack.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -25388,8 +25395,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9921211a27d1c959908c619b5ae4e494d9dceec574dfeefad591ed3d86de6f18",
-      "indexed_lines": 2755
+      "sha256": "1e5ce9d66e68f3ae0b8015a73e384e8c6960dc44392a6741857e663da350d63e",
+      "indexed_lines": 2734
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -25467,6 +25474,13 @@
       "kind": "source",
       "sha256": "0825b7644e0a32709fb40621a7e119fa712f5bbb7c7b68fda0dcc49501ec0481",
       "indexed_lines": 400
+    },
+    {
+      "path": "gateway/v14/engineering_ci_wake.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "8f04edc1de88641e66dc372bd24030bed8e0cb7b1f7ec188ec0211e0eac2b5f6",
+      "indexed_lines": 87
     },
     {
       "path": "gateway/v14/engineering_cold_history.py",
@@ -25913,7 +25927,7 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1c19d369de680af3f66f2d60a4ab1c102cb63993b894ca582ab1a65526af1ea6",
+      "sha256": "df7da4bf998f55e0dd6b69e255e06591d86ca7d1d00356f37286a30e3d023d53",
       "indexed_lines": 153
     },
     {

@@ -895,7 +895,9 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.backend.evidence['checks_passed'] = False
         self.service.tick(job['id'])
         self.assertEqual([], self.store.due())
-        body = b'{"action":"completed"}'
+        body = json.dumps({'action': 'completed', 'repository': {'full_name': self.request['repository']},
+                           'check_run': {'head_sha': 'a' * 40, 'status': 'completed',
+                                         'pull_requests': [{'number': 7}]}}).encode()
         signature = 'sha256=' + hmac.new(b'test-secret', body, hashlib.sha256).hexdigest()
         with patch.dict('os.environ', {'GATEWAY_ENGINEERING_WEBHOOK_SECRET': 'test-secret'}):
             bad = self.client.post('/gateway/engineering/webhook', content=body, headers=dict(self.headers, **{'X-Hub-Signature-256': 'wrong'}))

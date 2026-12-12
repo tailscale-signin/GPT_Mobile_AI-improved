@@ -1175,6 +1175,7 @@
         "gateway/gateway_v13_transport.py",
         "gateway/gateway_v14.py",
         "gateway/grade_external_reference.py",
+        "gateway/local_repository.py",
         "gateway/prepare_voice_pack.py",
         "gateway/qualify_engineering.py",
         "gateway/setup_voice_cuda.py",

@@ -871,7 +871,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertTrue(qualification.readiness_terminal_evidence(run))
         for field, value in (("effectiveRequestOutputTokens", 4096), ("reasoningTokens", 1800),
                              ("outputTokens", 3000), ("outputTokens", 1600),
-                             ("rounds", [dict(outputTokens=2499, outputTokenConfidence="final_reported")])):
+                             ("rounds", [dict(round=0, terminalReceived=True, outputTokens=2499, outputTokenConfidence="final_reported")])):
             with self.subTest(field=field, value=value):
                 changed = copy.deepcopy(run)
                 receipt = changed["readiness"]
@@ -983,14 +983,14 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             ({"outputTokens": 1700}, False),
             ({"outcome": "PASSED"}, False),
             ({"outcome": "PASSED", "reasoningTokens": 1600}, True),
-            ({"rounds": [dict(reasoningTokenConfidence="final_reported", reasoningTokens=1759)]}, False),
-            ({"rounds": [dict(outputTokenConfidence="final_reported", outputTokens=1759)]}, False),
+            ({"rounds": [dict(round=0, terminalReceived=True, reasoningTokenConfidence="final_reported", reasoningTokens=1759)]}, False),
+            ({"rounds": [dict(round=0, terminalReceived=True, outputTokenConfidence="final_reported", outputTokens=1759)]}, False),
             ({"rounds": {}}, False),
             ({"rounds": [None]}, False),
             ({"reasoningTokenConfidence": "unknown", "reasoningTokens": 9999}, True),
             ({"outputTokenConfidence": "unknown", "outputTokens": 0}, True),
             ({"reasoningTokens": None, "outputTokens": None}, True),
-            ({"rounds": [dict(reasoningTokenConfidence="final_reported", reasoningTokens=1760,
+            ({"rounds": [dict(round=0, terminalReceived=True, reasoningTokenConfidence="final_reported", reasoningTokens=1760,
                               outputTokenConfidence="final_reported", outputTokens=1760)]}, True),
         ):
             with self.subTest(changes=changes):
@@ -1018,6 +1018,63 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 receipt["probes"].insert(receipt["probes"].index(final), earlier)
                 next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(final["sample"])
                 self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
+    def test_declared_visible_budget_rejects_ambiguous_generation_transport_at_every_stage(self):
+        policy = "benchmark-visible-answer-v2"
+        row = dict(round=0, terminalReceived=True, providerTimingObservations=[dict(httpStatus=200)])
+        for stage in (0, 1):
+            for changes, expected in (
+                ({}, True),
+                ({"rounds": None}, True),
+                ({"rounds": []}, True),
+                ({"rounds": [row]}, True),
+                ({"rounds": {}}, False),
+                ({"rounds": False}, False),
+                ({"rounds": [row, row]}, False),
+                ({"rounds": [None]}, False),
+                ({"rounds": [dict(row, terminalReceived=False)]}, False),
+                ({"rounds": [dict(row, terminalReceived=1)]}, False),
+                ({"rounds": [dict(row, round=-1)]}, False),
+                ({"rounds": [dict(row, round=True)]}, False),
+                ({"rounds": [dict(row, providerTimingTruncated=True)]}, False),
+                ({"rounds": [dict(row, reasoningControlsTruncated=True)]}, False),
+                ({"rounds": [dict(row, providerTimingObservations={})]}, False),
+                ({"rounds": [dict(row, providerTimingObservations=[None])]}, False),
+                ({"rounds": [dict(row, providerTimingObservations=[dict(httpStatus=201)])]}, False),
+                ({"rounds": [dict(row, providerTimingObservations=[dict(httpStatus=503)])]}, False),
+                ({"providerHttpStatus": 503}, False),
+                ({"providerHttpStatus": "200"}, False),
+                ({"physicalRequestIds": ["p", "q"]}, False),
+                ({"physicalRequestIds": ["p", "p"]}, True),
+                ({"providerHttpStatus": None, "rounds": [row]}, True),
+                ({"providerHttpStatus": None, "rounds": [dict(row, providerTimingObservations=[])]}, True),
+            ):
+                with self.subTest(stage=stage, changes=changes):
+                    run = copy.deepcopy(self.three[1]["runs"][0])
+                    receipt = run["readiness"]
+                    run["outputBudgetPolicy"] = receipt["outputBudgetPolicy"] = policy
+                    receipt["outputBudgets"] = {"speed": dict(
+                        policy=policy, category="speed", outputTokens=2640,
+                        visibleAnswerReserveTokens=880, reasoningReserveTokens=1760,
+                        ceilingTokens=4096, previousOutputTokens=1760, sourceProbeId="prior-attempt")}
+                    final = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                    earlier = copy.deepcopy(final)
+                    earlier["passed"] = False
+                    earlier["sample"].update(outcome="FAILED", attemptId="prior-attempt",
+                                             physicalRequestIds=["prior-physical"],
+                                             effectiveRequestOutputTokens=1760, providerHttpStatus=200)
+                    final["id"] = "readiness-visible-answer-1"
+                    final["sample"].update(testId=final["id"], effectiveRequestOutputTokens=2640,
+                                           providerHttpStatus=200)
+                    receipt["probes"].insert(receipt["probes"].index(final), earlier)
+                    check = next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")
+                    check["sample"] = copy.deepcopy(final["sample"])
+                    original = qualification.observed_qualification_digest(run)
+                    (earlier, final)[stage]["sample"].update(copy.deepcopy(changes))
+                    check["sample"] = copy.deepcopy(final["sample"])
+                    self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+                    if not expected and "physicalRequestIds" not in changes:
+                        self.assertNotEqual(original, qualification.observed_qualification_digest(run))
 
     def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
         digest = "a" * 64
@@ -1378,7 +1435,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             effectiveRequestOutputTokens=2640, outputTokens=2500,
             outputTokenConfidence="final_reported", reasoningTokens=1600,
             reasoningTokenConfidence="final_reported",
-            rounds=[dict(outputTokens=2500, outputTokenConfidence="final_reported",
+            rounds=[dict(round=0, terminalReceived=True, outputTokens=2500, outputTokenConfidence="final_reported",
                          reasoningTokens=1600, reasoningTokenConfidence="final_reported")])
         check["sample"] = copy.deepcopy(probe["sample"])
         original = qualification.observed_qualification_digest(run)

@@ -173,6 +173,36 @@ def earlier_visible_usage_consistent(sample, allowance):
             and not (sample.get("outcome") == "PASSED" and outputs and debts and debts[0] == outputs[0]))
 
 
+def visible_single_generation_consistent(sample):
+    """Mirror the remote canary's single-generation transport boundary."""
+    physical = sample.get("physicalRequestIds")
+    if (not isinstance(physical, list) or not physical
+            or any(not isinstance(value, str) or not value.strip() for value in physical)
+            or len(set(physical)) != 1):
+        return False
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
+    if not isinstance(rounds, list) or len(rounds) > 1:
+        return False
+    statuses = [sample.get("providerHttpStatus")]
+    for row in rounds:
+        if (not isinstance(row, dict) or type(row.get("round")) is not int or row["round"] < 0
+                or row.get("terminalReceived") is not True
+                or any(row.get(flag) is not None and row.get(flag) is not False
+                       for flag in ("providerTimingTruncated", "reasoningControlsTruncated"))):
+            return False
+        timings = row.get("providerTimingObservations")
+        if timings is None:
+            timings = []
+        if not isinstance(timings, list) or any(not isinstance(item, dict) for item in timings):
+            return False
+        statuses.extend(item.get("httpStatus") for item in timings)
+    known = [status for status in statuses if status is not None]
+    return (all(type(status) is int and 200 <= status <= 299 for status in known)
+            and len(set(known)) <= 1)
+
+
 def visible_budget_evidence(run, stages):
     """Reject a declared remote envelope that contradicts its final probe."""
     if run.get("local") is True:
@@ -200,6 +230,10 @@ def visible_budget_evidence(run, stages):
             or any(type(value) is not int for value in (allowance, visible, reasoning, ceiling))
             or not (0 < visible and 0 <= reasoning and visible + reasoning <= allowance <= ceiling <= 2**31 - 1)
             or budget.get("reasoningMandatory") is True and reasoning == 0):
+        return False
+    # Every admitted remote calibration stage must describe one retired
+    # generation. A valid final sample cannot hide an ambiguous earlier probe.
+    if any(not visible_single_generation_consistent(stage["sample"]) for stage in stages):
         return False
     sample = stages[-1]["sample"]
     previous, source = budget.get("previousOutputTokens"), budget.get("sourceProbeId")
@@ -767,11 +801,22 @@ def sample_qualification_projection(sample):
               "answerTruncated", "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
               "outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
     projection = {field: sample.get(field) for field in fields}
-    usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
-    rounds = sample.get("rounds") or []
-    projection["roundUsage"] = ([{field: row.get(field) for field in usage_fields}
-                                  if isinstance(row, dict) else row for row in rounds]
+    usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence",
+                    "round", "terminalReceived", "providerTimingTruncated", "reasoningControlsTruncated")
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
+    def project_round(row):
+        if not isinstance(row, dict):
+            return row
+        projected = {field: row.get(field) for field in usage_fields}
+        timings = row.get("providerTimingObservations")
+        projected["httpStatuses"] = ([item.get("httpStatus") if isinstance(item, dict) else item
+                                      for item in timings] if isinstance(timings, list) else timings)
+        return projected
+    projection["roundUsage"] = ([project_round(row) for row in rounds]
                                  if isinstance(rounds, list) else rounds)
+    projection["providerHttpStatus"] = sample.get("providerHttpStatus")
     failure = sample.get("failure")
     projection["failureCode"] = failure.get("code") if isinstance(failure, dict) else failure
     for group, keys in (

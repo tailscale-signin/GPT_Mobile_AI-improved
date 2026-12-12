@@ -1,6 +1,5 @@
 """Desktop suspension behavior through durable owners; external dispatch is mocked."""
 from contextlib import contextmanager, nullcontext
-import base64
 import json
 import os
 from pathlib import Path
@@ -12,8 +11,6 @@ from unittest.mock import Mock, patch
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 from desktop import account_address, github_setup, native_bridge, repository_validation, workspace_actions
 from desktop.configuration import DEFAULTS, atomic_json
 from desktop.control_settings import Controller
@@ -22,11 +19,19 @@ from desktop.validation_policy import load_policy_snapshot
 
 
 class DesktopCredentialSuspensionTests(unittest.TestCase):
+    PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOuAj+2wg42Ny8ZUCMdxlUiOMAqZMuuUXuPIKxKdcxEgFlRBzoEnWMdtW0Mc6oPTA/mYltvwwt9ZIzY1Y8Fl6Cg=='
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        environment = patch.dict(os.environ, {}, clear=True)
+        # Preserve the Windows process/runtime roots while removing ambient
+        # credentials and user configuration from this deterministic fixture.
+        isolated_environment = {}
+        for name in ('PATH', 'SystemRoot', 'WINDIR'):
+            if value := os.environ.get(name):
+                isolated_environment[name] = value
+        environment = patch.dict(os.environ, isolated_environment, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         atomic_json(self.root / 'settings.json', DEFAULTS)
@@ -70,8 +75,9 @@ class DesktopCredentialSuspensionTests(unittest.TestCase):
         fallback.assert_not_called()
 
     def test_account_key_and_retained_grant_deny_before_token_read_then_resume_unchanged(self):
-        public_key = base64.b64encode(ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
-            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+        # The public fixture has no private signing authority and avoids making
+        # this policy test depend on host entropy availability.
+        public_key = self.PUBLIC_KEY
         invitation = self.store.pairing_create({'name': 'Ordinary paired owner', 'repositories': ['owner/repo']})
         claim = self.store.pairing_claim(invitation['code'], {'installation_id': 'desktop-suspension-fixture',
                                                             'device_name': 'Android', 'public_key': public_key})

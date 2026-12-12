@@ -249,6 +249,7 @@ def _snapshot_receipt_path(path):
         tables = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         counts = {}
         for table in ('engineering_jobs', 'engineering_receipts', 'engineering_events',
+                      'engineering_state_history', 'engineering_state_history_usage',
                       'engineering_evidence', 'engineering_model_attempts', 'engineering_recoveries',
                       'engineering_artifact_chunks', 'engineering_operations',
                       'engineering_ownership_history', 'gateway_messages'):

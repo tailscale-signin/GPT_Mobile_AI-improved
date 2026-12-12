@@ -312,6 +312,9 @@ def compact(archive, database, password):
                     db.execute('INSERT INTO engineering_cold_jobs VALUES(?,?,?,?,?,?,?)',
                         (row[0], row[1], row[4], row[5], marker, EngineeringCipher.encrypt(db, identity + ':index', json.dumps(descriptor)), receipt['database_sha256']))
                     db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (marker, row[0]))
+                    if exists(db, 'engineering_state_history'):
+                        from v14.engineering_state_history import compact_to_baseline
+                        compact_to_baseline(db, row[0])
                     moved += 1
                     if moved >= min(256, remaining_capacity):
                         break

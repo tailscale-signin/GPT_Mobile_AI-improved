@@ -1,6 +1,6 @@
 """Real host decisions at queued native/MCP boundaries; no GitHub I/O is permitted."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -43,7 +43,14 @@ class HostPolicyFixture(unittest.TestCase):
         with self.control.tx() as db:
             db.execute('CREATE TABLE gateway_installation (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
             db.execute("INSERT INTO gateway_installation VALUES ('gateway_id','suspension-fixture')")
-        environment = patch.dict(os.environ, {'GATEWAY_DESKTOP_ROOT': str(self.root), 'GATEWAY_DESKTOP_MANAGED': '1'}, clear=True)
+        # Keep only the host process-discovery variables that Windows needs to
+        # start Git and obtain platform services. Ambient credentials and user
+        # configuration remain absent from this isolated fixture.
+        isolated_environment = {'GATEWAY_DESKTOP_ROOT': str(self.root), 'GATEWAY_DESKTOP_MANAGED': '1'}
+        for name in ('PATH', 'SystemRoot', 'WINDIR'):
+            if value := os.environ.get(name):
+                isolated_environment[name] = value
+        environment = patch.dict(os.environ, isolated_environment, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -582,7 +589,9 @@ class MCPCredentialSuspensionTests(HostPolicyFixture):
                 self.assertRaisesRegex(GitHubCredentialAdmissionRejected, '^GITHUB_CREDENTIALS_SUSPENDED$'):
             dispatch()
         runtime.mcp_call.assert_not_called()
-        with sqlite3.connect(self.root / 'actions.sqlite3') as db:
+        # sqlite3.Connection.__exit__ commits but does not close. Explicitly
+        # close these read handles so Windows can remove the temporary journal.
+        with closing(sqlite3.connect(self.root / 'actions.sqlite3')) as db:
             identity, state, certainty, result = db.execute('SELECT action_id,state,certainty,result_json FROM gateway_actions').fetchone()
             self.assertEqual(('not_dispatched', 'known'), (state, certainty))
             self.assertEqual({'schema': 'gateway.action-admission.v1', 'code': 'GITHUB_CREDENTIALS_SUSPENDED', 'dispatched': False}, json.loads(result))
@@ -595,7 +604,7 @@ class MCPCredentialSuspensionTests(HostPolicyFixture):
         reopened, retry = self.tool_runtime('create_issue')
         self.assertEqual({'private': 'fixture'}, retry())
         reopened.mcp_call.assert_called_once()
-        with sqlite3.connect(self.root / 'actions.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'actions.sqlite3')) as db:
             self.assertEqual([(identity, 'completed', 'known')], db.execute('SELECT action_id,state,certainty FROM gateway_actions').fetchall())
             self.assertEqual([('not_dispatched',), ('completed',)], db.execute('SELECT state FROM gateway_action_attempts ORDER BY attempt').fetchall())
 

@@ -243,6 +243,62 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual(job['revision'], updates[-1]['revision'])
         self.assertTrue(public_job(job)['merge_ready'])
 
+    def test_every_material_checkpoint_reconstructs_deterministically_without_authority(self):
+        created = self.store.create('owner', self.request)
+        origin = self.store.reconstruct(created['id'], 'owner')
+        self.assertTrue(origin['reconstruction']['history_complete'])
+        self.assertEqual(0, origin['reconstruction']['sequence'])
+        self.assertEqual('PLAN', origin['task']['state'])
+
+        claimed, lease, _ = self.store.claim(created['id'])
+        claimed_state = self.store.reconstruct(created['id'], 'owner')
+        self.assertEqual(1, claimed_state['reconstruction']['sequence'])
+        self.assertTrue(claimed_state['reconstruction']['lease_active_observed'])
+        self.assertNotIn('_execution_lease', claimed_state['task'])
+
+        self.store.save_adaptive_planning(claimed, {'complexity': 'high'})
+        checkpoint = self.store.reconstruct(created['id'], 'owner')
+        self.assertEqual(2, checkpoint['reconstruction']['sequence'])
+        self.assertEqual(claimed['revision'], checkpoint['task']['revision'])
+        self.assertEqual({'complexity': 'high'}, checkpoint['task']['data']['adaptive_planning'])
+        self.assertFalse(checkpoint['reconstruction']['execution_authority_restored'])
+
+        self.assertTrue(self.store.complete(claimed, lease, 'READ', {'head_sha': 'a' * 40}))
+        completed = self.store.reconstruct(created['id'], 'owner')
+        self.assertEqual(3, completed['reconstruction']['sequence'])
+        self.assertEqual('READ', completed['task']['state'])
+        self.assertFalse(completed['reconstruction']['lease_active_observed'])
+        historical = self.store.reconstruct(created['id'], 'owner', 2)
+        self.assertEqual(checkpoint, historical)
+
+        reopened = EngineeringStore(self.runtime, lambda: self.time)
+        self.assertEqual(completed, reopened.reconstruct(created['id'], 'owner'))
+        self.assertIsNone(reopened.reconstruct(created['id'], 'someone-else'))
+
+    def test_state_reconstruction_rejects_a_missing_transition(self):
+        created = self.store.create('owner', self.request)
+        claimed, _lease, _ = self.store.claim(created['id'])
+        self.store.save_adaptive_planning(claimed, {'complexity': 'high'})
+        self.store.tx(lambda db: db.execute(
+            'DELETE FROM engineering_state_history WHERE job_id=? AND sequence=1', (created['id'],)))
+        with self.assertRaisesRegex(ValueError, 'history is incomplete'):
+            self.store.reconstruct(created['id'], 'owner')
+
+    def test_existing_task_migrates_as_an_honest_incomplete_baseline(self):
+        created = self.store.create('owner', self.request)
+        def remove_new_schema(db):
+            db.execute('DROP TRIGGER engineering_state_history_insert')
+            db.execute('DROP TRIGGER engineering_state_history_update')
+            db.execute('DROP TABLE engineering_state_history')
+            db.execute("DELETE FROM gateway_installation WHERE key='engineering_state_history_schema'")
+        self.store.tx(remove_new_schema)
+        reopened = EngineeringStore(self.runtime, lambda: self.time)
+        retained = reopened.reconstruct(created['id'], 'owner')
+        self.assertEqual(created['id'], retained['task']['id'])
+        self.assertFalse(retained['reconstruction']['history_complete'])
+        self.assertTrue(retained['reconstruction']['migrated_baseline'])
+        self.assertEqual(1, retained['reconstruction']['transition_count'])
+
     def test_existing_revision_job_does_not_adopt_a_new_green_head(self):
         request = dict(self.request, source_sha='a' * 40,
                        acceptance=[dict(self.request['acceptance'][0], type='BEHAVIOR_VERIFICATION')])

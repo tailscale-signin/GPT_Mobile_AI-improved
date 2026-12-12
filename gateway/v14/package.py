@@ -121,7 +121,8 @@ REQUIRED.update({
 })
 
 
-REQUIRED.update({'v14/execution_lanes.py', 'v14/inference_resources.py', 'v14/engineering_archive_stream.py', 'v14/engineering_cold_history.py'})
+REQUIRED.update({'v14/execution_lanes.py', 'v14/inference_resources.py', 'v14/engineering_archive_stream.py',
+                 'v14/engineering_cold_history.py', 'v14/engineering_state_history.py'})
 
 
 def validate_package(root):

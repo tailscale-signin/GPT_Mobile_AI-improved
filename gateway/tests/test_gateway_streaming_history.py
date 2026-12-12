@@ -49,6 +49,11 @@ class StreamingHistoryTests(unittest.TestCase):
         self.assertEqual(1, report['compacted_terminal_jobs'])
         self.assertTrue(report['operation_tombstones_preserved'])
         self.assertEqual(job, self.store.get(job['id']))
+        reconstructed = self.store.reconstruct(job['id'], job['principal'])
+        self.assertEqual(job, reconstructed['task'])
+        self.assertFalse(reconstructed['reconstruction']['history_complete'])
+        self.assertTrue(reconstructed['reconstruction']['migrated_baseline'])
+        self.assertFalse(reconstructed['reconstruction']['execution_authority_restored'])
         self.assertEqual(content, EngineeringArtifacts(self.store).json_value(job, reference))
         with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_artifact_chunks').fetchone()[0])

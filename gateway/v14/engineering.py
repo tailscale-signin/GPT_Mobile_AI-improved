@@ -306,6 +306,8 @@ class EngineeringStore:
         try:
             row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone()
             if row and row[0] == '2':
+                from v14.engineering_state_history import schema as state_history_schema
+                state_history_schema(db)
                 return
             if row and row[0] != '1':
                 raise sqlite3.DatabaseError('Unsupported engineering store schema')
@@ -336,6 +338,8 @@ class EngineeringStore:
         self.conversations.schema(db, force=True)
         from v14.workspace_commands import WorkspaceCommands
         WorkspaceCommands.schema(db)
+        from v14.engineering_state_history import schema as state_history_schema
+        state_history_schema(db)
         db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','2') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
 
     def read(self, operation):
@@ -352,7 +356,10 @@ class EngineeringStore:
                     db.execute('BEGIN')
                     exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
                     row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone() if exists else None
-                    if row and row[0] == '2':
+                    history = db.execute(
+                        "SELECT value FROM gateway_installation WHERE key='engineering_state_history_schema'"
+                    ).fetchone() if exists else None
+                    if row and row[0] == '2' and history and history[0] == '1':
                         return self._invoke(db, operation)
             finally:
                 db.close()
@@ -454,6 +461,16 @@ class EngineeringStore:
     def updates(self, job_id, after=-1, through=2**63 - 1):
         return self.read(lambda db: [json.loads(row[0]) for row in db.execute(
             'SELECT data FROM engineering_events WHERE job_id=? AND revision>? AND revision<=? ORDER BY revision LIMIT 201', (job_id, after, through))])
+
+    def reconstruct(self, job_id, principal, sequence=None):
+        """Rebuild retained task state for its owner without restoring a lease."""
+        from v14.engineering_state_history import reconstruct
+        def read(db):
+            if db.execute('SELECT 1 FROM engineering_jobs WHERE id=? AND principal=?',
+                          (job_id, principal)).fetchone() is None:
+                return None
+            return reconstruct(db, job_id, sequence)
+        return self.read(read)
 
     def _record_owner(self, db, job_id, kind, before=None, after=None):
         from v14.engineering_ownership import record

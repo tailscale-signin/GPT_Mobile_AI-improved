@@ -556,6 +556,21 @@ def install_engineering_routes(app, service):
                         next_revision=page[-1]['revision'] if more else row['revision'])
         return await execute(run)
 
+    @app.get('/gateway/engineering/jobs/{job_id}/state')
+    @app.get('/v1/gateway/engineering/jobs/{job_id}/state')
+    async def reconstructed_state(job_id: str, request: Request):
+        async def run():
+            raw = request.query_params.get('sequence')
+            sequence = None if raw is None else int(raw)
+            value = await control_call(service.store.reconstruct, job_id, principal(request), sequence)
+            if value is None:
+                return JSONResponse({'error': {'code': 'unknown_state_transition'}}, status_code=404)
+            state = public_job(value['task'])
+            state.pop('server_now', None)
+            return JSONResponse({'state': state, 'reconstruction': value['reconstruction']},
+                                headers={'Cache-Control': 'no-store'})
+        return await execute(run)
+
     @app.get('/gateway/engineering/jobs/{job_id}/artifacts/{artifact_id}')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/artifacts/{artifact_id}')
     async def artifact(job_id: str, artifact_id: str, request: Request):

@@ -819,6 +819,25 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertEqual(list(range(260)), [event['revision'] for event in first['updates'] + second['updates']])
         self.assertEqual([], self.backend.calls)
 
+    def test_owner_can_read_deterministically_reconstructed_state_without_a_lease(self):
+        job = self.store.create('tailnet:owner', self.request)
+        claimed, _lease, _ = self.store.claim(job['id'])
+        self.store.save_adaptive_planning(claimed, {'complexity': 'high'})
+        url = '/gateway/engineering/jobs/' + job['id'] + '/state'
+        latest = self.client.get(url, headers=self.headers)
+        self.assertEqual(200, latest.status_code, latest.text)
+        value = latest.json()
+        self.assertEqual(2, value['reconstruction']['sequence'])
+        self.assertTrue(value['reconstruction']['lease_active_observed'])
+        self.assertFalse(value['reconstruction']['execution_authority_restored'])
+        self.assertNotIn('server_now', value['state'])
+        self.assertNotIn('_execution_lease', latest.text)
+        origin = self.client.get(url + '?sequence=0', headers=self.headers)
+        self.assertEqual('PLAN', origin.json()['state']['state'])
+        self.assertEqual(404, self.client.get(url + '?sequence=99', headers=self.headers).status_code)
+        self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
+        self.assertEqual(403, self.client.get(url, headers={'Tailscale-User-Login': 'reader@example.test'}).status_code)
+
     def test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically(self):
         job = self.store.create('tailnet:owner', self.request)
         for _ in range(6):

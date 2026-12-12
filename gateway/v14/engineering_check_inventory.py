@@ -267,7 +267,10 @@ def collect(backend, job):
         if commit['oid'] != pr['headRefOid']:
             raise ValueError('CI evidence belongs to another head')
         rollup = commit.get('statusCheckRollup')
-        current += ((rollup or {}).get('state'),)
+        rollup_state = (rollup or {}).get('state')
+        if rollup_state is not None and rollup_state not in ('SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED'):
+            raise ValueError('Unrecognized CI aggregate state')
+        current += (rollup_state,)
         if pages and current != first:
             raise ValueError('PR changed during inspection')
         if not pages:
@@ -300,29 +303,35 @@ def collect(backend, job):
             check_key(name, app)
             flag = check.get('isRequired')
             status = check.get('conclusion') if kind == 'CheckRun' else check.get('state')
-            completed = check.get('status') == 'COMPLETED' if kind == 'CheckRun' else status != 'PENDING'
+            completed = (check.get('status') == 'COMPLETED' if kind == 'CheckRun'
+                         else status in ('SUCCESS', 'FAILURE', 'ERROR'))
             # Hash every evaluated context in cursor order, including contexts
             # outside the retained preview. Never retain raw provider rows.
             record = (key, kind, name, app, flag, check.get('status'), status)
             inventory_digest.update(json.dumps(record, separators=(',', ':')).encode('utf-8') + b'\n')
             branch_policy.observe(name, app, flag, completed, status or check.get('status'))
-            row = {'name': name, 'status': status or check.get('status'), 'required': flag}
+            # A running check can still carry a previous attempt's conclusion.
+            # Project its current lifecycle state, never that stale conclusion.
+            display_status = status if completed or kind == 'StatusContext' else check.get('status')
+            row = {'name': name, 'status': display_status or check.get('status'), 'required': flag}
             if len(checks) < PREVIEW_ROWS:
                 checks.append(row)
-            elif name in selected and status == 'SUCCESS':
+            elif name in selected and completed and status == 'SUCCESS':
                 named_checks[name] = row
             if flag is True and completed and status == 'SUCCESS':
                 matched.update(((name, None), (name, app)))
-            if status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}:
+            if not completed:
+                pending = True
+            elif status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}:
                 failed.add(name)
                 if check.get('detailsUrl') and len(failed_details) < PREVIEW_ROWS:
                     failed_details.append({'name': name, 'detailsUrl': check['detailsUrl']})
             elif status in {'STARTUP_FAILURE', 'ACTION_REQUIRED'} or (
-                    completed and flag is not False and status != 'SUCCESS'):
+                    flag is not False and status != 'SUCCESS'):
                 blocked_count += 1
                 if len(blocked) < PREVIEW_ROWS:
                     blocked.append(row)
-            elif type(flag) is not bool or not completed or status not in {'SUCCESS', 'SKIPPED', 'NEUTRAL'}:
+            elif type(flag) is not bool or status not in {'SUCCESS', 'SKIPPED', 'NEUTRAL'}:
                 pending = True
         if not page['hasNextPage']:
             if len(seen) != total:
@@ -336,6 +345,10 @@ def collect(backend, job):
     candidate_green = bool(seen) and required is not None and required[0] <= matched and not (
         blocked_count or failed or pending
     )
+    # The enumerated contexts and the provider's explicit aggregate must not
+    # contradict one another at the same revision. Keep the contradiction
+    # non-authoritative even if all visible context rows appear successful.
+    aggregate_conflict = candidate_green and rollup_state not in (None, 'SUCCESS')
     revalidated = pages > 1 or candidate_green
     if revalidated:
         variables['after'] = None
@@ -366,9 +379,10 @@ def collect(backend, job):
         'checks': checks, 'required_check_policy': policy, 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': revalidated,
         'completeness': completeness,
         'projected_count': len(checks), 'policy_observed': required is not None,
+        'rollup_state': rollup_state, 'aggregate_conflict': aggregate_conflict,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),
         'unsatisfied_requirements': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]],
         'checks_passed': bool(seen) and policy['state'] in {'SATISFIED', 'NO_REQUIRED_CHECKS'}
-                         and not (missing or blocked_count or failed or pending),
+                         and not (missing or blocked_count or failed or pending or aggregate_conflict),
         'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed), 'failed_details': failed_details}

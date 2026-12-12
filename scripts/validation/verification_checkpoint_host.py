@@ -17,6 +17,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--repo", type=Path, required=True)
 parser.add_argument("--tools", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
+parser.add_argument("--gateway-recovery", action="store_true", help="Include saved Gateway failures and presentation")
 parser.add_argument("--mutation", choices=["remove-input-prerequisite", "drop-accepted-criteria", "drop-terminal-cause", "ignore-current-deadline-stop"])
 args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
@@ -119,6 +120,42 @@ port = header("permissions") + 'internal object GitHubAuthorizationBoundary { fu
 (sources / "UnusedPublicationPort.kt").write_text(port)
 manifest["ports"].append({"name": "UnusedPublicationPort.kt", "source": port, "scope": "Throwing unused dependency of publicationText; no authorization qualification"})
 
+extra_tests = []
+if args.gateway_recovery:
+    for owner in ('ExecutionRecoveryGuidance', 'GitHubFailurePresentation', 'GatewayEngineeringControlPolicy',
+                  'GatewayEngineeringControlObservations', 'GatewayEngineeringDecisions'):
+        whole(base + 'github/' + owner + '.kt')
+    whole(tests + 'github/GitHubGatewayFailureRecoveryTest.kt')
+    extra_tests.append('dev.chungjungsoo.gptmobile.data.github.GitHubGatewayFailureRecoveryTest')
+    ui = 'kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentation'
+    whole('app/src/main/' + ui + '.kt')
+    whole('app/src/test/' + ui + 'Test.kt')
+    extra_tests.append('dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayRecoveryPresentationTest')
+
+    def model_declarations(value):
+        return (value[:value.index('@Serializable')] +
+                between(value, '@Serializable\ndata class GatewayEngineeringAcceptance(',
+                        '/** Exact observed PR identity') +
+                between(value, '@Serializable\ndata class GatewayEngineeringUpdate(',
+                        '/** The implement workflow commits changes'))
+
+    part(base + 'github/GatewayEngineeringModels.kt', model_declarations,
+         'Acceptance, evidence, request, update, job and binding declarations. No serialization plugin.')
+    optional = ('GatewayEngineeringBudget GitHubDraftRepair GitHubSamplingSettings GitHubContextVariant '
+                'GitHubNextActionMode GatewayPullRequestAdoption GatewayExecutionBudgetReceipt '
+                'GatewayIntegrationBatchProgress GatewayJobRetry GatewayContinuousProgress GatewayExecutionSelection '
+                'GatewayExecutionAdmission GitHubConversationContext GatewayEngineeringBudgetSelection '
+                'GatewayWorkspacePendingCommand')
+    fields = (header('github') + ''.join('class ' + name + ' private constructor()\n' for name in optional.split()) +
+              'enum class GitHubEngineeringMemoryMode { HYBRID }\n')
+    network = header('network') + 'internal object LocalServiceHealth { val networkEpoch: Long get() = error("No network") }\n'
+    for name, content in [('UnusedGatewayFields.kt', fields), ('UnusedNetwork.kt', network)]:
+        (sources / name).write_text(content)
+        manifest['ports'].append({'name': name, 'source': content,
+                                  'scope': 'Unexercised optional field types and unavailable Android network state'})
+    manifest['gateway_recovery'] = True
+    manifest['runner_sha256'] = sha(Path(__file__).read_bytes())
+
 jar_names = ["kotlin-compiler-embeddable-2.4.20.jar", "kotlin-stdlib-2.4.20.jar", "kotlin-reflect-1.6.10.jar", "kotlin-script-runtime-2.4.20.jar", "kotlinx-coroutines-core-jvm-1.11.0.jar", "kotlinx-serialization-core-jvm-1.11.0.jar", "kotlinx-serialization-json-jvm-1.11.0.jar", "annotations-23.0.0.jar", "junit-4.13.2.jar", "hamcrest-core-1.3.jar"]
 jars = [args.tools / name for name in jar_names]
 manifest["dependencies"] = [{"artifact": path.name, "sha256": sha(path.read_bytes())} for path in jars]
@@ -131,7 +168,7 @@ if compiled.returncode:
     print(compiled.stdout + compiled.stderr)
     tested = None
 else:
-    test_command = ["java", "-Xmx256m", "-cp", str(args.out / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest", "dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest"]
+    test_command = ["java", "-Xmx256m", "-cp", str(args.out / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest", "dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest"] + extra_tests
     tested = subprocess.run(test_command, capture_output=True, text=True)
     manifest["test_command"] = test_command
     print(tested.stdout + tested.stderr)

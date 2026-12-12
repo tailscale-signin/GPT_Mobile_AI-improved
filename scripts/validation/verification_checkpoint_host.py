@@ -17,7 +17,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--repo", type=Path, required=True)
 parser.add_argument("--tools", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
-parser.add_argument("--mutation", choices=["remove-input-prerequisite", "drop-accepted-criteria", "drop-terminal-cause"])
+parser.add_argument("--mutation", choices=["remove-input-prerequisite", "drop-accepted-criteria", "drop-terminal-cause", "ignore-current-deadline-stop"])
 args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
 sources = args.out / "sources"
@@ -74,6 +74,10 @@ def write(path, code, kind, scope):
         needle = "                GitHubVerificationCheckpoint.canVerify(report) &&\n"
         assert needle in code
         mutated = code.replace(needle, "", 1)
+    if args.mutation == "ignore-current-deadline-stop" and path.endswith("GitHubEffectiveRecovery.kt"):
+        needle = 'original.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||\n                stop.text("code") == "ACCEPTED_TASK_DEADLINE_REACHED"'
+        assert code.count(needle) == 1
+        mutated = code.replace(needle, 'original.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED"', 1)
     if args.mutation == "drop-accepted-criteria" and path.endswith("GitHubVerificationCheckpoint.kt"):
         needle = "criteria != null && (malformed || missing.isNotEmpty())"
         assert needle in code
@@ -94,10 +98,11 @@ def part(path, transform, scope):
     write(path, transform(read(path)), "declaration_slices", scope)
 
 
-for owner in ["github/GitHubVerificationCheckpoint", "github/GitHubCausalFailure", "github/GitHubEffectiveRecovery", "github/GitHubAcceptanceExplanation", "github/GitHubAcceptancePublicationEvidence", "agent/AgentRunTerminalDiagnostics"]:
+for owner in ["github/GitHubVerificationCheckpoint", "github/GitHubCausalFailure", "github/GitHubEffectiveRecovery", "github/GitHubAcceptanceExplanation", "github/GitHubAcceptancePublicationEvidence", "agent/AgentRunTerminalDiagnostics", "agent/ReplayUtf8"]:
     whole(base + owner + ".kt")
 whole(tests + "github/GitHubVerificationCheckpointTest.kt")
-part(base + "github/GitHubEvidenceBook.kt", lambda value: header("github") + "import java.security.MessageDigest\ninternal object GitHubEvidenceBook {\n" + line(value, "fun digest(value: String)") + "\n}\n", "Exact SHA helper; durable store excluded")
+whole(tests + "github/GitHubDeadlineRecoveryTest.kt")
+part(base + "github/GitHubEvidenceBook.kt", lambda value: header("github") + "import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\ninternal object GitHubEvidenceBook {\n" + line(value, "fun digest(value: String)") + "\n}\n", "Exact SHA helper; durable store excluded")
 part(base + "github/GitHubRequestCompletion.kt", lambda value: header("github") + "internal object GitHubRequestCompletion {\n" + line(value, "fun id(requirement:") + "\n}\n", "Exact stable criterion identity")
 part(base + "github/GitHubVerificationFault.kt", lambda value: header("github") + "internal object GitHubVerificationFault {\n" + line(value, "const val CODE =") + "\n}\n", "Exact fault code; renderer tested by hosted session tests")
 part(base + "github/GitHubExecutionLedger.kt", lambda value: header("github") + "internal object GitHubExecutionLedger {\n" + block(value, "fun hasPrimaryFailure(") + "\n" + line(value, "private fun JsonObject.text(") + "\n}\n", "Exact primary-cause precedence predicate")
@@ -114,7 +119,7 @@ port = header("permissions") + 'internal object GitHubAuthorizationBoundary { fu
 (sources / "UnusedPublicationPort.kt").write_text(port)
 manifest["ports"].append({"name": "UnusedPublicationPort.kt", "source": port, "scope": "Throwing unused dependency of publicationText; no authorization qualification"})
 
-jar_names = ["kotlin-compiler-embeddable-2.4.20.jar", "kotlin-stdlib-2.4.20.jar", "kotlin-reflect-2.4.20.jar", "kotlin-script-runtime-2.4.20.jar", "kotlinx-coroutines-core-jvm-1.11.0.jar", "kotlinx-serialization-core-jvm-1.11.0.jar", "kotlinx-serialization-json-jvm-1.11.0.jar", "annotations-26.0.2.jar", "junit-4.13.2.jar", "hamcrest-core-1.3.jar"]
+jar_names = ["kotlin-compiler-embeddable-2.4.20.jar", "kotlin-stdlib-2.4.20.jar", "kotlin-reflect-1.6.10.jar", "kotlin-script-runtime-2.4.20.jar", "kotlinx-coroutines-core-jvm-1.11.0.jar", "kotlinx-serialization-core-jvm-1.11.0.jar", "kotlinx-serialization-json-jvm-1.11.0.jar", "annotations-23.0.0.jar", "junit-4.13.2.jar", "hamcrest-core-1.3.jar"]
 jars = [args.tools / name for name in jar_names]
 manifest["dependencies"] = [{"artifact": path.name, "sha256": sha(path.read_bytes())} for path in jars]
 classpath = ":".join(str(path.resolve()) for path in jars)
@@ -126,7 +131,7 @@ if compiled.returncode:
     print(compiled.stdout + compiled.stderr)
     tested = None
 else:
-    test_command = ["java", "-Xmx256m", "-cp", str(args.out / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest"]
+    test_command = ["java", "-Xmx256m", "-cp", str(args.out / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest", "dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest"]
     tested = subprocess.run(test_command, capture_output=True, text=True)
     manifest["test_command"] = test_command
     print(tested.stdout + tested.stderr)

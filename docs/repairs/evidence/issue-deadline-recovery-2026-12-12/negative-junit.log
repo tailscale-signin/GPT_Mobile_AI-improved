@@ -1,0 +1,15 @@
+JUnit version 4.13.2
+..............E.
+Time: 0.122
+There was 1 failure:
+1) currentDeadlineStopOverridesAnOlderIncompleteTaskContinuation(dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest)
+java.lang.AssertionError: expected:<INSPECT_FAILURE> but was:<CONTINUE_WORK>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest.currentDeadlineStopOverridesAnOlderIncompleteTaskContinuation(GitHubDeadlineRecoveryTest.kt:16)
+
+FAILURES!!!
+Tests run: 15,  Failures: 1
+

@@ -95,6 +95,29 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun explicitlySelectedCohortsInsideCompoundRequestsKeepEveryExistingParticipant() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello; use the selected models.",
+            "Proofread: Hello; include the configured profiles.",
+            "Rewrite: Hello; consult every one of my enabled assistants.",
+            "Translate into French: Hello; ask all of my configured models.",
+            "Rewrite: Hello; involve both our active reviewers.",
+            "Rewrite: Hello; run each of the remaining providers.",
+            "Rewrite: Hello; use our chosen AI contributors."
+        )) {
+            assertEquals(task, true, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+            assertEquals(task, emptyList<String>(), CombinedRequestScope.participants(task, emptyList(), "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: Our chosen models are here.", "Rewrite: I like apples and oranges.", "Proofread: The meeting went well.")) {
+            assertEquals(task, false, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

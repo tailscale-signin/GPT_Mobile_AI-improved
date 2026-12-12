@@ -1,5 +1,7 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+- Preserve the explicitly selected Combined participant cohort in compound requests without expanding profile authority; disclose the exact production source path. The standalone source harness is not Android or provider qualification.
+
 ## December 11 intelligence design and Suite 19
 
 - Select the next tool offers from the accepted workflow state, preserve issued source/session/job identities, and retire acquisition only after a consistent complete acceptance ledger. Pending uncertain writes continue through reconciliation.

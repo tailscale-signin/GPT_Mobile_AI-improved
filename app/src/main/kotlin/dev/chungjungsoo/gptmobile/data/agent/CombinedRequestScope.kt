@@ -6,6 +6,12 @@ object CombinedRequestScope {
     private val length = Regex("(?i)\\b[0-9,]+\\s*[-–]?\\s*words?\\b")
     private val explicitParticipants = Regex("(?i)\\b(?:all|every|each|both|two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9][0-9]+)\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:selected|enabled)\\s+)?(?:ai\\s+)?(?:models?|profiles?|contributors?|assistants?|providers?|reviewers?)\\b|^\\s*(?:ask|consult|use|run)\\b")
 
+    // Explicitly selected cohorts also appear inside compound requests, not just at the start.
+    // Preserve the existing selection; this is never permission to add a profile.
+    private val explicitCohort = Regex(
+        """(?i)\b(?:(?:all|every|each|both)\s+(?:one\s+)?(?:of\s+)?(?:(?:the|my|our)\s+)?(?:(?:selected|enabled|configured|chosen|active|available|remaining)\s+)?|(?:use|ask|consult|run|include|involve)\s+(?:(?:the|my|our)\s+)?(?:selected|enabled|configured|chosen|active|available|remaining)\s+)(?:ai\s+)?(?:models?|profiles?|contributors?|assistants?|providers?|reviewers?)\b"""
+    )
+
     fun isStraightforward(request: String): Boolean = request.isNotBlank() &&
         request.length <= 240 &&
         request.lines().count { it.isNotBlank() } <= 2 &&
@@ -14,7 +20,8 @@ object CombinedRequestScope {
 
     fun defaultMaximumWords(@Suppress("UNUSED_PARAMETER") request: String): Int? = null
 
-    fun requestsExplicitParticipants(request: String): Boolean = explicitParticipants.containsMatchIn(request)
+    fun requestsExplicitParticipants(request: String): Boolean =
+        explicitParticipants.containsMatchIn(request) || explicitCohort.containsMatchIn(request)
 
     fun participants(request: String, selected: List<String>, primary: String?, adaptive: Boolean, research: Boolean): List<String> {
         if (!adaptive || research || !isStraightforward(request) || requestsExplicitParticipants(request)) return selected

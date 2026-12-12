@@ -534,7 +534,8 @@
     "Preserve a proven local non-dispatch outcome when credential suspension stops a saved action before MCP I/O; retain immutable retry identity and uncertain-write fences, and migrate legacy action-journal state constraints atomically.",
     "Integrate concurrent task-complexity and prerequisite forecasts with atomic Gateway recovery backups, retaining a valid recovery point when a new backup set is empty or malformed. Enroll the exact desktop update regression path and validate changed sources separately from the earlier frozen Gateway gate.",
     "Normalize readable JUnit EOF whitespace and Gateway rollback report formatting for PR preflight; preserve exact original JUnit text and Git blob identities in a separate archive, with execution receipts unchanged. No runtime source or acceptance gate changed.",
-    "Register the 44 exact concurrent source, regression and retained evidence paths reported by PR Validation job 150594339006, covering selective CI rerun, profile checks, task-state history, terminal removal, settings rollback, deadline recovery and issue-intake repairs. Existing host evidence scope, Adaptive Intelligence hold, required workflows and publication conditions are unchanged; current-head hosted qualification remains required."
+    "Register the 44 exact concurrent source, regression and retained evidence paths reported by PR Validation job 150594339006, covering selective CI rerun, profile checks, task-state history, terminal removal, settings rollback, deadline recovery and issue-intake repairs. Existing host evidence scope, Adaptive Intelligence hold, required workflows and publication conditions are unchanged; current-head hosted qualification remains required.",
+    "Preserve the explicitly selected Combined participant cohort in compound requests without expanding profile authority; disclose the exact production source path. The standalone source harness is not Android or provider qualification."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5546,7 +5547,8 @@
     "gateway/v14/engineering_state_history.py",
     "gateway/v14/profile_checks.py",
     "scripts/replay_conversation_debug.py",
-    "scripts/tests/test_staged_diagnostic_inspection.py"
+    "scripts/tests/test_staged_diagnostic_inspection.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

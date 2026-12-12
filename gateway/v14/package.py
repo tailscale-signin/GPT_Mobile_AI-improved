@@ -70,6 +70,7 @@ REQUIRED.update({
     'v14/code_graph/paging.py',
     'v14/code_graph/public_github.py',
     'v14/code_graph/service.py',
+    'v14/code_graph/sync_receipts.py',
     'v14/code_graph/tools.py',
     'v14/code_graph/unreachable.py',
     'v14/repository_providers.py',

@@ -15,6 +15,7 @@ import uuid
 from requests.models import complexjson
 
 from v14.adaptive_sampling import resolve_policy, generation_parameters
+from v14.engineering_secret_scan import model_projection, require_clean_model_content
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 from v14.inference_budget import fit_engineering_payload, plan_tokens, stage_reserves
 from v14.graph_context import admitted_graph_receipt
@@ -141,6 +142,7 @@ class BoundModelInvocation:
     def persist(self):
         if self.current['state'] != 'DISPATCHED':
             self.current.setdefault('attempt_elapsed_us', (time.perf_counter_ns() - self.attempt_started) // 1000)
+        self.current = model_projection(self.current)
         self.store.record_model_attempt(self.job, self.current)
         self.job['data']['latest_execution_receipt'] = copy.deepcopy(self.current)
         diagnostic_execution_event(self.runtime, self.job['principal'], 'MODEL_EXECUTION',
@@ -172,6 +174,8 @@ class BoundModelInvocation:
                     raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to replace a selected generation parameter.')
             if 'reasoning' in selected and payload.get('chat_template_kwargs', {}).get('enable_thinking') != selected['reasoning']:
                 raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to change the selected reasoning policy.')
+            # Each transport retry is a new boundary, before cache and tokenizer access.
+            require_clean_model_content(payload)
             self.cache_plan = self.prefix_cache.prepare(self, payload)
             self.current['cache'] = copy.deepcopy(self.cache_plan['receipt'])
             budget = plan_tokens(payload, self.capability, lambda request: self.service.capabilities.count(request, self.capability), **stage_reserves(self.capability))
@@ -228,6 +232,8 @@ class BoundModelInvocation:
             return
         if self.stopped():
             raise InterruptedError('Engineering stream cancelled')
+        if model_projection(content) != content:
+            return
         reference = self.service.artifacts.put_json(self.job, {'protocol_version': 1, 'content': content,
             'complete': False, 'executable': False, 'head_sha': self.job['data'].get('head_sha')}, 'structured-action-partial')
         self.current['partial_action'] = {'reference': reference, 'bytes': size, 'executable': False}
@@ -274,6 +280,8 @@ class BoundModelInvocation:
             error.dispatched = True
             raise error
         try:
+            # Never convert a credential-bearing answer into an executable patch.
+            require_clean_model_content(data)
             cache_slot = self.prefix_cache.observe(self, self.cache_plan, data)
             if self.cache_plan:
                 self.current['cache'] = copy.deepcopy(self.cache_plan['receipt'])
@@ -316,6 +324,11 @@ class BoundModelInvocation:
                     'properties': {'protocol_version': {'type': 'integer', 'const': 1},
                                    'head_sha': {'type': 'string', 'const': self.job['data'].get('head_sha')}},
                     'additionalProperties': True}}}
+        if self.role not in {'coding agent', 'workspace specialist'}:
+            request['messages'] = model_projection(request['messages'])
+        # Source exposure for edits requires exact bytes. Never authorize a
+        # placeholder as a read of the original file. Preserve selection fields.
+        require_clean_model_content(request)
         source_reference = self.service.artifacts.put_json(self.job, request, 'model-input')
         self.job['data']['latest_model_input'] = source_reference
         request, self.initial_budget, self.compaction = fit_engineering_payload(request, self.capability, lambda value: self.service.capabilities.count(value, self.capability))
@@ -341,6 +354,7 @@ class BoundModelInvocation:
                 _gateway_job_mode='background', _gateway_cancel_event=cancellation)
             response.raise_for_status()
             data = response.json()
+            require_clean_model_content(data)
             if self.physical_count == 0 or self.observed_count != self.physical_count:
                 raise ExecutionBindingError('EXECUTION_RECEIPT_MISSING', 'The transport returned without a verified receipt for every physical model request.')
             if self.stopped():

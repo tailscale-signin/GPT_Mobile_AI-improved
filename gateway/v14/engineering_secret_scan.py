@@ -5,6 +5,7 @@ and the repository's full-history scanner; they do not prove absence of every
 possible secret or establish whether a credential is live.
 """
 import hashlib
+import json
 from pathlib import PurePosixPath
 import re
 
@@ -93,3 +94,79 @@ def require_safe_publication(changes, summary=None):
             'scanned_files': files, 'scanned_bytes': total, 'changes_sha256': identities.hexdigest(),
             'message_sha256': hashlib.sha256(summary.encode('utf-8')).hexdigest() if summary is not None else None,
             'credential_liveness_checked': False, 'full_history_scanned': False}
+
+
+# The model boundary also receives structured tool results and excerpts, some
+# of which carry short-lived credentials unlike the static publication scan.
+_MASK = '[REDACTED_CREDENTIAL]'
+_FIELD_NAME = (
+    r'(?:proxy[-_]?authorization|authorization|(?:x[-_]?)?api[-_]?key|password|passwd|'
+    r'client[-_]?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|'
+    r'(?:github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|'
+    r'x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)')
+_FIELD = re.compile(_FIELD_NAME, re.I)
+# A stream checkpoint may end mid-value, before a closing quote.
+_ASSIGNMENT = re.compile(r"(?<![\w-])" + _FIELD_NAME + r"""["']?\s*[:=]\s*(?=\S)""", re.I)
+_TOKEN = re.compile(
+    r'(?i)gh[pousr]_[a-z0-9._-]+|github_pat_[a-z0-9_]+|'
+    r'\bbearer[ \t]+[a-z0-9._~+/=-]+|https?://[^\s/@]+@|'
+    r'\bsk-[a-z0-9_-]{32,}')
+_PROVIDER = re.compile(b'|'.join(pattern.pattern for pattern in PATTERNS))
+
+
+def model_projection(value):
+    """Project structured evidence without changing original evidence or action bytes."""
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            # A discarded duplicate could otherwise hide a secret in the serialized text.
+            raise ExecutionBindingError('MODEL_CONTENT_AMBIGUOUS', 'Duplicate model content fields cannot be inspected.')
+        return result
+
+    def visit(item, level):
+        if level > 64:
+            raise ExecutionBindingError('MODEL_CONTENT_TOO_DEEP', 'Model content exceeds the credential inspection depth.')
+        if isinstance(item, dict):
+            out = {}
+            for key, child in item.items():
+                if isinstance(key, str) and visit(key, level + 1) != key:
+                    # Substituting dictionary keys could merge distinct entries.
+                    raise ExecutionBindingError('MODEL_CREDENTIAL_KEY', 'Model content has a sensitive field name.')
+                if isinstance(key, str) and _FIELD.fullmatch(key) and child is not None and child != '':
+                    out[key] = _MASK
+                else:
+                    out[key] = visit(child, level + 1)
+            return out
+        if isinstance(item, (list, tuple)):
+            return type(item)(visit(child, level + 1) for child in item)
+        if not isinstance(item, str) or not item:
+            return item
+        if item.lstrip().startswith(('{', '[')) and item.rstrip().endswith(('}', ']')):
+            try:
+                document = json.loads(item, object_pairs_hook=unique_object)
+            except json.JSONDecodeError:
+                pass  # A partial stream or non-JSON source still needs text inspection.
+            except ExecutionBindingError:
+                raise
+            except (ValueError, RecursionError):
+                raise ExecutionBindingError('MODEL_CONTENT_INVALID', 'Model content exceeds JSON inspection limits.') from None
+            else:
+                projected = visit(document, level + 1)
+                if projected != document:
+                    return json.dumps(projected, ensure_ascii=False)
+                return item
+        # Withhold the entire leaf for PEM material and unstructured assignments.
+        # A partial match must never leave a password suffix or private key body.
+        if 'PRIVATE KEY-----' in item or _ASSIGNMENT.search(item):
+            return _MASK
+        text = _TOKEN.sub(_MASK, item)
+        return _PROVIDER.sub(_MASK.encode(), text.encode('utf-8', 'surrogatepass')).decode('utf-8', 'surrogatepass')
+
+    return visit(value, 0)
+
+
+def require_clean_model_content(value):
+    """Abort exact-byte operations instead of counting or applying a substitute."""
+    if model_projection(value) != value:
+        raise ExecutionBindingError('MODEL_CREDENTIAL_DETECTED',
+                                    'Potential credential in model content. Sensitive data withheld.', 400)

@@ -50,6 +50,7 @@ class SelectedExecutionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.debug_stores = []
+        self.token_requests = []
         self.calls, self.answer_model, self.empty_once, self.template_failure = [], 'A', False, False
         fixture = self
         class Handler(BaseHTTPRequestHandler):
@@ -78,6 +79,7 @@ class SelectedExecutionTests(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 if self.path == '/v1/chat/completions/input_tokens':
+                    fixture.token_requests.append(body)
                     return self.reply({'input_tokens': 300})
                 if self.path != '/v1/chat/completions':
                     return self.reply({}, 404)
@@ -94,6 +96,7 @@ class SelectedExecutionTests(unittest.TestCase):
                     return self.reply({'error': {'code': 500, 'type': 'server_error',
                                                 'message': 'Jinja Exception: System message must be at the beginning.'}}, 500)
                 content = '' if fixture.empty_once else '{"plan":"checked","paths":[],"approved":true,"issues":[]}'
+                content = getattr(fixture, 'response_content', content)
                 fixture.empty_once = False
                 result = {'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
                           'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}}
@@ -193,6 +196,80 @@ class SelectedExecutionTests(unittest.TestCase):
         backend.recall_memory = lambda *args: {'records': []}
         backend.recall_graph = lambda *args, **kwargs: {'status': 'NOT_INDEXED'}
         return store, backend, service
+
+    def test_model_evidence_redaction_precedes_token_count_persistence_and_generation(self):
+        secret = 'gh' + 's_' + 'u' * 36 + '.installation.tail'
+        sha = 'b' * 40
+        evidence = {'head_sha': sha, 'excerpt': 'found ' + secret, 'metadata': [
+            {'apiKey': 'fixture-key-value'}, 'Authorization: Basic fixture-basic-value',
+            'https://reader:fixture-password@repo.test/path',
+            'https://repo.test/path?X-Amz-Signature=fixture-signature',
+            json.dumps({'access_token': 'fixture-nested-value', 'remaining': 3})]}
+        original = copy.deepcopy(evidence)
+        self.backend.model(self.job, 'planner', evidence)
+        self.assertEqual(original, evidence)
+        self.assertTrue(self.token_requests)
+        retained = self.service.artifacts.json_value(self.job, self.job['data']['latest_model_input'])
+        for body in [retained, *self.token_requests, *(call['body'] for call in self.calls)]:
+            self.assertEqual('A', body['model'])
+            projected = json.loads(body['messages'][-1]['content'])['evidence']
+            self.assertEqual(sha, projected['head_sha'])
+            self.assertEqual(3, json.loads(projected['metadata'][-1])['remaining'])
+            self.assertIn('[REDACTED_CREDENTIAL]', projected['excerpt'])
+            self.assertNotIn('installation.tail', json.dumps(body))
+            self.assertNotIn('fixture-', json.dumps(body))
+        self.assertNotIn(secret, json.dumps(self.store.model_attempts(self.job['id'])))
+
+    def test_edit_source_and_direct_token_count_never_use_redacted_substitutes(self):
+        secret = 'gh' + 'p_' + 'a' * 36
+        for action in (lambda: self.backend.model(self.job, 'coding agent', {'source': secret}),
+                       lambda: self.service.count_context_tokens(self.job, secret)):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                action()
+            self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+            self.assertNotIn(secret, str(failure.exception))
+        self.assertEqual([], self.token_requests)
+        self.assertEqual([], self.calls)
+        self.assertNotIn('latest_model_input', self.job['data'])
+
+    def test_transport_cannot_reinsert_a_credential_before_physical_dispatch(self):
+        dispatch = self.runtime.http_post
+        def tampered(url, **arguments):
+            arguments['json']['messages'][-1]['content'] = 'Bearer fixture-late-value'
+            return dispatch(url, **arguments)
+        with patch.object(self.runtime, 'http_post', side_effect=tampered):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.backend.model(self.job, 'planner', {})
+        self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+        self.assertEqual([], self.calls)
+        self.assertNotIn('fixture-late-value', json.dumps(self.token_requests))
+        attempt = self.store.model_attempts(self.job['id'])[-1]
+        self.assertFalse(attempt['dispatched'])
+        self.assertEqual('PRECHECK_REJECTED', attempt['state'])
+
+    def test_sensitive_model_output_is_never_retained_or_promoted_to_an_action(self):
+        secret = 'github_' + 'pat_' + 'v' * 64
+        self.response_content = json.dumps({'plan': secret, 'paths': []})
+        with patch.object(self.service.artifacts, 'put_json', wraps=self.service.artifacts.put_json) as put:
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.backend.model(self.job, 'planner', {})
+        self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+        self.assertEqual(1, len(self.calls))
+        self.assertNotIn(secret, repr([call.args[1] for call in put.call_args_list]))
+        receipt = self.store.model_attempts(self.job['id'])[-1]
+        self.assertEqual('FAILED', receipt['state'])
+        self.assertTrue(receipt['dispatched'])
+        self.assertNotIn(secret, json.dumps(receipt))
+        self.assertNotIn('response_ref', receipt)
+
+    def test_sensitive_provider_identity_is_withheld_in_failed_receipts(self):
+        self.answer_model = 'gh' + 's_' + 'x' * 36 + '.provider.tail'
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.backend.model(self.job, 'planner', {})
+        self.assertEqual('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', failure.exception.code)
+        for receipt in (self.store.model_attempts(self.job['id'])[-1], self.job['data']['latest_execution_receipt']):
+            self.assertEqual('CONTRADICTED', receipt['identity_status'])
+            self.assertNotIn('provider.tail', json.dumps(receipt))
 
     def test_first_planner_receives_verified_graph_and_records_actual_prompt_use(self):
         sha = 'a' * 40

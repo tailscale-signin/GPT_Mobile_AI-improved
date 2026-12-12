@@ -845,6 +845,10 @@
     "issue-mutation-recovery": {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutation.kt",
       "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutationTest.kt"
+    },
+    "model-projection": {
+      "source": "gateway/v14/inference_execution.py",
+      "test_suite": "gateway/tests/test_gateway_selected_execution.py"
     }
   },
   "areas": {
@@ -5577,7 +5581,7 @@
         {
           "id": "AC06",
           "criterion": "Redact credentials from model-visible results and receipts.",
-          "component": "trace",
+          "component": "model-projection",
           "depends_on": [
             "AB01"
           ],
@@ -5595,9 +5599,16 @@
             "stateless-token-0905f0c188b5ffaf",
             "schedule-app-identity",
             "schedule-app-routes",
-            "schedule-app-transport"
+            "schedule-app-transport",
+            "model-safe-model-projection-handles-provider-secrets-partial-json-and-private-key-bodies",
+            "model-safe-model-projection-keeps-clean-wire-text-and-rejects-ambiguous-keys",
+            "model-safe-model-evidence-redaction-precedes-token-count-persistence-and-generation",
+            "model-safe-edit-source-and-direct-token-count-never-use-redacted-substitutes",
+            "model-safe-transport-cannot-reinsert-a-credential-before-physical-dispatch",
+            "model-safe-sensitive-model-output-is-never-retained-or-promoted-to-an-action",
+            "model-safe-sensitive-provider-identity-is-withheld-in-failed-receipts"
           ],
-          "implementation_scope": "Known dotted installation-token values are removed at exercised diagnostic, CI, report, memory and conformance projections. This is scoped source-bound host evidence; exhaustive model-visible output coverage and live credential lifecycle qualification remain partial."
+          "implementation_scope": "Selected Gateway engineering generation now masks recognized credentials in report and planning evidence before retention, token counting and physical inference. Exact source editing and raw token counts reject affected content. Provider results, streamed checkpoints and durable execution receipts are guarded. Diagnostic, CI, memory, conformance and agent paths retain their existing checks. No universal detection of opaque credentials or verification across every Android and provider path is claimed."
         },
         {
           "id": "AC07",
@@ -8935,15 +8946,15 @@
       "case": "test_actual_outbound_requests_keep_A_for_all_roles_repair_and_restart",
       "scope": "After restart the selected model and execution binding are preserved across planning, review, repair and final model calls.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "dependency-reopen": {
@@ -9968,13 +9979,13 @@
       "case": "test_prior_assistant_text_yields_to_intervening_user_constraints",
       "scope": "Under context pressure the measured request preserves every retained user constraint and the original objective, bounding previous assistant text before final admission.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/inference_budget.py": "fab6712a328db1c96bdd2073aa2a52cc1708014675842f9854baeb516113b1e4",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-requalification-2026-12-12/group-3.json",
-        "sha256": "fa400d52ac2a9e6df0fb91c597b8f210f1bd7368ae52117e29355a8d4825e91b"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "consistent-admission-capacity-sample": {
@@ -10649,15 +10660,15 @@
       "case": "test_job_usage_matches_physical_bytes_and_reported_counts_after_restart",
       "scope": "Loopback transport compares forecast and prepared body bytes to Content-Length and associates verified role, model and provider counts with the retained job after reopening the database.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "engineering-incomplete-usage": {
@@ -10666,15 +10677,15 @@
       "case": "test_job_usage_keeps_unknown_responses_out_of_measured_totals",
       "scope": "Missing and inconsistent measurements cannot produce a complete total. An interrupted dispatch retains its reservation.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "engineering-usage-migration": {
@@ -10683,15 +10694,15 @@
       "case": "test_job_usage_migrates_retained_attempts_and_rejects_a_future_store",
       "scope": "A version-one database keeps measured attempts when indexed, denies cross-principal access and rejects an unsupported future version.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "engineering-rejected-reservation": {
@@ -10700,15 +10711,15 @@
       "case": "test_rate_rejection_releases_only_the_generation_reservation",
       "scope": "An HTTP 429 releases the token reservation but retains the physical dispatch count with unknown measured usage.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/usage.py": "476d61f6999150357e0173680638efb66afbd6076f61525d04da577d19548dfb",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "throttled-read-checkpoint": {
@@ -10717,16 +10728,16 @@
       "case": "test_throttled_answer_persists_verified_progress_before_outer_stage_commit",
       "scope": "HTTP 429 interrupts the selected answer model. The reopened job reports the verified fraction before supervisor completion, retains the original failure and excludes private paths and text from status.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
         "gateway/v14/engineering_report.py": "bd4f552ea83151150e8e35b11a4a5e32f6d28b11f93ea2b8e17638ea50f799eb",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "untrusted-read-checkpoint": {
@@ -10735,16 +10746,16 @@
       "case": "test_read_report_rejects_stale_or_unverified_sources_and_identity_failures",
       "scope": "Different heads, mismatched bytes, unverified progress, TLS and identity errors cannot mint a partial report.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
         "gateway/v14/engineering_report.py": "bd4f552ea83151150e8e35b11a4a5e32f6d28b11f93ea2b8e17638ea50f799eb",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "parallel-physical-reserve": {
@@ -13911,15 +13922,15 @@
       "case": "test_exact_reconstructed_patch_is_checked_before_any_source_upload",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: exact reconstructed patch is checked before any source upload.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-26113e5a83b0cc68": {
@@ -13928,15 +13939,15 @@
       "case": "test_review_and_validation_cannot_override_any_detected_credential",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: review and validation cannot override any detected credential.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-d64f3d470299a782": {
@@ -13945,15 +13956,15 @@
       "case": "test_commit_message_and_filename_cannot_exfiltrate_detected_credentials",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: commit message and filename cannot exfiltrate detected credentials.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-c42b3559df8c3b5d": {
@@ -13962,15 +13973,15 @@
       "case": "test_private_key_and_configuration_paths_are_stopped_without_file_bytes",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: private key and configuration paths are stopped without file bytes.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-3c3a85aeeb94e668": {
@@ -13979,15 +13990,15 @@
       "case": "test_windows_private_basenames_are_blocked_before_any_publication",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: windows private basenames are blocked before any publication.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-fbcec589f5d83ab6": {
@@ -13996,15 +14007,15 @@
       "case": "test_safe_publication_retains_digest_bound_receipt_and_exact_atomic_tree",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: safe publication retains digest bound receipt and exact atomic tree.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-f70c0382e2687edb": {
@@ -14013,15 +14024,15 @@
       "case": "test_retained_candidate_is_scanned_again_even_after_a_previous_pass",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: retained candidate is scanned again even after a previous pass.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-12d36d2d175901f8": {
@@ -14030,15 +14041,15 @@
       "case": "test_secret_removal_and_placeholder_templates_remain_permitted",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: secret removal and placeholder templates remain permitted.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-eef538571a469912": {
@@ -14047,15 +14058,15 @@
       "case": "test_repository_cli_uses_identical_rules_and_reports_only_locations",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: repository cli uses identical rules and reports only locations.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-f3bacb67846c7072": {
@@ -14064,15 +14075,15 @@
       "case": "test_repository_cli_blocks_windows_basenames_and_pem_variants",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: repository cli blocks windows basenames and pem variants.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-273e6d179bf9be17": {
@@ -14081,15 +14092,15 @@
       "case": "test_repeated_credentials_are_bounded_and_same_line_is_counted_once",
       "scope": "Production patch reconstruction, commit admission and scanner with a recording Git transport. High-confidence signatures and private paths only; no live publication or guarantee of general secret absence. Case: repeated credentials are bounded and same line is counted once.",
       "sha256": {
-        "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
         "gateway/v14/engineering_backend.py": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
-        "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
         "scripts/scan_secrets.py": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-1.json",
-        "sha256": "7f4af73aef429d6ecd640b9a2b93e39a75f048f2090eed2a43cf45974394b2d3"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "completion-daf872b6488fdf59": {
@@ -16651,13 +16662,13 @@
       "scope": "The production supervisor creates database-and-settings or settings-only update recovery points, validates their exact file inventory and SHA-256 binding, rejects damaged snapshots, and restores the previous version's settings before rollback. The focused run also exercised the real packaged Gateway maintenance/startup path. Windows Credential Manager, native file-sharing, installation and reboot remain unqualified.",
       "sha256": {
         "gateway/desktop/manager.py": "5df63b9bfe12739b9d65dbb9ca08d6fcce64bb3f09ba8f754816a315167fa866",
-        "gateway/manifest-v14.json": "58aa7eb8ecddaae2167f515c8348a997c3571dfa57f65d59934fb622fe7ed5ef",
+        "gateway/manifest-v14.json": "aea862a6c5380c113e351bfb38e6d3b54682b5bc3a29edfa6b85c4ffb30a018f",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-0.json",
-        "sha256": "5372bf3ef33e2cfaff79cb8bd81a6ff400155a03497e517f9debb505d74359cf"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "desktop-setup-account-quota": {
@@ -21154,14 +21165,14 @@
       "case": "test_engineering_context_excludes_older_unrelated_conversation_turns",
       "scope": "The production engineering admission passes only its immediately admitted predecessor turn to conversation_context. Older turns remain in the durable display transcript but do not enter selected-model input; accepted objective resumption continues from its retained checkpoint without prose replay. Android lifecycle, a live provider request and physical-device behavior are outside this receipt.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "synchronous-graph-request-receipts": {
@@ -25091,15 +25102,15 @@
       "case": "test_trace_reopens_logical_planning_calls_and_distinct_physical_attempts",
       "scope": "Loopback model requests, distinct physical attempts, logical grouping and real SQLite reopen. No Windows rendering or live inference qualification.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "gateway/v14/engineering_trace.py": "b7487f4cc00d93cb64acb857e2a342fa66fbc747b2b22a4a72958baba0695729",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "trace-checkpoint-cas": {
@@ -25547,15 +25558,15 @@
       "case": "test_trace_reopens_logical_planning_calls_and_distinct_physical_attempts",
       "scope": "Loopback model requests, distinct physical attempts, logical grouping and real SQLite reopen. No Windows rendering or live inference qualification.",
       "sha256": {
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
         "gateway/v14/engineering_trace.py": "b7487f4cc00d93cb64acb857e2a342fa66fbc747b2b22a4a72958baba0695729",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-integration-renewal-2026-12-12/group-3.json",
-        "sha256": "c9c9a93ecdcc5c4effbac91022399b8eca0f1e660b8648007b9b9ec4bfad9703"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "trace-checkpoint-cas-recheck": {
@@ -38099,17 +38110,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-40a86922504e7944": {
@@ -38121,17 +38132,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-62108c0e004fbf69": {
@@ -38143,17 +38154,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-60cb92346a80941a": {
@@ -38165,17 +38176,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-b1e2a75d1b4a4d3f": {
@@ -38187,17 +38198,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-0a42c3a0808d2a7f": {
@@ -38209,17 +38220,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-5550f5065129e81b": {
@@ -38231,17 +38242,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "device-memory-b1fb156fab24e554": {
@@ -38253,17 +38264,17 @@
         "gateway/desktop/repository_validation.py": "b1969db8c91ec676a3fdc4234d9e2f4c70878b88e15182643ba18efddec1bee0",
         "gateway/desktop/windows_job.py": "36472d131ea8a4fcd965b6584a9203a7da1f7b4ee390449e20c183ebe1582ebe",
         "gateway/tests/test_gateway_device_memory_observer.py": "ededb3f5a38a49a9b8c868414bb1869e3bb366cd1ddaf3cc5b16999b8b8d91b8",
-        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
         "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
         "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
-        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
         "gateway/v14/inference_resources.py": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/package-retry-0.json",
-        "sha256": "4957c6ea1793a871e6ced6d1d401fb62917636942dbe69edad3a535b662704a7"
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     },
     "native-git-acdfb0d955b95c10": {
@@ -41744,6 +41755,121 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-recovery-composition-2026-12-12/inspection-and-composition-configured.json",
         "sha256": "5e964f977bfc18d05e7c067a3e960c6d6650a78a460354f98d92594f7ef33339"
+      }
+    },
+    "model-safe-model-projection-handles-provider-secrets-partial-json-and-private-key-bodies": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_generated_secret_scan.py",
+      "case": "test_model_projection_handles_provider_secrets_partial_json_and_private_key_bodies",
+      "scope": "Host projection with synthetic credential markers. Structured and partial input inspection with exact preservation checks. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-model-projection-keeps-clean-wire-text-and-rejects-ambiguous-keys": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_generated_secret_scan.py",
+      "case": "test_model_projection_keeps_clean_wire_text_and_rejects_ambiguous_keys",
+      "scope": "Host projection with synthetic credential markers. Structured and partial input inspection with exact preservation checks. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/tests/test_gateway_generated_secret_scan.py": "fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-model-evidence-redaction-precedes-token-count-persistence-and-generation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_model_evidence_redaction_precedes_token_count_persistence_and_generation",
+      "scope": "Host projection with synthetic credential markers. Selected local model and tokenizer over loopback with real request admission and SQLite receipts. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/v14/inference_capabilities.py": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-edit-source-and-direct-token-count-never-use-redacted-substitutes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_edit_source_and_direct_token_count_never_use_redacted_substitutes",
+      "scope": "Host projection with synthetic credential markers. Selected local model and tokenizer over loopback with real request admission and SQLite receipts. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/v14/inference_capabilities.py": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-transport-cannot-reinsert-a-credential-before-physical-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_transport_cannot_reinsert_a_credential_before_physical_dispatch",
+      "scope": "Host projection with synthetic credential markers. Selected local model and tokenizer over loopback with real request admission and SQLite receipts. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/v14/inference_capabilities.py": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-sensitive-model-output-is-never-retained-or-promoted-to-an-action": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_sensitive_model_output_is_never_retained_or_promoted_to_an_action",
+      "scope": "Host projection with synthetic credential markers. Selected local model and tokenizer over loopback with real request admission and SQLite receipts. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/v14/inference_capabilities.py": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
+      }
+    },
+    "model-safe-sensitive-provider-identity-is-withheld-in-failed-receipts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_sensitive_provider_identity_is_withheld_in_failed_receipts",
+      "scope": "Host projection with synthetic credential markers. Selected local model and tokenizer over loopback with real request admission and SQLite receipts. No live credentials or hosted provider.",
+      "sha256": {
+        "gateway/v14/engineering_secret_scan.py": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+        "gateway/v14/inference_capabilities.py": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+        "gateway/v14/inference_execution.py": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+        "gateway/tests/test_gateway_selected_execution.py": "9a9cf759cb6a8c50cd350c76a1bbf1175cd2b4736ef10aabb035c2dd648aa049",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-model-projection-2026-12-12/group-0.json",
+        "sha256": "e69561167dc9dc0076d1339733df067a733b5df7af7592f45fad049755310373"
       }
     }
   },

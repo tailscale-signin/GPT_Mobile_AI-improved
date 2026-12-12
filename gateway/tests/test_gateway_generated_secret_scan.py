@@ -3,6 +3,7 @@ import copy
 from contextlib import redirect_stdout
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -14,7 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering_backend import GitHubEngineeringBackend, blob_sha, prepare_changes
-from v14.engineering_secret_scan import findings, require_safe_publication
+from v14.engineering_secret_scan import findings, model_projection, require_clean_model_content, require_safe_publication
 from v14.engineering_validation import patch_identity
 from v14.execution_binding import ExecutionBindingError
 
@@ -27,6 +28,29 @@ class GeneratedSecretScanTests(unittest.TestCase):
                 '-----BEGIN ' + 'PRIVATE KEY-----', '-----BEGIN ' + 'OPENSSH PRIVATE KEY-----',
                 '-----BEGIN ' + 'DSA PRIVATE KEY-----', '-----BEGIN ' + 'ENCRYPTED PRIVATE KEY-----',
                 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67]
+
+    def test_model_projection_handles_provider_secrets_partial_json_and_private_key_bodies(self):
+        for sample in self.samples() + ['{"client_secret":"unfinished', 'Bearer opaque.fixture',
+                                        'https://example.test/a?sig=private&path=a',
+                                        '-----BEGIN ' + 'PRIVATE KEY-----\nprivate body\n-----END ' + 'PRIVATE KEY-----']:
+            source = {'result': [sample], 'commit': 'a' * 40}
+            projected = model_projection(source)
+            self.assertNotIn(sample, str(projected['result'][0]))
+            self.assertNotIn('private body', str(projected))
+            self.assertEqual('a' * 40, projected['commit'])
+            self.assertEqual(projected, model_projection(projected))
+            self.assertEqual([sample], source['result'])
+            with self.assertRaises(ExecutionBindingError):
+                require_clean_model_content(source)
+
+    def test_model_projection_keeps_clean_wire_text_and_rejects_ambiguous_keys(self):
+        clean = ' { "sha" : "' + 'e' * 40 + '", "input_tokens": 0, "fields": ["password", "api_key"] } '
+        self.assertEqual(clean, model_projection(clean))
+        self.assertEqual('ok', json.loads(model_projection('{"password":"abc", "other":"ok"}'))['other'])
+        for source in ['{"inner":"Bearer never-print","inner":0}', {'Bearer never-print': 'secret'}]:
+            with self.assertRaises(ExecutionBindingError) as caught:
+                model_projection(source)
+            self.assertNotIn('never-print', str(caught.exception))
 
     def fixture(self, content='print("safe")\n', summary='Repair behavior'):
         change = {'path': 'src/main.py', 'content': content, 'expected_blob_sha': None, 'mode': '100644'}

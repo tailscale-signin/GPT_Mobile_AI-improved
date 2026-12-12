@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "677009f0fb63cc35bbe9afcfe20cfb1d83fa0e1d0a382f25e2b67d2a5a8232b2",
+  "source_digest": "1a65b40d6a5526c0e5a245c086d5c7c36be8b8ae8b082783c35b15cc70fff387",
   "file_count": 3863,
-  "indexed_line_count": 685384,
+  "indexed_line_count": 685478,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 374,
-      "indexed_line_count": 135161
+      "indexed_line_count": 135255
     },
     {
       "id": "authentication_service",
@@ -25878,8 +25878,8 @@
       "path": "gateway/v14/engineering_secret_scan.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
-      "indexed_lines": 95
+      "sha256": "960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d",
+      "indexed_lines": 172
     },
     {
       "path": "gateway/v14/engineering_source.py",
@@ -26067,8 +26067,8 @@
       "path": "gateway/v14/inference_capabilities.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9ec455c7481a8d051646ee9496d25447b21b4cb2645fb23442d340022d3c9c6f",
-      "indexed_lines": 584
+      "sha256": "8044ad539ac3b05e32e68204a38b95e80a05bf9a1a92f3b25effe37e68a35878",
+      "indexed_lines": 587
     },
     {
       "path": "gateway/v14/inference_device_memory.py",
@@ -26081,8 +26081,8 @@
       "path": "gateway/v14/inference_execution.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
-      "indexed_lines": 382
+      "sha256": "3961f53b365ac437f5ef22d11c2ff94c4e36af19e8cb5852cea6c25589afb901",
+      "indexed_lines": 396
     },
     {
       "path": "gateway/v14/inference_resources.py",

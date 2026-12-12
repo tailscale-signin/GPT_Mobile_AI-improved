@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from v14.engineering_secret_scan import require_clean_model_content
 from v14.execution_binding import ExecutionBindingError, canonical, configured_route, fingerprint
 from v14.backend_observation import exception_failure, failure, model_state, record_backend_result, response_failure
 from v14.debug_projection import backend_build_provenance
@@ -77,6 +78,8 @@ class InferenceCapabilities:
             connect = min(0.5, remaining / 2)
             kwargs['timeout'] = (connect, min(1, remaining - connect))
         if body is not None:
+            # Context exports bypass generation and must be counted verbatim or withheld.
+            require_clean_model_content(body)
             kwargs['json'] = body
         if params is not None:
             kwargs['params'] = params

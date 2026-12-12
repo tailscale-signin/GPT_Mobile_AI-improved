@@ -240,6 +240,51 @@ class BenchmarkOutputBudgetTest {
         assertEquals(setOf("admission" to "admission-one", "invocation" to "invocation"), earlier)
     }
 
+    @Test fun cacheInvocationAliasesCannotAuthorizeIndependentReadinessCalibration() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val shared = requireNotNull(benchmarkRequestIdentityHash("cache-one"))
+        val distinct = requireNotNull(benchmarkRequestIdentityHash("cache-two"))
+        val first = cutoff().copy(
+            attemptId = "first-cache",
+            physicalRequestIds = listOf("physical-one"),
+            reasoningTokens = 880,
+            outputTokens = 880,
+            rounds = listOf(
+                BenchmarkRoundMetrics(0, 10, 880, false, "length", true, cacheObservations = listOf(
+                    BenchmarkCacheObservation(shared, 10, "intermediate"),
+                    BenchmarkCacheObservation(shared, 10, "final")
+                ))
+            )
+        )
+        val prior = first.readinessPhysicalIdentities()
+        assertTrue(("invocation" to shared) in prior)
+        assertFalse(first.readinessTransportAmbiguous())
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        val next = first.copy(
+            attemptId = "second-cache",
+            physicalRequestIds = listOf("physical-two"),
+            reasoningTokens = 1760,
+            outputTokens = 1760,
+            rounds = listOf(first.rounds.single().copy(outputTokens = 1760))
+        )
+        assertNull(benchmarkObservedOutputBudget(adjusted, next, 2, priorPhysicalIdentities = prior))
+        fun withCache(vararg identities: String?) = next.copy(
+            rounds = listOf(next.rounds.single().copy(
+                cacheObservations = identities.map { BenchmarkCacheObservation(it, 10, "final") }
+            ))
+        )
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, withCache(distinct), 2, priorPhysicalIdentities = prior))
+        assertTrue(withCache(shared, distinct).readinessTransportAmbiguous())
+        assertNull(benchmarkObservedOutputBudget(adjusted, withCache(shared, distinct), 2, priorPhysicalIdentities = prior))
+        assertNull(
+            benchmarkObservedOutputBudget(adjusted, withCache(null).copy(invocationIds = listOf("cache-one")), 2, priorPhysicalIdentities = prior)
+        )
+        assertFalse(withCache(null, "").readinessPhysicalIdentities().any { it.first == "invocation" })
+        assertFalse(withCache(distinct).copy(invocationIds = listOf("cache-two")).readinessTransportAmbiguous())
+        assertTrue(withCache(distinct).copy(invocationIds = listOf("cache-one")).readinessTransportAmbiguous())
+    }
+
     @Test fun logicalAndCrossProjectionIdentitiesCannotQualifyAnotherReadinessStage() {
         OpenRouterCatalogLimits.remember(emptyList())
         val initial = decision()

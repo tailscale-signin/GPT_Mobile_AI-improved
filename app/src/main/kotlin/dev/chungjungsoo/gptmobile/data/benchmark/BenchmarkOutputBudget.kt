@@ -307,6 +307,11 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
         timing.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }
         timing.servingRoute?.responseIdHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { add("provider-generation" to it) }
     }
+    // Cache observations are emitted for the same provider invocation as timing
+    // and reasoning receipts. Their already-hashed identity must share that namespace.
+    rounds.flatMap { it.cacheObservations }.forEach { cache ->
+        cache.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }
+    }
     rounds.flatMap { it.reasoningControls }.forEach { control ->
         control.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }
         control.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }

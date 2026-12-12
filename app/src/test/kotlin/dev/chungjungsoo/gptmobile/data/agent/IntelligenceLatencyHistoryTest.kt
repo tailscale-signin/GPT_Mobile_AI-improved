@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -648,6 +649,52 @@ class IntelligenceLatencyHistoryTest {
         val fresh = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
         org.junit.Assert.assertTrue(history.revalidateOwnedPrivacy(fresh) { true })
         assertEquals(expected, history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
+    fun nonCooperativeCanceledAdmissionCannotAllocateOrEvictTimingHistory() = kotlinx.coroutines.runBlocking {
+        for (cancelDuringPolicy in listOf(true, false)) {
+            val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumCohorts = 1)
+            repeat(3) { history.record("A", 6000L) }
+            val original = requireNotNull(history.forecast(history.begin("A")))
+            var keyReads = 0
+            val canceled = async {
+                val job = requireNotNull(coroutineContext[Job])
+                history.beginLocalExecution(true, {
+                    if (cancelDuringPolicy) job.cancel()
+                    true
+                }) {
+                    keyReads++
+                    if (!cancelDuringPolicy) job.cancel()
+                    "B"
+                }
+            }
+            org.junit.Assert.assertTrue(runCatching { canceled.await() }.exceptionOrNull() is kotlin.coroutines.cancellation.CancellationException)
+            assertEquals(if (cancelDuringPolicy) 0 else 1, keyReads)
+            assertEquals(IntelligenceLatencyEstimate(6000L, 6000L, 3), original.currentEstimate())
+            assertNull(history.estimate("B"))
+        }
+    }
+
+    @Test
+    fun nonCooperativeCanceledPrivacyReadCannotRetainForecast() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        val forecast = requireNotNull(history.forecast(admission))
+        val canceled = async {
+            val job = requireNotNull(coroutineContext[Job])
+            history.revalidatePrivacy(admission) {
+                job.cancel()
+                true
+            }
+        }
+        org.junit.Assert.assertTrue(runCatching { canceled.await() }.exceptionOrNull() is kotlin.coroutines.cancellation.CancellationException)
+        assertNull(forecast.currentEstimate())
+        assertNull(history.forecast(admission))
+        org.junit.Assert.assertFalse(WriterLatencyHint(forecast).compactInstantLookup())
+        history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 9000L)
+        assertEquals(IntelligenceLatencyEstimate(6000L, 6000L, 3), history.estimate("A"))
     }
 
     @Test

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Advisory range of observed completed runs, not a deadline, a promise, or an
@@ -104,7 +106,14 @@ internal class IntelligenceLatencyHistory(
     ): Admission? {
         if (!localExecutionOwned) return null
         return try {
-            if (allowed()) cohortKey()?.let(::beginWithFrozenForecast) else null
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            val permitted = allowed()
+            context.ensureActive()
+            if (!permitted) return null
+            val key = cohortKey()
+            context.ensureActive()
+            key?.let(::beginWithFrozenForecast)
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -155,7 +164,11 @@ internal class IntelligenceLatencyHistory(
         var permitted = false
         val active: Boolean
         try {
-            permitted = allowed()
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            val result = allowed()
+            context.ensureActive()
+            permitted = result
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
         } catch (_: Exception) {

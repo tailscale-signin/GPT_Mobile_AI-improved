@@ -253,6 +253,8 @@ def entry_from_options(options, existing=None):
         entry['workspace_integrations'] = copy.deepcopy(options.get('workspace_integrations', {}))
     if options.get('workspace_hooks') or 'workspace_hooks' in entry:
         entry['workspace_hooks'] = copy.deepcopy(options.get('workspace_hooks', {}))
+    if 'compound_acceptance' in options:
+        entry['compound_acceptance'] = options['compound_acceptance']
     if options.get('remote_profile_checks') or 'remote_profile_checks' in entry:
         entry['remote_profile_checks'] = options.get('remote_profile_checks', False)
     if options.get('workspace_terminal') or 'workspace_terminal' in entry:

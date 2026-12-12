@@ -27,6 +27,95 @@ def configuration_status():
     return 'configured_not_verified' if path and Path(path).is_file() else 'missing'
 
 
+def clause_key(text):
+    # Preserve case and spacing in the arguments (including repository paths).
+    verb, separator, tail = text.strip().partition(' ')
+    return verb.casefold() + separator + tail
+
+
+def compose_acceptance(intent, templates, objective):
+    """Resolve the complete literal task or leave its acceptance unselected.
+
+    Combined objectives are separate from whole-objective aliases. A host must
+    enable composition, and each positive directive needs one unique producer
+    contract. Retain source IDs, never synthesize passing evidence or grants.
+    """
+    from v14.engineering_intent import rejection
+    index = {}
+    for template in templates:
+        for term in {clause_key(text) for text in template['objectives']}:
+            index.setdefault(term, []).append(template['requirements'])
+    provenance = {'schema': 'gateway.clause-acceptance.v1', 'source_sha256': intent['source_sha256'],
+                  'bindings': [], 'restrictions': [], 'unresolved': [], 'complete': False}
+    requirements = {}
+    origins = {}
+
+    def unresolved(row, reason):
+        provenance['unresolved'].append({'clause_id': row['id'], 'reason': reason})
+
+    raw = objective.encode('utf-16-le')
+    clauses = intent['clauses']
+    references = 0
+    for pos, row in enumerate(clauses):
+        # The intent compiler splits a numbered list marker at the period.
+        if (row['kind'] == 'UNINTERPRETED' and re.fullmatch(r'[1-9][0-9]{0,2}\.', row['text'])
+                and pos + 1 < len(clauses) and clauses[pos + 1]['kind'] == 'REQUEST'):
+            span, following = row['source_span'], clauses[pos + 1]['source_span']
+            separator = raw[span['end_exclusive'] * 2:following['start'] * 2].decode('utf-16-le')
+            if separator and not separator.strip(' \t'):
+                continue
+        if row['kind'] == 'PROHIBITION':
+            provenance['restrictions'].append(row['id'])
+            continue
+        if row['kind'] != 'REQUEST' or row.get('negative') or row.get('context_span'):
+            unresolved(row, 'NEEDS_EXPLICIT_CONTRACT')
+            continue
+        text = re.sub(r'^(?:[-*]|[0-9]+[)])\s+', '', row['text'])
+        key = clause_key(text)
+        matches = index.get(key, [])
+        if len(matches) != 1:
+            unresolved(row, 'AMBIGUOUS_TEMPLATE' if matches else 'NO_TEMPLATE')
+            continue
+        selected = matches[0]
+        if not isinstance(selected, list) or not 1 <= len(selected) <= 256:
+            unresolved(row, 'INVALID_TEMPLATE')
+            continue
+        ids = [item.get('id') for item in selected if isinstance(item, dict)]
+        if (len(ids) != len(selected) or not all(isinstance(i, str) for i in ids)
+                or len(set(ids)) != len(ids) or any(origins.get(i, key) != key for i in ids)):
+            unresolved(row, 'REQUIREMENT_ID_COLLISION')
+            continue
+        references += len(ids)
+        if references > 256:
+            unresolved(row, 'TOO_MANY_BINDINGS')
+            continue
+        operations = {operation['operation'] for operation in row['operations']}
+        has_changes = any(criterion_type(item) == 'SOURCE_CHANGE' for item in selected)
+        if (not operations or not operations <= {'SOURCE_CHANGE', 'VERIFY'}
+                or ('SOURCE_CHANGE' in operations) != has_changes):
+            unresolved(row, 'OPERATION_MISMATCH')
+            continue
+        targets = {path for operation in row['operations'] if operation['target']['kind'] == 'PATH'
+                   for path in operation['target']['values']}
+        covered = {path for item in selected if criterion_type(item) == 'SOURCE_CHANGE' for path in item.get('paths', [])}
+        if not targets <= covered:
+            unresolved(row, 'TARGET_MISMATCH')
+            continue
+        if any(criterion_type(item) == 'SOURCE_CHANGE' and rejection(intent, 'SOURCE_CHANGE',
+                {'kind': 'PATH', 'values': item.get('paths', [])}) for item in selected):
+            unresolved(row, 'RESTRICTED_TARGET')
+            continue
+        for item in selected:
+            requirements[item['id']] = item
+            origins[item['id']] = key
+        provenance['bindings'].append({'clause_id': row['id'], 'source_span': row['source_span'],
+                                       'requirement_ids': ids})
+    if (intent['analysis_complete'] and not intent['contradictions'] and requirements
+            and not provenance['unresolved'] and len(provenance['bindings']) + len(provenance['restrictions']) >= 2):
+        return list(requirements.values()), provenance
+    return [], provenance
+
+
 def preflight(request, *, runner=None):
     from v14.engineering import validate_request
     runner = runner or run_bounded
@@ -105,6 +194,15 @@ def preflight(request, *, runner=None):
                 result['acceptance_source'] = 'HOST_OBJECTIVE_TEMPLATE'
             except (ValueError, TypeError, KeyError):
                 valid = False
+        elif valid and not matches and policy.get('compound_acceptance') is True:
+            try:
+                proposed, projection = compose_acceptance(result['intent_contract'], templates, request['objective'])
+                result['clause_acceptance'] = projection
+                if proposed:
+                    result['acceptance'] = validate_request(dict(request, acceptance=proposed))['acceptance']
+                    result['acceptance_source'] = 'HOST_CLAUSE_TEMPLATES'
+            except (KeyError, TypeError, ValueError):
+                valid = False
         if not valid or not result['acceptance'] or len(matches) > 1:
             block('acceptance', 'ACCEPTANCE_CONTRACT_REQUIRED',
                   'This objective has no unambiguous testable acceptance contract. Supply explicit requirements or configure one matching host objective template.', 'DEFINE_ACCEPTANCE_REQUIREMENTS')
@@ -139,6 +237,9 @@ def preflight(request, *, runner=None):
         if (item['requirement_id'], item['type'], item['name'], item['phase']) in selected_producers]
     if not any(item['dependency'] == 'acceptance' for item in result['blockers']):
         result['checks']['acceptance'] = 'ready'
+    if 'clause_acceptance' in result:
+        result['clause_acceptance']['complete'] = bool(normalized) and not any(
+            item['dependency'] in ('acceptance', 'ci_checks') for item in result['blockers'])
     head = request.get('source_sha', '')
     if not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head):
         block('source_revision', 'SOURCE_REVISION_REQUIRED', 'Pin the exact source commit before implementation admission.', 'REFRESH_SOURCE_REVISION')

@@ -281,6 +281,8 @@ def load_policy(repository, *, policy_path=None):
 
 
 def validate_policy_entry(policy, *, allow_unprepared_image=False):
+    if type(policy.get('compound_acceptance', False)) is not bool:
+        raise ValueError('Compound acceptance requires an explicit boolean host setting')
     if type(policy.get('remote_profile_checks', False)) is not bool:
         raise ValueError('The host must explicitly enable checks requested by paired profiles')
     mirror = Path(policy['mirror']).resolve()

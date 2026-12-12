@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d063da3b82ae0ff48c46ab625a7e35ba0e6ee8951784415b24b625301cfe0c3a",
+  "source_digest": "fa542a2e1be4ebb8a00667f81375708e19d33361d3d59aa3b991ac946e25eaec",
   "file_count": 3816,
-  "indexed_line_count": 675635,
+  "indexed_line_count": 675740,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 353,
-      "indexed_line_count": 129716
+      "indexed_line_count": 129821
     },
     {
       "id": "authentication_service",
@@ -24737,8 +24737,8 @@
       "path": "gateway/desktop/repository_validation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-      "indexed_lines": 551
+      "sha256": "93fbd3892f611d71ca764704f5120ee1adb1e873f462284289b2b791c95f71c4",
+      "indexed_lines": 553
     },
     {
       "path": "gateway/desktop/repository_validation_panel.py",
@@ -25591,8 +25591,8 @@
       "path": "gateway/v14/engineering_preflight.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0298ec0ae6269232d2e8a5e4db7467dd14b19620125c29283b0500c577133d42",
-      "indexed_lines": 189
+      "sha256": "caad918185a5faa444ace495932aa57c62dd0b267e20d7e1f15a939789f415e2",
+      "indexed_lines": 290
     },
     {
       "path": "gateway/v14/engineering_recovery.py",
@@ -25682,8 +25682,8 @@
       "path": "gateway/v14/engineering_validation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "85cb50dd6912c3eb42a8b23fc556cdfc2fc533b1e047eba8b3eb57b8168cadbf",
-      "indexed_lines": 640
+      "sha256": "ec8cdfcdd0b2ebe333108ad4a83bcfd66e218a660e6811aba0603783c3de1a36",
+      "indexed_lines": 642
     },
     {
       "path": "gateway/v14/engineering_validation_resources.py",

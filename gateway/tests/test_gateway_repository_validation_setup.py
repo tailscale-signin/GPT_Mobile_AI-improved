@@ -49,6 +49,19 @@ class ManagedValidationTests(unittest.TestCase):
         save_policy_path(self.root, str(external))
         return external
 
+    def test_compound_acceptance_flag_requires_explicit_enablement_and_supports_rollback(self):
+        current = setup.entry_from_options(self.options)
+        self.assertNotIn('compound_acceptance', current)
+        enabled = setup.entry_from_options(dict(self.options, compound_acceptance=True), current)
+        self.assertIs(True, enabled['compound_acceptance'])
+        self.assertIs(True, setup.entry_from_options(self.options, enabled)['compound_acceptance'])
+        disabled = setup.entry_from_options(dict(self.options, compound_acceptance=False), enabled)
+        self.assertIs(False, disabled['compound_acceptance'])
+        self.assertIs(True, enabled['compound_acceptance'])
+        for ambiguous in (1, None, 'true'):
+            with self.assertRaisesRegex(ValueError, 'explicit boolean'):
+                setup.entry_from_options(dict(self.options, compound_acceptance=ambiguous), enabled)
+
     def test_optional_workspace_tools_roundtrip_exact_host_permissions(self):
         options = copy.deepcopy(self.options)
         options['workspace_integrations'] = {'context7': {'enabled': True, 'allow_remote': True,

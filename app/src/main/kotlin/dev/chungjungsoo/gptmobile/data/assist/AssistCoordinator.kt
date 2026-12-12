@@ -97,6 +97,11 @@ internal class AssistCoordinator(
     private suspend fun publish(task: AssistTaskState) = status(task.copy(sequence = sequence.incrementAndGet(), profileUid = policy.profileUid, physicalAttempts = attempts.get()))
 
     private suspend fun reduceShared(result: AgentToolResult, authority: String, optionalAllowanceMillis: Long): AgentToolResult {
+        // Queue admission can occur after the original optional window closed.
+        if (!optionalAdmissionOpen()) {
+            publish(AssistTaskState(taskId = UUID.randomUUID().toString(), admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
+            return result
+        }
         if (turnId.isBlank() || result.assistMetadata.isNotEmpty()) return reduceOnce(result, authority)
         val source = ToolResultEnvelope.element(result.retainedContent ?: result.content)
         val fingerprint = runtimeFingerprint()
@@ -111,6 +116,11 @@ internal class AssistCoordinator(
         )
         val subscription = AssistTaskState(taskId = subscriber.id, sharedWorkId = key, subscriberId = subscriber.id, sourceSnapshot = researchHash(source.toString()), runtimeFingerprint = fingerprint)
         publish(subscription.copy(execution = AssistExecution.QUEUED, reason = "SHARED_PRODUCER_SUBSCRIBED"))
+        // A suspended receipt must not start or join optional work after expiry.
+        if (!optionalAdmissionOpen()) {
+            publish(subscription.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
+            return result
+        }
         var subscriberTimedOut = false
         val shared = try {
             val requested = policy.validated()

@@ -459,6 +459,58 @@ class AssistCoordinatorTest {
     }
 
     @Test
+    fun expiredSharedSubscriptionDoesNotCreateOrJoinOptionalProducer() = runBlocking {
+        var open = true
+        var expireAtSubscription = true
+        var fingerprints = 0
+        var readinessCalls = 0
+        var generationCalls = 0
+        val states = mutableListOf<AssistTaskState>()
+        val assist = AssistCoordinator(
+            "goal",
+            {
+                readinessCalls++
+                true
+            },
+            {
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                generationCalls++
+                "[0]"
+            },
+            {},
+            turnId = java.util.UUID.randomUUID().toString(),
+            runtimeFingerprint = {
+                fingerprints++
+                "stable-runtime"
+            },
+            status = {
+                states += it
+                if (expireAtSubscription && it.reason == "SHARED_PRODUCER_SUBSCRIBED") open = false
+            },
+            optionalAdmissionOpen = { open }
+        )
+        val wrapped = assist.bind(tool(), "same-authority")
+        val expired = wrapped.execute("expired", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), expired.content)
+        assertTrue(expired.assistMetadata.isEmpty())
+        assertEquals(1, fingerprints)
+        assertEquals(0, readinessCalls)
+        assertEquals(0, generationCalls)
+        assertEquals(2, states.size)
+        assertEquals(states.first().subscriberId, states.last().subscriberId)
+        assertEquals(AssistExecution.SKIPPED, states.last().execution)
+        assertEquals("OPTIONAL_EFFORT_WINDOW_EXPIRED", states.last().reason)
+        assertEquals(0, states.last().physicalAttempts)
+
+        open = true
+        expireAtSubscription = false
+        val admitted = wrapped.execute("admitted", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), admitted.content)
+        assertTrue(admitted.assistMetadata.isNotEmpty())
+        assertEquals(1, generationCalls)
+    }
+
+    @Test
     fun cacheReadinessCannotPublishOptionalReuseAfterWindowCloses() = runBlocking {
         var open = true
         var expireDuringReadiness = false

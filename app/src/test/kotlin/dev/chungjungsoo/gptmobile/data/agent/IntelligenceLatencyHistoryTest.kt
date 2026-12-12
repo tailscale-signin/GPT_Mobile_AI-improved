@@ -524,6 +524,27 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun localExecutionForecastCannotBorrowSamplesArrivingAfterAdmission() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumSamples = 6)
+        repeat(2) { history.record("A", 6000L) }
+        val insufficient = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        history.record("A", 6000L)
+        assertNull(history.forecast(insufficient))
+        val frozen = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        history.record("A", 6000L)
+        val original = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val forecast = requireNotNull(history.forecast(frozen))
+        assertEquals(original, forecast.currentEstimate())
+        org.junit.Assert.assertSame(forecast, history.forecast(frozen))
+        val widened = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        history.record("A", 7000L)
+        assertNull(history.forecast(widened))
+        assertNull(forecast.currentEstimate())
+        val fresh = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 5), history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

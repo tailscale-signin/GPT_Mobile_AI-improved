@@ -103,13 +103,18 @@ internal class IntelligenceLatencyHistory(
     ): Admission? {
         if (!localExecutionOwned) return null
         return try {
-            if (allowed()) cohortKey()?.let(::begin) else null
+            if (allowed()) cohortKey()?.let(::beginWithFrozenForecast) else null
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
         }
     }
+
+    /** Freeze the first forecast decision atomically at actual local execution admission. */
+    @Synchronized
+    private fun beginWithFrozenForecast(key: String): Admission =
+        begin(key).also { forecast(it) }
 
     /** Immediate observation; executions spanning time must retain their original admission. */
     @Synchronized

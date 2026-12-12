@@ -761,7 +761,10 @@
             "A02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "terminal-task-secure-removal"
+          ],
+          "implementation_scope": "The local-supervisor HTTP entry point can explicitly remove one exact terminal, unleased and operation-reconciled engineering task with owner, Gateway and revision fences. It removes task, evidence, artifact, catalog and exact conversation projections, preserves unrelated shared turns, restores append-only guards, retains hash-only retry identity, compacts SQLite and truncates WAL. Generation and Copilot deletion, scheduled retention, backup revocation, raw SQLite page sanitization and physical storage-media erasure remain unimplemented or unqualified."
         }
       ]
     },
@@ -17772,6 +17775,22 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-profile-check-requests-2026-12-12/host-receipt-v3.json",
         "sha256": "988e12d7cfa8d5f158f044862681f520d458a7bf591267904cad047a32270822"
+      }
+    },
+    "terminal-task-secure-removal": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_queue_controls.py",
+      "case": "test_local_supervisor_securely_removes_only_exact_reconciled_terminal_engineering_task",
+      "scope": "The production local-supervisor HTTP entry point refuses active, stale and unreconciled engineering tasks; an exact confirmed terminal target loses its task, evidence, artifacts, catalog and conversation projections while retaining a hash-only retry receipt. Shared unrelated turns survive. SQLite logical cleanup and WAL truncation are observed; raw media and backup erasure are explicitly outside this case.",
+      "sha256": {
+        "gateway/v14/retained_work_control.py": "6a2fda75fdbb5efb16afbec6a7740843c0ccc4478679f6111452f9ab5bf576b2",
+        "gateway/v14/control_settings.py": "163eaca5d84735c64b6ddfe8a27a2afeb1b7e0443fa49a6a3f92799b78423a6e",
+        "gateway/tests/test_gateway_queue_controls.py": "0084e409b02b19e11a1015421c9e896e2b82f0b36a41bad1d23e4d5448ac9a72",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-terminal-task-removal-2026-12-12/host-receipt-v1.json",
+        "sha256": "9281b9ac20b707083aaad294388b6000d7ff0054ae526263f4d6eb2fe0d86143"
       }
     }
   },

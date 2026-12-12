@@ -214,7 +214,8 @@ public final class PocketForcedAlignmentNativeIntegration {
             wordInterval(complete, fixture.target, words - 1)[0] - 1);
         if (initial > limit) return;
         String audioDigest = digest(fixture.path);
-        for (int cut = initial; cut <= limit; cut += step) {
+        int regular = initial;
+        for (int cut = initial; cut <= limit;) {
             Wave partial = new Wave(Arrays.copyOf(fixture.wave.samples, cut), fixture.wave.rate);
             PocketForcedAlignment.Result result = model.alignPrefix(partial.samples, partial.rate,
                 known.tokens, known.owners, 0, false);
@@ -244,6 +245,15 @@ public final class PocketForcedAlignmentNativeIntegration {
             if (result.status.equals("ALIGNED")) return;
             require(result.status.equals("PREFIX_PENDING") || result.status.equals("TEXT_MISMATCH"),
                 "Unexpected live prefix failure: " + result.status);
+            // The synchronous probe is idle after every result. Match the
+            // capture's bounded off-cycle retry without skipping a regular crop.
+            int retry = regular + step / 2;
+            if (cut == regular && result.status.equals("TEXT_MISMATCH") && retry <= 2 * fixture.wave.rate) {
+                cut = retry;
+            } else {
+                regular += step;
+                cut = regular;
+            }
         }
         throw new AssertionError("No stable complete word before the final known word or six-second limit");
     }

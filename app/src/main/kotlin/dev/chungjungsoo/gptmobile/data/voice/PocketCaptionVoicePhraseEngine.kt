@@ -151,7 +151,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                                 )
                             }
                             if (!current.completed(result.copy(cues = cues), elapsed, completeSource)) return@completed
-                            if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status)
+                            if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status, window)
                             checkAttempt(ticket)
                             if (window.openPrefix && cues.isEmpty()) return@completed
                             replayPhrase?.remember(cues, window.startFrame, window.samples)

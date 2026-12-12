@@ -40,6 +40,8 @@ internal class PocketCaptionCapture(
     private var producerClosed = false
     private var prefixRequests = 0
     private var lastPrefixFrame = 0L
+
+    @Volatile private var rejectedPrefixEnd = -1L
     private var lastPrefix: PrefixIdentity? = null
 
     /** Acoustic evidence advances the source anchor; recopying a bounded prefix never runs inference. */
@@ -76,7 +78,10 @@ internal class PocketCaptionCapture(
         }
     }
 
-    fun rejected(status: PocketCaptionStatus) {
+    fun rejected(status: PocketCaptionStatus, window: PocketCaptionWindow? = null) {
+        if (status == PocketCaptionStatus.ACOUSTIC_REJECTION && window?.openPrefix == true && !window.finalSource) {
+            rejectedPrefixEnd = window.endFrame
+        }
         if (status in setOf(PocketCaptionStatus.DISABLED, PocketCaptionStatus.PACK_UNAVAILABLE, PocketCaptionStatus.UNSUPPORTED_LANGUAGE)) return
         recovering.set(true)
     }
@@ -141,8 +146,27 @@ internal class PocketCaptionCapture(
     /** A whole-source anchor and real PCM are sufficient; SDK word estimates are optional. */
     private fun drainPrefix(force: Boolean = false) {
         val publish = submitPrefix ?: return
-        if (closed || sourceTruncated || frames <= 0 || !force && frames - lastPrefixFrame < PocketCaptionPolicy.PREFIX_STEP_FRAMES) return
+        if (closed || sourceTruncated || frames <= 0) return
         val anchor = accepted.get()
+        // An idle worker may inspect one intermediate crop after an acoustic
+        // rejection. Never delay the next regular poll, reuse the rejected
+        // samples alone, or advance a word without a new acoustic observation.
+        val intermediate = !force && frames - lastPrefixFrame < PocketCaptionPolicy.PREFIX_STEP_FRAMES
+        val endFrame = if (intermediate) {
+            val retryEnd = lastPrefixFrame + PocketCaptionPolicy.PREFIX_RETRY_FRAMES
+            if (anchor != null ||
+                prefixRequests != 0 ||
+                rejectedPrefixEnd != lastPrefixFrame ||
+                lastPrefix?.endFrame != lastPrefixFrame ||
+                retryEnd > frames ||
+                retryEnd > PocketCaptionPolicy.PREFIX_RETRY_LIMIT
+            ) {
+                return
+            }
+            retryEnd
+        } else {
+            frames
+        }
         if (anchor != null) words.headMap(anchor.sourceEndByte).clear()
         val sourceStart = anchor?.sourceStartByte ?: 0
         val startFrame = ((anchor?.startFrame ?: 0) - acousticContextFrames).coerceAtLeast(0)
@@ -177,12 +201,12 @@ internal class PocketCaptionCapture(
                     source.size() - endByte <= SOURCE_CONTEXT_BYTES &&
                     text(endByte, source.size())?.isBlank() == true
                 )
-        val identity = PrefixIdentity(startByte, endByte, startFrame, frames, finalSource)
+        val identity = PrefixIdentity(startByte, endByte, startFrame, endFrame, finalSource)
         if (identity == lastPrefix) return
-        val count = (frames - startFrame).toInt()
+        val count = (endFrame - startFrame).toInt()
         val owned = copyPcm(startFrame, count)
         lastPrefix = identity
-        lastPrefixFrame = frames
+        if (!intermediate) lastPrefixFrame = endFrame
         prefixRequests++
         try {
             publish(

@@ -508,6 +508,54 @@ def semantic_qualification_projection(evidence):
     }
 
 
+def provider_cache_projection(sample):
+    """Bind provider cache measurements, not configured cache policy or storage IDs."""
+    rounds = sample.get("rounds") or []
+    def project(receipts):
+        if not isinstance(receipts, list):
+            return receipts
+        return [{key: row.get(key) for key in ("invocationIdHash", "cachedPromptTokens", "phase")}
+                if isinstance(row, dict) else row for row in receipts]
+    return {"reportedCachedPromptTokens": sample.get("reportedCachedPromptTokens"),
+            "cacheRegime": sample.get("cacheRegime"),
+            "roundCacheObservations": [project(row.get("cacheObservations")) if isinstance(row, dict) else row
+                                       for row in rounds] if isinstance(rounds, list) else rounds}
+
+
+def provider_cache_observation(sample):
+    """Unknown is not uncached; contradictory final receipts cannot qualify timing."""
+    projection = provider_cache_projection(sample)
+    counts, finals = [], {}
+    summary = projection["reportedCachedPromptTokens"]
+    if summary is not None:
+        counts.append(summary)
+    rounds = projection["roundCacheObservations"]
+    if not isinstance(rounds, list):
+        return "contradictory"
+    for receipts in rounds:
+        if receipts is None:
+            continue
+        if not isinstance(receipts, list):
+            return "contradictory"
+        for receipt in receipts:
+            if not isinstance(receipt, dict):
+                return "contradictory"
+            count, phase, invocation = (receipt.get(key) for key in
+                                        ("cachedPromptTokens", "phase", "invocationIdHash"))
+            if (type(count) is not int or not 0 <= count <= 2**31 - 1
+                    or not isinstance(phase, str) or not phase.strip()
+                    or invocation is not None and not isinstance(invocation, str)):
+                return "contradictory"
+            if phase == "FINAL":
+                counts.append(count)
+                if invocation and invocation.strip() and finals.setdefault(invocation, count) != count:
+                    return "contradictory"
+    if any(type(count) is not int or not 0 <= count <= 2**31 - 1 for count in counts):
+        return "contradictory"
+    states = {"cached" if count else "uncached" for count in counts}
+    return "mixed" if len(states) > 1 else next(iter(states), "unknown")
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -541,6 +589,9 @@ def inspect_run(run, targets):
         for f in fixtures)
     if not valid:
         return {"evidence": None}
+    if run.get("local") is False and any(
+            provider_cache_observation(by_id[f["id"]]) == "contradictory" for f in measured):
+        checks["providerCacheEvidence"] = None
     if mode == "DIAGNOSTIC" or policy == ASSISTED:
         strict = targets.get("strictSuccess") or {}
         passed = sum(by_id[f["id"]].get("outcome") == "PASSED" for f in measured)
@@ -654,6 +705,7 @@ def sample_qualification_projection(sample):
         receipt = sample.get(group) or {}
         projection[group] = {key: receipt.get(key) for key in keys}
     projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
+    projection["providerCache"] = provider_cache_projection(sample)
     # Call-ID/ordinal and relevance attribution must not change in a completed
     # snapshot, even if the summed successful-call count remains the same.
     call_fields = ("callIdHash", "ordinal", "round", "disposition",
@@ -709,8 +761,15 @@ def repeat_observation(run):
     def measured_median(field):
         values = [sample.get(field) for sample in samples]
         return median(values) if all(type(value) is int and value >= 0 for value in values) else None
+    def cache_observation(sample):
+        if run.get("local") is True:
+            return "not_applicable"
+        if run.get("local") is not False:
+            return "unknown"
+        return provider_cache_observation(sample)
+
     def qualified_timing(sample, field):
-        if (sample.get("outcome") != "PASSED"
+        if (sample.get("outcome") != "PASSED" or cache_observation(sample) == "contradictory"
                 or sample.get("category") == "speed" and not qualified_speed_evidence(sample)):
             return None
         value = sample.get(field)
@@ -719,6 +778,7 @@ def repeat_observation(run):
     return {"outcomes": {sample["testId"]: sample["outcome"] for sample in samples},
             "medianEndToEndMs": measured_median("endToEndDurationMs"),
             "medianAdmissionWaitMs": measured_median("admissionWaitMs"),
+            "caseProviderCache": {sample["testId"]: cache_observation(sample) for sample in samples},
             "caseTimings": {sample["testId"]: {
                 field: qualified_timing(sample, field)
                 for field in ("endToEndDurationMs", "admissionWaitMs")} for sample in samples}}
@@ -736,6 +796,14 @@ def repeated_case_timing(members, case, field):
     return {"plannedRepeats": len(values), "sampleCount": len(known),
             "medianMs": median(known) if complete else None,
             "p95Ms": known[(95 * len(known) + 99) // 100 - 1] if complete and len(known) >= 3 else None}
+
+
+def repeated_provider_cache(members, case):
+    """Describe retained provider observations separately from descriptive timing."""
+    observations = {run_id: member["caseProviderCache"][case] for run_id, member in members.items()}
+    states = set(observations.values())
+    return {"observations": observations,
+            "sameObservedRegime": len(states) == 1 and states <= {"cached", "uncached"}}
 
 
 def matched_reliability(rows, exclusions=None):
@@ -772,6 +840,7 @@ def matched_reliability(rows, exclusions=None):
         result.append({"runIds": sorted(members), "policy": policy, "caseCount": len(first),
                        "alwaysPassedCount": len(stable_pass), "unstableCases": unstable,
                        "strictRepeatPassRate": len(stable_pass) / len(first),
+                       "caseProviderCache": {case: repeated_provider_cache(members, case) for case in sorted(first)},
                        "caseRepeatTimings": {case: {
                            field: repeated_case_timing(members, case, field)
                            for field in ("endToEndDurationMs", "admissionWaitMs")} for case in sorted(first)}})
@@ -863,6 +932,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v2",
+            "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

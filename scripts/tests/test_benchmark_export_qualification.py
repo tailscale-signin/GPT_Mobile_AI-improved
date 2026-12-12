@@ -122,6 +122,77 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [changed])
 
+    def test_provider_cache_observation_distinguishes_unknown_mixed_and_conflicting_receipts(self):
+        def receipt(count, invocation="a", phase="FINAL"):
+            return dict(cachedPromptTokens=count, invocationIdHash=invocation, phase=phase)
+
+        def sample(*receipts, **fields):
+            return dict(rounds=[dict(cacheObservations=list(receipts))], **fields)
+
+        for evidence, expected in (
+                ({}, "unknown"), ({"cacheRegime": "provider_reported_uncached"}, "unknown"),
+                ({"reportedCachedPromptTokens": 0}, "uncached"),
+                ({"reportedCachedPromptTokens": 9}, "cached"),
+                ({"reportedCachedPromptTokens": True}, "contradictory"),
+                ({"reportedCachedPromptTokens": -1}, "contradictory"),
+                ({"reportedCachedPromptTokens": 2**31}, "contradictory"),
+                (sample(receipt(0, phase="PARTIAL")), "unknown"),
+                (sample(receipt(0)), "uncached"), (sample(receipt(1)), "cached"),
+                (sample(receipt(0), receipt(1, "b")), "mixed"),
+                (sample(receipt(1), receipt(2)), "contradictory"),
+                (sample(receipt(1), receipt(1)), "cached"),
+                (sample(receipt(0, phase="PARTIAL"), receipt(1)), "cached"),
+                (sample(receipt(-1, phase="PARTIAL")), "contradictory"),
+                (sample(None), "contradictory"),
+                (sample(receipt(1, invocation=1)), "contradictory"),
+                (sample(receipt(1, phase=None)), "contradictory"),
+                ({"rounds": [{"cacheObservations": {}}]}, "contradictory"),
+                (sample(receipt(1), reportedCachedPromptTokens=0), "mixed")):
+            with self.subTest(evidence=evidence):
+                self.assertEqual(expected, qualification.provider_cache_observation(evidence))
+
+    def test_completed_export_binds_provider_cache_and_rejects_conflicting_final_receipts(self):
+        reports = copy.deepcopy(self.three)
+        sample = reports[1]["runs"][0]["samples"][-1]
+        sample["rounds"][0]["cacheObservations"] = [
+            dict(invocationIdHash="cache-invocation", cachedPromptTokens=0, phase="FINAL")]
+        self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(reports[1])
+        changed_sample = changed["runs"][0]["samples"][-1]
+        changed_sample["rounds"][0]["cacheObservations"][0]["storageRef"] = "local"
+        self.assertEqual("MET", self.qualify(reports + [changed])["benchmarkTargetStatus"])
+        changed_sample["rounds"][0]["cacheObservations"][0]["cachedPromptTokens"] = 1
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+        changed_sample["rounds"][0]["cacheObservations"].append(
+            dict(invocationIdHash="cache-invocation", cachedPromptTokens=0, phase="FINAL"))
+        result = self.qualify([reports[0], changed, reports[2]])
+        self.assertIsNone(result["runs"]["n"]["checks"]["providerCacheEvidence"])
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_repeat_provider_cache_observations_do_not_infer_comparable_cache_from_missing_counts(self):
+        reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
+        first = reports[1]["runs"][0]["samples"][-1]
+        second = reports[-1]["runs"][0]["samples"][-1]
+        first.update(endToEndDurationMs=100, reportedCachedPromptTokens=0)
+        second.update(endToEndDurationMs=200)
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertEqual(dict(observations={"n": "uncached", "r2": "unknown"}, sameObservedRegime=False),
+                         cohort["caseProviderCache"]["speed"])
+        self.assertEqual(150, cohort["caseRepeatTimings"]["speed"]["endToEndDurationMs"]["medianMs"])
+        second["reportedCachedPromptTokens"] = 0
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertTrue(cohort["caseProviderCache"]["speed"]["sameObservedRegime"])
+        second["reportedCachedPromptTokens"] = 3
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertFalse(cohort["caseProviderCache"]["speed"]["sameObservedRegime"])
+        second["reportedCachedPromptTokens"] = -1
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertEqual("contradictory", cohort["caseProviderCache"]["speed"]["observations"]["r2"])
+        self.assertIsNone(cohort["caseRepeatTimings"]["speed"]["endToEndDurationMs"]["medianMs"])
+
+
     def test_suite19_qualifies_its_explicit_fixture_without_regrading_legacy_runs(self):
         current = copy.deepcopy(self.three)
         for report in current:

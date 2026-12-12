@@ -32,7 +32,7 @@
     },
     "backup": {
       "source": "gateway/v14/engineering_backup.py",
-      "test_suite": "gateway/tests/test_gateway_engineering_retention.py"
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_memory.py"
     },
     "batch": {
       "source": "gateway/v14/engineering_batch_plan.py",
@@ -5306,8 +5306,12 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "incremental-encrypted-backup",
+            "incremental-backup-integrity"
+          ],
+          "implementation_scope": "The offline backup entry point creates an authenticated AES-GCM page delta against one exact authenticated full snapshot, binds base and target sizes and SHA-256 digests, requires the same Gateway key and installation identity, reconstructs into a private temporary file, and restores only into a new directory. This is one-level local incremental backup; chained deltas, cloud transport, device qualification and remote outcome verification are not claimed."
         },
         {
           "id": "AM08",
@@ -8950,6 +8954,28 @@
         "gateway/tests/test_gateway_workspace_intelligence.py": "c298878b9053d2685b290f8df0ac33a289c53837a36a7d6e3c21e39a36288f70",
         "gateway/v14/workspace_task_plan.py": "ef634bbda958e6a62f9b8abe17d3077b743847196f4f2e2a23c6264fe1dbc596",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d"
+      }
+    },
+    "incremental-encrypted-backup": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_incremental_encrypted_backup_reconstructs_exact_changed_snapshot",
+      "scope": "The production offline backup entry point encrypts only changed one-mebibyte regions against an exact authenticated full base, remains smaller than the seeded full snapshot, authenticates exact base and target digests, verifies without changing inputs, and restores the baseline plus new encrypted evidence through the normal store entry points.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "41b34c7456739bc28b5cf7ab09925c7247f564bd759f2d81c47cd9f55b132813",
+        "gateway/v14/engineering_backup.py": "f98cef973ff1b42d3e978445f9952a5bbbfaed396f1f9fff92b3257df36288e7",
+        "gateway/v14/engineering_archive_stream.py": "98c02d8e0cce68f2c2879140de4936cd12e51da253eeed8fdd8eb2d42cb5303a"
+      }
+    },
+    "incremental-backup-integrity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_memory.py",
+      "case": "test_incremental_backup_rejects_wrong_base_password_tampering_and_existing_restore",
+      "scope": "Production verification and restore reject a different authenticated base, wrong password, modified delta, and an existing restore destination without exposing a partial restored directory.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_memory.py": "41b34c7456739bc28b5cf7ab09925c7247f564bd759f2d81c47cd9f55b132813",
+        "gateway/v14/engineering_backup.py": "f98cef973ff1b42d3e978445f9952a5bbbfaed396f1f9fff92b3257df36288e7",
+        "gateway/v14/engineering_archive_stream.py": "98c02d8e0cce68f2c2879140de4936cd12e51da253eeed8fdd8eb2d42cb5303a"
       }
     }
   },

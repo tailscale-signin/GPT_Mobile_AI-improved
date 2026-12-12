@@ -66,10 +66,11 @@ def derive(password, salt):
     return Scrypt(salt=salt, length=32, n=32768, r=8, p=1).derive(password.encode())
 
 
-def backup(database, destination, password):
-    """Stream a complete snapshot to authenticated frames without serializing the DB in RAM."""
-    from v14.engineering_archive_stream import MAX_DATABASE_BYTES, write_archive
-    database, destination = Path(database).absolute(), Path(destination)
+@contextmanager
+def _database_snapshot(database):
+    """Yield an integrity-checked immutable snapshot and its Gateway key."""
+    from v14.engineering_archive_stream import MAX_DATABASE_BYTES
+    database = Path(database).absolute()
     if not database.is_file() or database.is_symlink():
         raise ValueError('Select an existing gateway database')
     with tempfile.TemporaryDirectory(prefix='.engineering-snapshot-', dir=database.parent) as staging:
@@ -89,7 +90,44 @@ def backup(database, destination, password):
             if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                 raise ValueError('Database integrity check failed')
             snapshot.commit()
-        write_archive(snapshot_path, destination, key, password, derive)
+        yield snapshot_path, key
+
+
+def backup(database, destination, password):
+    """Stream a complete snapshot to authenticated frames without serializing the DB in RAM."""
+    from v14.engineering_archive_stream import write_archive
+    with _database_snapshot(database) as (snapshot_path, key):
+        write_archive(snapshot_path, Path(destination), key, password, derive)
+
+
+def _installation_identity(database):
+    with closing(sqlite3.connect(Path(database).as_uri() + '?mode=ro', uri=True)) as db:
+        if 'gateway_installation' not in {
+                row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+            return None
+        row = db.execute("SELECT value FROM gateway_installation WHERE key='gateway_id'").fetchone()
+        return row[0] if row else None
+
+
+def incremental_backup(database, base_archive, destination, password):
+    """Write an authenticated encrypted page delta against one exact full backup."""
+    from v14.engineering_archive_stream import write_incremental_archive
+    with verified_snapshot(base_archive, password) as (base_path, base_key, base_receipt):
+        with _database_snapshot(database) as (target_path, target_key):
+            if not hmac.compare_digest(base_key, target_key):
+                raise ValueError('Incremental backup base does not belong to this Gateway')
+            base_identity, target_identity = (_installation_identity(path) for path in (base_path, target_path))
+            if not base_identity or base_identity != target_identity:
+                raise ValueError('Incremental backup installation identity does not match this Gateway')
+            delta = write_incremental_archive(base_path, target_path, Path(destination), target_key,
+                                              password, derive)
+    return {
+        'schema': 'gateway.engineering-incremental-backup.v1',
+        'archive_authenticated': True, 'encrypted': True,
+        'base_format_version': base_receipt['format_version'], **delta,
+        'remote_outcomes_verified': False,
+        'scope': 'AUTHENTICATED_OFFLINE_INCREMENTAL_SNAPSHOT_ONLY'
+    }
 
 
 @contextmanager
@@ -117,6 +155,28 @@ def verified_snapshot(archive, password):
         receipt = _snapshot_receipt_path(path)
         receipt['format_version'] = 2 if magic == MAGIC else 1
         yield path, key, receipt
+
+
+@contextmanager
+def verified_incremental_snapshot(base_archive, delta_archive, password):
+    """Yield the authenticated target reconstructed from an exact full base and page delta."""
+    from v14.engineering_archive_stream import apply_incremental_archive
+    delta_archive = Path(delta_archive)
+    if not delta_archive.is_file() or delta_archive.is_symlink():
+        raise ValueError('Select an existing regular incremental backup file')
+    with verified_snapshot(base_archive, password) as (base_path, base_key, base_receipt):
+        with tempfile.TemporaryDirectory(prefix='.engineering-incremental-verified-') as staging:
+            target = Path(staging) / 'snapshot.db'
+            with delta_archive.open('rb') as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise ValueError('Select an existing regular incremental backup file')
+                key, delta = apply_incremental_archive(base_path, stream, target, password, derive)
+            if not hmac.compare_digest(base_key, key):
+                raise ValueError('Incremental backup key does not match its authenticated base')
+            receipt = _snapshot_receipt_path(target)
+            receipt.update(format_version=3, incremental=True,
+                           base_format_version=base_receipt['format_version'], **delta)
+            yield target, key, receipt
 
 
 def _read_archive(archive, password):
@@ -180,6 +240,12 @@ def verify(archive, password):
         return receipt
 
 
+def verify_incremental(base_archive, delta_archive, password):
+    """Read-only verification of an exact full-base plus incremental target."""
+    with verified_incremental_snapshot(base_archive, delta_archive, password) as (_path, _key, receipt):
+        return receipt
+
+
 def register_history_archive(archive, database, password):
     """Credit exact terminal snapshots without deleting or relocating any records.
 
@@ -238,51 +304,75 @@ def register_history_archive(archive, database, password):
             lock.release()
 
 
-def restore(archive, directory, password):
+def _install_snapshot(snapshot_path, key, directory):
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise ValueError('Restore requires a new destination directory and a stopped gateway')
     from v14.engineering_archive_stream import sync_directory
-    with verified_snapshot(archive, password) as (snapshot_path, key, _receipt):
-        # DB and key become visible together only after authentication and both fsyncs.
-        with tempfile.TemporaryDirectory(prefix='.engineering-restore-', dir=directory.parent) as staging:
-            target = Path(staging) / 'jobs.db'
-            descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(descriptor, 'wb') as output, snapshot_path.open('rb') as source:
-                shutil.copyfileobj(source, output, 1024 * 1024)
-                output.flush()
-                os.fsync(output.fileno())
-            descriptor = os.open(Path(staging) / 'jobs.engineering.key', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(descriptor, 'wb') as output:
-                output.write(key)
-                output.flush()
-                os.fsync(output.fileno())
-            sync_directory(staging)
-            os.rename(staging, directory)
-            sync_directory(directory.parent)
+    # DB and key become visible together only after authentication and both fsyncs.
+    with tempfile.TemporaryDirectory(prefix='.engineering-restore-', dir=directory.parent) as staging:
+        target = Path(staging) / 'jobs.db'
+        descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, 'wb') as output, Path(snapshot_path).open('rb') as source:
+            shutil.copyfileobj(source, output, 1024 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+        descriptor = os.open(Path(staging) / 'jobs.engineering.key', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, 'wb') as output:
+            output.write(key)
+            output.flush()
+            os.fsync(output.fileno())
+        sync_directory(staging)
+        os.rename(staging, directory)
+        sync_directory(directory.parent)
     return directory / 'jobs.db'
+
+
+def restore(archive, directory, password):
+    with verified_snapshot(archive, password) as (snapshot_path, key, _receipt):
+        return _install_snapshot(snapshot_path, key, directory)
+
+
+def restore_incremental(base_archive, delta_archive, directory, password):
+    with verified_incremental_snapshot(base_archive, delta_archive, password) as (snapshot_path, key, _receipt):
+        return _install_snapshot(snapshot_path, key, directory)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('backup', 'verify', 'register', 'compact', 'restore'))
+    parser.add_argument('action', choices=('backup', 'incremental-backup', 'verify',
+                                           'verify-incremental', 'register', 'compact',
+                                           'restore', 'restore-incremental'))
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path, nargs='?')
+    parser.add_argument('--base', type=Path,
+                        help='Exact authenticated full backup used by an incremental action')
     args = parser.parse_args()
-    if (args.action == 'verify') != (args.destination is None):
-        parser.error('verify takes only an archive; backup, register, compact and restore require a destination')
+    verify_action = args.action in ('verify', 'verify-incremental')
+    incremental_action = args.action in ('incremental-backup', 'verify-incremental', 'restore-incremental')
+    if verify_action != (args.destination is None):
+        parser.error('verify actions take only an archive; other actions require a destination')
+    if incremental_action != (args.base is not None):
+        parser.error('incremental actions require --base; other actions do not accept it')
     password = getpass.getpass('Backup password: ')
-    if args.action == 'backup':
+    if args.action in ('backup', 'incremental-backup'):
         if password != getpass.getpass('Confirm backup password: '):
             raise ValueError('Passwords did not match')
-        backup(args.source, args.destination, password)
+        if args.action == 'backup':
+            backup(args.source, args.destination, password)
+        else:
+            print(json.dumps(incremental_backup(args.source, args.base, args.destination, password), indent=2))
     elif args.action == 'verify':
         print(json.dumps(verify(args.source, password), indent=2))
+    elif args.action == 'verify-incremental':
+        print(json.dumps(verify_incremental(args.base, args.source, password), indent=2))
     elif args.action == 'compact':
         from v14.engineering_cold_history import compact
         print(json.dumps(compact(args.source, args.destination, password), indent=2))
     elif args.action == 'register':
         print(json.dumps(register_history_archive(args.source, args.destination, password), indent=2))
+    elif args.action == 'restore-incremental':
+        restore_incremental(args.base, args.source, args.destination, password)
     else:
         restore(args.source, args.destination, password)
 

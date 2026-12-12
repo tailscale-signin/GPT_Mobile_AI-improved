@@ -18,7 +18,9 @@ from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_memory import EngineeringMemory, embedding_configuration, hybrid_history_order, requirements
 from v14.evidence import EvidenceLedger, canonical
-from v14.engineering_backup import backup, restore, verify, register_history_archive, history_capacity
+from v14.engineering_backup import (backup, incremental_backup, restore, restore_incremental,
+                                    verify, verify_incremental, register_history_archive,
+                                    history_capacity)
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 
 
@@ -282,6 +284,72 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertEqual(1, len(self.memory.recall(self.job, 'source')['records']))
         with self.assertRaises(ValueError):
             restore(archive, self.root / 'restored', 'long private password')
+
+    def test_incremental_encrypted_backup_reconstructs_exact_changed_snapshot(self):
+        self.memory.remember(self.job, 'code', {'content': 'baseline sensitive source'})
+        self.store.tx(lambda db: (db.execute('CREATE TABLE incremental_padding(value BLOB NOT NULL)'),
+                                  db.execute('INSERT INTO incremental_padding VALUES(zeroblob(?))',
+                                             (4 * 1024 * 1024,))))
+        base = self.root / 'base.enc'
+        backup(self.database, base, 'long private password')
+        self.memory.remember(self.job, 'decision', {'content': 'incremental private decision'})
+        evidence = EvidenceLedger(self.store).append(self.job, 'api', {'result': {'count': 19}})
+        delta = self.root / 'changes.enc'
+        report = incremental_backup(self.database, base, delta, 'long private password')
+        self.assertEqual('gateway.engineering-incremental-backup.v1', report['schema'])
+        self.assertGreater(report['total_chunks'], 3)
+        self.assertGreater(report['changed_chunks'], 0)
+        self.assertLess(report['changed_chunks'], report['total_chunks'])
+        self.assertLess(delta.stat().st_size, base.stat().st_size)
+        self.assertNotIn(b'baseline sensitive source', delta.read_bytes())
+        self.assertNotIn(b'incremental private decision', delta.read_bytes())
+
+        before_database, before_base, before_delta = (path.read_bytes() for path in
+                                                       (self.database, base, delta))
+        receipt = verify_incremental(base, delta, 'long private password')
+        self.assertEqual(3, receipt['format_version'])
+        self.assertTrue(receipt['incremental'])
+        self.assertTrue(receipt['archive_authenticated'])
+        self.assertEqual(report['target_database_sha256'], receipt['database_sha256'])
+        self.assertEqual(1, receipt['record_counts']['engineering_evidence'])
+        self.assertFalse(receipt['remote_outcomes_verified'])
+        self.assertEqual((before_database, before_base, before_delta),
+                         (self.database.read_bytes(), base.read_bytes(), delta.read_bytes()))
+
+        recovered = restore_incremental(base, delta, self.root / 'incremental-restored',
+                                        'long private password')
+        self.runtime._durable_connect = lambda: sqlite3.connect(recovered)
+        self.assertEqual(19, EvidenceLedger(self.store).read('job', evidence['receipt_id'])['payload']['result']['count'])
+        recalled = EngineeringMemory(self.store, self.runtime).recall(self.job, 'private')
+        self.assertEqual(2, len(recalled['records']))
+
+    def test_incremental_backup_rejects_wrong_base_password_tampering_and_existing_restore(self):
+        self.memory.remember(self.job, 'code', {'content': 'baseline'})
+        base = self.root / 'base.enc'
+        backup(self.database, base, 'long private password')
+        self.memory.remember(self.job, 'decision', {'content': 'changed'})
+        delta = self.root / 'changes.enc'
+        incremental_backup(self.database, base, delta, 'long private password')
+        later_base = self.root / 'later.enc'
+        backup(self.database, later_base, 'long private password')
+        with self.assertRaisesRegex(ValueError, 'base or bounds'):
+            verify_incremental(later_base, delta, 'long private password')
+        with self.assertRaises(InvalidTag):
+            verify_incremental(base, delta, 'wrong private password')
+        damaged = self.root / 'damaged-delta.enc'
+        raw = delta.read_bytes()
+        damaged.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+        with self.assertRaises(InvalidTag):
+            verify_incremental(base, damaged, 'long private password')
+        occupied = self.root / 'occupied'
+        occupied.mkdir()
+        with self.assertRaisesRegex(ValueError, 'new destination'):
+            restore_incremental(base, delta, occupied, 'long private password')
+        self.assertEqual([], list(occupied.iterdir()))
+        with self.assertRaises(InvalidTag):
+            restore_incremental(base, damaged, self.root / 'not-restored',
+                                'long private password')
+        self.assertFalse((self.root / 'not-restored').exists())
 
     def test_streaming_disk_bound_is_checked_before_copy_and_creates_no_archive(self):
         self.memory.remember(self.job, 'code', {'content': 'private'})

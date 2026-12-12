@@ -601,11 +601,16 @@
         57,
         63
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
     },
     {
       "id": 39,
@@ -642,11 +647,16 @@
         66,
         70
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
     },
     {
       "id": 42,
@@ -684,13 +694,16 @@
       ],
       "status": "CODE_PENDING_QUALIFICATION",
       "productionSources": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
       ],
       "regressionTests": [
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
     },
     {
       "id": 45,
@@ -705,16 +718,19 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
     },
     {
       "id": 46,
@@ -974,7 +990,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
       ],
       "regressionTests": [
         "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
@@ -983,10 +1000,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
     }
   ],
   "release": {

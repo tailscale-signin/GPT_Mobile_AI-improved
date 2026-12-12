@@ -81,8 +81,18 @@ internal fun BenchmarkSchemaCompatibility.matches(probe: BenchmarkReadinessProbe
     probe.passed &&
         probe.state == "TERMINAL" &&
         probe.structuredOutputMode == mode &&
-        probe.sample?.setupExecutionRetired(local) == true &&
+        probe.sample?.positiveSetupSchemaObservation(local) == true &&
         if (local) nativeKey != null && probe.compatibilityKey == nativeKey else probe.sample?.setupSchemaFormat() == adapterFormat
+
+/** A retained pass flag cannot override contradictory sample-level evidence. */
+private fun BenchmarkSample.positiveSetupSchemaObservation(local: Boolean): Boolean =
+    outcome == BenchmarkOutcome.PASSED &&
+        !answerTruncated &&
+        !dispositionOnly &&
+        validation?.gradePassed != false &&
+        failure == null &&
+        failureCategory == null &&
+        setupExecutionRetired(local)
 
 internal fun BenchmarkSample.setupExecutionRetired(local: Boolean): Boolean =
     requestDispatched == true &&
@@ -119,7 +129,17 @@ internal fun benchmarkQuickRetestSource(
 ): BenchmarkQuickRetestSource? {
     val binding = current.readinessBinding ?: return null
     if (current.mode != BenchmarkMode.STANDARD || current.setupMode != BenchmarkSetupMode.QUICK_RETEST || current.targetedRetestOfRunId != null) return null
-    val source = history.filter { run ->
+    // Identical copies do not establish independent observations. Conflicting
+    // copies of a relevant run cannot be resolved by choosing either copy.
+    val relevantRunIds = history.asSequence()
+        .filter { it.profileUid == current.profileUid }
+        .map { it.id }
+        .toSet()
+    if (relevantRunIds.any { it.isBlank() }) return null
+    val relevantHistory = history.filter { it.id in relevantRunIds }.groupBy { it.id }
+    if (relevantHistory.values.any { copies -> copies.any { it != copies.first() } }) return null
+    val uniqueHistory = relevantHistory.values.map { it.first() }
+    val source = uniqueHistory.filter { run ->
         run.id != current.id &&
             run.profileUid == current.profileUid &&
             run.provider == current.provider &&
@@ -151,7 +171,7 @@ internal fun benchmarkQuickRetestSource(
     if (benchmarkReadinessExecutionConflict(sourceExecutions)) return null
     // Distinct fixture labels and intervening runs must not conceal shared execution.
     val retainedIdentities = sourceExecutions.flatMap { it.setupExecutionIdentities() }.toMutableSet()
-    val intervening = history.filter { run ->
+    val intervening = uniqueHistory.filter { run ->
         run.id != current.id &&
             run.id != source.id &&
             run.profileUid == source.profileUid &&
@@ -172,6 +192,7 @@ internal fun benchmarkQuickRetestSource(
     if (source.startedAt < 0 ||
         receipt.startedAt < 0 ||
         captured < maxOf(source.startedAt, receipt.startedAt) ||
+        source.endedAt?.let { it < captured || it > now } == true ||
         now < captured ||
         captured > Long.MAX_VALUE - BENCHMARK_SETUP_REUSE_MAX_AGE_MS
     ) {
@@ -181,7 +202,7 @@ internal fun benchmarkQuickRetestSource(
     val observed = source.observedSetupIdentity()
     if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
     // A failed canary/schema or an unretired newer run invalidates the older observation.
-    if (history.any { run ->
+    if (uniqueHistory.any { run ->
             run.id != current.id &&
                 run.id != source.id &&
                 run.profileUid == source.profileUid &&
@@ -201,13 +222,18 @@ internal fun benchmarkQuickRetestSource(
         val digest = benchmarkHash(schema)
         val mode = receipt.schemaModes[digest] ?: return null
         val probes = receipt.probes.filter { it.schemaDigest == digest && it.structuredOutputMode == mode }
-        if (probes.size != 3 || probes.map { it.id }.distinct().size != 3 || probes.any { !it.passed || it.state != "TERMINAL" || it.sample?.setupExecutionRetired(current.local) != true }) return null
+        if (probes.size != 3 ||
+            probes.map { it.id }.distinct().size != 3 ||
+            probes.any { !it.passed || it.state != "TERMINAL" || it.sample?.positiveSetupSchemaObservation(current.local) != true }
+        ) {
+            return null
+        }
         val keys = probes.map { it.compatibilityKey }.distinct()
         val formats = probes.map { it.sample?.setupSchemaFormat() }.distinct()
         if (current.local) {
             if (keys.size != 1 || keys.single().isNullOrBlank() || probes.any { it.sample?.runtimeCleanup?.safeForSuccessor != true }) return null
         } else {
-            if (formats.size != 1 || formats.single().isNullOrEmpty() || probes.any { it.sample?.cleanupReceipt != "not_required" }) return null
+            if (formats.size != 1 || formats.single().isNullOrEmpty() || probes.any { it.sample?.let { sample -> benchmarkRemoteStructuredMode(sample, digest) } != mode }) return null
         }
         schemas[digest] = BenchmarkSchemaCompatibility(mode, keys.singleOrNull(), formats.singleOrNull().orEmpty())
     }

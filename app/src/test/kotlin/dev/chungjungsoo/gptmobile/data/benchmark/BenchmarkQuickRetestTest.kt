@@ -210,6 +210,55 @@ class BenchmarkQuickRetestTest {
         changed.forEach { assertNull(benchmarkQuickRetestSource(listOf(old.copy(readiness = receipt.copy(probes = listOf(it) + receipt.probes.drop(1)))), current(), plan, 300)) }
     }
 
+    @Test fun retainedSchemaPassRequiresConsistentSampleAndWireContract() {
+        val original = source()
+        val receipt = requireNotNull(original.readiness)
+        val changed = listOf<(BenchmarkSample) -> BenchmarkSample>(
+            { it.copy(outcome = BenchmarkOutcome.FAILED) },
+            { it.copy(answerTruncated = true) },
+            { it.copy(dispositionOnly = true) },
+            { it.copy(validation = BenchmarkValidationResult(plan.single().validatorVersion, gradePassed = false)) },
+            { it.copy(failureCategory = "STRUCTURED_OUTPUT_MALFORMED") },
+            { it.copy(adapterRequestSettings = format + ("responseSchemaDigest" to benchmarkHash("different-schema"))) },
+            { it.copy(adapterRequestSettings = format + ("responseFormatMode" to "JSON_OBJECT")) }
+        )
+        for (mutate in changed) {
+            val contradicted = original.copy(
+                readiness = receipt.copy(probes = receipt.probes.map { it.copy(sample = mutate(requireNotNull(it.sample))) })
+            )
+            assertNull(benchmarkQuickRetestSource(listOf(contradicted), current(), plan, 300))
+        }
+        val proof = retained()
+        val first = receipt.probes.first()
+        val sample = requireNotNull(first.sample)
+        assertTrue(proof.schemas.getValue(digest).matches(first, false))
+        assertFalse(proof.schemas.getValue(digest).matches(first.copy(sample = sample.copy(answerTruncated = true)), false))
+        assertFalse(proof.schemas.getValue(digest).matches(first.copy(sample = sample.copy(outcome = BenchmarkOutcome.FAILED)), false))
+    }
+
+    @Test fun conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse() {
+        val original = source()
+        val next = current()
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, original), next, plan, 300))
+        for (conflict in listOf(
+            original.copy(canceled = true),
+            original.copy(profileUid = "another-profile"),
+            original.copy(readinessBinding = "another-binding")
+        )) {
+            assertNull(benchmarkQuickRetestSource(listOf(original, conflict), next, plan, 300))
+            assertNull(benchmarkQuickRetestSource(listOf(conflict, original), next, plan, 300))
+        }
+        val unrelated = original.copy(id = "unrelated", profileUid = "another-profile")
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, unrelated, unrelated.copy(canceled = true)), next, plan, 300))
+        val prior = next.copy(id = "prior", finished = true)
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, prior, prior), next, plan, 300))
+        assertNull(benchmarkQuickRetestSource(listOf(original, prior, prior.copy(canceled = true)), next, plan, 300))
+        assertNull(benchmarkQuickRetestSource(listOf(original.copy(id = "")), next, plan, 300))
+        assertNull(benchmarkQuickRetestSource(listOf(original.copy(endedAt = 199)), next, plan, 300))
+        assertNull(benchmarkQuickRetestSource(listOf(original.copy(endedAt = 301)), next, plan, 300))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original.copy(endedAt = 200)), next, plan, 300))
+    }
+
     @Test fun distinctProbeLabelsCannotReuseTheSameObservedExecution() {
         val original = source()
         val receipt = requireNotNull(original.readiness)

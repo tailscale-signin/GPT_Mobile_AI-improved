@@ -2008,10 +2008,11 @@
             "graph-index-artifact-receipts",
             "anonymous-graph-request-retries",
             "profile-check-request-receipts",
+            "profile-check-request-receipt-fences",
             "synchronous-graph-request-receipts",
             "synchronous-graph-request-lease-fence"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID; catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -17867,6 +17868,20 @@
       "execution_receipt": {
         "path": "docs/architecture/qualification/gateway-20-sync-graph-lease-48cebb57.json",
         "sha256": "d2bd8d2c0a9954e9d69ca94039e96a6f8ba8c8ac9c23dfcdaa067cfbe43cc3b3"
+      }
+    },
+    "profile-check-request-receipt-fences": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_profile_checks.py",
+      "case": "test_physical_receipt_rejects_duplicate_or_missing_admission",
+      "scope": "The production profile-check observer uses the real paired owner and stable request identity. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed without an invented engineering job identity. Live GitHub and unrelated non-job adapters remain outside this host receipt.",
+      "sha256": {
+        "gateway/v14/profile_checks.py": "754c6e1861527c9fedac31c7007277e420633c587c6f66ac6e581eb8bde417ec",
+        "gateway/tests/test_gateway_profile_checks.py": "77468dea1174cb8e8ae5fb9b42e71502bce3a5916a13f08ad81e78cfb2ddc08f"
+      },
+      "execution_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-profile-check-receipt-fences-9645e931.json",
+        "sha256": "0ccca16c50ef59c800a63041e1b394bcdc52e6e98ffc1f562ff832a3922a8717"
       }
     }
   },

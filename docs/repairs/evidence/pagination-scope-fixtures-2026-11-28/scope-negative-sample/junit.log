@@ -1,0 +1,26 @@
+JUnit version 4.13.2
+.E.E........E
+Time: 0.205
+There were 3 failures:
+1) interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError: Test all GitHub tools as a smoke test
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(GitHubCommitPaginationRecoveryTest.kt:215)
+2) commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError: Test all GitHub tools as a smoke test expected:<"BOUNDED_SMOKE_SAMPLE"> but was:<"COMPLETE_INVENTORY_REQUESTED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(GitHubCommitPaginationRecoveryTest.kt:129)
+3) historicalAndExplicitSamplesRetainTheirAcceptedScope(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest.historicalAndExplicitSamplesRetainTheirAcceptedScope(GitHubChecklistScopeTest.kt:15)
+
+FAILURES!!!
+Tests run: 10,  Failures: 3

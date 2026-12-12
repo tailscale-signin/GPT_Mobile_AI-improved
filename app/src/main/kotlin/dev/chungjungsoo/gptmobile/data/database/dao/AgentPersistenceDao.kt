@@ -42,10 +42,10 @@ interface AgentPersistenceDao :
     @Insert
     suspend fun insertCombinedFinalMessage(row: dev.chungjungsoo.gptmobile.data.database.entity.CombinedFinalMessage)
 
-    @Query("SELECT w.* FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId WHERE r.status IN ('WAITING_PROVIDER_LIMIT', 'QUEUED', 'RUNNING')")
+    @Query("SELECT w.* FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId WHERE r.status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'QUEUED', 'RUNNING')")
     suspend fun providerWaits(): List<dev.chungjungsoo.gptmobile.data.agent.ProviderWait>
 
-    @Query("SELECT w.runId, w.fence, w.retryAt, NULL AS scheduledRetryAt FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.chat_id = :chatId AND r.status = 'WAITING_PROVIDER_LIMIT' AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence ORDER BY w.runId")
+    @Query("SELECT w.runId, w.fence, w.retryAt, NULL AS scheduledRetryAt, CASE WHEN r.status = 'WAITING_MEMORY' THEN 'LOCAL_MEMORY' ELSE 'PROVIDER' END AS kind FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.chat_id = :chatId AND r.status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY') AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence ORDER BY w.runId")
     fun observeProviderWaitDeadlines(chatId: Int): Flow<List<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline>>
 
     @Query("SELECT * FROM provider_waits WHERE runId IN (:runIds) ORDER BY runId")
@@ -76,6 +76,37 @@ interface AgentPersistenceDao :
         }
         if (markRunningProviderWaiting(row.runId, row.fence) != 1) return false
         saveProviderWait(row)
+        return true
+    }
+
+    @Query("UPDATE agent_runs SET status = 'WAITING_MEMORY', terminal_error = NULL WHERE run_id = :runId AND ownership_fence = :fence AND status = 'RUNNING' AND gateway_job_id IS NULL AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
+    suspend fun markRunningMemoryWaiting(runId: String, fence: Long): Int
+
+    @Transaction
+    suspend fun deferRunningMemory(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait): Boolean {
+        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
+        require(saved.version == 2 && saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && saved.decision == null)
+        require(row.scope == dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId && saved.localMemory?.valid(System.currentTimeMillis()) == true)
+        if (markRunningMemoryWaiting(row.runId, row.fence) != 1) return false
+        saveProviderWait(row)
+        return true
+    }
+
+    @Transaction
+    suspend fun blockCurrentMemoryWait(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait, details: kotlinx.serialization.json.JsonObject): Boolean {
+        if (rawProviderWait(row.runId) != row) return false
+        val run = rawRecoveryRun(row.runId) ?: return false
+        val message = rawRecoveryMessage(run.assistantMessageId) ?: return false
+        if (run.status !in setOf("WAITING_MEMORY", "WAITING_PROVIDER_LIMIT", "QUEUED") || run.ownershipFence != row.fence || message.currentRunId != row.runId || message.ownershipFence != row.fence) return false
+        val codec = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+        val saved = runCatching { codec.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull()
+        if (run.status != "WAITING_MEMORY" && saved?.mode != dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && !row.scope.startsWith(dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) return false
+        updateRunStatus(row.runId, "BLOCKED", run.startedAt, System.currentTimeMillis() / 1000, "LOCAL_MEMORY_RESUME_BLOCKED")
+        if (saved == null) return true
+        saveProviderWait(row.copy(checkpoint = codec.encodeToString(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint.serializer(), saved.copy(recoveryFailure = details))))
         return true
     }
 
@@ -157,7 +188,7 @@ interface AgentPersistenceDao :
         return true
     }
 
-    @Query("UPDATE agent_runs SET status = 'QUEUED' WHERE run_id = :runId AND ownership_fence = :fence AND status = 'WAITING_PROVIDER_LIMIT' AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
+    @Query("UPDATE agent_runs SET status = 'QUEUED' WHERE run_id = :runId AND ownership_fence = :fence AND status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
     suspend fun claimProviderWait(runId: String, fence: Long): Int
 
     @Transaction
@@ -167,7 +198,9 @@ interface AgentPersistenceDao :
         val run = recoveryRun(expected.runId) ?: return false
         val message = recoveryMessage(run.assistantMessageId) ?: return false
         if (run.ownershipFence != expected.fence || message.currentRunId != run.runId || message.ownershipFence != expected.fence) return false
-        if (run.status == "WAITING_PROVIDER_LIMIT") {
+        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint)
+        val waitingStatus = if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY) "WAITING_MEMORY" else "WAITING_PROVIDER_LIMIT"
+        if (run.status == waitingStatus) {
             if (claimProviderWait(run.runId, expected.fence) != 1) return false
         } else if (run.status != "QUEUED") {
             return false
@@ -218,7 +251,7 @@ interface AgentPersistenceDao :
         val saved = codec.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
         if (saved.resumeClaimId != claimId) return null
         val released = row.copy(checkpoint = codec.encodeToString(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint.serializer(), saved.copy(resumeClaimId = null, resumeOwnerId = null, resumeClaimedAtMillis = null, waitStartedAtMillis = System.currentTimeMillis())))
-        updateRunStatus(runId, "WAITING_PROVIDER_LIMIT", run.startedAt, null, null)
+        updateRunStatus(runId, if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY) "WAITING_MEMORY" else "WAITING_PROVIDER_LIMIT", run.startedAt, null, null)
         saveProviderWait(released)
         return released
     }
@@ -293,6 +326,17 @@ interface AgentPersistenceDao :
             revisions = saved.revisions.map { revision -> revision.copy(timeline = retainedTimeline(revision.content, revision.timeline)) }
         )
         if (next != saved) rawUpdateMessage(raw.copy(timeline = next.timeline, revisions = next.revisions))
+    }
+
+    /** Terminal playback metadata shares the original message's privacy and deletion lifetime. */
+    @Transaction
+    suspend fun recordVoicePlayback(receipt: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt): Boolean {
+        val raw = rawRecoveryMessage(receipt.owner.messageId) ?: return false
+        if (raw.chatId != receipt.owner.chatId || getChatRoom(raw.chatId) == null) return false
+        val saved = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, raw.decodedArchiveText())
+        val next = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.append(saved, receipt) ?: return false
+        if (next != saved) rawUpdateMessage(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(next, raw))
+        return true
     }
 
     @Transaction
@@ -386,8 +430,38 @@ interface AgentPersistenceDao :
     @Query("SELECT * FROM tool_events WHERE run_id IN (:runIds) ORDER BY run_id, sequence")
     suspend fun rawGetToolEvents(runIds: List<String>): List<ToolEvent>
 
-    @Query("SELECT tool_name AS toolName, status, COUNT(*) AS count FROM tool_events WHERE run_id IN (:runIds) AND (is_error = 1 OR status IN ('FAILED', 'CANCELED')) GROUP BY tool_name, status ORDER BY count DESC, tool_name LIMIT 32")
-    suspend fun sessionAuditToolFailures(runIds: List<String>): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolFailure>
+    // One additional group preserves the first 32 real failures when the legacy
+    // github_decide/FAILED group contains only bound user waits.
+    @Query("SELECT tool_name AS toolName, status, COUNT(*) AS count FROM tool_events WHERE run_id IN (:runIds) AND status != 'WAITING_FOR_USER' AND (is_error = 1 OR status IN ('FAILED', 'CANCELED')) GROUP BY tool_name, status ORDER BY count DESC, tool_name LIMIT 33")
+    suspend fun rawSessionAuditToolFailures(runIds: List<String>): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolFailure>
+
+    @Query("SELECT event_id FROM tool_events WHERE run_id IN (:runIds) AND tool_name = 'github_decide' AND model_tool_name = 'github_decide' AND status = 'FAILED' AND is_error = 1 AND result_type = 'CHECKPOINT_V1' AND (:afterEventId IS NULL OR event_id > :afterEventId) ORDER BY event_id LIMIT 32")
+    suspend fun sessionAuditLegacyChoiceFailureIds(runIds: List<String>, afterEventId: String?): List<String>
+
+    @Transaction
+    suspend fun sessionAuditToolFailures(runIds: List<String>): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolFailure> {
+        val failures = rawSessionAuditToolFailures(runIds)
+        val choices = failures.singleOrNull { it.toolName == "github_decide" && it.status == "FAILED" }
+            ?: return failures.take(32)
+        var waiting = 0
+        var afterEventId: String? = null
+        do {
+            // Only candidate identities are paged. Decode one scoped receipt at a
+            // time through the existing archive-aware read; never load all logs.
+            val ids = sessionAuditLegacyChoiceFailureIds(runIds, afterEventId)
+            for (id in ids) {
+                val event = getToolEventById(id) ?: continue
+                if (event.runId in runIds && event.status == "FAILED" && dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint.waitingForUserChoice(event)) waiting++
+            }
+            afterEventId = ids.lastOrNull() ?: break
+        } while (ids.size == 32)
+        return failures.map { failure ->
+            if (failure == choices) failure.copy(count = (failure.count - waiting).coerceAtLeast(0)) else failure
+        }.filter { it.count > 0 }.sortedWith(compareByDescending<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolFailure> { it.count }.thenBy { it.toolName }).take(32)
+    }
+
+    @Query("SELECT tool_name AS toolName, COUNT(*) AS count FROM tool_events WHERE run_id = :runId GROUP BY tool_name ORDER BY count DESC, tool_name")
+    suspend fun sessionAuditToolCounts(runId: String): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolCount>
 
     @Query("SELECT * FROM tool_events WHERE run_id = :runId ORDER BY sequence")
     suspend fun rawGetToolEventsForRun(runId: String): List<ToolEvent>
@@ -426,7 +500,10 @@ interface AgentPersistenceDao :
             error = :error
         WHERE event_id = :eventId
             AND call_id = :callId
-            AND status IN ('PENDING', 'RUNNING')
+            AND (status IN ('PENDING', 'RUNNING') OR
+                (:expectedWaitingResult IS NOT NULL AND result = :expectedWaitingResult
+                 AND status IN ('WAITING_FOR_USER', 'FAILED')
+                 AND tool_name = 'github_decide' AND model_tool_name = 'github_decide'))
         """
     )
     suspend fun finishToolEvent(
@@ -437,7 +514,8 @@ interface AgentPersistenceDao :
         status: String,
         isError: Boolean,
         completedAt: Long,
-        error: String?
+        error: String?,
+        expectedWaitingResult: String? = null
     ): Int
 
     @Query("UPDATE tool_events SET status = 'CANCELED', completed_at = :completedAt WHERE run_id = :runId AND status IN ('PENDING', 'RUNNING')")
@@ -546,7 +624,7 @@ interface AgentPersistenceDao :
         val timeline = current.timeline.filterNot { it.type == dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT } +
             dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT, content = text)
         val replacement = current.copy(content = text, timeline = timeline, ownershipFence = nextFence, revisions = listOfNotNull(previous) + current.revisions, activeRevisionIndex = ACTIVE_REVISION_LATEST)
-        updateMessage(replacement)
+        updateMessage(replacement, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previous != null })
         return replacement
     }
 
@@ -600,7 +678,7 @@ interface AgentPersistenceDao :
             activeRevisionIndex = ACTIVE_REVISION_LATEST,
             createdAt = now
         )
-        updateMessage(replaced)
+        updateMessage(replaced, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previous != null })
         preserveCombinedPrefix(replaced)
         return replaced
     }
@@ -703,7 +781,7 @@ interface AgentPersistenceDao :
                 activeRevisionIndex = current.revisions.size
             )
         }
-        updateMessage(restored)
+        updateMessage(restored, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.APPEND.takeIf { existing < 0 })
         return restored
     }
 
@@ -919,7 +997,7 @@ interface AgentPersistenceDao :
                     runError = terminalError
                 )
         )
-        updateMessage(restored)
+        updateMessage(restored, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { restored.revisions.size == message.revisions.size + 1 })
         publishReply(run, restored, terminalStatus, completedAt)
         updateRunStatus(runId, terminalStatus, run.startedAt, completedAt, terminalError)
         cancelActiveToolEvents(runId, completedAt)
@@ -1084,7 +1162,20 @@ interface AgentPersistenceDao :
                 val original = requireNotNull(rawRecoveryMessage(descriptor.sourceMessageId)) { "The queued continuation's original task is unavailable." }
                 val github = pending.details().tools.github
                 val typedContinuationMatches = if (ciContinuation == null) {
-                    dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(pending.text)
+                    val handoff = pending.details().gatewayHandoff
+                    if (handoff == null) {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(pending.text)
+                    } else {
+                        val owner = recoveryRun(handoff.runId)
+                        owner != null &&
+                            owner.chatId == pending.chatId &&
+                            owner.gatewayJobId == handoff.jobId &&
+                            owner.profileUid == handoff.profileUid &&
+                            owner.modelSnapshot == handoff.model &&
+                            owner.status != "CANCELED" &&
+                            request.runs.singleOrNull()?.let { it.profileUid == handoff.profileUid && it.modelSnapshot == handoff.model && it.providerSnapshot == owner.providerSnapshot } == true &&
+                            handoff.matchesRecovery(pending.text, descriptor)
+                    }
                 } else {
                     val watch = dev.chungjungsoo.gptmobile.data.github.GitHubCiWatchContinuation.decode(queuedGitHubCheckWatch(ciContinuation.watchId))
                     val prior = recoveryRun(descriptor.generationId)
@@ -1108,6 +1199,7 @@ interface AgentPersistenceDao :
                 ) { "The queued approval continuation no longer matches its original task." }
                 queuedRecovery = descriptor
                 if (ciContinuation != null) queuedRecoveryNotice = "Continuing the saved GitHub diagnosis after its watched checks finished."
+                if (pending.details().gatewayHandoff != null) queuedRecoveryNotice = "Returning the original Gateway task's saved tool results before starting the queued instruction."
             }
         }
         val pinnedRequestRoom = request.chatRoom.let { original ->
@@ -1348,7 +1440,7 @@ interface AgentPersistenceDao :
             require(accepted.parentRootBudgetId == selectedRoot && target.parentRootBudgetId == selectedRoot) { "The selected answer lineage changed." }
             require(accepted.context.rootBudgetId.isNotBlank() && accepted.context.rootBudgetId != selectedRoot && accepted.context.rootBudgetId != currentRoot) { "An answer revision requires a newly accepted turn." }
         }
-        require(rows.none { row -> row.currentRunId?.let { recoveryRun(it)?.status } in setOf("RUNNING", "QUEUED", "WAITING_PROVIDER_LIMIT") }) { "Stop all current contributors before regenerating." }
+        require(rows.none { row -> row.currentRunId?.let { recoveryRun(it)?.status } in setOf("RUNNING", "QUEUED", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY") }) { "Stop all current contributors before regenerating." }
         require(drafts.all { it.profileUid in room.activePlatform }) { "Combined participants changed before regeneration." }
         val selected = drafts.mapTo(hashSetOf()) { it.profileUid }
         rows.filter { it.platformType !in selected || it.id == finalId }.forEach { old ->
@@ -1358,7 +1450,8 @@ interface AgentPersistenceDao :
                     currentRunId = null, ownershipFence = Math.addExact(old.ownershipFence, 1L),
                     activeRevisionIndex = ACTIVE_REVISION_LATEST,
                     revisions = listOfNotNull(old.snapshotLatestAssistantRevision()) + old.revisions
-                )
+                ),
+                dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND
             )
         }
         val record = accepted.encode()
@@ -1411,7 +1504,7 @@ interface AgentPersistenceDao :
         }
         val current = requireNotNull(recoveryMessage(request.assistantMessage.id)) { "The answer slot was deleted." }
         val priorOwner = current.currentRunId?.let { recoveryRun(it) }
-        val activeWait = priorOwner?.takeIf { it.status in setOf("WAITING_PROVIDER_LIMIT", "QUEUED", "RUNNING") }
+        val activeWait = priorOwner?.takeIf { it.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED", "RUNNING") }
             ?.let { owner -> rawProviderWait(owner.runId)?.takeIf { it.fence == owner.ownershipFence && it.fence == current.ownershipFence } }
         check(activeWait == null || request.automaticAppendDecision != null) {
             "PROVIDER_WAIT_ALREADY_SCHEDULED: Saved work already owns this answer and will resume when the provider is eligible."
@@ -1425,11 +1518,29 @@ interface AgentPersistenceDao :
                     val expected = incoming.combined?.requested?.participantUids.orEmpty().filter { it in membership }.toSet()
                     val included = incoming.sources.map { it.platformUid }.toSet()
                     require(included.size == incoming.sources.size && included.all { it in expected }) { "COMBINED_MEMBERSHIP_CHANGED: Recheck the remaining input before dispatch." }
+                    val quorum = incoming.collectionQuorum
+                    if (quorum != null) {
+                        require(quorum.matches(requireNotNull(incoming.combined).requested, incoming.acceptedTools?.allToolsDisabled == true, expected, included)) { "COMBINED_QUORUM_CHANGED: Recheck the accepted collection scope before dispatch." }
+                        require(incoming.sources.all { it.completionStatus == "COMPLETED" && it.disposition != dev.chungjungsoo.gptmobile.data.database.entity.ContributionDisposition.USABLE_PARTIAL }) { "COMBINED_QUORUM_CHANGED: A majority requires completed usable replies." }
+                    }
                     val rows = rawGetMessages(current.chatId).filter { it.linkedMessageId == request.userMessage.id && it.platformType != null && it.id != combinedFinalMessage(current.chatId, request.userMessage.id)?.finalMessageId }
                     (expected - included).forEach { uid ->
                         val omitted = requireNotNull(rows.singleOrNull { it.platformType == uid }) { "A Combined contributor changed." }
                         val omittedRun = omitted.currentRunId?.let { recoveryRun(it) }
-                        require(omittedRun?.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal && omitted.currentRunId in incoming.acknowledgedFailureAttempts) { "COMBINED_FAILURE_DECISION_REQUIRED: A skipped contributor needs an acknowledgement for its current attempt." }
+                        if (quorum != null) {
+                            val acceptedTurn = omittedRun?.synthesisSnapshot?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(it) }
+                            require(
+                                quorum.matchesDeferred(uid, omitted.currentRunId, omittedRun?.status) &&
+                                    omittedRun?.profileUid == uid &&
+                                    omittedRun.chatId == current.chatId &&
+                                    omittedRun.userMessageId == request.userMessage.id &&
+                                    acceptedTurn?.context?.rootBudgetId == incoming.combined?.rootBudgetId &&
+                                    acceptedTurn?.context?.requested?.requestedPolicyDigest == incoming.combined?.requested?.requestedPolicyDigest &&
+                                    acceptedTurn?.tools?.allToolsDisabled == true
+                            ) { "COMBINED_QUORUM_CHANGED: A deferred contributor settled or changed; recheck its current attempt." }
+                        } else {
+                            require(omittedRun?.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal && omitted.currentRunId in incoming.acknowledgedFailureAttempts) { "COMBINED_FAILURE_DECISION_REQUIRED: A skipped contributor needs an acknowledgement for its current attempt." }
+                        }
                     }
                 }
                 val existing = synthesisRunsForTurn(current.chatId, request.userMessage.id).firstOrNull { run ->
@@ -1614,7 +1725,7 @@ interface AgentPersistenceDao :
         insertRun(run)
         // The normalized document writer must see the successor owner before it
         // externalizes the selected archived revision and its frozen sources.
-        updateMessage(assistantMessage)
+        updateMessage(assistantMessage, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previousRevision != null })
         automaticWait?.let { waiting ->
             val codec = kotlinx.serialization.json.Json {
                 ignoreUnknownKeys = true
@@ -1643,7 +1754,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return
         if (current.currentRunId != runId || current.ownershipFence != run.ownershipFence || assistantMessage.ownershipFence != run.ownershipFence) return
         if (!validCombinedPublication(run)) return
-        val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status)
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status))
         updateMessage(selected)
         publishReply(run, selected, status, completedAt ?: System.currentTimeMillis() / 1000)
         updateRunStatus(runId, status, startedAt, completedAt, terminalError)
@@ -1735,7 +1846,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         if (run.status != expectedRunStatus && !(expectedRunStatus == "RUNNING" && run.status == "QUEUED" && status != "COMPLETED")) return false
         val current = rawRecoveryMessage(run.assistantMessageId) ?: return false
-        if (current != expectedCurrent) return false
+        if (current != expectedCurrent && !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent)) return false
         if (current.ownershipFence != run.ownershipFence ||
             assistantMessage.ownershipFence != run.ownershipFence ||
             current.currentRunId != runId ||
@@ -1746,8 +1857,9 @@ interface AgentPersistenceDao :
             return false
         }
         if (!validCombinedPublication(run)) return false
-        val selected = assistantMessage
-        val persisted = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, selected) } ?: selected
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, assistantMessage)
+        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, assistantMessage) } ?: assistantMessage
+        val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
         preserveCombinedPrefix(persisted)
         rawUpdateMessage(persisted)
         publishReply(run, selected, status, completedAt)
@@ -1769,7 +1881,7 @@ interface AgentPersistenceDao :
         val expected = rawRecoveryMessage(message.id) ?: return false
         if (run.status != "RUNNING" || expected.currentRunId != runId || expected.ownershipFence != run.ownershipFence || message.ownershipFence != run.ownershipFence) return false
         val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText())
-        val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, message, run, null)
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, message, run, null))
         if (selected == current) return true
         if (expected.combinedManifest != null && selected.content.isNotBlank()) require(selected.content.startsWith(current.content)) { "A continuation cannot replace a committed answer prefix." }
         val staged = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, selected, run, "WRITING")
@@ -1785,10 +1897,12 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         if (run.status != "RUNNING" || run.assistantMessageId != message.id || run.chatId != message.chatId) return false
         val current = rawRecoveryMessage(message.id) ?: return false
-        if (current != expectedCurrent) return false
+        if (current != expectedCurrent && !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent)) return false
         if (current.currentRunId != runId || current.ownershipFence != run.ownershipFence || message.ownershipFence != run.ownershipFence) return false
         if (!validCombinedPublication(run)) return false
-        val persisted = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, message) } ?: message
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, message)
+        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, message) } ?: message
+        val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
         preserveCombinedPrefix(persisted)
         rawUpdateMessage(persisted)
         return true
@@ -1962,10 +2076,33 @@ interface AgentPersistenceDao :
     @Update
     suspend fun rawUpdateMessage(message: MessageV2)
 
-    suspend fun updateMessage(message: MessageV2) {
-        val run = message.currentRunId?.let { rawRecoveryRun(it) }
-        val staged = if (run != null && run.ownershipFence == message.ownershipFence) dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, message, run, run.status) else null
-        rawUpdateMessage(if (staged == null) message.copy(combinedManifest = null) else dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, staged, requireNotNull(run), message))
+    suspend fun updateMessage(message: MessageV2, playbackRevisionInsertion: dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion? = null) {
+        val previous = rawRecoveryMessage(message.id)?.decodedArchiveText()
+        val selected = if (dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.hasPlayback(message) || previous?.let(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts::hasPlayback) == true) {
+            val observed = previous?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, it) }
+            val unchangedDocument = message.combinedManifest != null &&
+                previous != null &&
+                message.currentRunId == previous.currentRunId &&
+                message.ownershipFence == previous.ownershipFence &&
+                message.content == previous.content &&
+                message.combinedManifest.copy(materialized = false) == previous.combinedManifest?.copy(materialized = false)
+            // Materialize proof, then copy only validated delivery metadata back onto
+            // the chosen update. A regeneration's blank new body must stay blank.
+            val proof = if (unchangedDocument) {
+                dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, message)
+            } else {
+                message.copy(revisions = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolveArchivedRevisions(this, message))
+            }
+            dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(
+                dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(observed ?: proof, proof, playbackRevisionInsertion),
+                message
+            )
+        } else {
+            message
+        }
+        val run = selected.currentRunId?.let { rawRecoveryRun(it) }
+        val staged = if (run != null && run.ownershipFence == selected.ownershipFence) dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, selected, run, run.status) else null
+        rawUpdateMessage(if (staged == null) selected.copy(combinedManifest = null) else dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, staged, requireNotNull(run), selected))
     }
 
     suspend fun getMessages(chatId: Int): List<MessageV2> = rawGetMessages(chatId).map { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, it.decodedArchiveText()) }

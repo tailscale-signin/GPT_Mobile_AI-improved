@@ -1,0 +1,131 @@
+{
+  "head": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt": "5db42ebc4bde3b67ab8d2e5c5231242aeb350d2054d62ba0940e00ece7cdb1bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt": "28d33438a7d27bd47ef4d40f352fbb91515a035964c4dee44a5a04d72aaa80fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt": "297ea564977a0c82ad17695afc28d75d784bbd01f84daaef98dd732746dc6936",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLine.kt": "540b07dbbb7210049638aee829dfd8c98166b64d7703a1e86d1a5e62f71308cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt": "deb398f2e5fa9d41104eadee1a33c244453d3d9968e373485ddd18a44041dc66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt": "cc96f042a5bbfc177497acd57861c1be95ba60faaf9bd5028dde7a50028c65c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt": "f6bbd2116099c04edf09cc2753120848ec571d9065f01268507a37b58de77c9e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionTimingsDialog.kt": "238af8046696a3b49aff9460c4b000c76e9e9cd4477c5f7eb5ae004467d5dd4d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt": "6234f2bd6a3ff0d747fe5431a06245a47e59cfb365183b3e579899680ce36787",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRepairAction.kt": "9b8b5d5d85b92ad9e6dc55cc9e3f285e9eb4a107ab47d60ecc9a668cebb633a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt": "f9af315580679e944c27153514a44acfa7b6d8436992248df3a5b30bb470a34d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityAppearance.kt": "4ba2c8117a9c7012105a609057b6d2cb439bbf0809001f9620b48105b0bd692a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt": "7c5eab93d7b1c633e5440e96368a8ca49de492ed311342596200167c4c7c5c49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsScreen.kt": "e182b531fdbb3e28c3d29a7e29fc88160f7c02ecd2aa833b5496c94057ded724",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyLanguageSettings.kt": "b89aca456430a9b12b12ae1a165eea3feddc7020ef6d65c0c954c5aceab77f8b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt": "60cc74af6b8c762bbaf32a7ffbd9205eba85ca339d1f32579cf917735128efd1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt": "685372a345824d9360041ac1674caf8f792c6711d95028a9844f3741d760e264",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt": "ce9bb9dad653cdbffb3331914e1c1e0ba4e4234653c4661c6c3dcd606b8e370c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt": "a91f319ca49322574b44b69f587fab0723e4cff098edb551def45d38bdaf4c61",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettings.kt": "fbb8eb9c51105df59543febac89c08326bf797b25e8717415a13c3b8fc97db2a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTuningSettings.kt": "a8a6d76a8178bb36027cc7796fcdbfb27c5f5c3669d16fad557e0088f3dddce1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTuningPreferences.kt": "ed2f79a3b3b99d9d89c19a1a54e435bfcfc2efdba9a1b03e1661735798738580",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt": "3fa644b1e5e3428399e8f056fb1f5ffe9dde951908cd5e3a1d1804bdeaef54c8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt": "6287b4261ce970044ab5b004361ebe8cd04b01ac041782ed470d1673865f67f4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePronunciationEditor.kt": "c13da3da7644cead4bb2bd0da802fe87987f49e53e4fafb9e46caf407ea7ee95",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePerformancePanel.kt": "bc80569753a98e530f6fc91c5de54969d02d0ab4ca910cf7fa46d624d98fff7f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt": "3e05c8306179e4a959c1fedde2a336b7aa40740adf36e032676f4440e91cb13e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt": "c98f64f39971d875e96c032e2acb1e6b8b9eef5f25dde6f2280bab38b0fd4bd7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/KokoroPlaybackCard.kt": "5a2846ca8e2a242757a60e26d30a251045128444c06b95298a02baa9820aa76f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt": "560802ea48848a27e0313e96ec2cb7cc54dfb57f8d4e95b4593fafc3f28a44d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/StreamingVoiceModelCard.kt": "49b2e0f676e30c2575a09213790892785a54fd73d46b46d3db771819bd4788a5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCard.kt": "2b9cb64a946a56220f30edea37e40ddcdaa6bd3b97f18f981eb0712eb0dc1367",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt": "296036c97ee2d5e57b6894e34588d760718eca7db43a32678e5eee9fd31df708",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt": "6f4e47d0f7ee17bdded2ccaee66b97c0481b153be876e09cd634f17f37636377",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentMemoryPolicy.kt": "afc318c00bdd47f23780d9d0e853b387429a469b2450f7f3163b95feeb940d5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt": "69c3b8f6760a3b2521cad42b53c4403c65107023f1b08005fba92524d22adc51",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "7ef56752e07c2ce7f573081cd25ba7c9c4600391cc25a607e4bcf5e6ad2d9495",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "635376de745146e2b8c5472ed2eabc5a4c8dc83500d36eb9eea88a5cec4735aa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt": "ab01cf1d6301e6c51dbeb7c05b2a69a58a7d21889e89a9f29cc40a7c47f392dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "164491468183046706749d9231560e69c2744ca33cbd3d75aba05520ff43c1c1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationTransfer.kt": "22336e7d9445cecfcc10963d453983e2d75af16df7eafb5aeb9d9ee3db9f9c75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt": "e23439b00bb0f8c00750cb649a1bc5a6bc7ac1d03d90f37d2b50654fbca776bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt": "3c6701f02ddca322514a4495d4cb36d07548717fe4465a1d97e8f467306738af",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": "87387743f77a663e3885e7a301d3ef49ec63ec61923f35a387178b762170c2a6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": "7076b1768ce9d1983719f7b88922fa61d78ac0cd791ef664c2b26438287a3356",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": "804f8df66107c961fa9851360f1f8c3a08dc36731b5bb70766b91aca7e3acdcd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt": "36cd35cbb3bcff60d50014910685717cdf48446d9dd23b29267a33e0e4d8e113",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameEffectsGuard.kt": "c189f17bbfbe37383777a897ca47749465e133aeb02c9bacb681be4bd7f6954d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt": "f9c4a373fb474d3194a2d2c20dff788714a059b29132ce8696f01e8644907b5a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt": "272617ae6a7600e816c94cf82943c2ef8243c7502848acf86ca8023cc939e5eb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationCaptionPreferenceTest.kt": "a8b1df7c654e415251390be410039a451181b7e0a61d4f6b488ebbffbdf6e6bf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCardTest.kt": "129cea7792791a1b853ec9594bf2824c9e28a62121eb1e3dfde36fe48b340611",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt": "6366edef50bf4215214ac91366605d1e4580573ec6515c5b115eede8621cef74",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettingsTest.kt": "9f211368c9a2a5fc21d165075e3b21f67803b384d2e041557f111636f47e345d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsNavigationTest.kt": "7421d881cabe2d0446ac8112712efb0ee4e78ca635168cca223bd82f0cae5557",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsPreviewTest.kt": "81edf8faf5e940697507773a5c0e3e471198617b58c7ac0f58414a8bc20c3b79"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "da954923ee88aaefd5f4643a3a417ba0c521865da56458d6383c2b6650ce959a",
+      "start": "@Composable\ninternal fun VoiceChoice(",
+      "sha256": "d6390313706efbd57b916956536b15af60cc5e6ec74a4e097358e5b0c6fd655f"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "da954923ee88aaefd5f4643a3a417ba0c521865da56458d6383c2b6650ce959a",
+      "start": "@Composable\ninternal fun VoiceEntryScreen(",
+      "sha256": "ff38f6abde17d6b3b72a309333cba3e29bd5ee397cf40b853f530f6b76c4d0f7"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt",
+      "parent_sha256": "d7fce77602cb4c8cd71f949ada25d5152f314ba5d68d3e307634b021070a34e3",
+      "start": "data class VoiceEntryState(",
+      "sha256": "1d3e5f1ddab138d3e846874c9a366190aa113d558ef4c2bb9bdbea0a26ca1443"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
+      "parent_sha256": "fccb02f550ff68f2e3d9ac86ff41f669506b1095431fdc4f5a60a802f0a978d6",
+      "start": "internal data class VoiceRecognitionConfiguration(",
+      "sha256": "e537f42ae2bd94b58f1928f08ce46551fa5bc3ec19c46dc06904697caefd2baf"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt",
+      "parent_sha256": "63595f6549e2bfe487eb62e3baf6503f00a1b6c927f574163a75b94da65c214e",
+      "start": "internal const val STANDARD_SPEECH_RATE",
+      "sha256": "b06c2fc563d5d3413a545666f73c4b12252a7859959554563b01e144cb9f92c0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptScreen.kt",
+      "parent_sha256": "f5de522458d7bfaedc2871d4ff34cf1da148d855a6b32c9772d793e15df501b3",
+      "start": "@Composable\ninternal fun VoiceTranscriptCaptions(",
+      "sha256": "40649feff2263b9bc38337abb23d22416aa3256b5faaaf9126175b545b486573"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "parent_sha256": "95a0d7cc310cb993af51470206436002c42b6d77c554876b7eb8f7e0eae15e81",
+      "start": "enum class VoicePhase",
+      "sha256": "43ffcc5ebc1a701b172ac43081ad5b1da68f20ddc4b5710240734d6a8552e587"
+    }
+  ],
+  "ports": {
+    "ExtractedScreen.kt": "9e9b4307c3f1460bdacb93630cb350b1cbe620331d54bc4f135148935c26e23d",
+    "RecognitionConfiguration.kt": "23a6488e86497628d69ecd3b6bc0ba2452de272d9dfb942d40ecc5cb9bb9c33f",
+    "PreferenceContracts.kt": "117118869f697b39a24cd2c55fccc373c7f69ee332682e4f82e49143f0cffd57",
+    "RevealPort.kt": "1bab0ca176745a853c80bdb439ba1cb48aa42c14882d463917a3802c5ecdee87",
+    "GatewayStatePort.kt": "c04b719459f6cba3bf99b42d14b2a9dd147108b744fbc047abf3460bb8c66825",
+    "GatewayUiPort.kt": "29fc9a144921490c1f114679521f84d15bc393de2878903517a0179110c5739b",
+    "SessionContracts.kt": "94cc04796a108417b4a9de0bf001fc82f3954fc7fadf42c017a0c06e6ce380c9",
+    "SpeechPlatformPort.kt": "17f5ff25c0ff3d265eabd295464bc734ec7316e643e1c88234e7985729d446ef",
+    "ExportPort.kt": "dc31df003a057594e02a8dac38838558be9f1027d89f0e184ae33597fecfb9b9"
+  },
+  "support": {
+    "/workspace/scratch/07001a4706e2/validation/benchmark-adapter/protocol-nine/production.jar": "8be3f9d56b86bcb79b393b1b7bc1378d3449c15da790756f036b413f3df4822a",
+    "/workspace/scratch/07001a4706e2/validation/portuguese-core/session/production.jar": "22da4c6f49010b140a3b013e46d0d4a3361f0c1d3bc347dd3d40cc51a5a7b755",
+    "/workspace/scratch/07001a4706e2/validation/voice-ui/current/production.jar": "15316a87b46375410f2b64487a3cf863371a620c6b8d4e40caa8c00dfbfca4a4",
+    "/workspace/scratch/07001a4706e2/validation/voice-options/final/production.jar": "170d02cf9e8625d385fd1fcc22d642348a1bcb80ad122361bbb7bb32bff94b21",
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-preferences/verified/production.jar": "a80129c05e9a727480ed56b2911aa74ee61b642a1ea3e4a8018f395b7dc9eee5"
+  },
+  "scope": "Real current Compose settings page, tabs, screen, language and tuning controls, model cards and welcome extraction; cached real Compose Android resources and Robolectric SDK34. Existing manifested support jars supply unrelated voice contracts/runtime DTOs. Android platform/profile wrapper/Gateway preview types use explicit fixture ports; No SM8750 detection/export-dialog exercise; explicit ports return no special device support and omit export action. No whole APK or live model/device execution.",
+  "production-compile_exit": 0,
+  "test-compile_exit": 0,
+  "junit_exit": 0,
+  "tests_passed": 45
+}

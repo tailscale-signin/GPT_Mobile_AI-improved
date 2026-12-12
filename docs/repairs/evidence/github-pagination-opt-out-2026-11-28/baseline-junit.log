@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+...E..E
+Time: 0.071
+There were 2 failures:
+1) explicitPendingPaginationOptOutOverridesFullCatalogAndPresetScope(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest)
+java.lang.AssertionError: Test all GitHub tools; do not complete pending pagination
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest.explicitPendingPaginationOptOutOverridesFullCatalogAndPresetScope(GitHubChecklistScopeTest.kt:33)
+2) negatedPaginationRequestDoesNotExpandSampling(dev.chungjungsoo.gptmobile.data.github.GitHubPaginationNegationRetainedTest)
+java.lang.AssertionError: test all tools; do not complete pending pagination
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubPaginationNegationRetainedTest.negatedPaginationRequestDoesNotExpandSampling(GitHubPaginationNegationRetainedTest.kt:8)
+
+FAILURES!!!
+Tests run: 5,  Failures: 2

@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -23,30 +24,268 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerTest {
-
-    @Test fun adaptiveReadFeedbackSurvivesRoundsAndResetsForNextCollection() = runBlocking {
-        val reader = tool("github_read") { id, _ ->
-            AgentToolResult(id, ToolResultContent.Text("source receipt"), isError = id == "read-1", errorCode = if (id == "read-1") "REMOTE_UNAVAILABLE" else null)
+    @Test fun acceptedExclusionsRemoveNativeSchemasAndStillBlockUnadvertisedCalls() = runBlocking {
+        val request = "Do not search. Read the supplied page only."
+        val objective = TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        var executions = 0
+        fun capabilityTool(name: String, capability: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject { put("type", "object") }, capabilities = setOf(capability))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("Unexpected dispatch"), false)
+            }
         }
-        fun provider(): AgentProviderSession {
-            var round = 0
-            return session { _, _ ->
+        val search = capabilityTool("search", AgentToolCapability.WEB_SEARCH)
+        val reader = capabilityTool("reader", AgentToolCapability.PAGE_READER)
+        val provider = session { definitions, exchanges ->
+            flow {
+                assertEquals(listOf("reader"), definitions.map { it.name })
+                if (exchanges.isEmpty()) emit(toolCall("excluded-search", "search")) else emit(ProviderEvent.TextDelta("Retained evidence only"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = request))
+            .run(provider, listOf(search, reader), dynamicTools = { listOf(search) }).toList()
+        assertEquals(0, executions)
+        val blocked = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        assertEquals("TASK_EXCLUSION_BLOCKED", blocked.errorCode)
+        assertFalse(blocked.dispatched)
+    }
+
+    @Test fun ordinaryToolResultsReachEvidenceAndReplayWithTheAcceptedObjective() = runBlocking {
+        val objective = TaskObjectiveLineage.accepted("41:23", "Inspect the sources. Do not publish.", "run-a")
+        val observed = mutableListOf<AgentToolResult>()
+        var requests = 0
+        val provider = session { _, exchanges ->
+            flow {
+                requests++
+                if (exchanges.isEmpty()) {
+                    emit(toolCall("source-one"))
+                } else {
+                    assertEquals(objective.receipt(), exchanges.single().results.single().executionReceipt?.get("task_objective"))
+                    emit(ProviderEvent.TextDelta("Observed result"))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val runner = AgentRunner(
+            AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = "Inspect the sources. Do not publish."),
+            onToolResult = { _, result -> observed += result }
+        )
+        val events = runner.run(provider, listOf(tool())).toList()
+        assertEquals(2, requests)
+        assertTrue(observed.isNotEmpty())
+        assertTrue(observed.all { it.executionReceipt?.get("task_objective") == objective.receipt() })
+        assertEquals(observed.last().executionReceipt, events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result.executionReceipt)
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun aDisagreeingShadowPolicyCannotExecuteOrReplaceTheSelectedToolDecision() = runBlocking {
+        val request = "Do not search. Read the supplied page only."
+        val objective = TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        var executed = 0
+        val reader = object : AgentTool {
+            override val definition = AgentToolDefinition("reader", "fixture", buildJsonObject { put("type", "object") }, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executed++
+                return AgentToolResult(callId, ToolResultContent.Text("Captured page"), false)
+            }
+        }
+        val provider = session { _, exchanges ->
+            flow {
+                if (exchanges.isEmpty()) emit(toolCall("read-one", "reader"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = request)).run(provider, listOf(reader)).toList()
+        val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        val shadow = result.executionReceipt?.get("policy_shadow") as JsonObject
+        assertEquals(1, executed)
+        assertFalse(result.isError)
+        assertEquals(JsonPrimitive("ALLOW"), shadow["selected_decision"])
+        assertEquals(JsonPrimitive("BLOCK"), shadow["candidate_decision"])
+        assertEquals(JsonPrimitive(false), shadow["execution_authority"])
+    }
+
+    @Test fun contentFreeRequestDetailsSurviveTheOrdinaryRunnerNoticeBoundary() = runBlocking {
+        val details = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
+            invocationId = "observed-request",
+            role = "primary",
+            physicalRound = 1,
+            admitted = true
+        )
+        val provider = session { _, _ ->
+            flow {
+                emit(ProviderEvent.Notice("", executionRequest = details))
+                emit(ProviderEvent.TextDelta("Observed response"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 1)).run(provider, emptyList()).toList()
+        assertEquals(details, events.filterIsInstance<AgentRunEvent.Notice>().single { it.executionRequest != null }.executionRequest)
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().single { it.executionRequest != null }.message.isEmpty())
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch() = runBlocking {
+        val allowance = 2998
+        val instruction = buildJsonObject {
+            put("schema", "github.runner-instruction.v1")
+            put("instruction", "Finish from the retained evidence without asserting unverified results.")
+        }
+        val call = toolCall("retained-read", "read")
+        fun exchange(text: String) = AgentToolExchange(
+            listOf(call),
+            listOf(AgentToolResult(call.callId, ToolResultContent.Text(text), false, assistMetadata = listOf(instruction)))
+        )
+        val cache = ToolExchangeCompactor.RenderCache()
+        val fixed = ToolExchangeCompactor.estimateTokens(listOf(exchange("")), cache)
+        val probe = listOf(exchange("x x x "))
+        val overhead = SavedPageReading.projectionTokens(probe, cache) - ToolExchangeCompactor.estimateTokens(probe, cache)
+        val length = (allowance - overhead + 10 - fixed) * 3
+        val original = exchange("x ".repeat((length + 1) / 2).take(length))
+        assertEquals(allowance + 10, SavedPageReading.projectionTokens(listOf(original), cache))
+        var rounds = 0
+        var executions = 0
+        val provider = session { _, exchanges ->
+            flow {
+                rounds++
+                if (exchanges.isEmpty()) {
+                    emit(call)
+                } else {
+                    assertTrue(SavedPageReading.projectionTokens(exchanges, cache) <= allowance)
+                    // Live calls acquire their original provider envelope before replay.
+                    assertEquals(original.calls.map { it.captureProviderInvocation() }, exchanges.single().calls)
+                    assertEquals(listOf(instruction), exchanges.single().results.single().assistMetadata)
+                    emit(ProviderEvent.TextDelta("The retained observation remains qualified."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("read") { _, _ ->
+            executions++
+            original.results.single()
+        }
+        val events = AgentRunner(AgentRunLimits(maxReplayTokens = allowance, maxReplayResultTokens = allowance, maxRounds = 3))
+            .run(provider, listOf(reader)).toList()
+        assertEquals(2, rounds)
+        assertEquals(1, executions)
+        assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().none { it.event is ProviderEvent.Failed })
+        assertEquals(original.results.single().content, events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result.content)
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun advancingIncompletePrFilePagesDoNotOpenFailureCircuitsOrForceFinalization() = runBlocking {
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..6).map { fixture.page(it) }
+        var rounds = 0
+        var executions = 0
+        val provider = session { definitions, _ ->
+            flow {
+                if (rounds < pages.size && definitions.isNotEmpty()) {
+                    emit(pages[rounds++].first)
+                } else {
+                    emit(ProviderEvent.TextDelta("The observed file pages remain an incomplete inventory."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("github_pr") { id, _ ->
+            executions++
+            pages.single { it.first.callId == id }.second
+        }
+        val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxRounds = 10, maxToolCalls = 20)).run(provider, listOf(reader)).toList()
+        assertEquals(6, executions)
+        val results = events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
+        assertEquals(6, results.size)
+        assertTrue(results.all { it.isError && it.errorCode == "GITHUB_PAGINATION_INCOMPLETE" })
+        assertFalse(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("three consecutive rounds") })
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun partialPageProgressCannotExceedTheAcceptedToolCallBudget() = runBlocking {
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..6).map { fixture.page(it) }
+        var requested = 0
+        var executions = 0
+        val provider = session { definitions, _ ->
+            flow {
+                if (definitions.isNotEmpty() && requested < pages.size) emit(pages[requested++].first) else emit(ProviderEvent.TextDelta("Unfinished file pages remain saved."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("github_pr") { id, _ ->
+            executions++
+            pages.single { it.first.callId == id }.second
+        }
+        AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxRounds = 10, maxToolCalls = 2, finalResponseToolCallReserve = 0)).run(provider, listOf(reader)).toList()
+        assertEquals(2, executions)
+    }
+
+    @Test fun sourceTranslationKeepsQuotedClaimsAndMarkupWhileOrdinaryAnswersRemainGuarded() = runBlocking {
+        for (text in listOf("I searched the web yesterday.", "<think>Words to translate.</think>", "<progress_update>Hello.</progress_update>", "{\"name\":\"web_search\",\"parameters\":{}}")) {
+            var rounds = 0
+            val provider = session { tools, exchanges ->
+                assertTrue(tools.isEmpty())
+                assertTrue(exchanges.isEmpty())
                 flow {
-                    round++
-                    if (round <= 2) {
-                        emit(toolCall("read-$round", "github_read", buildJsonObject { put("path", "source-$round.kt") }))
-                    } else {
-                        emit(ProviderEvent.TextDelta("Finished checking the independent source."))
-                    }
+                    rounds++
+                    text.forEach { emit(ProviderEvent.TextDelta(it.toString())) }
                     emit(ProviderEvent.Completed)
                 }
             }
+            val events = AgentRunner(AgentRunLimits(maxRounds = 1, maxToolCalls = 0)).run(SourceTranslationSession(provider), emptyList()).toList()
+                .filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+            assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertFalse(events.any { it is ProviderEvent.Failed || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
+            assertTrue(events.contains(ProviderEvent.Completed))
+            assertEquals(1, rounds)
         }
-        val runner = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 4, maxConcurrentTools = 5))
-        repeat(2) {
-            val starts = runner.run(provider(), listOf(reader)).toList().filterIsInstance<AgentRunEvent.BatchProgress>()
-                .map { it.progress }.filter { it.completed == 0 && it.active == 0 }
-            assertEquals(listOf(5, 2), starts.map { it.concurrency })
+        val ordinary = session { _, _ ->
+            flow {
+                emit(ProviderEvent.TextDelta("I searched the web yesterday."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val normalEvents = AgentRunner(AgentRunLimits(maxRounds = 1, maxToolCalls = 0)).run(ordinary, emptyList()).toList()
+            .filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertTrue(normalEvents.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "UNSUPPORTED_SEARCH_CLAIM" })
+    }
+
+    @Test fun adaptiveReadFeedbackSurvivesRoundsAndResetsForNextCollection() = runBlocking {
+        for ((failure, expected) in listOf("GITHUB_TRANSIENT_SERVER" to listOf(5, 2), "REMOTE_UNAVAILABLE" to listOf(5, 5))) {
+            val laneWindows = mutableListOf<Int>()
+            val unrelatedWindows = mutableListOf<Int>()
+            lateinit var reader: AgentTool
+            reader = tool("github_read") { id, arguments ->
+                val window = requireNotNull(currentCoroutineContext()[AdaptiveBatchScope]).window
+                laneWindows += window.capacity(toolExecutionLane(toolCall(id, "github_read", arguments), reader))
+                unrelatedWindows += window.capacity("independent-service")
+                AgentToolResult(id, ToolResultContent.Text("source receipt"), isError = id == "read-1", errorCode = failure.takeIf { id == "read-1" })
+            }
+            fun provider(): AgentProviderSession {
+                var round = 0
+                return session { _, _ ->
+                    flow {
+                        round++
+                        if (round <= 2) {
+                            emit(toolCall("read-$round", "github_read", buildJsonObject { put("path", "source-$round.kt") }))
+                        } else {
+                            emit(ProviderEvent.TextDelta("Finished checking the independent source."))
+                        }
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            }
+            val runner = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 4, maxConcurrentTools = 5))
+            repeat(2) {
+                laneWindows.clear()
+                unrelatedWindows.clear()
+                val events = runner.run(provider(), listOf(reader)).toList()
+                assertEquals(expected, laneWindows)
+                assertEquals(listOf(5, 5), unrelatedWindows)
+                assertEquals(listOf("read-1", "read-2"), events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.call.callId })
+            }
         }
     }
 

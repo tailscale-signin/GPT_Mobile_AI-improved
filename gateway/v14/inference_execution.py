@@ -6,9 +6,13 @@ call may contain two physical requests; each receives its own fenced receipt.
 from __future__ import annotations
 
 import copy
+import hashlib
+import math
 import os
 import time
 import uuid
+
+from requests.models import complexjson
 
 from v14.adaptive_sampling import resolve_policy, generation_parameters
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
@@ -17,6 +21,8 @@ from v14.graph_context import admitted_graph_receipt
 from v14.task_context import admitted_receipt as admitted_task_context
 from v14.execution_budget_receipt import receipt as budget_receipt
 from v14.inference_scheduler import admission_context, bound_invocation
+from v14.inference_resources import admission as memory_admission, reservation as memory_reservation
+from v14.prefix_cache import cache_for, cold, invalidate_unbound
 from v14.debug import diagnostic_execution_event
 from v14.batch import is_rate_limit_response
 from gateway_v13_runtime import GatewayContractError, normalize_backend_messages
@@ -26,6 +32,12 @@ def before_physical_dispatch(url, payload):
     invocation = bound_invocation.get()
     if invocation is not None:
         invocation.before_dispatch(url, payload)
+    else:
+        # Legacy/unbound requests have no private lease qualifying reuse.
+        # They also invalidate any previous bound slot eligibility.
+        invalidate_unbound()
+        if isinstance(payload, dict):
+            cold(payload)
 
 
 def observe_physical_response(data, response):
@@ -61,8 +73,10 @@ class BoundModelInvocation:
         self.task_context, self.dispatched_request = None, None
         self.budget_receipt = job['data'].get('execution_budget_receipt')
         self.stream_checkpoint_size = 0
+        self.memory_reservation = None
         self.started = time.monotonic()
         self.sampling_policy = resolve_policy(job['request'], role)
+        self.prefix_cache, self.cache_plan = cache_for(self.runtime), None
 
     def stopped(self):
         return self.cancellation is not None and self.cancellation.is_set()
@@ -73,12 +87,29 @@ class BoundModelInvocation:
         if self.role not in {'final summary', 'final report'} and self.store.now() >= self.job['deadline'] - self.job['request'].get('execution_budget', {}).get('final_seconds', 30):
             raise ExecutionBindingError('EXECUTION_FINAL_TIME_RESERVED', 'The remaining execution time is reserved for durable verification and reporting.')
         self.binding, self.route, self.capability = self.service.validate_execution(self.job, force=True)
+        self.validate_memory_reservation()
+
+    def validate_memory_reservation(self):
+        admitted = self.memory_reservation
+        if admitted is None:
+            return
+        current = memory_reservation(self.runtime, admitted['byte_length'], admitted['tokens'], self.capability)
+        # Runtime profiles and allocation metadata can change without changing
+        # the selected model or its capability revision. The queued ticket was
+        # qualified for the original evidence, so it cannot silently inherit a
+        # new allocation/domain or downgrade from a known to an unknown bound.
+        if current != admitted['memory_reservation']:
+            error = ExecutionBindingError('EXECUTION_MEMORY_REQUIREMENT_CHANGED',
+                'The selected backend allocation changed after admission. Refresh its metadata and resume the retained job; no model request was sent.', 409)
+            error.retryable = True
+            raise error
 
     def queue_receipt(self, ticket, scheduler):
         self.ticket = ticket
         self.job['data']['inference_queue'] = {'ticket_id': ticket.id, 'lane': ticket.lane,
             'wait_ms': max(0, int((time.monotonic() - ticket.created) * 1000)),
-            'state': ticket.state, 'memory': scheduler.snapshot()['memory_observation']}
+            'state': ticket.state, 'memory': scheduler.snapshot()['memory_observation'],
+            'memory_reservation': copy.deepcopy(ticket.memory_reservation)}
 
     def new_receipt(self):
         rejected_override = os.getenv('GATEWAY_ENGINEERING_REVIEW_MODEL')
@@ -97,6 +128,7 @@ class BoundModelInvocation:
                 'identity_status': 'UNAVAILABLE', 'observed_at_ms': int(time.time() * 1000),
                 'capability_revision': self.capability['capability_revision'],
                 'hardware': self.capability.get('hardware') or {'status': 'NOT_MEASURED'},
+                'memory_reservation': copy.deepcopy(self.ticket.memory_reservation) if self.ticket else None,
                 'backend_build': self.capability.get('backend_build'),
                 'model_revision': self.capability.get('model_revision'),
                 'template_digest': self.capability.get('template_digest'),
@@ -121,8 +153,11 @@ class BoundModelInvocation:
             self.validate_queue()
             if url != self.route['completion_url'] or payload.get('model') != self.binding['requested_model_id']:
                 raise ExecutionBindingError('EXECUTION_DESTINATION_MISMATCH', 'The physical inference destination differs from the accepted selection.')
-            if payload.get('tools') or payload.get('cache_prompt') is not False:
-                raise ExecutionBindingError('EXECUTION_OWNER_MISMATCH', 'Bounded engineering inference cannot dispatch delegated tools or unscoped prompt caches.')
+            if payload.get('tools'):
+                raise ExecutionBindingError('EXECUTION_OWNER_MISMATCH', 'Bounded engineering inference cannot dispatch delegated tools.')
+            # Cache controls belong to this physical owner. A caller/transport
+            # cannot grant cache authority by carrying optimization flags.
+            cold(payload)
             if resolve_policy(self.job['request'], self.role) != self.sampling_policy:
                 raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'The accepted sampling policy changed.')
             selected = generation_parameters(self.binding['generation_parameters'], self.sampling_policy)
@@ -133,10 +168,29 @@ class BoundModelInvocation:
                     raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to replace a selected generation parameter.')
             if 'reasoning' in selected and payload.get('chat_template_kwargs', {}).get('enable_thinking') != selected['reasoning']:
                 raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to change the selected reasoning policy.')
+            self.cache_plan = self.prefix_cache.prepare(self, payload)
+            self.current['cache'] = copy.deepcopy(self.cache_plan['receipt'])
             budget = plan_tokens(payload, self.capability, lambda request: self.service.capabilities.count(request, self.capability), **stage_reserves(self.capability))
+            if self.ticket is not None:
+                memory = memory_reservation(self.runtime, len(canonical(payload).encode()), budget['input_tokens'] + budget['output_tokens'], self.capability)
+                self.service.scheduler.reserve(self.ticket, memory)
+                self.current['memory_reservation'] = copy.deepcopy(memory)
+                self.job['data']['inference_queue']['memory_reservation'] = copy.deepcopy(memory)
             self.budget_receipt = budget_receipt(payload, budget, self.binding, self.capability,
                 parent=self.budget_receipt, stage=self.role)
             self.job['data']['execution_budget_receipt'] = self.budget_receipt
+            # Match requests' JSON writer after normalization and cache selection.
+            wire = complexjson.dumps(payload, allow_nan=False).encode('utf-8')
+            self.current['request_body'] = {'forecast_bytes': len(wire), 'sha256': hashlib.sha256(wire).hexdigest()}
+            controls = ('temperature', 'top_k', 'top_p', 'repeat_penalty', 'max_tokens', 'seed')
+            serialized = {key: payload[key] for key in controls if key in payload}
+            reasoning = (payload.get('chat_template_kwargs') or {}).get('enable_thinking')
+            if type(reasoning) is bool:
+                serialized['reasoning'] = reasoning
+            self.current['generation_settings'] = {
+                'requested': {key: value for key, value in self.binding['generation_parameters'].items()
+                              if key in (*controls, 'reasoning')},
+                'serialized': serialized, 'transmitted': None, 'provider_reported': None}
             self.current.update(execution_budget_receipt=self.budget_receipt, budget=budget, capability_revision=self.capability['capability_revision'],
                                 state='DISPATCHED', dispatched=True,
                                 reserved_tokens=budget['input_tokens'] + budget['output_tokens'])
@@ -156,6 +210,7 @@ class BoundModelInvocation:
             if self.ticket is not None:
                 self.service.scheduler.transition(self.ticket, 'PREFILL')
         except Exception as error:
+            self.prefix_cache.invalidate(self.cache_plan['token'] if self.cache_plan else None)
             self.current.update(state='PRECHECK_REJECTED', dispatched=False,
                                 error_code=getattr(error, 'code', type(error).__name__))
             self.persist()
@@ -182,15 +237,30 @@ class BoundModelInvocation:
         self.current.update(observed_model_id=observed if isinstance(observed, str) and len(observed) <= 256 else None,
                             http_status=getattr(response, 'status_code', None),
                             state='COMPLETED', completed_at_ms=int(time.time() * 1000))
+        body = getattr(getattr(response, 'request', None), 'body', None)
+        if isinstance(body, bytes):
+            wire = self.current['request_body']
+            wire.update(observed_bytes=len(body), matches_forecast=hashlib.sha256(body).hexdigest() == wire['sha256'])
+            if wire['matches_forecast']:
+                self.current['generation_settings']['transmitted'] = self.current['generation_settings']['serialized']
+        reported = data.get('generation_settings') if isinstance(data, dict) else None
+        if isinstance(reported, dict):
+            values = {k: reported[k] for k in self.current['generation_settings']['serialized']
+                      if k in reported and (type(reported[k]) is bool or
+                          type(reported[k]) is int and reported[k].bit_length() <= 64 or
+                          type(reported[k]) is float and math.isfinite(reported[k]))}
+            self.current['generation_settings']['provider_reported'] = values or None
         allowed = {self.binding['requested_model_id']}
         aliases = self.binding.get('approved_alias_mapping') or {}
         if aliases.get(self.binding['requested_model_id']) and self.binding['requested_model_id'] in (self.capability.get('model_aliases') or []):
             allowed.add(aliases[self.binding['requested_model_id']])
-        self.current['identity_status'] = 'VERIFIED' if observed in allowed else 'UNAVAILABLE' if not observed else 'CONTRADICTED'
+        self.current['identity_status'] = 'VERIFIED' if isinstance(observed, str) and observed in allowed else 'UNAVAILABLE' if not observed else 'CONTRADICTED'
         usage = data.get('usage') if isinstance(data, dict) else None
         if isinstance(usage, dict):
             self.current['usage'] = {key: value for key, value in usage.items() if key in {'prompt_tokens', 'completion_tokens', 'total_tokens'} and type(value) is int and 0 <= value <= 16777216}
-            self.current['usage_origin'] = 'PROVIDER_REPORTED'
+            counts = self.current['usage']
+            invalid_total = 'total_tokens' in usage and 'total_tokens' not in counts
+            self.current['usage_origin'] = 'PROVIDER_REPORTED' if counts and not invalid_total else 'UNAVAILABLE'
         self.observed_count += 1
         if self.current['identity_status'] != 'VERIFIED':
             self.job['data']['execution_integrity'] = self.current['identity_status']
@@ -200,14 +270,21 @@ class BoundModelInvocation:
             error.dispatched = True
             raise error
         try:
+            cache_slot = self.prefix_cache.observe(self, self.cache_plan, data)
+            if self.cache_plan:
+                self.current['cache'] = copy.deepcopy(self.cache_plan['receipt'])
             response_reference = self.service.artifacts.put_json(self.job, data, 'model-response')
         except Exception as error:
+            self.prefix_cache.invalidate(self.cache_plan['token'] if self.cache_plan else None)
+            if self.cache_plan:
+                self.current['cache'] = copy.deepcopy(self.cache_plan['receipt'])
             self.current.update(state='FAILED', error_code=getattr(error, 'code', 'EXECUTION_RESPONSE_PERSISTENCE_FAILED'))
             self.persist()
             raise
         self.current['response_ref'] = response_reference
         self.job['data']['execution_integrity'] = 'VERIFIED'
         self.persist()
+        self.prefix_cache.completed(self.cache_plan, cache_slot)
         if self.ticket is not None:
             self.service.scheduler.transition(self.ticket, 'DECODING')
 
@@ -217,7 +294,8 @@ class BoundModelInvocation:
             raise ExecutionBindingError('SELECTED_ONLY_TRANSPORT_UNSUPPORTED', 'This backend transport cannot enforce a binding at each physical request.')
         request = copy.deepcopy(payload)
         request['messages'] = normalize_backend_messages(request.get('messages', []))
-        request.update(model=self.binding['requested_model_id'], cache_prompt=False)
+        request.update(model=self.binding['requested_model_id'])
+        cold(request)
         selected = generation_parameters(self.binding['generation_parameters'], self.sampling_policy)
         if self.sampling_policy is not None:
             request.pop('top_p', None)
@@ -249,9 +327,10 @@ class BoundModelInvocation:
         if self.compaction:
             self.compaction['source_reference'] = source_reference
             self.job['data']['context_compaction'] = self.compaction
+        self.memory_reservation = memory_admission(self.runtime, len(canonical(request).encode()),
+            self.initial_budget['input_tokens'] + self.initial_budget['output_tokens'], self.capability)
         marker = bound_invocation.set(self)
-        admission = admission_context.set({'byte_length': len(canonical(request).encode()),
-            'tokens': self.initial_budget['input_tokens'] + self.initial_budget['output_tokens'], 'memory_bytes': 0})
+        admission = admission_context.set(self.memory_reservation)
         response = None
         try:
             response = self.runtime.http_post(self.route['completion_url'], json=request,
@@ -263,7 +342,7 @@ class BoundModelInvocation:
             if self.stopped():
                 raise InterruptedError('Engineering inference cancelled before accepting its result')
             if self.task_context is not None:
-                self.task_context = admitted_task_context(self.task_context, self.dispatched_request, state='VERIFIED_RESPONSE')
+                self.task_context = admitted_task_context(self.task_context, self.dispatched_request, state='VERIFIED_RESPONSE', response=data)
                 self.current['task_context'] = copy.deepcopy(self.task_context)
                 self.job['data']['task_context_receipt'] = copy.deepcopy(self.task_context)
                 self.persist()
@@ -272,6 +351,7 @@ class BoundModelInvocation:
                 record_model_exposure(self.job['data'], self.dispatched_request)
             return data
         except Exception as error:
+            self.prefix_cache.invalidate(self.cache_plan['token'] if self.cache_plan else None)
             if self.current is None:
                 self.current = self.new_receipt()
             if self.current['state'] in {'PRECHECK', 'DISPATCHED'}:

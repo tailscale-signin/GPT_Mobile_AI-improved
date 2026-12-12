@@ -1,0 +1,12 @@
+test_chunk_metadata_is_consistent_across_the_whole_logical_record (test_github_routing_replay.RoutingReplayTest.test_chunk_metadata_is_consistent_across_the_whole_logical_record) ... ok
+test_cli_compares_actual_run_metrics_and_rejects_unpaired_task (test_github_routing_replay.RoutingReplayTest.test_cli_compares_actual_run_metrics_and_rejects_unpaired_task) ... ok
+test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work (test_github_routing_replay.RoutingReplayTest.test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work) ... ok
+test_projects_only_passed_requirements_with_bound_immutable_receipts_from_staged_export (test_github_routing_replay.RoutingReplayTest.test_projects_only_passed_requirements_with_bound_immutable_receipts_from_staged_export) ... ok
+test_table_coverage_footer_is_separate_from_workspace_evidence (test_github_routing_replay.RoutingReplayTest.test_table_coverage_footer_is_separate_from_workspace_evidence) ... ok
+test_unwitnessed_criteria_remain_unverified_and_unknown_usage_remains_unknown (test_github_routing_replay.RoutingReplayTest.test_unwitnessed_criteria_remain_unverified_and_unknown_usage_remains_unknown) ... ok
+test_workspace_body_references_preserve_envelopes_and_require_prior_verified_bodies (test_github_routing_replay.RoutingReplayTest.test_workspace_body_references_preserve_envelopes_and_require_prior_verified_bodies) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.050s
+
+OK

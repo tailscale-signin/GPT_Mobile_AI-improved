@@ -93,7 +93,11 @@ class RealDocumentReaderContractTest {
                 journal,
                 memoryAvailable = { true }
             ).run("Research measured performance at $url", "metadata-workflow")
-            val captured = requireNotNull(retainedSnapshot).sources.single()
+            val capturedSources = requireNotNull(retainedSnapshot).sources
+            // The journal is reloaded during acquisition. Enriching a URL lead
+            // with a DOI must not register its existing capture a second time.
+            assertEquals(1, capturedSources.size)
+            val captured = capturedSources.single()
             assertEquals(doi, captured.doi)
             assertEquals("45678", captured.pmid)
             assertEquals("PMC45678", captured.pmcid)

@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPatchValidationTest {
+    @Test fun statelessInstallationTokensBlockAddedAndDuplicatedLinesWithoutExposingSegments() {
+        val token = "ghs_" + "12345_" + "header_a-".repeat(16) + "." + "payload_b-".repeat(20) + "." + "signature_c-".repeat(16)
+        val source = "val deploymentHandle = \"$token\""
+        for (before in listOf("", source)) {
+            val report = GitHubPatchValidation.inspect("A.kt", before, if (before.isEmpty()) source else "$source\n$source")
+            assertEquals("BLOCKED", report.getValue("status").jsonPrimitive.content)
+            assertEquals("CREDENTIAL_IN_ADDED_TEXT", report.getValue("findings").jsonArray.single().jsonObject.getValue("code").jsonPrimitive.content)
+            token.split('.').forEach { assertFalse(report.toString().contains(it)) }
+        }
+        assertEquals("PRECHECKS_PASSED", GitHubPatchValidation.inspect("A.kt", source, "$source\n// retained").getValue("status").jsonPrimitive.content)
+        assertEquals("PRECHECKS_PASSED", GitHubPatchValidation.inspect("A.kt", source, "").getValue("status").jsonPrimitive.content)
+    }
+
     @Test fun codeConflictMarkersBlockBeforePublicationWithoutLeakingSource() {
         val report = GitHubPatchValidation.inspect("A.kt", "fun answer() = 1", "<<<<<<< mine\nprivate content\n=======\nother\n>>>>>>> theirs")
         assertEquals("BLOCKED", report["status"]!!.jsonPrimitive.content)

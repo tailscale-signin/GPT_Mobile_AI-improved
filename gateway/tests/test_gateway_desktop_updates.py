@@ -3,6 +3,9 @@ from concurrent.futures import Future
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+import hashlib
+import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -20,6 +23,13 @@ class UpdateCycleTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         atomic_json(root / 'current.json', {'version': '17.0.2'})
+        atomic_json(root / 'settings.json', {
+            'schema': 1, 'port': 8090, 'backend': 'http://127.0.0.1:8080', 'workers': 2,
+            'active_chats': 8, 'shutdown_seconds': 30, 'update_mode': 'notify',
+            'update_interval_hours': 24, 'start_at_login': True, 'access': 'loopback',
+            'tailnet_host': '', 'tailnet_user': '', 'engineering': False, 'mcp_config': '',
+            'bind_host': '127.0.0.1', 'network_hostnames': '', 'debug_mode': False,
+        })
         self.host = SimpleNamespace(root=root, status={}, _request_payload={}, respond=Mock(), log=Mock(),
                                     notify=Mock(), stage=Mock(), activate=Mock(return_value=True))
         self.host.publish = self.host.status.update
@@ -50,6 +60,157 @@ class UpdateCycleTests(unittest.TestCase):
                 live = backup.call_args.args[0]
                 with self.assertRaises(sqlite3.ProgrammingError):
                     live.execute('select 1')
+
+    def test_failed_multi_database_backup_is_not_published(self):
+        from v14.journal import backup_database
+        data = self.host.root / 'data'
+        data.mkdir()
+        for name in ('first', 'second'):
+            with closing(sqlite3.connect(data / (name + '.sqlite3'))) as db:
+                db.execute('create table runs(id integer)')
+        root = data / 'backups'
+        previous = root / 'before-update-previous'
+        previous.mkdir(parents=True)
+        atomic_json(previous / 'backup-complete.json', {'version': '17.0.1', 'databases': []})
+
+        def fail_second(db, destination):
+            if destination.name == 'second.sqlite3':
+                raise OSError('disk full')
+            return backup_database(db, destination)
+
+        with patch('desktop.manager.backup_database', side_effect=fail_second):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                Supervisor.backup(self.host)
+        self.assertEqual([previous], list(root.iterdir()))
+
+    def test_update_backup_is_not_visible_until_all_databases_are_copied(self):
+        from v14.journal import backup_database
+        data = self.host.root / 'data'
+        data.mkdir()
+        for index, name in enumerate(('first', 'second')):
+            with closing(sqlite3.connect(data / (name + '.sqlite3'))) as db:
+                db.execute('create table runs(id integer)')
+                db.execute('insert into runs values (?)', (index,))
+                db.commit()
+        root = data / 'backups'
+
+        def observe(db, destination):
+            result = backup_database(db, destination)
+            self.assertEqual([], list(root.glob('before-update-*')))
+            return result
+
+        with patch('desktop.manager.backup_database', side_effect=observe):
+            Supervisor.backup(self.host)
+        snapshot, = root.glob('before-update-*')
+        self.assertEqual([], list(root.glob('.before-update-*')))
+        settings = (self.host.root / 'settings.json').read_bytes()
+        self.assertEqual({'version': '17.0.2', 'databases': ['first.sqlite3', 'second.sqlite3'],
+                          'configuration': {'path': 'settings.json', 'bytes': len(settings),
+                                            'sha256': hashlib.sha256(settings).hexdigest()}},
+                         json.loads((snapshot / 'backup-complete.json').read_text(encoding='utf-8')))
+        self.assertEqual(settings, (snapshot / 'settings.json').read_bytes())
+        for index, name in enumerate(('first', 'second')):
+            with closing(sqlite3.connect(snapshot / (name + '.sqlite3'))) as db:
+                self.assertEqual([(index,)], db.execute('select id from runs').fetchall())
+
+    def test_snapshot_retention_preserves_unmarked_legacy_backups(self):
+        data = self.host.root / 'data'
+        root = data / 'backups'
+        legacy = root / 'before-update-legacy'
+        legacy.mkdir(parents=True)
+        os.utime(legacy, (1, 1))
+        for index in range(3):
+            snapshot = root / ('before-update-complete-' + str(index))
+            snapshot.mkdir()
+            with closing(sqlite3.connect(snapshot / 'runs.sqlite3')) as db:
+                db.execute('create table runs(id integer)')
+            atomic_json(snapshot / 'backup-complete.json', {'version': '17.0.1', 'databases': ['runs.sqlite3']})
+            os.utime(snapshot, (index + 2, index + 2))
+        with closing(sqlite3.connect(data / 'runs.sqlite3')) as db:
+            db.execute('create table runs(id integer)')
+        Supervisor.backup(self.host)
+        self.assertTrue(legacy.is_dir())
+        self.assertFalse((root / 'before-update-complete-0').exists())
+        self.assertEqual(3, sum((path / 'backup-complete.json').is_file() for path in root.iterdir()))
+
+    def _retention_snapshot(self, name, age, names=None, *, missing=False):
+        snapshot = self.host.root / 'data' / 'backups' / name
+        snapshot.mkdir(parents=True)
+        if not missing:
+            with closing(sqlite3.connect(snapshot / 'runs.sqlite3')) as db:
+                db.execute('create table runs(id integer)')
+        atomic_json(snapshot / 'backup-complete.json', {
+            'version': '17.0.1',
+            'databases': ['runs.sqlite3'] if names is None else names,
+        })
+        os.utime(snapshot, (age, age))
+        return snapshot
+
+    def test_settings_only_source_creates_a_recovery_point_and_applies_retention(self):
+        snapshots = [self._retention_snapshot(f'before-update-{i}', i + 1) for i in range(3)]
+        Supervisor.backup(self.host)
+        self.assertFalse(snapshots[0].exists())
+        self.assertTrue(all(path.exists() for path in snapshots[1:]))
+        retained = list(snapshots[0].parent.iterdir())
+        self.assertEqual(3, len(retained))
+        newest, = [path for path in retained if path not in snapshots]
+        marker = json.loads((newest / 'backup-complete.json').read_text(encoding='utf-8'))
+        self.assertEqual([], marker['databases'])
+        self.assertEqual('settings.json', marker['configuration']['path'])
+
+    def test_malformed_or_incomplete_marked_snapshots_are_not_pruned(self):
+        invalid = [
+            self._retention_snapshot('before-update-missing', 1, missing=True),
+            self._retention_snapshot('before-update-empty', 2, []),
+            self._retention_snapshot('before-update-traversal', 3, ['../runs.sqlite3']),
+            self._retention_snapshot('before-update-duplicate', 4, ['runs.sqlite3', 'runs.sqlite3']),
+            self._retention_snapshot('before-update-backslash', 5, ['bad\\runs.sqlite3']),
+        ]
+        malformed = self._retention_snapshot('before-update-malformed', 6)
+        (malformed / 'backup-complete.json').write_text('not-json', encoding='utf-8')
+        os.utime(malformed, (6, 6))
+        invalid.append(malformed)
+        valid = [self._retention_snapshot(f'before-update-valid-{i}', i + 10) for i in range(3)]
+        with closing(sqlite3.connect(self.host.root / 'data' / 'runs.sqlite3')) as db:
+            db.execute('create table runs(id integer)')
+        Supervisor.backup(self.host)
+        self.assertTrue(all(path.exists() for path in invalid))
+        self.assertFalse(valid[0].exists())
+        self.assertTrue(all(path.exists() for path in valid[1:]))
+        self.assertEqual(len(invalid) + 3, len(list(valid[0].parent.iterdir())))
+
+    def test_settings_only_snapshot_restores_after_failed_update(self):
+        original = json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8'))
+        Supervisor.backup(self.host)
+        snapshot, = (self.host.root / 'data' / 'backups').glob('before-update-*')
+        marker = json.loads((snapshot / 'backup-complete.json').read_text(encoding='utf-8'))
+        self.assertEqual([], marker['databases'])
+        changed = dict(original, port=8092, workers=1)
+        atomic_json(self.host.root / 'settings.json', changed)
+        self.assertTrue(Supervisor.restore_update_configuration(self.host, '17.0.2'))
+        self.assertEqual(original, json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8')))
+
+    def test_power_loss_rollback_restores_settings_before_restart(self):
+        original = json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8'))
+        Supervisor.backup(self.host)
+        atomic_json(self.host.root / 'settings.json', dict(original, port=8092))
+        atomic_json(self.host.root / 'current.json', {
+            'version': '18.0.0', 'previous': '17.0.2', 'pending': True, 'attempted': True,
+        })
+        self.host.restore_update_configuration_safely = lambda version: Supervisor.restore_update_configuration_safely(self.host, version)
+        self.host.restore_update_configuration = lambda version: Supervisor.restore_update_configuration(self.host, version)
+        self.assertEqual(75, Supervisor.boot(self.host))
+        self.assertEqual(original, json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8')))
+        self.assertEqual({'version': '17.0.2', 'failedVersion': '18.0.0'},
+                         json.loads((self.host.root / 'current.json').read_text(encoding='utf-8')))
+
+    def test_damaged_settings_snapshot_is_never_restored(self):
+        Supervisor.backup(self.host)
+        snapshot, = (self.host.root / 'data' / 'backups').glob('before-update-*')
+        (snapshot / 'settings.json').write_text('{"schema": 1}', encoding='utf-8')
+        current = json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8'))
+        self.assertFalse(Supervisor.restore_update_configuration(self.host, '17.0.2'))
+        self.assertEqual(current, json.loads((self.host.root / 'settings.json').read_text(encoding='utf-8')))
 
     def test_manual_install_waits_for_catalog_staging_and_idle_without_second_click(self):
         self.tick('install')

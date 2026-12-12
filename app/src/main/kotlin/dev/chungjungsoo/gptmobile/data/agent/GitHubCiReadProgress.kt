@@ -12,13 +12,15 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** CI progress follows repository/run/attempt/job identities and covered lines, not response hashes. */
-internal class GitHubCiReadProgress {
+internal class GitHubCiReadProgress(task: String = "") {
     private val observations = linkedSetOf<String>()
     private val ranges = linkedMapOf<String, MutableList<IntRange>>()
+    private val validation = requiresValidation(task)
+    private val includeUtility = utilityWorkflow.containsMatchIn(task)
 
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? {
         if (call.name.githubOperationFamily() != "github_ci" || "view_cursor" in call.arguments) return null
-        if (result.isError || result.sharedResult) return false
+        if (result.isError || result.sharedResult || !result.dispatched || result.callId != call.callId || result.errorCode != null) return false
         val data = data(result) ?: return false
         // The selected connection can serve reads before repository identity is
         // attached. Let the ordinary per-call progress guard handle those
@@ -34,8 +36,13 @@ internal class GitHubCiReadProgress {
             advanced = true
         }
         fun record(row: JsonObject, kind: String) {
+            if (validation && kind == "workflows") return
+            if (validation && !includeUtility && kind in setOf("workflow_runs", "run") && utility(row)) return
             val id = row["id"] ?: row["job_id"] ?: row["run_id"] ?: return
             val head = row["head_sha"] ?: data["head_sha"] ?: call.arguments["head_sha"] ?: call.arguments["commit_sha"]
+            val requested = listOf("expected_head_sha", "head_sha", "commit_sha").mapNotNull { (call.arguments[it] as? JsonPrimitive)?.contentOrNull }.firstOrNull(sha::matches)
+            if (requested != null && (head as? JsonPrimitive)?.contentOrNull?.equals(requested, true) != true) return
+            if (call.arguments.text("branch").isNotBlank() && row.text("head_branch").let { it.isNotBlank() && it != call.arguments.text("branch") }) return
             val attempt = row["run_attempt"] ?: data["run_attempt"] ?: call.arguments["run_attempt"]
             val key = "$scope|$kind|$head|$id|$attempt|${row["status"]}|${row["conclusion"]}"
             if (observations.add(key)) advanced = true
@@ -50,12 +57,13 @@ internal class GitHubCiReadProgress {
                 }
                 val rows = data[field] as? JsonArray ?: return false
                 rows.filterIsInstance<JsonObject>().forEach { record(it, field) }
-                if (rows.isEmpty() && data["has_more"] == JsonPrimitive(false)) {
-                    val query = call.arguments.filterKeys { it !in setOf("response_detail", "verify_live", "per_page") }
+                if (rows.isEmpty() && data["has_more"] == JsonPrimitive(false) && (!validation || field != "workflows")) {
+                    val query = call.arguments.filterKeys { it !in setOf("response_detail", "verify_live", "per_page", "page") }
                     if (observations.add("$scope|empty|$query")) advanced = true
                 }
             }
             "logs", "failure" -> {
+                if (!matchesLogSelectors(call.arguments, data)) return false
                 val identity = logIdentity(data) ?: return false
                 completeLines(data)?.let { cover("$scope|$identity", it) }
                 // A long line can require several bounded pages. Newly read offsets
@@ -78,8 +86,17 @@ internal class GitHubCiReadProgress {
     }
 
     companion object {
+        private val validationSubject = Regex("(?i)\\b(?:ci|continuous integration|validation|integration|build|tests?)\\b")
+        private val validationIntent = Regex("(?i)\\b(?:diagnos\\w*|investigat\\w*|verif\\w*|test\\w*|fix|repair|implement|failures?|errors?)\\b")
+        private val utilityWorkflow = Regex("(?i)(?:^|[\\s/_.-])(?:notifications?|notify|scoreboard|observability)(?:$|[\\s/_.-])")
+
+        internal fun requiresValidation(task: String): Boolean = validationSubject.containsMatchIn(task) && validationIntent.containsMatchIn(task)
+
+        /** Utility workflows remain visible evidence; they do not satisfy build/test investigation progress. */
+        internal fun utility(row: JsonObject): Boolean = listOf("name", "path", "workflow_name").any { utilityWorkflow.containsMatchIn(row.text(it)) }
+
         /** Reuse only explicitly pinned completed attempts; live refreshes keep their normal dispatch. */
-        fun reused(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>): AgentToolResult? {
+        fun reused(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>, deliveredResultDigests: Map<String, String> = emptyMap()): AgentToolResult? {
             val args = call.arguments
             if (call.name.githubOperationFamily() != "github_ci" ||
                 args["verify_live"] == JsonPrimitive(true) ||
@@ -103,7 +120,7 @@ internal class GitHubCiReadProgress {
                 exchange.calls.asReversed().firstNotNullOfOrNull previousCall@{ old ->
                     if (old.name != call.name || old.arguments.text("action") != action) return@previousCall null
                     val result = exchange.results.singleOrNull { it.callId == old.callId } ?: return@previousCall null
-                    if (result.isError || result.sharedResult || result.errorCode != null) return@previousCall null
+                    if (result.isError || result.sharedResult || !result.dispatched || result.errorCode != null) return@previousCall null
                     val source = data(result) ?: return@previousCall null
                     val resource = result.executionReceipt?.get("resource_context") as? JsonObject
                     if (listOf("owner", "repo").any { key ->
@@ -130,36 +147,27 @@ internal class GitHubCiReadProgress {
                                 source.integer("total_count") == jobs.size &&
                                 jobs.all { (it as? JsonObject)?.text("status") == "completed" }
                         }
-                        else -> source["job_id"] == args["job_id"] &&
+                        else -> matchesLogSelectors(old.arguments, source) &&
+                            matchesLogSelectors(args, source) &&
                             source.text("job_status") == "completed" &&
                             completeLines(source)?.let { window -> requireNotNull(requestedLines).first >= window.first && requestedLines.last <= window.last } == true
                     }
                     if (complete) result else null
                 }
             } ?: return null
-            return currentGitHubInvocationReceipt(
-                AgentToolResult(
-                    call.callId,
-                    ToolResultContent.Json(
-                        buildJsonObject {
-                            put("schema", "github.repeat.v1")
-                            put("operation", "github_ci")
-                            put("status", "OBSERVATION_REUSED")
-                            put("previous_call_id", previous.callId)
-                            put("message", "The completed pinned attempt already supplies this observation. Use its saved receipt; no remote read was repeated.")
-                            put("head_sha", head)
-                            put("run_attempt", requireNotNull(args["run_attempt"]))
-                            requestedLines?.let {
-                                put("covered_start_line", it.first)
-                                put("covered_end_line", it.last)
-                            }
-                        }
-                    ),
-                    isError = false,
-                    dispatched = false,
-                    sharedResult = true,
-                    executionReceipt = buildJsonObject { put("source_observation_call_id", previous.callId) }
-                )
+            return GitHubReplayRecovery.reusedObservation(
+                call,
+                previous,
+                "The completed pinned attempt already supplies this observation. Reopen its saved source when needed; no remote read was repeated.",
+                deliveredResultDigests,
+                buildJsonObject {
+                    put("head_sha", head)
+                    put("run_attempt", requireNotNull(args["run_attempt"]))
+                    requestedLines?.let {
+                        put("covered_start_line", it.first)
+                        put("covered_end_line", it.last)
+                    }
+                }
             )
         }
 
@@ -175,6 +183,23 @@ internal class GitHubCiReadProgress {
             val repository = call.arguments.text("repo").ifBlank { resource?.text("repo").orEmpty() }
             if (owner.isBlank() || repository.isBlank()) return null
             return "${call.name.substringAfter("__", "")}|${owner.lowercase(java.util.Locale.ROOT)}/${repository.lowercase(java.util.Locale.ROOT)}"
+        }
+
+        // Log coverage is progress only for the selected run/job/attempt and
+        // revision. Check every explicit selector, including conflicting aliases.
+        private fun matchesLogSelectors(arguments: JsonObject, data: JsonObject): Boolean {
+            if (logIdentity(data) == null) return false
+            for (key in listOf("expected_head_sha", "head_sha", "commit_sha")) {
+                if (key !in arguments) continue
+                val requested = arguments.text(key)
+                if (!requested.matches(sha) || !requested.equals(data.text("head_sha"), true)) return false
+            }
+            for (key in listOf("run_id", "job_id", "run_attempt")) {
+                if (key !in arguments) continue
+                val requested = (arguments[key] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: return false
+                if ((data[key] as? JsonPrimitive)?.longOrNull != requested) return false
+            }
+            return true
         }
 
         private fun logIdentity(data: JsonObject): String? {

@@ -1,0 +1,46 @@
+{
+  "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "8bfbe07f84a9f1dbebea898252a8e930e87de764adf9f0256aa13570541241a9"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt"
+  ],
+  "digest_declaration_sha256": "4487f56e83ba99a534d5b0037cee4c48ee7a9ad90179dd006b430ab31b152e98",
+  "compile_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "$KOTLIN_TEST_JARS/annotations-13.0.jar:$KOTLIN_TEST_JARS/hamcrest-core-1.3.jar:$KOTLIN_TEST_JARS/junit-4.13.2.jar:$KOTLIN_TEST_JARS/kotlin-build-tools-api-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-compiler-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-daemon-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-reflect-1.6.10.jar:$KOTLIN_TEST_JARS/kotlin-script-runtime-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-stdlib-2.4.20.jar:$KOTLIN_TEST_JARS/kotlinx-coroutines-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "$KOTLIN_TEST_JARS/annotations-13.0.jar:$KOTLIN_TEST_JARS/hamcrest-core-1.3.jar:$KOTLIN_TEST_JARS/junit-4.13.2.jar:$KOTLIN_TEST_JARS/kotlin-build-tools-api-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-compiler-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-daemon-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-reflect-1.6.10.jar:$KOTLIN_TEST_JARS/kotlin-script-runtime-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-stdlib-2.4.20.jar:$KOTLIN_TEST_JARS/kotlinx-coroutines-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-d",
+    "$TEMP/tests.jar",
+    "$TEMP/GitHubDiagnosisLedger.kt",
+    "$TEMP/GitHubDiagnosisLedgerTest.kt",
+    "$TEMP/GitHubEvidenceBook.kt",
+    "$TEMP/ReplayUtf8.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "$TEMP/tests.jar:$KOTLIN_TEST_JARS/annotations-13.0.jar:$KOTLIN_TEST_JARS/hamcrest-core-1.3.jar:$KOTLIN_TEST_JARS/junit-4.13.2.jar:$KOTLIN_TEST_JARS/kotlin-build-tools-api-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-compiler-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-daemon-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-reflect-1.6.10.jar:$KOTLIN_TEST_JARS/kotlin-script-runtime-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$KOTLIN_TEST_JARS/kotlin-stdlib-2.4.20.jar:$KOTLIN_TEST_JARS/kotlinx-coroutines-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-core-jvm-1.11.0.jar:$KOTLIN_TEST_JARS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubDiagnosisLedgerTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n.......\nTime: 0.235\n\nOK (7 tests)\n\n"
+}

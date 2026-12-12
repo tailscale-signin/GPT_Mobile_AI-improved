@@ -70,6 +70,10 @@ data class ResearchSource(
     val readByProfiles: Set<String> = emptySet()
 ) {
     private val validatedContent by lazy { SourceContentValidator.validate(passage, abstractOnly = retrievalQuality == "ABSTRACT", url = url) }
+
+    // Captures are immutable. Repeated acquisition/coverage checks can reuse the
+    // normalized full-text identity; copy(passage=...) gets a fresh lazy value.
+    internal val diversityTextIdentity by lazy { ResearchSourceDiversity.textKey(passage) }
     val readable: Boolean get() = originId.isBlank() && retrievalQuality in setOf("FULL_TEXT", "PARTIAL_TEXT") && status in setOf("Read", "Partially read", "Used as evidence") && passage.isNotBlank() && validatedContent.usable
     fun json() = buildJsonObject {
         put("structuredFullText", structuredFullText)
@@ -115,6 +119,8 @@ data class ResearchSource(
         put("providerReceipts", JsonArray(providerReceipts.map(::JsonPrimitive)))
         put("reviewStatus", reviewStatus)
         put("publicationType", publicationType)
+        put("sourceRole", sourceRole().name)
+        put("sourceRoleBasis", if (sourceRole() in setOf(ResearchSourceRole.INFERRED_PRIMARY, ResearchSourceRole.INFERRED_SECONDARY)) "TITLE_INFERENCE" else "OBSERVED_PUBLICATION_METADATA")
         isPreprint?.let { put("isPreprint", it) }
         isRetracted?.let { put("isRetracted", it) }
         contentLicense?.let { put("contentLicense", it) }
@@ -210,13 +216,15 @@ data class ResearchSnapshot(
     val taskChatId: Int = 0,
     val numericalFactBindingRequired: Boolean = false,
     val reportStructure: String = "AUTO",
-    val deferredStage: ResearchStageCursor? = null
+    val deferredStage: ResearchStageCursor? = null,
+    val questionScopeRevision: Int = 0
 ) {
     fun json() = buildJsonObject {
         put("version", 6)
         deferredStage?.let { put("deferredStage", kotlinx.serialization.json.Json.encodeToJsonElement(ResearchStageCursor.serializer(), it)) }
         put("numericalFactBindingRequired", numericalFactBindingRequired)
         put("reportStructure", reportStructure)
+        if (questionScopeRevision > 0) put("questionScopeRevision", questionScopeRevision)
         put("taskId", taskId)
         put("rootWorkId", rootWorkId)
         put("originatingUserMessageId", originatingUserMessageId)
@@ -342,6 +350,7 @@ data class ResearchSnapshot(
                 sources = sources, claims = claims,
                 questionPlan = parseQuestions((value["questionPlan"] as? JsonArray) ?: (value["questions"] as? JsonArray) ?: JsonArray(emptyList())),
                 planningStatus = value.text("planningStatus").ifBlank { "Legacy unknown" },
+                questionScopeRevision = value.number("questionScopeRevision").coerceAtLeast(0),
                 extractedSourceVersions = value.strings("extractedSourceVersions").toSet(),
                 cancellationOrigin = value.text("cancellationOrigin").ifBlank { "UNKNOWN" },
                 reviewRecord = (value["reviewRecord"] as? JsonObject)?.let(ResearchReviewRecord::parse),
@@ -412,21 +421,17 @@ fun relatedResearchPassages(left: String, right: String): Boolean {
     return a.intersect(b).size.toDouble() / minOf(a.size, b.size) >= 0.85
 }
 
-/** Captured versions stay distinct; known versions of one work share one target slot. */
-fun Collection<ResearchSource>.readableWorkCount(): Int = filter { it.readable }.distinctBy { source ->
-    when {
-        source.doi.isNotBlank() -> "doi:${source.doi}"
-        source.paperId.startsWith("arxiv:") -> source.paperId.replace(Regex("v[0-9]+$"), "")
-        else -> source.equivalenceGroup.ifBlank { source.canonicalUrl }
-    }
-}.size
+/** Captures stay distinct; known shared work/text cannot inflate the distinct evidence target. */
+fun Collection<ResearchSource>.readableWorkCount(): Int = ResearchSourceDiversity.observe(this).distinctEvidenceCount
 
 /** Expiration invalidates dependent verification, never the entire saved corpus. */
-internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: Long = 86_400_000): ResearchSnapshot {
-    val expired = sources.filter { it.readable && nowMillis - it.retrievedAt !in 0..maxAgeMillis }.map { it.id }.toSet()
+internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: Long = researchFreshnessWindowMillis(task)): ResearchSnapshot {
+    require(nowMillis >= 0 && maxAgeMillis >= 0)
+    val expired = sources.filter { it.readable && (it.retrievedAt <= 0 || it.retrievedAt > nowMillis || nowMillis - it.retrievedAt > maxAgeMillis) }.map { it.id }.toSet()
     if (expired.isEmpty()) return this
     return copy(
         complete = false,
+        reviewRecord = null,
         sources = sources.map { if (it.id in expired) it.copy(status = "Discovered", passage = "", bodyChunks = emptyList()) else it },
         claims = claims.map { if (it.sourceId in expired) it.copy(verdict = "Unreviewed", exactQuoteVerified = false, relevance = "Unknown") else it },
         extractedSourceVersions = extractedSourceVersions.filterNot { key -> expired.any { key.startsWith("$it:") } }.toSet(),

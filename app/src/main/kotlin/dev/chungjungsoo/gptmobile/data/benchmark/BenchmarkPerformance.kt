@@ -116,7 +116,11 @@ data class BenchmarkPerformanceSummary(
     val peakWorkerPssBytes: Long?,
     val peakClientPssKb: Long?,
     val runtimeVersions: Set<String>,
-    val limitation: String = "Native tokens depend on the model tokenizer. Quantiles describe observed repeats; one observation is not a ranking. Battery percentage is context, not energy consumption."
+    val limitation: String = "Native tokens depend on the model tokenizer. Quantiles describe observed repeats; one observation is not a ranking. Battery percentage is context, not energy consumption.",
+    val peakObservedClientJavaHeapBytes: Long? = null,
+    val peakObservedClientNativeHeapAllocatedBytes: Long? = null,
+    val clientHeapObservationCount: Int = 0,
+    val clientNativeHeapObservationCount: Int = 0
 )
 
 internal fun benchmarkDistribution(input: List<Double>): BenchmarkDistribution {
@@ -150,13 +154,41 @@ internal fun benchmarkPerformanceObservation(sample: BenchmarkSample, dimension:
             val prefill = dimension == BenchmarkPerformanceDimension.PREFILL
             val complete = native.isNotEmpty() && native.size == sample.localSegments.size
             val measured = complete && native.all { metric -> if (prefill) metric.processedPromptTokens != null && metric.processedPromptTokens >= 0 && (metric.prefillDurationMs ?: 0) > 0 else metric.decodeTokens >= 0 && (metric.decodeDurationMs ?: 0) > 0 }
+            val contradictory = native.any { metric ->
+                if (prefill) {
+                    metric.processedPromptTokens?.let { it < 0 } == true ||
+                        metric.prefillDurationMs?.let { it <= 0 } == true
+                } else {
+                    metric.decodeTokens < 0 || metric.decodeDurationMs?.let { it <= 0 } == true
+                }
+            }
             when {
+                contradictory -> {
+                    source = "unknown"
+                    scope = "contradictory_native_count_or_duration; raw_segment_rates_retained"
+                    null
+                }
                 measured -> {
                     source = if (prefill) "measured_processed_input_count_over_duration" else "measured_native_output_count_over_duration"
                     scope = "sum_of_complete_native_segments"
                     val count = native.sumOf { if (prefill) requireNotNull(it.processedPromptTokens).toLong() else it.decodeTokens.toLong() }
-                    val duration = native.sumOf { if (prefill) requireNotNull(it.prefillDurationMs) else requireNotNull(it.decodeDurationMs) }
-                    count * 1000.0 / duration
+                    var duration = 0L
+                    var overflow = false
+                    for (metric in native) {
+                        val segmentDuration = if (prefill) requireNotNull(metric.prefillDurationMs) else requireNotNull(metric.decodeDurationMs)
+                        if (segmentDuration > Long.MAX_VALUE - duration) {
+                            overflow = true
+                            break
+                        }
+                        duration += segmentDuration
+                    }
+                    if (overflow) {
+                        source = "unknown"
+                        scope = "native_duration_overflow; raw_segment_rates_retained"
+                        null
+                    } else {
+                        count * 1000.0 / duration
+                    }
                 }
                 complete && native.size == 1 -> {
                     source = "native_reported_rate"
@@ -180,6 +212,14 @@ internal fun benchmarkPerformanceComparisonContext(run: BenchmarkRun, sample: Be
 internal fun benchmarkPerformanceContext(run: BenchmarkRun, sample: BenchmarkSample, includeBackend: Boolean = true): String? {
     val entered = sample.runtimeExecutions.filter { it.knownDispatched }
     if (entered.isEmpty()) return null
+    // A retained cache label is not sufficient; qualify against the complete
+    // per-generation population and reject a stale or contradictory summary.
+    val observedCache = when (benchmarkSampleObservedCache(sample)) {
+        "cached" -> "observed_cached_prefix"
+        "uncached" -> "observed_uncached"
+        else -> return null
+    }
+    if (sample.cacheRegime != observedCache) return null
     val identities = entered.map { execution ->
         val load = execution.engineLoad ?: return null
         val config = execution.configuration ?: return null
@@ -200,15 +240,16 @@ internal fun benchmarkPerformanceContext(run: BenchmarkRun, sample: BenchmarkSam
         val fixture = sample.fixtureContentHash ?: return null
         val renderedPrompt = config.renderedPromptDigest?.takeIf { it.isNotBlank() } ?: return null
         if ("renderedPromptDigest" !in config.nativeAcknowledgedFields) return null
-        if (sample.cacheRegime !in setOf("observed_uncached", "observed_cached_prefix")) return null
         val policy = run.executionPolicy ?: return null
         val deviceBuild = run.deviceBuild ?: return null
-        listOf("native-metrics-requested-v1", run.measurementVersion, run.deadlinePolicy, sample.deadlineReceipt?.totalRequestMs, sample.validatorVersion, run.fixtureSetVersion, run.mode, artifact, context, samplerIdentity, cap, template, renderedPrompt, fixture, policy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), deviceBuild, sample.cacheRegime, sample.performanceTrial?.requestedLoadRegime ?: sample.loadRegime) + if (includeBackend) listOf(runtime, backend, load.driverIdentity ?: "unknown_driver") else emptyList()
+        listOf("native-metrics-requested-v2", run.measurementVersion, run.deadlinePolicy, sample.deadlineReceipt?.totalRequestMs, sample.validatorVersion, run.fixtureSetVersion, run.mode, artifact, context, samplerIdentity, cap, template, renderedPrompt, fixture, policy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), deviceBuild, observedCache, sample.performanceTrial?.requestedLoadRegime ?: sample.loadRegime) + if (includeBackend) listOf(runtime, backend, load.driverIdentity ?: "unknown_driver") else emptyList()
     }.map { it.joinToString("\u0000") }.distinct()
     return identities.singleOrNull()?.let(::benchmarkHash)
 }
 
 private fun performanceExclusions(run: BenchmarkRun, sample: BenchmarkSample, dimension: BenchmarkPerformanceDimension): List<String> = buildList {
+    if (sample.warmup) add("WARMUP_NOT_SCORED")
+    if (sample.dispositionOnly) add("DISPOSITION_ONLY_NOT_EXECUTED")
     if (sample.outcome != BenchmarkOutcome.PASSED) add("TASK_OR_EXECUTION_NOT_PASSED")
     if (sample.runtimeExecutions.isEmpty() || sample.runtimeExecutions.any { !it.knownDispatched || !it.hasNativeTerminal }) add("NATIVE_EXECUTION_OR_TERMINAL_UNKNOWN")
     if (sample.runtimeCleanup?.safeForSuccessor != true) add("CLEANUP_NOT_CONFIRMED")
@@ -218,30 +259,80 @@ private fun performanceExclusions(run: BenchmarkRun, sample: BenchmarkSample, di
     if (dimension == BenchmarkPerformanceDimension.COLD_START && sample.loadRegime != "cold") add("COLD_ENGINE_NOT_OBSERVED")
     if (dimension == BenchmarkPerformanceDimension.WARM_START && sample.residentMatch?.exactMatch != true) add("EXACT_WARM_ENGINE_NOT_OBSERVED")
     val minimum = sample.performanceTrial?.minimumNativeOutputTokens ?: 0
-    if (minimum > 0 && sample.localSegments.sumOf { it.native?.decodeTokens?.coerceAtLeast(0) ?: 0 } < minimum) add("INSUFFICIENT_NATIVE_OUTPUT")
+    if (minimum > 0 && sample.localSegments.sumOf { it.native?.decodeTokens?.coerceAtLeast(0)?.toLong() ?: 0L } < minimum.toLong()) add("INSUFFICIENT_NATIVE_OUTPUT")
     val requested = benchmarkBackendKind(run.requestedAccelerator)
     if (requested != null && sample.runtimeExecutions.any { benchmarkBackendKind(it.engineLoad?.actualBackend) != requested }) add("REQUESTED_BACKEND_NOT_EXECUTED")
     if (sample.runtimeExecutions.any { benchmarkBackendKind(it.engineLoad?.actualBackend) in setOf("gpu", "opencl") && (it.engineLoad?.actualOffloadLayers ?: 0) <= 0 }) add("GPU_OFFLOAD_NOT_PROVEN")
 }
 
+/** Duplicate or replayed observations are retained raw, but do not establish independent repeats. */
+private fun performanceTrialIdentities(sample: BenchmarkSample): Set<Triple<String, String?, String>> = buildSet {
+    sample.attemptId?.takeIf { it.isNotBlank() }?.let {
+        add(Triple("DUPLICATE_BENCHMARK_ATTEMPT", null, it))
+    }
+    sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let {
+        add(Triple("DUPLICATE_LOGICAL_REQUEST", null, it))
+    }
+    sample.physicalRequestIds.filter { it.isNotBlank() }.forEach {
+        add(Triple("DUPLICATE_PHYSICAL_ATTEMPT", null, it))
+    }
+    if (!sample.warmup && !sample.dispositionOnly) {
+        sample.performanceTrial?.let { trial ->
+            add(Triple("DUPLICATE_PLANNED_REPEAT", trial.dimension.name, (sample.repeatIndex ?: trial.repeatIndex).toString()))
+        }
+    }
+    sample.runtimeExecutions.filter { it.knownDispatched }.forEach { receipt ->
+        receipt.runtimeRequestId?.takeIf { it.isNotBlank() }?.let {
+            add(Triple("DUPLICATE_NATIVE_REQUEST", receipt.workerGenerationId, it))
+        }
+        receipt.physicalAttemptId?.takeIf { it.isNotBlank() }?.let {
+            add(Triple("DUPLICATE_PHYSICAL_ATTEMPT", null, it))
+        }
+    }
+}
+
 internal fun benchmarkPerformanceSummary(run: BenchmarkRun, history: List<BenchmarkRun> = emptyList()): BenchmarkPerformanceSummary {
     val candidates = run.samples.filter { it.performanceTrial != null || it.category == "speed" && !it.warmup }
+    val collidingIdentities = run.samples.filterNot { it.dispositionOnly }.flatMap { performanceTrialIdentities(it) }
+        .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val observations = candidates.flatMap { sample ->
         val dimensions = sample.performanceTrial?.let { listOf(it.dimension) } ?: listOf(BenchmarkPerformanceDimension.FIRST_VISIBLE_TEXT, BenchmarkPerformanceDimension.PREFILL, BenchmarkPerformanceDimension.DECODE, BenchmarkPerformanceDimension.CLEANUP)
         dimensions.map { dimension -> Triple(sample, dimension, benchmarkPerformanceObservation(sample, dimension)) }
     }
     val metrics = observations.groupBy { (sample, dimension, _) -> dimension to (benchmarkPerformanceComparisonContext(run, sample, dimension) ?: "unknown:${sample.fixtureContentHash ?: sample.testId}:${benchmarkPerformanceObservation(sample, dimension).source}") }.map { (key, observations) ->
         val (dimension, cohort) = key
-        val exclusions = observations.flatMap { (sample, _, value) -> performanceExclusions(run, sample, dimension) + if (value.value == null) listOf("MEASUREMENT_UNAVAILABLE") else emptyList() }.groupingBy { it }.eachCount()
+        val assessed = observations.map { observation ->
+            val (sample, _, value) = observation
+            val reasons = buildList {
+                addAll(performanceExclusions(run, sample, dimension))
+                addAll(performanceTrialIdentities(sample).filter { it in collidingIdentities }.map { it.first }.distinct())
+                if (value.value == null) add("MEASUREMENT_UNAVAILABLE")
+            }
+            observation to reasons
+        }
+        val exclusions = assessed.flatMap { it.second }.groupingBy { it }.eachCount()
         val raw = benchmarkDistribution(observations.mapNotNull { it.third.value })
-        val qualifiedSamples = observations.filter { (sample, _, value) -> value.value != null && performanceExclusions(run, sample, dimension).isEmpty() }
-        val qualified = benchmarkDistribution(qualifiedSamples.mapNotNull { it.third.value })
+        val qualified = benchmarkDistribution(assessed.filter { it.second.isEmpty() }.mapNotNull { it.first.third.value })
         val prior = history.filter { it.id != run.id && it.profileUid == run.profileUid && it.startedAt < run.startedAt }.sortedByDescending { it.startedAt }.firstNotNullOfOrNull { earlier ->
             benchmarkPerformanceSummary(earlier).metrics.firstOrNull { it.dimension == dimension && it.comparisonContextId == cohort && it.qualified.count >= 3 }?.let { earlier.id to it.qualified.median }
         }
-        BenchmarkPerformanceMetric(dimension, dimension.unit, cohort, raw, qualified, observations.mapNotNull { it.first.repeatIndex }.distinct().size, observations.mapNotNull { it.first.fixtureContentHash }.distinct().size, listOf(run.id), observations.mapNotNull { it.first.attemptId }, exclusions, prior?.first, prior?.second, if (qualified.count >= 3 && qualified.median != null && prior?.second?.let { it > 0 } == true) 100.0 * (qualified.median - requireNotNull(prior.second)) / requireNotNull(prior.second) else null, rawObservations = observations.map { it.third }, measurementSources = observations.groupingBy { it.third.source }.eachCount())
+        BenchmarkPerformanceMetric(dimension, dimension.unit, cohort, raw, qualified, observations.mapNotNull { it.first.repeatIndex }.distinct().size, observations.mapNotNull { it.first.fixtureContentHash }.distinct().size, listOf(run.id), observations.mapNotNull { it.first.attemptId }, exclusions, prior?.first, prior?.second, if (qualified.count >= 3 && qualified.median != null && prior?.second?.let { it > 0 } == true) 100.0 * (qualified.median - requireNotNull(prior.second)) / requireNotNull(prior.second) else null, policy = "benchmark-independent-performance-v2", rawObservations = observations.map { it.third }, measurementSources = observations.groupingBy { it.third.source }.eachCount())
     }
-    return BenchmarkPerformanceSummary(run.id, run.executionPolicy, metrics, (run.resources.mapNotNull { it.thermalStatus } + listOfNotNull(run.thermalBefore, run.thermalAfter)).toSet(), run.batteryBefore, run.batteryAfter, run.peakExecutionWorkerPssBytes, run.peakExecutionClientPssKb ?: run.peakClientPssKb, run.samples.flatMap { it.runtimeExecutions.mapNotNull { receipt -> receipt.engineLoad?.runtimeRevision } }.toSet())
+    return BenchmarkPerformanceSummary(
+        run.id,
+        run.executionPolicy,
+        metrics,
+        (run.resources.mapNotNull { it.thermalStatus } + listOfNotNull(run.thermalBefore, run.thermalAfter)).toSet(),
+        run.batteryBefore,
+        run.batteryAfter,
+        run.peakExecutionWorkerPssBytes,
+        run.peakExecutionClientPssKb ?: run.peakClientPssKb,
+        run.samples.flatMap { it.runtimeExecutions.mapNotNull { receipt -> receipt.engineLoad?.runtimeRevision } }.toSet(),
+        peakObservedClientJavaHeapBytes = run.resources.map { it.javaHeapBytes }.filter { it >= 0 }.maxOrNull(),
+        peakObservedClientNativeHeapAllocatedBytes = run.resources.mapNotNull { it.clientNativeHeapAllocatedBytes }.filter { it >= 0 }.maxOrNull(),
+        clientHeapObservationCount = run.resources.count { it.javaHeapBytes >= 0 },
+        clientNativeHeapObservationCount = run.resources.count { it.clientNativeHeapAllocatedBytes?.let { bytes -> bytes >= 0 } == true }
+    )
 }
 
 @Serializable
@@ -258,15 +349,49 @@ data class BenchmarkCleanupMemoryTrend(
 )
 
 internal fun benchmarkCleanupMemoryTrend(run: BenchmarkRun): List<BenchmarkCleanupMemoryTrend> {
+    val sampleCounts = run.samples.groupingBy { it.testId }.eachCount()
+    val cleanupResources = run.resources.filter { it.scope == "after_cleanup" }.groupBy { it.testId }
+    val duplicateIdentities = run.samples.filterNot { it.dispositionOnly }.flatMap { sample ->
+        performanceTrialIdentities(sample).filterNot { it.first == "DUPLICATE_PLANNED_REPEAT" }
+    }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val grouped = run.samples.mapNotNull { sample ->
         val cleanup = sample.runtimeCleanup ?: return@mapNotNull null
-        val pss = run.resources.lastOrNull { it.testId == sample.testId && it.scope == "after_cleanup" }?.workerPssBytes ?: return@mapNotNull null
-        if (!cleanup.safeForSuccessor || cleanup.engineHealthy != true || cleanup.engineReleased == true || cleanup.workerGenerationId == null || cleanup.engineInstanceId == null) return@mapNotNull null
-        Triple(sample, cleanup, pss)
+        // A resource row is keyed by fixture ID, not execution ID. Never reuse it across repeats.
+        if (sample.dispositionOnly ||
+            sampleCounts[sample.testId] != 1 ||
+            performanceTrialIdentities(sample).any { it in duplicateIdentities }
+        ) {
+            return@mapNotNull null
+        }
+        val resource = cleanupResources[sample.testId]?.singleOrNull() ?: return@mapNotNull null
+        if (resource.workerPssBytes?.let { it >= 0 } != true) return@mapNotNull null
+        if (!cleanup.safeForSuccessor ||
+            cleanup.engineHealthy != true ||
+            cleanup.engineReleased == true ||
+            cleanup.workerGenerationId.isNullOrBlank() ||
+            cleanup.engineInstanceId.isNullOrBlank()
+        ) {
+            return@mapNotNull null
+        }
+        Triple(sample, cleanup, resource)
     }.groupBy { (_, cleanup, _) -> cleanup.workerGenerationId to cleanup.engineInstanceId }
-    if (grouped.isEmpty()) return listOf(BenchmarkCleanupMemoryTrend("UNKNOWN", 0, emptyList(), null, null, null, null, null, "No comparable positive cleanup receipts with post-cleanup worker PSS; no leak conclusion is possible."))
+    if (grouped.isEmpty()) return listOf(BenchmarkCleanupMemoryTrend("UNKNOWN", 0, emptyList(), null, null, null, null, null, "No comparable positive cleanup receipts with unambiguous post-cleanup worker PSS; no leak conclusion is possible."))
     return grouped.map { (identity, observations) ->
-        val values = observations.map { it.third }
+        val resources = observations.map { it.third }
+        // Prefer the monotonic clock. Mixed or non-increasing timestamps cannot establish a trend.
+        val times = when {
+            resources.all { it.elapsedRealtimeMs != null } -> resources.map { requireNotNull(it.elapsedRealtimeMs) }
+            resources.all { it.elapsedRealtimeMs == null } -> resources.map { it.recordedAt }
+            else -> null
+        }
+        if (times == null || times.any { it < 0 } || !times.zipWithNext().all { (a, b) -> b > a }) {
+            return@map BenchmarkCleanupMemoryTrend(
+                "UNKNOWN", observations.size, observations.mapNotNull { it.first.attemptId },
+                identity.first, identity.second, null, null, null,
+                "Post-cleanup worker PSS observations do not have a consistent increasing clock; no trend is qualified."
+            )
+        }
+        val values = resources.map { requireNotNull(it.workerPssBytes) }
         val growth = values.last() - values.first()
         val sustained = values.size >= 4 && values.zipWithNext().all { (a, b) -> b > a } && growth > 32L * 1024 * 1024
         BenchmarkCleanupMemoryTrend(

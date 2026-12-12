@@ -16,6 +16,11 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProfileSettings
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkAcceleratorEvidence
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkElapsedAccounting
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEvidenceScopes
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkServingRoutes
+import dev.chungjungsoo.gptmobile.data.benchmark.primaryFailure
+import dev.chungjungsoo.gptmobile.data.benchmark.reportedReasoningDespiteDisable
 import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 
 /** Evidence is inspected one case at a time; no current profile value replaces a saved observation. */
@@ -23,13 +28,33 @@ import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
     BenchmarkEvidenceDisclosure("Configuration and runtime receipts", run.id) {
         Text("Request policy: ${run.executionPolicy?.label ?: "Unknown (historical)"}", style = MaterialTheme.typography.titleSmall)
+        val scopes = remember(run) { benchmarkEvidenceScopes(run) }
+        Text("Evidence levels: raw model fixtures ${scopes.rawModelFixtureCases} · assisted fixtures ${scopes.assistedFixtureCases} · additional delivery repairs ${scopes.assistedRepairAttempts} · production orchestration ${scopes.productionOrchestrationCases} (${scopes.verifiedProductionTasks} verified tasks)", style = MaterialTheme.typography.bodySmall)
+        Text("Device execution proved for ${scopes.deviceExecutionProvenCases} cases. Full device and release qualification require their own exact-build evidence; fixture passes do not establish either.", style = MaterialTheme.typography.labelSmall)
+        Text("Installed APK set: ${scopes.installedApkSetSha256 ?: "Unknown"}", style = MaterialTheme.typography.labelSmall)
         Text("Fixture set ${run.fixtureSetVersion ?: "Unknown"} · rotation seed ${run.fixtureRotationSeed ?: "Unknown"}\nManifest digest: ${run.fixtureManifestHash ?: "Unknown"}\nDevice build: ${run.deviceBuild ?: "Unknown"}", style = MaterialTheme.typography.labelSmall)
         val readiness = run.readiness
         if (readiness == null) Text("Readiness preflight: Not recorded", style = MaterialTheme.typography.bodySmall)
         readiness?.let { observed ->
+            Text("Setup mode: ${run.setupMode.name.replace('_', ' ')}", style = MaterialTheme.typography.titleSmall)
+            val reuse = observed.reuse
+            if (reuse == null) {
+                Text("Setup observations were collected for this run. Full qualification is the release-quality measurement path.", style = MaterialTheme.typography.labelSmall)
+            } else {
+                Text("Retained setup from ${reuse.sourceRunId} · ${reuse.status} · fresh canary passed: ${reuse.freshCanaryPassed}", style = MaterialTheme.typography.bodySmall)
+                Text("Reused checks: ${reuse.reusedCheckIds.sorted().joinToString().ifBlank { "None admitted yet" }}. Expires ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(reuse.expiresAt))}. Serving revision: ${reuse.servingRevision}. Missing remote metadata remains unknown.", style = MaterialTheme.typography.labelSmall)
+                Text("Every scored case executes again. Setup reuse is scoped to this build, route, settings and schema contract; this quick retest does not renew the source observation or establish a measured speedup.", style = MaterialTheme.typography.labelSmall)
+            }
             Text("Readiness: ${if (observed.ready) "Required checks passed" else "Required checks incomplete or failed"}", style = MaterialTheme.typography.titleSmall)
+            observed.primaryFailure()?.let { failure ->
+                Text("Primary readiness failure: ${failure.code} · ${failure.stage}\n${failure.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             observed.checks.forEach { check -> Text("${check.id}: ${check.status.name.lowercase()} · ${benchmarkMetricText(check.durationMs?.toDouble(), "ms", 0)}${check.detail?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
-            Text("Structured mode: ${run.structuredOutputMode?.name ?: "Unknown"} · original native failure retained: ${observed.nativePrimaryFailureRetained}", style = MaterialTheme.typography.bodySmall)
+            Text("Structured mode: ${run.structuredOutputMode?.name ?: "Unknown"} · original structured-output failure retained: ${observed.nativePrimaryFailureRetained}", style = MaterialTheme.typography.bodySmall)
+            observed.workloadQualificationPolicy?.let { Text("Workload qualification: $it", style = MaterialTheme.typography.labelSmall) }
+            if (observed.scopedBlockedCheckIds.isNotEmpty()) {
+                Text("Unqualified workloads: ${observed.scopedBlockedCheckIds.sorted().joinToString()}. Dependent cases were not dispatched; independent results remain available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             if (observed.probes.isNotEmpty()) Text("Preflight probes have separate request identities and are excluded from official case grades.", style = MaterialTheme.typography.labelSmall)
             observed.probes.forEach { probe ->
                 val sample = probe.sample
@@ -41,6 +66,11 @@ internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
                     "fail"
                 }
                 Text("Probe ${probe.id} · ${probe.structuredOutputMode} · $status · ${sample?.failure?.code ?: sample?.failureCategory ?: sample?.outcome?.name ?: "No terminal sample recorded"}", style = MaterialTheme.typography.bodySmall)
+                sample?.settingsReceipt?.outputBudget?.let { budget ->
+                    Text("Probe allowance: ${budget.outputTokens} tokens · visible reserve ${budget.visibleAnswerReserveTokens} · reasoning reserve ${budget.reasoningReserveTokens} · ceiling ${budget.ceilingTokens}", style = MaterialTheme.typography.labelSmall)
+                    budget.previousOutputTokens?.let { Text("Raised from $it tokens using the preceding retired probe.", style = MaterialTheme.typography.labelSmall) }
+                }
+                (sample?.failure?.message ?: sample?.error)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
         if (run.samples.isEmpty()) {
@@ -67,9 +97,13 @@ private fun BenchmarkCaseConfiguration(run: BenchmarkRun, sample: BenchmarkSampl
         Text("Native entry ${benchmarkObservation(evidence.nativeEntry)} · prefill ${benchmarkObservation(evidence.prefillObserved)} · decode ${benchmarkObservation(evidence.decodeObserved)} · terminal ${benchmarkObservation(evidence.terminalObserved)} · visible output ${benchmarkObservation(evidence.visibleOutput)} · cleanup ${benchmarkObservation(evidence.cleanupConfirmed)}", style = MaterialTheme.typography.bodySmall)
         Text(evidence.scope, style = MaterialTheme.typography.labelSmall)
     }
-    Text("End-to-end duration: ${benchmarkMetricText((sample.endToEndDurationMs ?: sample.durationMs.takeIf { it > 0 })?.toDouble(), "ms", 0)} · native generation: ${benchmarkMetricText(sample.generationDurationMs?.toDouble(), "ms", 0)} · first visible text: ${benchmarkMetricText(sample.firstTextMs?.toDouble(), "ms", 0)}", style = MaterialTheme.typography.bodySmall)
+    Text("End-to-end duration: ${benchmarkMetricText(sample.endToEndDurationMs?.toDouble(), "ms", 0)} · primary attempt: ${benchmarkMetricText(sample.durationMs.toDouble(), "ms", 0)} · native generation: ${benchmarkMetricText(sample.generationDurationMs?.toDouble(), "ms", 0)}", style = MaterialTheme.typography.bodySmall)
+    Text("From primary measurement start: first visible text ${benchmarkMetricText(sample.firstTextMs?.toDouble(), "ms", 0)} · first public progress ${benchmarkMetricText(sample.firstPublicProgressMs?.toDouble(), "ms", 0)} · final answer starts ${benchmarkMetricText(sample.firstFinalAnswerMs?.toDouble(), "ms", 0)}. These first-byte observations do not establish a valid completed answer.", style = MaterialTheme.typography.bodySmall)
     Text("Admission wait: ${benchmarkMetricText(sample.admissionWaitMs?.toDouble(), "ms", 0)} · cleanup: ${benchmarkMetricText(sample.cleanupDurationMs?.toDouble(), "ms", 0)}", style = MaterialTheme.typography.bodySmall)
     if (sample.phaseElapsedMs.isNotEmpty()) Text("Observed phases: ${sample.phaseElapsedMs.entries.joinToString { "${it.key}: ${it.value} ms" }}", style = MaterialTheme.typography.labelSmall)
+    val elapsed = remember(sample) { benchmarkElapsedAccounting(sample) }
+    Text("Elapsed window: ${elapsed.scope}. Attributed union ${benchmarkMetricText(elapsed.coveredMs?.toDouble(), "ms", 0)} · unattributed ${benchmarkMetricText(elapsed.unattributedMs?.toDouble(), "ms", 0)} · overlapping spans ${benchmarkMetricText(elapsed.overlappingSpanMs?.toDouble(), "ms", 0)}. Overlapping intervals are counted once in elapsed coverage.", style = MaterialTheme.typography.labelSmall)
+    if (elapsed.invalidIntervals > 0 || elapsed.clippedIntervals > 0 || elapsed.truncated) Text("Incomplete elapsed evidence: ${elapsed.invalidIntervals} invalid spans · ${elapsed.clippedIntervals} out-of-window spans · truncated ${elapsed.truncated}.", style = MaterialTheme.typography.labelSmall)
     sample.inspectionReceipt?.let { inspection ->
         BenchmarkEvidenceDisclosure("Latest inspection invocation", inspection.inspectionId) {
             Text("${inspection.outcome} · total ${benchmarkMetricText(inspection.totalMs?.toDouble(), "ms", 0)}", style = MaterialTheme.typography.titleSmall)
@@ -91,13 +125,27 @@ private fun BenchmarkCaseConfiguration(run: BenchmarkRun, sample: BenchmarkSampl
         }
     }
     BenchmarkDeadlineDetails(run, sample)
+    BenchmarkReasoningDecisionDetails(sample)
+    val disabledReasoning = remember(sample.rounds) { sample.rounds.mapNotNull { it.reportedReasoningDespiteDisable() } }
+    val positiveReasoning = disabledReasoning.count { it }
+    if (disabledReasoning.isNotEmpty()) {
+        Text("Reported reasoning despite serialized disable: $positiveReasoning of ${disabledReasoning.size} attributable rounds", style = MaterialTheme.typography.bodySmall, color = if (positiveReasoning > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        Text("Provider-reported usage is not proof of effective hidden settings. Zero reported tokens is not confirmation that reasoning was disabled.", style = MaterialTheme.typography.labelSmall)
+    }
     val settings = sample.settingsReceipt
     if (settings == null) {
         Text("Saved profile settings and benchmark overrides: Not recorded", style = MaterialTheme.typography.bodySmall)
     } else {
         Text("Saved profile settings", style = MaterialTheme.typography.titleSmall)
         BenchmarkProfileConfiguration(settings.profile)
-        Text("Requested benchmark settings", style = MaterialTheme.typography.titleSmall)
+        Text("Benchmark policy request (before schema safety)", style = MaterialTheme.typography.titleSmall)
+        val policyRequest = settings.policyRequested
+        if (policyRequest == null) {
+            Text("Not recorded in this receipt", style = MaterialTheme.typography.bodySmall)
+        } else {
+            BenchmarkProfileConfiguration(policyRequest)
+        }
+        Text("App-applied benchmark profile (not provider confirmation)", style = MaterialTheme.typography.titleSmall)
         BenchmarkProfileConfiguration(settings.requested)
         Text("Overridden fields: ${settings.overriddenFields.sorted().joinToString().ifBlank { "None recorded" }}", style = MaterialTheme.typography.bodySmall)
         Text("Requested schema digest: ${settings.responseSchemaDigest ?: "None recorded"}\nStructured mode: ${settings.structuredOutputMode?.name ?: "Not recorded"}\nVerified compatibility key: ${settings.verifiedStructuredCompatibilityKey ?: "Not recorded"}", style = MaterialTheme.typography.labelSmall)
@@ -148,6 +196,31 @@ private fun BenchmarkCaseConfiguration(run: BenchmarkRun, sample: BenchmarkSampl
             SelectionContainer { Text(raw.take(8192), style = MaterialTheme.typography.bodySmall) }
             if (raw.length > 8192 || sample.answerTruncated || sample.canonicalAnswer == null && raw.length < sample.outputCharacters) Text("This view shows a bounded excerpt. Export the run to inspect all retained evidence and truncation metadata.", style = MaterialTheme.typography.labelSmall)
         }
+    }
+}
+
+@Composable
+private fun BenchmarkReasoningDecisionDetails(sample: BenchmarkSample) {
+    val controls = remember(sample.rounds) { sample.rounds.flatMap { it.reasoningControls }.distinctBy { listOf(it.requestedIntelligenceEffort, it.requestedMode, it.configuredProfileReasoning, it.serializedControls, it.decision, it.acknowledgedEffort) } }
+    BenchmarkEvidenceDisclosure("Resolved reasoning and request evidence", sample.attemptId ?: sample.testId) {
+        if (controls.isEmpty()) Text("Per-request reasoning evidence was not retained.", style = MaterialTheme.typography.bodySmall)
+        Text("Reported model identities: ${sample.rounds.flatMap { it.reportedModelIds }.distinct().joinToString().ifBlank { "Unknown" }} · observed tool mode ${sample.adapterRequestSettings["toolExecutionMode"] ?: "Unknown"}", style = MaterialTheme.typography.labelSmall)
+        val serving = remember(sample.rounds) { benchmarkServingRoutes(sample) }
+        Text("Response-reported serving providers: ${serving.providers.joinToString().ifBlank { "Unknown" }} · route evidence covers ${serving.observedRounds}/${serving.totalRounds} rounds and ${serving.observedAttempts}/${serving.totalAttempts} physical requests${if (serving.contradictory) " · conflicting metadata" else ""}. Missing routes stay excluded from matched timing comparisons; provider names do not identify a model revision.", style = MaterialTheme.typography.labelSmall)
+        controls.take(12).forEach { control ->
+            val decision = control.decision
+            Text("Requested task effort ${control.requestedIntelligenceEffort ?: "Unknown"} · requested mode ${control.requestedMode ?: "Unknown"} · saved reasoning ${control.configuredProfileReasoning?.let { if (it) "Enabled" else "Off" } ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+            Text("Resolved request policy ${decision?.resolvedPolicy?.name ?: "Not recorded"} · saved Off applied ${decision?.savedOffApplied ?: "Unknown"} · decision ${decision?.reason?.name ?: "Not recorded"}", style = MaterialTheme.typography.bodySmall)
+            Text("Serialized controls: ${control.transmittedControl ?: "None observed"}. Admission identity: ${if (control.physicalAttemptIdHash != null) "Recorded" else "Unknown"}. Response identity: ${if (control.requestIdHash != null || control.generationIdHash != null) "Recorded" else "Unknown"}.", style = MaterialTheme.typography.labelSmall)
+            Text("Acknowledged effort: ${control.acknowledgedEffort ?: "Unknown"} · effective reasoning: ${control.effectiveReasoning}. HTTP success and a serialized setting do not confirm effective provider settings.", style = MaterialTheme.typography.labelSmall)
+            decision?.let { value ->
+                Text("Configured route ${value.provider ?: "Unknown"} / ${value.configuredModel ?: "Unknown"} · endpoint digest ${value.endpointDigest ?: "Unknown"} · catalog ${value.catalogStatus} · observed ${value.catalogObservedAtMillis ?: "Unknown"} · snapshot ${value.catalogSnapshotDigest ?: "Unknown"}", style = MaterialTheme.typography.labelSmall)
+                Text("Fallback candidates ${value.fallbackCandidatesPresent} · tool schema ${value.toolSchemaDigest ?: "None observed"} · tool replay ${value.toolReplayPresent} · structured output ${value.structuredOutputDigest ?: "None observed"}. Capability evidence belongs to this exact route and request form.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (controls.size > 12) Text("${controls.size - 12} additional distinct request decisions are retained in the export.", style = MaterialTheme.typography.labelSmall)
+        val usage = sample.rounds.mapNotNull { it.reasoningTokens?.takeIf { count -> count >= 0 } }
+        Text("Observed reasoning usage: ${if (usage.size == sample.rounds.size && usage.isNotEmpty()) usage.sumOf { it.toLong() }.toString() else "Incomplete or unknown"} tokens across ${sample.rounds.size} primary rounds; source/confidence remain in each round. Reasoning tokens are already included in provider output totals.", style = MaterialTheme.typography.labelSmall)
     }
 }
 

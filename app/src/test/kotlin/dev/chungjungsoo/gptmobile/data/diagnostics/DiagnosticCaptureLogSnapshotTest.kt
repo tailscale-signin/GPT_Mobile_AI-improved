@@ -25,6 +25,31 @@ class DiagnosticCaptureLogSnapshotTest {
         }
     }
 
+    @Test fun frozenRowsRejectOversizeAndMalformedUtf8BeforeAdvancingCursor() = temporary { root ->
+        runBlocking {
+            val valid = "界".repeat(64 * 1024)
+            val source = File(root, "frozen.log").apply { writeText("$valid\n") }
+            val rows = mutableListOf<String>()
+            DiagnosticCaptureLogSnapshot.frozenLines(source, 0, {}) { line, _ -> rows += line }
+            assertEquals(listOf(valid), rows)
+
+            val invalidRows = listOf(
+                ("a".repeat(64 * 1024 + 1) + "\n").toByteArray(),
+                ("a".repeat(64 * 1024 * 4 + 1) + "\n").toByteArray(),
+                byteArrayOf(0xc3.toByte(), 0x28, 0x0a)
+            )
+            for (invalid in invalidRows) {
+                source.writeBytes("first\n".toByteArray() + invalid)
+                val offsets = mutableListOf<Long>()
+                val result = runCatching {
+                    DiagnosticCaptureLogSnapshot.frozenLines(source, 0, {}) { _, next -> offsets += next }
+                }
+                assertTrue(result.isFailure)
+                assertEquals(listOf(6L), offsets)
+            }
+        }
+    }
+
     @Test fun frozenChatFragmentsAreRedactedBeforeCallerSpecificCredentialFiltering() = temporary { root ->
         runBlocking {
             val snapshot = DiagnosticCaptureLogSnapshot.open(root, {}, { text, _ ->

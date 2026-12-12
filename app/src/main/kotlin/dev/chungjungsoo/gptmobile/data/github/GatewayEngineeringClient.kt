@@ -62,9 +62,12 @@ class GatewayEngineeringClient internal constructor(
     // The gateway requires the complete selected authority, including the
     // default tool owner and required capability policy, on the wire.
     private val selectionJson = Json(json) { encodeDefaults = true }
-    private data class CapabilityAttempt(val capability: GatewayEngineeringCapabilities? = null, val failure: GatewayAdmissionException? = null)
+    private data class CapabilityAttempt(val capability: GatewayEngineeringCapabilities? = null, val failure: GatewayAdmissionException? = null, val runtime: String? = null)
     private val capabilityCache = RouteCapabilityCache<CapabilityAttempt>({ System.nanoTime() / 1_000_000 }, positiveTtl = 10_000, negativeTtl = 60_000)
-    private suspend fun capabilityKey(config: ProviderRequestConfig) = "${selectionDigest(JsonPrimitive(config.buildEndpoint("gateway/engineering/capabilities")))}|${GatewaySurfacePolicy.identity(config)}|${pairedRequests?.identity(config).orEmpty()}"
+    private suspend fun capabilityAuthority(config: ProviderRequestConfig) =
+        "${dev.chungjungsoo.gptmobile.data.network.gateway.gatewayJobObservationIdentity(config)}|${selectionDigest(JsonPrimitive(pairedRequests?.identity(config).orEmpty()))}|${selectionDigest(JsonPrimitive(config.profileRevision.orEmpty()))}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
+
+    private suspend fun capabilityKey(config: ProviderRequestConfig) = "${capabilityAuthority(config)}|${GatewaySurfacePolicy.identity(config)}"
 
     private suspend fun request(config: ProviderRequestConfig, path: String, body: String? = null, approval: Boolean = false, root: String = "gateway/engineering", operationId: String? = null, userAction: String? = null): String {
         val diagnostic = GatewayClientDiagnostics.withHeaders(config, model = "", knownGateway = true)
@@ -290,11 +293,14 @@ class GatewayEngineeringClient internal constructor(
         )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
         if (!result.ready) throw GatewayEngineeringPrerequisites.rejected(412, result)
         check(request.taskScope != "implement" || result.acceptance.isNotEmpty()) { "The gateway did not provide a testable acceptance contract." }
+        request.withPreflight(result)
         return result
     }
 
     suspend fun capabilities(config: ProviderRequestConfig, forceRefresh: Boolean = false): GatewayEngineeringCapabilities {
-        val attempt = capabilityCache.getOrLoad(capabilityKey(config), forceRefresh = forceRefresh) {
+        val authority = capabilityAuthority(config)
+        val owned = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext]?.requireOwnedFreshRead == true
+        val attempt = capabilityCache.getOrLoad(capabilityKey(config), forceRefresh = forceRefresh || owned, isCurrent = { it == null || it.runtime == null || it.runtime == GatewaySurfacePolicy.identity(config) }, shareConcurrentRefresh = !owned) {
             val payload = try {
                 request(config, "capabilities")
             } catch (_: UnsupportedEngineeringGateway) {
@@ -328,14 +334,17 @@ class GatewayEngineeringClient internal constructor(
                 protocolVersion = capability.protocolVersion,
                 stage = "connection_preflight"
             )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-            CapabilityAttempt(capability = capability)
+            CapabilityAttempt(capability = capability, runtime = GatewaySurfacePolicy.identity(config))
         } ?: throw UnsupportedEngineeringGateway()
+        if (authority != capabilityAuthority(config) || attempt.runtime != null && attempt.runtime != GatewaySurfacePolicy.identity(config)) {
+            throw GatewayAdmissionException(GatewayAdmissionReason.IDENTITY_MISMATCH, null, null, GatewayAdmissionSurface.CAPABILITIES)
+        }
         attempt.failure?.let { throw it }
         return requireNotNull(attempt.capability)
     }
 
-    suspend fun principal(config: ProviderRequestConfig, requireReady: Boolean = true): String {
-        val capability = capabilities(config)
+    suspend fun principal(config: ProviderRequestConfig, requireReady: Boolean = true, forceRefresh: Boolean = false): String {
+        val capability = capabilities(config, forceRefresh)
         capability.requireJobReadiness(savedResultsOnly = !requireReady)
         return requireNotNull(capability.principalId)
     }
@@ -473,9 +482,10 @@ class GatewayEngineeringClient internal constructor(
         json.parseToJsonElement(request(config, "profile-checks", arguments.toString())) as? kotlinx.serialization.json.JsonObject
             ?: error("The Gateway returned an invalid workspace check receipt.")
 
-    suspend fun graph(config: ProviderRequestConfig, arguments: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
-        json.parseToJsonElement(request(config, "graph", arguments.toString())) as? kotlinx.serialization.json.JsonObject
-            ?: error("The gateway returned an invalid repository graph response.")
+    suspend fun graph(config: ProviderRequestConfig, arguments: JsonObject): JsonObject {
+        val response = request(config, "graph", arguments.toString())
+        return GatewayMirrorPhase.GRAPH_RESPONSE_DECODE.observe { json.parseToJsonElement(response).jsonObject }
+    }
 
     internal suspend fun repositoryOperation(config: ProviderRequestConfig, arguments: JsonObject): JsonObject =
         json.parseToJsonElement(request(config, "repository-operations", arguments.toString())) as? JsonObject
@@ -580,9 +590,9 @@ class GatewayEngineeringClient internal constructor(
         return json.decodeFromString<GatewayWorkspaceSource>(request(config, path)).also { it.requirePage(jobId, headSha, file, startLine) }
     }
 
-    suspend fun artifactPage(config: ProviderRequestConfig, jobId: String, artifactId: String, offset: Int): JsonObject {
-        require(jobId.matches(Regex("[A-Za-z0-9_-]+")) && artifactId.matches(Regex("artifact_[a-f0-9]{40}")) && offset >= 0)
-        return json.parseToJsonElement(request(config, "jobs/$jobId/artifacts/$artifactId?offset=$offset&length=65536")).jsonObject
+    suspend fun artifactPage(config: ProviderRequestConfig, jobId: String, artifactId: String, offset: Int, expectedSha256: String): JsonObject {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]+")) && artifactId.matches(Regex("artifact_[a-f0-9]{40}")) && offset >= 0 && expectedSha256.matches(Regex("[a-f0-9]{64}")))
+        return json.parseToJsonElement(request(config, "jobs/$jobId/artifacts/$artifactId?offset=$offset&length=65536&expected_sha256=$expectedSha256")).jsonObject
     }
 
     suspend fun candidateDetails(config: ProviderRequestConfig, jobId: String, checkId: String): String = candidatePage(config, jobId, checkId, 0).first

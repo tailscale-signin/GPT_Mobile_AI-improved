@@ -2,6 +2,7 @@
 import base64
 import concurrent.futures
 import collections
+import hashlib
 import json
 import os
 import re
@@ -12,10 +13,12 @@ import requests
 from pathlib import Path
 from urllib.parse import quote
 
-from . import EXTRACTOR_VERSION, SCHEMA_VERSION
-from .engine import Graph, GraphStore, bounded, encoded, scope, import_matches, snapshot_metadata, snapshot_fingerprint
+from . import EXTRACTOR_VERSION, SCHEMA_VERSION, unreachable
+from .engine import Graph, GraphStore, bounded, encoded, scope, import_matches, snapshot_metadata, snapshot_fingerprint, index_cursor
 from .extract import extract, identity, permitted, MAX_SOURCE_BYTES, metadata_fragment
 from .paging import graph_page
+from .index_errors import IndexFailure
+from .index_priority import batch_paths
 from .jvm_impact import CompilerEvidence
 from v14.engineering_backend import blob_sha
 from v14.github_api_governor import GitHubApiGovernor
@@ -23,7 +26,7 @@ from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
                      'diff', 'diagnose', 'contracts', 'prs', 'note', 'notes', 'requirements', 'wiki', 'metrics',
-                     'federated', 'provider'})
+                     'federated', 'provider', 'sync', 'unreachable', 'pull_inventory', 'hierarchy'})
 PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider'}
 
 
@@ -39,7 +42,8 @@ def validate(request):
         raise ValueError('Select an explicit branch')
     if not re.fullmatch('[a-f0-9]{40}', request.get('commit_sha', '')):
         raise ValueError('An observed full commit SHA is required')
-    for name, default, low, high in [('limit', 30, 1, 100), ('depth', 2, 0, 6), ('budget_bytes', 16000, 2048, 64000)]:
+    for name, default, low, high in [('limit', 30, 1, 500 if request.get('action') == 'pull_inventory' else 100),
+                                     ('depth', 2, 0, 6), ('budget_bytes', 16000, 2048, 64000)]:
         value = request.get(name, default)
         if type(value) is not int or not low <= value <= high:
             raise ValueError('Invalid graph result bound')
@@ -49,15 +53,39 @@ def validate(request):
     for name in ('index_cursor', 'result_cursor'):
         if name in request and (not isinstance(request[name], str) or len(request[name]) > 512):
             raise ValueError('Invalid graph cursor')
+    if request['action'] == 'pull_inventory':
+        if (type(request.get('pull_number')) is not int or not 1 <= request['pull_number'] <= 2 ** 31 - 1 or
+                not re.fullmatch('[a-f0-9]{40}', request.get('base_sha', '')) or
+                not isinstance(request.get('base_branch'), str) or not 1 <= len(request['base_branch']) <= 200 or
+                any(ord(c) < 32 for c in request['base_branch'])):
+            raise ValueError('Select an exact pull request base and head')
+        offset = request.get('result_offset', 0)
+        if type(offset) is not int or not 0 <= offset <= 100000:
+            raise ValueError('Invalid pull inventory offset')
     for key, action in [('sync_index_request_id', 'index'), ('confirm_sync_index_request_id', 'status')]:
         if key in request and (request['action'] != action or not isinstance(request[key], str)
                                or not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', request[key])):
             raise ValueError('Invalid synchronous index request identity')
-    for name in ('retry_failed', 'background'):
+    for name in ('retry_failed', 'background', 'auto_refresh', 'rebuild_corrupt'):
         if name in request and type(request[name]) is not bool:
             raise ValueError('Invalid graph option')
+    if 'rebuild_corrupt' in request and request['action'] != 'index':
+        raise ValueError('Derived graph rebuild requires an explicit index request')
+    if request.get('rebuild_corrupt') and any(request.get(key) for key in ('index_cursor', 'background', 'job_action', 'retry_failed')):
+        raise ValueError('Start a synchronous corrupt-index rebuild without an old cursor or job control')
+    receipt_fields = {'request_receipt_after', 'request_receipt_limit'} & set(request)
+    if receipt_fields:
+        if request['action'] != 'status' or 'request_receipt_limit' not in request:
+            raise ValueError('Physical request receipts are available only through graph status')
+        after, limit = request.get('request_receipt_after', 0), request['request_receipt_limit']
+        if type(after) is not int or not 0 <= after < 2 ** 63 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid physical request receipt page')
     if 'paths' in request and (not isinstance(request['paths'], list) or len(request['paths']) > 100 or any(not isinstance(p, str) or len(p) > 400 for p in request['paths'])):
         raise ValueError('Invalid impact paths')
+    if request['action'] == 'unreachable':
+        paths = request.get('paths', [])
+        if len(paths) != 1 or not paths[0].lower().endswith('.py') or not permitted(paths[0]):
+            raise ValueError('Select one indexed Python source path')
     return request
 
 
@@ -73,6 +101,7 @@ class GraphService:
         self.cancelled = lambda job: False
         self.authorized = lambda principal: True
         self._index_jobs = None
+        self._maintenance = None
         self._cancellation = threading.local()
 
     @property
@@ -85,7 +114,17 @@ class GraphService:
         return self._index_jobs
 
     def start_jobs(self):
+        self.maintenance
         self.index_jobs.start()
+
+    @property
+    def maintenance(self):
+        if self._maintenance is None:
+            with self.lock:
+                if self._maintenance is None:
+                    from .maintenance import GraphMaintenance
+                    self._maintenance = GraphMaintenance(self)
+        return self._maintenance
 
     def resolved(self, namespace, snapshot):
         key = (namespace, snapshot['sha'], snapshot_fingerprint(snapshot))
@@ -102,6 +141,10 @@ class GraphService:
         return graph, hit
 
     def reuse_fragments(self, namespace, snapshot):
+        # A repaired revision must finish from authenticated source reads. Its
+        # old namespace can still contain other damaged historical revisions.
+        if snapshot.get('derived_rebuild'):
+            return snapshot
         missing = set(snapshot['manifest']).difference(snapshot['fragments'])
         if not missing:
             return snapshot
@@ -143,39 +186,153 @@ class GraphService:
         head = self.backend.api(root + '/git/ref/heads/' + quote(request['branch'], safe=''))['object']['sha']
         return scope(principal, actor, request['repository'], request['branch']), root, head, actor
 
-    def snapshot(self, namespace, request, root):
-        previous = self.store.load(namespace, request['commit_sha'])
-        if previous:
+    def reauthorize_rebuild(self, principal, namespace, request, actor):
+        if not self.authorized(principal):
+            raise PermissionError('Repository map access was revoked')
+        current_scope, _, _, current_actor = self.authorize(principal, request)
+        if current_scope != namespace or current_actor != actor:
+            raise PermissionError('GitHub account changed before derived index replacement')
+
+    @staticmethod
+    def tree_entry(snapshot, path, item):
+        if (item.get('type') == 'blob' and item.get('mode') in {'100644', '100755'} and permitted(path)
+                and re.fullmatch(r'[a-f0-9]{40}', str(item.get('sha', '')))):
+            snapshot['manifest'][path] = {'sha': item['sha'], 'size': item.get('size', 0)}
+        elif item.get('type') == 'blob':
+            snapshot['excluded_files'] += 1
+
+    def discover(self, snapshot, request, root):
+        frontier = snapshot['tree_frontier']
+        preferred = request.get('paths', [])
+        for _ in range(8):
+            if not frontier:
+                break
+            frontier.sort(key=lambda row: not any(path.startswith(row[0] + '/') for path in preferred))
+            prefix, tree_sha, offset = frontier.pop(0)
+            tree = self.backend.api(root + '/git/trees/' + tree_sha)
+            if not isinstance(tree, dict) or tree.get('sha') != tree_sha or tree.get('truncated') is not False or not isinstance(tree.get('tree'), list):
+                if snapshot.get('derived_rebuild'):
+                    raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID')
+                raise ValueError('Pinned directory tree is incomplete; resume requires a complete directory listing')
+            entries = tree['tree']
+            if snapshot.get('derived_rebuild'):
+                from .recovery import source_entries
+                source_entries(entries, recursive=False)
+            limit = min(len(entries), offset + 1024)
+            for item in entries[offset:limit]:
+                name = item.get('path')
+                if not isinstance(name, str) or name in {'', '.', '..'} or '/' in name or chr(92) in name:
+                    raise ValueError('Invalid Git tree component')
+                path = prefix + '/' + name if prefix else name
+                if item.get('type') == 'tree' and item.get('mode') == '040000':
+                    if not re.fullmatch(r'[a-f0-9]{40}', str(item.get('sha', ''))):
+                        raise ValueError('Invalid child tree identity')
+                    if name not in {'.git', 'node_modules', 'build', 'dist', '.gradle', '__pycache__'}:
+                        frontier.append([path, item['sha'], 0])
+                else:
+                    self.tree_entry(snapshot, path, item)
+            if limit < len(entries):
+                frontier.append([prefix, tree_sha, limit])
+                break
+
+    def snapshot(self, namespace, request, root, *, retained=None, rebuild_guard=None):
+        previous = self.store.load(namespace, request['commit_sha'], retained=retained, rebuild_guard=rebuild_guard)
+        if previous and previous.get('manifest_extractor') == EXTRACTOR_VERSION:
             return self.reuse_fragments(namespace, previous)
         tree = self.backend.api(root + '/git/trees/' + request['commit_sha'] + '?recursive=1')
-        if tree.get('truncated') is not False:
-            raise ValueError('Repository tree is incomplete; graph indexing did not start')
-        manifest = {item['path']: {'sha': item['sha'], 'size': item.get('size', 0)} for item in tree['tree']
-                    if item.get('type') == 'blob' and item.get('mode') in {'100644', '100755'} and permitted(item['path'])}
-        if len(manifest) > 8000:
-            raise ValueError('Repository exceeds the 8000-file graph limit')
         snapshot = {'schema_version': SCHEMA_VERSION, 'repository': request['repository'], 'branch': request['branch'],
-                    'sha': request['commit_sha'], 'manifest': manifest, 'fragments': {},
-                    'excluded_files': sum(i.get('type') == 'blob' for i in tree['tree']) - len(manifest),
+                    'sha': request['commit_sha'], 'manifest': {}, 'manifest_extractor': EXTRACTOR_VERSION, 'fragments': {},
+                    'excluded_files': 0, 'tree_frontier': [],
                     'index_metrics': {'cache_hits': 0, 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0}}
+        if tree.get('truncated') is False and isinstance(tree.get('tree'), list):
+            for item in tree['tree']:
+                self.tree_entry(snapshot, item['path'], item)
+        elif tree.get('truncated') is True and re.fullmatch(r'[a-f0-9]{40}', str(tree.get('sha', ''))):
+            snapshot['tree_frontier'].append(['', tree['sha'], 0])
+        else:
+            raise ValueError('Repository tree is incomplete; a pinned root tree is required')
+        if previous:
+            # Refresh the admitted manifest for newly supported build files,
+            # without downloading compatible source fragments again.
+            for path, fragment in previous['fragments'].items():
+                if (path in snapshot['manifest'] and previous['manifest'][path]['sha'] == snapshot['manifest'][path]['sha']
+                        and fragment.get('version') == EXTRACTOR_VERSION and fragment['status'] not in {'failed', 'unsupported'}
+                        and not fragment.get('retryable')):
+                    snapshot['fragments'][path] = fragment
+            snapshot['index_metrics']['cache_hits'] += len(snapshot['fragments'])
         return self.reuse_fragments(namespace, snapshot)
 
-    def index(self, namespace, request, root):
-        snapshot = self.snapshot(namespace, request, root)
+    def rebuild_snapshot(self, namespace, request, root):
+        from .engine import MAX_GRAPH_BYTES
+        from .recovery import prepare, source_entries
+        guard = prepare(self.store, namespace, request['commit_sha'], MAX_GRAPH_BYTES)
+        # Resolve the commit's actual tree, then require that exact tree in the
+        # response. No old manifest, fragment, archive cache or summary is input.
+        commit = self.backend.api(root + '/git/commits/' + request['commit_sha'])
+        tree_identity = commit.get('tree') if isinstance(commit, dict) else None
+        tree_sha = tree_identity.get('sha') if isinstance(tree_identity, dict) else None
+        if (not isinstance(commit, dict) or commit.get('sha') != request['commit_sha'] or
+                not isinstance(tree_sha, str) or not re.fullmatch('[a-f0-9]{40}', tree_sha)):
+            raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID')
+        tree = self.backend.api(root + '/git/trees/' + tree_sha + '?recursive=1')
+        if (not isinstance(tree, dict) or tree.get('sha') != tree_sha or
+                type(tree.get('truncated')) is not bool or not isinstance(tree.get('tree'), list)):
+            raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID')
+        snapshot = {'schema_version': SCHEMA_VERSION, 'repository': request['repository'], 'branch': request['branch'],
+                    'sha': request['commit_sha'], 'manifest': {}, 'manifest_extractor': EXTRACTOR_VERSION, 'fragments': {},
+                    'excluded_files': 0, 'tree_frontier': [],
+                    'index_metrics': {'cache_hits': 0, 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0},
+                    'derived_rebuild': {'schema_version': 1, 'generation': guard['generation'], 'tree_sha': tree_sha,
+                                        'scope': 'DERIVED_GRAPH_FROM_VERIFIED_GIT_SOURCE', 'prior_fragments_reused': False,
+                                        'engineering_state_modified': False, 'authorizes_execution': False}}
+        if tree['truncated']:
+            snapshot['tree_frontier'] = [['', tree_sha, 0]]
+        else:
+            for item in source_entries(tree['tree'], recursive=True):
+                self.tree_entry(snapshot, item['path'], item)
+        return snapshot, guard
+
+    def source_blob(self, request, root, path, entry, *, fresh=False):
+        if self.public and not fresh:
+            raw = self.backend.source(request['repository'], request['commit_sha'], path, entry['sha'])
+        else:
+            blob = self.backend.api(root + '/git/blobs/' + entry['sha'])
+            if (not isinstance(blob, dict) or blob.get('encoding') != 'base64' or not isinstance(blob.get('content'), str)
+                    or type(blob.get('size')) is not int or not 0 <= blob['size'] <= MAX_SOURCE_BYTES):
+                raise ValueError('Invalid graph source blob')
+            raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
+            if len(raw) != blob['size']:
+                raise ValueError('Graph source blob size mismatch')
+        if len(raw) > MAX_SOURCE_BYTES:
+            raise ValueError('Graph source blob exceeds its bound')
+        if blob_sha(raw) != entry['sha']:
+            raise ValueError('Graph source blob digest mismatch')
+        return raw
+
+    def index(self, namespace, request, root, *, before_rebuild_save=None):
+        # Index batches replace whole fragments. Only this path may reuse the
+        # descriptors of authenticated, unchanged objects from the same read.
+        retained = {}
+        rebuild = request.get('rebuild_corrupt') is True
+        if rebuild:
+            snapshot, guard = self.rebuild_snapshot(namespace, request, root)
+        else:
+            guard = {}
+            snapshot = self.snapshot(namespace, request, root, retained=retained, rebuild_guard=guard)
         snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
         if request.get('retry_failed') is True and not request.get('index_cursor'):
             snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
-        pending = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
-        expected_cursor = identity(namespace, snapshot['sha'], *pending)
+        expected_cursor = index_cursor(namespace, snapshot)
         if request.get('index_cursor') and request['index_cursor'] != expected_cursor:
-            raise ValueError('Index cursor changed; inspect status before continuing')
+            raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
+        if snapshot.get('tree_frontier'):
+            self.discover(snapshot, request, root)
         started = time.perf_counter()
         deadline = time.monotonic() + 75
         batch_size = 24
-        if self.public and pending and self.backend.prepare_sources(request['repository'], snapshot['sha']):
+        if self.public and not snapshot.get('derived_rebuild') and len(snapshot['manifest']) > len(snapshot['fragments']) and self.backend.prepare_sources(request['repository'], snapshot['sha']):
             batch_size = 1024
-        preferred = set(request.get('paths', []))
-        batch = sorted(pending, key=lambda p: (p not in preferred, p))[:batch_size]
+        batch = batch_paths(snapshot['manifest'], snapshot['fragments'], request.get('paths', []), batch_size)
         cancelled = getattr(self._cancellation, 'check', lambda: False)
 
         def read(path):
@@ -184,21 +341,11 @@ class GraphService:
             entry = snapshot['manifest'][path]
             if entry.get('size', 0) > MAX_SOURCE_BYTES:
                 return path, metadata_fragment(path, 'File exceeds the 2 MiB structural parsing limit; file identity retained', entry['size'])
-            if self.public:
-                raw = self.backend.source(request['repository'], snapshot['sha'], path, entry['sha'])
-            else:
-                blob = self.backend.api(root + '/git/blobs/' + entry['sha'])
-                if blob.get('encoding') != 'base64' or blob.get('size', MAX_SOURCE_BYTES + 1) > MAX_SOURCE_BYTES:
-                    raise ValueError('Invalid graph source blob')
-                raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
-            if len(raw) > MAX_SOURCE_BYTES:
-                raise ValueError('Graph source blob exceeds its bound')
+            raw = self.source_blob(request, root, path, entry, fresh=bool(snapshot.get('derived_rebuild')))
             try:
                 content = raw.decode('utf-8')
             except UnicodeDecodeError:
                 return path, metadata_fragment(path, 'Source is not UTF-8; file identity retained', len(raw))
-            if blob_sha(content) != entry['sha']:
-                raise ValueError('Graph source blob digest mismatch')
             fragment = extract(path, content)
             if self.public:
                 # The manifest already supplies the file path for every node
@@ -215,15 +362,18 @@ class GraphService:
                 return path, None
             try:
                 return read(path)
-            except (PermissionError, InterruptedError):
+            except (PermissionError, InterruptedError, requests.ConnectionError, requests.Timeout, TimeoutError):
                 # Revocation and cancellation stop the operation, not just one file.
                 raise
             except requests.HTTPError as error:
-                if error.response is not None and (error.response.status_code in {401, 403} or
+                if error.response is not None and (error.response.status_code in {401, 403, 500, 502, 503, 504} or
                         GitHubApiGovernor.retry_delay(error.response.status_code, error.response.headers, time.time()) is not None):
                     raise
-            except (requests.RequestException, ValueError, OSError):
-                pass
+                if rebuild:
+                    raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID') from error
+            except (requests.RequestException, ValueError, OSError) as error:
+                if rebuild:
+                    raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID') from error
             # Keep successful siblings and a bounded failure marker, never exception
             # bodies (which can contain source, credentials or signed URLs).
             fragment = metadata_fragment(path, 'Source read or integrity validation failed; retry_failed is required')
@@ -233,47 +383,96 @@ class GraphService:
         rate_wait = None
         rate_wait_until = 0
         interruption = None
+        transport_error = None
+        remaining = iter(batch)
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            futures = [pool.submit(read_isolated, path) for path in batch]
-            for future in concurrent.futures.as_completed(futures):
-                try:
-                    path, fragment = future.result()
-                except InterruptedError as error:
-                    # The executor already waits for all bounded source reads.
-                    # Collect their observed rate metadata even when cancellation
-                    # wins; no fragments are published after an interruption.
-                    interruption = error
-                    continue
-                except requests.HTTPError as error:
-                    response = error.response
-                    observed_at = time.time()
-                    wait = GitHubApiGovernor.retry_delay(response.status_code, response.headers, observed_at) if response is not None else None
-                    if wait is None:
+            active = set()
+            while True:
+                while (len(active) < 4 and interruption is None and rate_wait is None and transport_error is None
+                       and time.monotonic() < deadline and not cancelled()):
+                    path = next(remaining, None)
+                    if path is None:
+                        break
+                    active.add(pool.submit(read_isolated, path))
+                if not active:
+                    break
+                finished, active = concurrent.futures.wait(active, return_when=concurrent.futures.FIRST_COMPLETED)
+                for future in finished:
+                    try:
+                        path, fragment = future.result()
+                    except InterruptedError as error:
+                        interruption = error
+                        continue
+                    except requests.HTTPError as error:
+                        response = error.response
+                        observed_at = time.time()
+                        wait = GitHubApiGovernor.retry_delay(response.status_code, response.headers, observed_at) if response is not None else None
+                        if wait is None:
+                            if response is None or response.status_code not in {500, 502, 503, 504}:
+                                raise
+                            transport_error = error
+                        elif observed_at + wait > rate_wait_until:
+                            rate_wait, rate_wait_until = error, observed_at + wait
+                        continue
+                    except requests.exceptions.SSLError:
                         raise
-                    if observed_at + wait > rate_wait_until:
-                        rate_wait, rate_wait_until = error, observed_at + wait
-                    continue
-                if fragment is None:
-                    continue
-                snapshot['fragments'][path] = fragment
-                snapshot['index_metrics']['parsed_files'] += 1
-                snapshot['index_metrics']['read_bytes'] += fragment['source_bytes']
+                    except (requests.ConnectionError, requests.Timeout, TimeoutError) as error:
+                        transport_error = error
+                        continue
+                    if fragment is not None:
+                        snapshot['fragments'][path] = fragment
+                        snapshot['index_metrics']['parsed_files'] += 1
+                        snapshot['index_metrics']['read_bytes'] += fragment['source_bytes']
         snapshot['index_metrics']['index_ms'] += round((time.perf_counter() - started) * 1000, 2)
         if interruption is not None or cancelled():
             raise (interruption or InterruptedError('Graph preparation cancelled')) from rate_wait
-        if rate_wait is None and request.get('sync_index_request_id'):
+        if rebuild:
+            # A failed repair never replaces the last observed corrupt state or
+            # publishes a subset of a failed batch. Ordinary continuation still
+            # uses the normal durable partial-progress policy afterward.
+            if rate_wait is not None or transport_error is not None:
+                raise (rate_wait or transport_error)
+            if len(snapshot['fragments']) != len(batch):
+                raise IndexFailure('INDEX_REBUILD_INCOMPLETE')
+        if snapshot.get('derived_rebuild'):
+            if not callable(before_rebuild_save):
+                raise PermissionError('Derived graph rebuild requires current source authorization')
+            before_rebuild_save()
+        if rate_wait is None and transport_error is None and request.get('sync_index_request_id'):
             # Commit the acknowledgement in the same scoped snapshot as the completed batch.
             receipt = request['sync_index_request_id']
             prior = [item for item in snapshot.get('sync_index_receipts', []) if item != receipt]
             snapshot['sync_index_receipts'] = (prior + [receipt])[-64:]
-        self.store.save(namespace, snapshot)
+        if snapshot.get('derived_rebuild'):
+            self.store.save(namespace, snapshot, retained=retained, rebuild_guard=guard)
+            for key in list(self.graph_cache):
+                if key[:2] == (namespace, snapshot['sha']):
+                    del self.graph_cache[key]
+        else:
+            self.store.save(namespace, snapshot, retained=retained)
         if rate_wait is not None:
             # Successful siblings are durable; throttled files remain pending,
             # never failed parser entries that require a manual retry/reset.
             raise rate_wait
-        remaining = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
-        return snapshot, {'has_more': bool(remaining), 'index_cursor': identity(namespace, snapshot['sha'], *remaining) if remaining else None,
+        if transport_error is not None:
+            raise transport_error
+        cursor = index_cursor(namespace, snapshot)
+        return snapshot, {'has_more': bool(cursor), 'index_cursor': cursor,
                           'processed_files': len(snapshot['fragments']), 'expected_files': len(snapshot['manifest'])}
+
+    def inspect_public_source(self, principal, request):
+        from v14.repository_providers import inspect_directory, inspect_file
+        if not self.public or not principal or principal == 'unowned' or not self.authorized(principal):
+            raise PermissionError('Public repository reads are unavailable')
+        if not self.admission.acquire(blocking=False):
+            raise TimeoutError('Graph analysis capacity is occupied')
+        try:
+            result = inspect_directory(request) if request['action'] == 'public_tree' else inspect_file(request)
+            if not self.authorized(principal):
+                raise PermissionError('Public repository access was revoked')
+            return result
+        finally:
+            self.admission.release()
 
     def execute(self, principal, request, *, expected_scope=None):
         request = validate(request)
@@ -294,10 +493,41 @@ class GraphService:
 
     def _execute(self, principal, request, *, expected_scope=None):
         started = time.perf_counter()
+        action = request['action']
+        if self.public and action == 'pull_inventory' and request.get('result_cursor'):
+            namespace = 'public:' + scope(principal, 'anonymous-public', request['repository'], request['branch'])
+            if expected_scope is not None and namespace != expected_scope:
+                raise PermissionError('Repository graph scope changed during the operation')
+            root = '/repos/' + request['repository']
+            result = self.pull_inventory(namespace, request, root, None)
+            if not result['has_more']:
+                from v14.pull_file_inventory import public_inventory_revision
+                _, _, head, _ = self.authorize(principal, request)
+                public_inventory_revision(self.backend, request, root, result['coverage']['expected'])
+                result.update(observed_branch_head=head, stale=head != request['commit_sha'], terminal_revalidated=True)
+            if not self.authorized(principal):
+                raise PermissionError('Public repository inventory access was revoked')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
         namespace, root, head, actor = self.authorize(principal, request)
         if expected_scope is not None and namespace != expected_scope:
             raise PermissionError('Repository graph scope changed during the operation')
-        action = request['action']
+        if action == 'pull_inventory':
+            result = self.pull_inventory(namespace, request, root, head)
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository access changed during pull inventory retrieval')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
+        if expected_scope is None and action in {'index', 'status', 'sync'} and not request.get('rebuild_corrupt'):
+            self.maintenance.observe(principal, namespace, request, head)
+        if action == 'sync':
+            from .sync import synchronize
+            result = synchronize(self.store, namespace, request, head)
+            if not self.public and self.backend.api('/user')['id'] != actor:
+                raise PermissionError('GitHub account changed during graph synchronization')
+            if not self.authorized(principal):
+                raise PermissionError('Repository map access was revoked')
+            return dict(result, maintenance=self.maintenance.status(namespace))
         if action in {'status', 'metrics'}:
             saved = self.store.summary(namespace, request['commit_sha'])
             if saved is None:
@@ -307,6 +537,8 @@ class GraphService:
             else:
                 metadata = saved['graph']
                 result = {key: value for key, value in saved.items() if key not in {'graph', 'extractor_version', 'snapshot_fingerprint', 'sync_index_receipts'}}
+                if metadata.get('manifest_refresh_required'):
+                    result['next_action'] = 'index'
                 target = request.get('confirm_sync_index_request_id')
                 if action == 'status' and target and target in saved.get('sync_index_receipts', []):
                     result['confirmed_sync_request_id'] = target
@@ -314,15 +546,44 @@ class GraphService:
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}
             elif self._index_jobs is not None:
-                result['index_job'] = self.index_jobs.status(principal, request)
-            result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
-            if not self.public and self.backend.api('/user')['id'] != actor:
-                raise PermissionError('GitHub account changed during graph retrieval')
+                result['index_job'] = self.index_jobs.status_in_scope(
+                    namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                    receipt_limit=request.get('request_receipt_limit'))
+            result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head, access_scope=namespace,
+                                  maintenance=self.maintenance.status(namespace)), request.get('budget_bytes', 16000))
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository graph authorization changed during retrieval')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
+        if action == 'unreachable':
+            path = request['paths'][0]
+            entry = self.store.manifest_entry(namespace, request['commit_sha'], path)
+            envelope = {'repository': request['repository'], 'branch': request['branch'], 'stale': head != request['commit_sha'],
+                        'observed_branch_head': head, 'commit_sha': request['commit_sha'], 'path': path}
+            if not entry:
+                return dict(envelope, status='PATH_NOT_INDEXED', next_action='index')
+            if (entry.get('size') or 0) > unreachable.MAX_ANALYSIS_BYTES:
+                return dict(envelope, status='SOURCE_EXCEEDS_ANALYSIS_BOUND')
+            raw = self.source_blob(request, root, path, entry)
+            if len(raw) > unreachable.MAX_ANALYSIS_BYTES:
+                return dict(envelope, status='SOURCE_EXCEEDS_ANALYSIS_BOUND')
+            result = unreachable.inspect_source(request, namespace, path, entry['sha'], raw, envelope)
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository access changed during source inspection')
             self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
             return result
         if action == 'index':
             with self.lock:
-                snapshot, result = self.index(namespace, request, root)
+                metadata = None
+                if not request.get('rebuild_corrupt') and not request.get('retry_failed') and not request.get('index_cursor'):
+                    metadata = self.store.completed_index(namespace, request['commit_sha'], request.get('sync_index_request_id'))
+                if metadata is None:
+                    snapshot, result = self.index(namespace, request, root,
+                        before_rebuild_save=lambda: self.reauthorize_rebuild(principal, namespace, request, actor))
+                    metadata = snapshot_metadata(snapshot)
+                else:
+                    result = {'has_more': False, 'index_cursor': None, 'processed_files': metadata['processed_files'],
+                              'expected_files': metadata['expected_files']}
         else:
             snapshot = self.store.load(namespace, request['commit_sha'])
             if not snapshot:
@@ -331,17 +592,21 @@ class GraphService:
                         'graph': {'repository': request['repository'], 'branch': request['branch'], 'commit_sha': request['commit_sha'],
                                   'processing_complete': False, 'coverage_complete': False, 'complete': False}}
                 if action == 'status' and self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status(principal, request)
+                    result['index_job'] = self.index_jobs.status_in_scope(
+                        namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                        receipt_limit=request.get('request_receipt_limit'))
                 return result
             graph = None if action in {'status', 'metrics'} else self.resolved(namespace, snapshot)[0]
             notes = lambda: self.store.notes(namespace, snapshot, request.get('query', ''))
             symbol = request.get('symbol', '')
             if action == 'status':
-                remaining = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
-                result = {'has_more': bool(remaining), 'index_cursor': identity(namespace, snapshot['sha'], *remaining) if remaining else None,
+                cursor = index_cursor(namespace, snapshot)
+                result = {'has_more': bool(cursor), 'index_cursor': cursor,
                           'issues': [{'path': p, 'status': f['status'], 'warnings': f['warnings']} for p, f in snapshot['fragments'].items() if f['status'] != 'indexed'][:50]}
                 if self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status(principal, request)
+                    result['index_job'] = self.index_jobs.status_in_scope(
+                        namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                        receipt_limit=request.get('request_receipt_limit'))
             elif action == 'query':
                 related = [{**{key: note[key] for key in ('id', 'kind', 'sha', 'review_required', 'historical', 'same_commit') if key in note},
                             'content_preview': note.get('content', '')[:200], 'full_content_action': 'notes'} for note in self.store.notes(namespace, snapshot, request.get('query', ''), relevant_only=True)[:4]]
@@ -366,7 +631,7 @@ class GraphService:
                     if descriptor or any(path.endswith(('.kt', '.java')) for path in all_paths):
                         result['compiler_impact'] = self.compiler_evidence.impact(
                             namespace, snapshot, paths, selected, depth, request.get('limit', 30), descriptor=descriptor)
-            elif action == 'architecture':
+            elif action in {'architecture', 'hierarchy'}:
                 result = graph_page(graph, namespace, request, {'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head})
             elif action == 'diff':
                 base_sha = request.get('base_sha', '')
@@ -403,14 +668,15 @@ class GraphService:
             elif action == 'notes':
                 result = {'notes': notes(), 'limit': 32}
             elif action == 'requirements':
-                all_notes = self.store.notes(namespace, snapshot)
-                requirements = [n for n in all_notes if n['kind'] == 'requirement' and not n['superseded']]
+                all_notes = self.store.notes(namespace, snapshot, kind='requirement')
+                requirements = [n for n in all_notes if not n['superseded']]
                 result = {'requirements': [dict(n, implementation_paths=list(n.get('sources', {})),
                                                 test_candidates=graph.impact(list(n.get('sources', {})), 2)['tests'],
                                                 validation=self.requirement_evidence(n, snapshot)) for n in requirements],
                           'complete': False, 'instruction': 'Linked implementation and tests are inspection. Only exact-commit execution receipts establish passed checks.'}
             elif action == 'wiki':
-                result = graph.wiki()
+                result = graph.wiki(request.get('limit', 30), request.get('budget_bytes', 16000), envelope={
+                    'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head})
             elif action == 'metrics':
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}
@@ -420,13 +686,44 @@ class GraphService:
                 result = self.provider(request)
             else:
                 raise ValueError('Unsupported graph action')
-        metadata = snapshot_metadata(snapshot) if action in {'index', 'status', 'metrics'} else graph.metadata()
-        result = bounded(dict(result, graph=metadata, stale=head != snapshot['sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
+            metadata = graph.metadata()
+        result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
         # Do not publish cached source if the host switches accounts during the read.
         if not self.public and self.backend.api('/user')['id'] != actor:
             raise PermissionError('GitHub account changed during graph retrieval')
         self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
         return result
+
+    def pull_inventory(self, namespace, request, root, observed_head):
+        from v14.pull_file_inventory import collect_public_inventory
+        inventory_id = identity(namespace, request['repository'].lower(), request['pull_number'],
+                                request['base_sha'], request['commit_sha'])
+        offset = request.get('result_offset', 0)
+        cursor = request.get('result_cursor')
+        if (offset == 0 and cursor is not None) or (offset and cursor != identity(inventory_id, offset)):
+            raise ValueError('Pull inventory cursor does not match its revision and offset')
+        inventory = self.store.pull_inventory(namespace, inventory_id) if cursor else None
+        if inventory is None:
+            if cursor:
+                raise ValueError('Pull inventory cursor expired')
+            files, coverage = collect_public_inventory(self.backend, request, root)
+            raw = encoded(files).encode()
+            inventory = {'inventory_id': inventory_id, 'repository': request['repository'],
+                         'pull_number': request['pull_number'], 'branch': request['branch'],
+                         'base_branch': request['base_branch'], 'base_sha': request['base_sha'],
+                         'head_sha': request['commit_sha'], 'observed_branch_head': observed_head,
+                         'inventory_sha256': hashlib.sha256(raw).hexdigest(), 'coverage': coverage,
+                         'files': files}
+            self.store.save_pull_inventory(namespace, inventory_id, inventory)
+        limit = request.get('limit', 30)
+        page = inventory['files'][offset:offset + limit]
+        next_offset = offset + len(page)
+        has_more = next_offset < len(inventory['files'])
+        return {key: value for key, value in inventory.items() if key != 'files'} | {
+            'files': page, 'result_offset': offset, 'next_offset': next_offset if has_more else None,
+            'next_cursor': identity(inventory_id, next_offset) if has_more else None,
+            'has_more': has_more,
+            'stale': inventory['observed_branch_head'] != request['commit_sha'] if observed_head is None else observed_head != request['commit_sha']}
 
     def remember(self, principal, namespace, snapshot, request):
         kind, content = request.get('kind'), request.get('content')
@@ -436,7 +733,7 @@ class GraphService:
         if any(path not in snapshot['manifest'] for path in paths):
             raise ValueError('Link notes to paths in the selected source revision')
         supersedes = request.get('supersedes')
-        if supersedes and supersedes not in {n['id'] for n in self.store.notes(namespace, snapshot)}:
+        if supersedes and not self.store.has_note(namespace, supersedes):
             raise ValueError('Superseded note is outside the selected memory scope')
         value = {'kind': kind, 'content': content, 'sha': snapshot['sha'], 'supersedes': supersedes,
                  'sources': {path: snapshot['manifest'][path]['sha'] for path in paths}, 'confidence': 'RECORDED_NOTE_NOT_CURRENT_PROOF'}
@@ -553,7 +850,12 @@ class GraphService:
             sha = job['data']['head_sha']
             with self.lock:
                 snapshot = self.store.load(namespace, sha) or {'schema_version': SCHEMA_VERSION, 'repository': job['request']['repository'],
-                    'branch': job['request']['branch'], 'sha': sha, 'manifest': {p: v for p, v in output['tree'].items() if permitted(p) and v.get('mode', '100644') in {'100644', '100755'}}, 'fragments': {}}
+                    'branch': job['request']['branch'], 'sha': sha, 'manifest_extractor': EXTRACTOR_VERSION,
+                    'manifest': {p: v for p, v in output['tree'].items() if permitted(p) and v.get('mode', '100644') in {'100644', '100755'}}, 'fragments': {}}
+                if snapshot.get('derived_rebuild'):
+                    # Repair checkpoints accept only their guarded fresh-Git
+                    # continuation, never optional captured source fragments.
+                    return
                 self.reuse_fragments(namespace, snapshot)
                 for path, value in output['files'].items():
                     if path in snapshot['manifest'] and blob_sha(value['content']) == snapshot['manifest'][path]['sha']:
@@ -591,11 +893,12 @@ class GraphService:
             if cached:
                 pending = set(cached.snapshot['manifest']) - cached.snapshot['fragments'].keys()
                 requested = set(request['paths']) & cached.snapshot['manifest'].keys()
-                if not pending or requested and not requested.intersection(pending):
+                if (cached.snapshot.get('manifest_extractor') == EXTRACTOR_VERSION and
+                        not cached.snapshot.get('tree_frontier') and (not pending or requested and not requested.intersection(pending))):
                     return namespace, cached.snapshot, provider, 0
             snapshot = self.snapshot(namespace, request, root)
             before = len(snapshot['fragments'])
-            if self.public_service:
+            if self.public_service and not snapshot.get('derived_rebuild'):
                 metadata = self.backend.api(root)
                 if metadata.get('private') is False and metadata.get('visibility', 'public') == 'public':
                     public_namespace = 'public:' + scope(principal, 'anonymous-public', request['repository'], request['branch'])
@@ -611,27 +914,86 @@ class GraphService:
             snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
             if self.cancelled(job):
                 raise InterruptedError('Repository context preparation cancelled')
-            if saved is None or len(snapshot['fragments']) != saved['graph']['processed_files']:
+            if not snapshot.get('derived_rebuild') and (saved is None or saved['graph'].get('manifest_refresh_required') or
+                                                        len(snapshot['fragments']) != saved['graph']['processed_files']):
                 self.store.save(namespace, snapshot)
             pending = set(snapshot['manifest']) - snapshot['fragments'].keys()
             requested = set(request['paths']) & snapshot['manifest'].keys()
-            if pending and (not snapshot['fragments'] or not requested or requested.intersection(pending)):
+            if snapshot.get('tree_frontier') or pending and (not snapshot['fragments'] or not requested or requested.intersection(pending)):
                 self._cancellation.check = lambda: self.cancelled(job)
                 try:
-                    snapshot, _ = self.index(namespace, request, root)
+                    snapshot, _ = self.index(namespace, request, root,
+                        before_rebuild_save=lambda: self.reauthorize_rebuild(principal, namespace, request, actor))
                 finally:
                     self._cancellation.check = lambda: False
         return namespace, snapshot, provider, max(0, len(snapshot['fragments']) - before)
 
+    def session_snapshot(self, job, paths):
+        data, request = job['data'], job['request']
+        principal = job['principal']
+        binding = {'action': 'query', 'repository': request['repository'], 'branch': request['branch'],
+                   'commit_sha': data['head_sha']}
+        validate(binding)
+        if not self.authorized(principal):
+            raise PermissionError('Repository map access was revoked')
+        _, root, _, actor = self.authorize(principal, binding)
+        if actor != data['actor_id']:
+            raise PermissionError('GitHub account changed before session graph retrieval')
+        tree, files = data['tree'], data.get('files', {})
+        snapshot = {'repository': request['repository'], 'branch': request['branch'], 'sha': data['head_sha'],
+                    'manifest': {}, 'fragments': {}, 'session_subset': True}
+        from v14.task_context import regular
+        budget = MAX_SOURCE_BYTES
+        requested = list(paths or [])[:100]
+        ordered = list(dict.fromkeys(requested + list(files)))
+        reads = 0
+        for path in ordered:
+            if self.cancelled(job):
+                raise InterruptedError('Session graph retrieval cancelled')
+            if not regular(tree, path) or not permitted(path):
+                continue
+            item = files.get(path)
+            if item is None and path in requested and reads < 3 and 0 < tree[path].get('size', 0) <= min(budget, 262144):
+                reads += 1
+                blob = self.backend.api(root + '/git/blobs/' + tree[path]['sha'], job=job)
+                if blob.get('encoding') != 'base64' or not 0 <= blob.get('size', budget + 1) <= min(budget, 262144):
+                    continue
+                raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
+                if len(raw) != blob['size'] or blob_sha(raw) != tree[path]['sha']:
+                    raise ValueError('Session source differs from its pinned blob')
+                try:
+                    item = {'content': raw.decode('utf-8'), 'sha': tree[path]['sha']}
+                except UnicodeDecodeError:
+                    continue
+            if not isinstance(item, dict):
+                continue
+            content = item.get('content')
+            if not isinstance(content, str) or item.get('sha') != tree[path]['sha'] or len(content) > budget:
+                continue
+            raw = content.encode()
+            if len(raw) > budget or blob_sha(raw) != item['sha'] or chr(0) in content:
+                continue
+            snapshot['manifest'][path] = {'sha': item['sha'], 'size': len(raw)}
+            snapshot['fragments'][path] = extract(path, content)
+            budget -= len(raw)
+            if len(snapshot['fragments']) >= 24:
+                break
+        return snapshot
+
     def recall(self, job, query, *, role=None, paths=None):
         started = time.perf_counter()
-        disabled = ('SESSION_ONLY' if job['request'].get('memory_mode') == 'SESSION_ONLY' else
+        session = job['request'].get('memory_mode') == 'SESSION_ONLY'
+        disabled = ('SESSION_ONLY' if session and not (job['data'].get('actor_id') and job['data'].get('tree') and job['data'].get('head_sha') and job.get('principal')) else
                     'IDENTITY_UNAVAILABLE' if not job['data'].get('actor_id') else
                     'LOCAL_MODEL_REQUIRED' if not local_model_destination(getattr(self.store.store.runtime, 'LLAMA_BASE', '')) else None)
         if disabled:
             return {'status': 'DISABLED', 'retrieval': {'status': 'DISABLED', 'reason': disabled, 'selected_nodes': 0, 'selected_paths': 0}}
-        namespace, snapshot, provider, prepared = self.ensure_recall_index(job, paths)
-        graph, hit = self.resolved(namespace, snapshot)
+        if session:
+            snapshot = self.session_snapshot(job, paths)
+            graph, hit, provider, prepared = Graph(snapshot), False, 'local', len(snapshot['fragments'])
+        else:
+            namespace, snapshot, provider, prepared = self.ensure_recall_index(job, paths)
+            graph, hit = self.resolved(namespace, snapshot)
         if self.cancelled(job):
             raise InterruptedError('Repository context retrieval cancelled')
         if self.backend.api('/user')['id'] != job['data']['actor_id']:
@@ -639,14 +1001,15 @@ class GraphService:
         from v14.graph_context import rank_graph
         focus = list(paths or [])
         history = []
-        if role == 'repair planner' or role == 'planner' and job['data'].get('ci'):
+        if not session and (role == 'repair planner' or role == 'planner' and job['data'].get('ci')):
             # Repair history suggests where to look. Only unchanged source blobs
             # become current search seeds, even when the incident signature matches.
             for note in self.store.notes(namespace, snapshot, query, relevant_only=True, kind='repair')[:4]:
                 current = [path for path, sha in note['sources'].items() if snapshot['manifest'].get(path, {}).get('sha') == sha]
                 focus.extend(current[:4])
                 history.append({'id': note['id'], 'source_commit': note['sha'], 'review_required': note['review_required'],
-                                'historical': True, 'current_evidence': False})
+                                'historical': True, 'current_evidence': False,
+                                'history_index_pending': note.get('history_index_pending', 0)})
         result = rank_graph(dict(graph.query(query, 36, 1, focus), graph=graph.metadata()), query, focus)
         if history:
             result['previous_repairs'] = history

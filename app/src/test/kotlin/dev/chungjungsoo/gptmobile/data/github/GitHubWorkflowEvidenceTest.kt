@@ -40,6 +40,68 @@ class GitHubWorkflowEvidenceTest {
         assertTrue(GitHubWorkflowEvidence.objectPayload("{}").isEmpty())
     }
 
+    @Test fun suppliedWorkflowAndAttemptLeasesAreCheckedBeforeAcceptingARun() {
+        val observed = json("""{"id":7,"head_sha":"$sha","workflow_id":42,"path":".github/workflows/integration-test.yml","run_attempt":1}""")
+        for (selector in listOf("42", "\"integration-test.yml\"")) {
+            val expected = json("""{"run_id":7,"workflow_id":$selector,"run_attempt":1,"expected_head_sha":"$sha"}""")
+            GitHubWorkflowEvidence.validateRun(observed, expected)
+            assertTrue(runCatching { GitHubWorkflowEvidence.validateRun(json(observed.toString().replace("\"run_attempt\":1", "\"run_attempt\":2")), expected) }.isFailure)
+            assertTrue(runCatching { GitHubWorkflowEvidence.validateRun(json(observed.toString().replace("\"workflow_id\":42", "\"workflow_id\":43").replace("integration-test.yml", "release.yml")), expected) }.isFailure)
+        }
+    }
+
+    @Test fun anOwnedFixtureRunReadRejectsAnotherBranchBeforeJobsAreFetched() {
+        val branch = "codex-self-test/" + "b".repeat(20)
+        val arguments = json("""{"run_id":7,"run_attempt":1,"workflow_id":42,"expected_head_sha":"$sha","ref":"$branch"}""")
+        val run = json("""{"id":7,"run_attempt":1,"workflow_id":42,"head_sha":"$sha","head_branch":"$branch"}""")
+        GitHubWorkflowEvidence.validateRun(run, arguments)
+        val rejected = runCatching { GitHubWorkflowEvidence.validateRun(json(run.toString().replace(branch, "main")), arguments) }.exceptionOrNull() as GitHubReadValidation
+        assertEquals("GITHUB_CI_RESOURCE_MISMATCH", rejected.code)
+        assertEquals(arguments["ref"], rejected.details.getValue("requested").let { (it as JsonObject)["ref"] })
+    }
+
+    @Test fun jobsEnvelopeRetainsTheIndependentlyValidatedRunIdentity() {
+        val branch = "codex-self-test/" + "b".repeat(20)
+        val arguments = json("""{"run_id":7,"run_attempt":1,"workflow_id":42,"expected_head_sha":"$sha","ref":"$branch"}""")
+        val run = json("""{"id":7,"run_attempt":1,"workflow_id":42,"head_sha":"$sha","head_branch":"$branch","event":"workflow_dispatch","path":".github/workflows/integration-test.yml"}""")
+        val page = json("""{"jobs":[{"id":91}],"page":1,"per_page":100,"total_count":1,"has_more":false,"run_id":99,"head_sha":"incorrect"}""")
+        val scoped = GitHubWorkflowEvidence.scopedJobs(page, run, arguments)
+        for (field in listOf("run_attempt", "workflow_id", "head_sha", "head_branch", "event", "path")) assertEquals(run[field], scoped[field])
+        assertEquals(run["id"], scoped["run_id"])
+        for (field in listOf("jobs", "page", "per_page", "total_count", "has_more")) assertEquals(page[field], scoped[field])
+        assertTrue(runCatching { GitHubWorkflowEvidence.scopedJobs(page, json(run.toString().replace("\"run_attempt\":1", "\"run_attempt\":2")), arguments) }.isFailure)
+    }
+
+    @Test fun jobAttemptMismatchIsNotAcceptedAsCurrentFailureEvidence() {
+        val arguments = json("""{"run_id":7,"job_id":9,"run_attempt":2,"expected_head_sha":"$sha"}""")
+        for (attempt in listOf("1", "0", "\"invalid\"")) {
+            val job = json("""{"id":9,"run_id":7,"run_attempt":$attempt,"head_sha":"$sha"}""")
+            val failure = runCatching { GitHubWorkflowEvidence.validateJob(job, arguments) }.exceptionOrNull() as GitHubReadValidation
+            assertEquals("GITHUB_CI_RESOURCE_MISMATCH", failure.code)
+        }
+        GitHubWorkflowEvidence.validateJob(json("""{"id":9,"run_id":7,"run_attempt":2,"head_sha":"$sha"}"""), arguments)
+    }
+
+    @Test fun jobsEnvelopeCannotHideContradictoryChildIdentity() {
+        val arguments = json("""{"run_id":7,"run_attempt":2,"expected_head_sha":"$sha"}""")
+        val run = json("""{"id":7,"run_attempt":2,"head_sha":"$sha"}""")
+        for (jobs in listOf(
+            """[{"id":9,"run_id":8}]""",
+            """[{"id":9,"run_attempt":1}]""",
+            """[{"id":9,"head_sha":"${"b".repeat(40)}"}]""",
+            """[{"id":9},{"id":"9"}]""",
+            """[{"id":0}]""",
+            """[null]"""
+        )) {
+            val failure = runCatching {
+                GitHubWorkflowEvidence.scopedJobs(json("""{"jobs":$jobs}"""), run, arguments)
+            }.exceptionOrNull() as GitHubReadValidation
+            assertEquals("GITHUB_CI_RESOURCE_MISMATCH", failure.code)
+        }
+        val jobs = json("""{"jobs":[{"id":9,"run_id":7,"run_attempt":2,"head_sha":"$sha"}]}""")
+        assertEquals(jobs["jobs"], GitHubWorkflowEvidence.scopedJobs(jobs, run, arguments)["jobs"])
+    }
+
     @Test fun workflowSelectorsRejectInvalidNumericOrEscapingResources() {
         for (selector in listOf("0", "-1", "999999999999999999999999", "../test.yml", ".github/workflows/../test.yml", "")) {
             assertTrue(selector, runCatching { normalizeGitHubWorkflowSelector(selector) }.isFailure)

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.extract import extract, permitted
 from v14.code_graph.engine import Graph, GraphStore, bounded, encoded, scope
 from v14.code_graph.service import GraphService, validate
+from v14.code_graph.index_priority import batch_paths
 from v14.engineering import EngineeringService, EngineeringStore
 from v14.engineering_backend import GitHubEngineeringBackend, blob_sha
 from v14.github_api_governor import GitHubApiRateWait
@@ -27,6 +28,17 @@ def snapshot(files, sha='a' * 40):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_index_priority_is_task_first_then_balanced_across_directories(self):
+        manifest = {f'app/source{i}.kt': {} for i in range(200)}
+        manifest.update({f'gateway/module{i}.py': {} for i in range(20)})
+        manifest['AGENTS.md'] = {}
+        result = batch_paths(manifest, {}, ['gateway/module19.py'], 24)
+        self.assertEqual(['gateway/module19.py', 'AGENTS.md'], result[:2])
+        self.assertGreater(sum(path.startswith('gateway/') for path in result), 1)
+        existing = {path: {} for path in manifest if path.startswith('app/')}
+        result = batch_paths(manifest, existing, [], 24)
+        self.assertEqual(20, sum(path.startswith('gateway/') for path in result))
+
     def test_python_structure_preserves_nested_owners_and_call_direction(self):
         graph = Graph(snapshot({'service.py': 'class Service:\n    def send(self):\n        return 1\n    def run(self):\n        return self.send()\n'}))
         result = graph.path('Service.run', 'Service.send')
@@ -54,6 +66,43 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([], graph.neighbors('run', 'outgoing', 'calls')['edges'])
         self.assertGreater(graph.metadata()['unresolved_references'], 0)
 
+    def test_cmake_native_dependencies_are_literal_and_never_execution_proof(self):
+        files = {
+            'native/CMakeLists.txt': '# add_library(fake fake.cpp)\n'
+                'add_library(core STATIC core.cpp)\n'
+                'include("${CMAKE_CURRENT_SOURCE_DIR}/extra.cmake")\n'
+                'add_executable(core_test ../testHost/core_test.cpp)\n'
+                'target_link_libraries(core_test PRIVATE core ${DYNAMIC_LIBRARY})\n',
+            'native/extra.cmake': 'target_sources(core PRIVATE extra.cpp ${UNKNOWN_SOURCE})\n',
+            'native/core.cpp': 'int run() {return 1;}\n',
+            'native/extra.cpp': 'int extra() {return 2;}\n',
+            'testHost/core_test.cpp': 'int main() {return 0;}\n',
+            'unrelated/CMakeLists.txt': 'add_library(core STATIC another.cpp)\n',
+            'unrelated/another.cpp': 'int another() {return 3;}\n',
+        }
+        graph = Graph(snapshot(files))
+        self.assertEqual('bounded.cmake.literal', graph.snapshot['fragments']['native/CMakeLists.txt']['parser'])
+        self.assertEqual('partial', graph.snapshot['fragments']['native/CMakeLists.txt']['status'])
+        self.assertFalse(graph.resolve('fake'))
+        self.assertTrue(any(edge['relation'] == 'cmake_build_source' for edge in graph.edges))
+        self.assertTrue(any(edge['relation'] == 'cmake_includes_build' for edge in graph.edges))
+        self.assertFalse(any('DYNAMIC_LIBRARY' in ref['name'] or 'UNKNOWN_SOURCE' in ref['name'] for ref in graph.unresolved))
+        impact = graph.impact(['native/core.cpp'], depth=6)
+        self.assertIn('testHost/core_test.cpp', [row['path'] for row in impact['tests']])
+        self.assertIn('native/extra.cpp', [row['path'] for row in impact['paths']])
+        self.assertNotIn('unrelated/another.cpp', [row['path'] for row in impact['paths']])
+        self.assertFalse(impact['runtime_verified'])
+        self.assertTrue(all(row['execution_status'] == 'NOT_RUN' for row in impact['tests']))
+
+    def test_cmake_comments_quoted_parentheses_and_repository_boundary(self):
+        fragment = extract('native/CMakeLists.txt',
+                           '#[=[ add_library(fake fake.cpp) ]=]\n'
+                           'message("text with ) parentheses")\n'
+                           'add_library(real STATIC a.cpp ../../outside.cpp)\n'
+                           'target_sources(real PRIVATE [=[unresolved.cpp]=])\n')
+        self.assertEqual(['real'], [n['name'] for n in fragment['nodes'] if n['kind'] == 'build_target'])
+        self.assertEqual(['native/a.cpp'], [row['name'] for row in fragment['references'] if row['relation'] == 'cmake_build_source'])
+
     def test_python_syntax_failure_and_sensitive_paths(self):
         self.assertEqual('failed', extract('bad.py', 'def broken(')['status'])
         for path in ['../a.py', '/a.py', 'x/.git/config.json', 'secrets.json', 'build/a.py', '.env.json']:
@@ -77,6 +126,23 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual('NOT_RUN', result['tests'][0]['execution_status'])
         self.assertTrue(result['required_ci_unchanged'])
 
+    def test_impact_bounds_the_seed_set_and_each_expanded_frontier(self):
+        graph = Graph(snapshot({'service.py': 'def run(): return 1\n',
+                                **{f'tests/test_{i}.py': 'from service import run\ndef check(): return run()\n'
+                                   for i in range(8)}}))
+        with patch('v14.code_graph.engine.MAX_IMPACT_NODES', 4):
+            impact = graph.impact(['service.py'], depth=6)
+            self.assertTrue(impact['truncated'])
+            self.assertEqual(4, impact['visited_nodes'])
+            self.assertEqual('SOURCE_CANDIDATES', impact['confidence'])
+            self.assertTrue(impact['required_ci_unchanged'])
+            self.assertFalse(impact['runtime_verified'])
+            all_seeds = graph.impact(list(graph.snapshot['manifest']), depth=6)
+            self.assertTrue(all_seeds['truncated'])
+            self.assertEqual(4, all_seeds['visited_nodes'])
+            self.assertGreater(all_seeds['seed_nodes'], 4)
+        self.assertFalse(graph.impact(['service.py'])['truncated'])
+
     def test_changing_callee_invalidates_unchanged_callers(self):
         files = {'service.py': 'def run(): return 1\n', 'tests/test_service.py': 'from service import run\ndef test_run():\n    run()\n'}
         old = Graph(snapshot(files))
@@ -89,6 +155,28 @@ class ExtractionTests(unittest.TestCase):
         graph = Graph(snapshot({'client.js': 'export function send() { return 1; }',
                                 'app.js': 'import {send} from "./client"; function run() { return send(); }'}))
         self.assertEqual('FOUND', graph.path('run', 'send')['status'])
+
+    def test_relative_web_imports_use_only_declared_names_in_the_exact_directory(self):
+        for path in ('app.js', 'app.ts', 'app.tsx'):
+            files = {path: 'import {send as deliver} from "./client.js"; function run() { deliver(); hidden(); }',
+                     'other/client.js': 'export function send() {}'}
+            missing = Graph(snapshot(files))
+            self.assertEqual('NO_PATH_IN_INDEX', missing.path('run', 'send')['status'])
+            files['client.js'] = 'export function send() {} export function hidden() {}'
+            graph = Graph(snapshot(files))
+            targets = [graph.nodes[edge['target']] for edge in graph.edges if edge['relation'] == 'calls']
+            self.assertEqual([('client.js', 'send')], [(target['path'], target['name']) for target in targets])
+
+    def test_explicit_node_module_kinds_retain_the_parser_and_import_target(self):
+        fragment = extract('src/common.cjs', 'function send() { return 7; } module.exports = { send };')
+        self.assertEqual('indexed', fragment['status'])
+        self.assertIn('send', [node['name'] for node in fragment['nodes'] if node['kind'] == 'function'])
+        for extension, runtime_extension in [('cts', 'cjs'), ('mts', 'mjs')]:
+            with self.subTest(extension=extension):
+                graph = Graph(snapshot({'src/main.' + extension:
+                    'import {send} from "./util.' + runtime_extension + '"; function run() { send(); }',
+                    'src/util.' + extension: 'export function send() { return 7; }'}))
+                self.assertEqual('FOUND', graph.path('run', 'send')['status'])
 
     def test_missing_import_cannot_resolve_to_unrelated_same_name(self):
         graph = Graph(snapshot({'other.py': 'def send(): pass\n', 'app.py': 'from missing import send\ndef run(): send()\n'}))
@@ -157,6 +245,103 @@ class GraphServiceTests(unittest.TestCase):
         self.service = GraphService(self.storage, self.backend)
         self.request = {'action': 'index', 'repository': 'owner/repo', 'branch': 'feature', 'commit_sha': self.head}
 
+    def test_old_python_syntax_failure_reindexes_verified_prefix_and_reuses_healthy_sibling(self):
+        self.files['a.py'] = 'class BeforeError:\n    pass\n\n1syntax_error\nclass AfterError: pass\n'
+        result = self.call('index')
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        previous = self.service.store.load(namespace, self.head)
+        self.assertEqual({'partial': 1, 'indexed': 1}, result['graph']['file_statuses'])
+        self.assertEqual('python.ast.prefix', previous['fragments']['a.py']['parser'])
+        self.assertEqual(3, previous['fragments']['a.py']['parsed_through_line'])
+        names = {row['name'] for row in previous['fragments']['a.py']['nodes']}
+        self.assertIn('BeforeError', names)
+        self.assertNotIn('AfterError', names)
+
+        previous['manifest_extractor'] = 5
+        for fragment in previous['fragments'].values():
+            fragment['version'] = 5
+        previous['fragments']['a.py'].update(status='failed', warnings=['SyntaxError: source could not be fully parsed'])
+        self.service.store.save(namespace, previous)
+        reads = self.blob_reads
+        resumed = self.call('index')
+        self.assertEqual(reads + 1, self.blob_reads)
+        self.assertEqual({'partial': 1, 'indexed': 1}, resumed['graph']['file_statuses'])
+        self.assertTrue(resumed['graph']['processing_complete'])
+        self.assertFalse(resumed['graph']['coverage_complete'])
+
+    def test_manifest_upgrade_retains_compatible_fragments_and_indexes_new_build_files(self):
+        self.call('index')
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        previous = self.service.store.load(namespace, self.head)
+        previous['manifest_extractor'] = 4
+        for fragment in previous['fragments'].values():
+            fragment['version'] = 4
+        self.service.store.save(namespace, previous)
+        status = self.call('status')
+        self.assertTrue(status['graph']['manifest_refresh_required'])
+        self.assertFalse(status['graph']['processing_complete'])
+        self.files['CMakeLists.txt'] = 'add_library(core STATIC a.py)\n'
+        reads = self.blob_reads
+        result = self.call('index')
+        self.assertFalse(result['graph']['manifest_refresh_required'])
+        self.assertEqual(3, result['graph']['processed_files'])
+        self.assertEqual(1, self.blob_reads - reads)
+        self.assertGreaterEqual(result['graph']['index_metrics']['cache_hits'], 2)
+
+    def test_unreachable_finds_only_same_suite_exits_with_pinned_paginated_evidence(self):
+        self.files['a.py'] = (
+            'def run(items):\n'
+            '    for item in items:\n'
+            '        if item:\n'
+            '            continue\n'
+            '            hidden()\n'
+            '        reachable()\n'
+            '    try:\n'
+            '        return 4\n'
+            '        hidden_again()\n'
+            '    finally:\n'
+            '        cleanup()\n'
+        )
+        self.call('index')
+        with patch.object(self.service.store, 'load', side_effect=AssertionError('Single path restored the full graph')):
+            first = self.call('unreachable', paths=['a.py'], limit=1)
+            second = self.call('unreachable', paths=['a.py'], result_cursor=first['next_cursor'])
+            self.assertEqual('ANALYZED', first['status'])
+            self.assertEqual(2, first['total_findings'])
+            self.assertEqual(('continue', 4, 5), tuple(first['findings'][0][k] for k in ('exit', 'exit_line', 'line')))
+            self.assertEqual(('return', 8, 9), tuple(second['findings'][0][k] for k in ('exit', 'exit_line', 'line')))
+            self.assertFalse(second['has_more'])
+            self.assertEqual((self.head, blob_sha(self.files['a.py'])), (second['commit_sha'], second['blob_sha']))
+            with self.assertRaises(ValueError):
+                self.call('unreachable', paths=['b.py'], result_cursor=first['next_cursor'])
+            self.assertEqual([], self.call('unreachable', paths=['b.py'])['findings'])
+            self.assertEqual('PATH_NOT_INDEXED', self.call('unreachable', paths=['absent.py'])['status'])
+            self.denied = True
+            with self.assertRaises(PermissionError):
+                self.call('unreachable', paths=['a.py'])
+
+    def test_unreachable_reports_constant_branches_and_exhaustive_exits(self):
+        self.files['a.py'] = ('def f(flag):\n    if False:\n        never()\n    if flag:\n'
+                              '        return 3\n    else:\n        raise ValueError()\n    unreachable()\n'
+                              'def g(flag):\n    if flag:\n        return\n    reachable()\n')
+        self.call('index')
+        receipt = self.call('unreachable', paths=['a.py'])
+        self.assertEqual(self.head, receipt['commit_sha'])
+        self.assertEqual(blob_sha(self.files['a.py']), receipt['blob_sha'])
+        self.assertEqual([(3, 'constant_condition'), (8, 'all_branches_terminate')],
+                         [(finding['line'], finding['exit']) for finding in receipt['findings']])
+
+    def test_unreachable_distinguishes_unanalyzed_source_from_zero_findings(self):
+        self.files.update({'invalid.py': 'return 3\nprint(1)', 'large.py': '#' * (256 * 1024 + 1)})
+        self.call('index')
+        self.assertEqual('SOURCE_NOT_ANALYZED', self.call('unreachable', paths=['invalid.py'])['status'])
+        reads = self.blob_reads
+        self.assertEqual('SOURCE_EXCEEDS_ANALYSIS_BOUND', self.call('unreachable', paths=['large.py'])['status'])
+        self.assertEqual(reads, self.blob_reads)
+        for paths in ([], ['a.py', 'b.py'], ['../a.py'], ['CMakeLists.txt']):
+            with self.assertRaises(ValueError):
+                self.call('unreachable', paths=paths)
+
     def test_synchronous_batch_confirmation_survives_restart_and_matches_only_its_request(self):
         attempt = 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'
         self.service.execute('client', dict(self.request, sync_index_request_id=attempt))
@@ -169,6 +354,53 @@ class GraphServiceTests(unittest.TestCase):
         self.assertNotIn('confirmed_sync_request_id', restored.execute('another-client', status))
         self.assertNotIn('sync_index_receipts', restored.execute('client', dict(self.request, action='status')))
         self.assertEqual(self.blob_reads, reads)
+
+    def test_large_pull_inventory_pages_from_durable_exact_revision_after_restart(self):
+        files = [{'path': f'changed/file-{index}.kt'} for index in range(3001)]
+        coverage = {'source': 'APPROVED_GIT_MIRROR', 'base_sha': 'b' * 40, 'head_sha': self.head,
+                    'expected': len(files), 'observed_unique': len(files), 'missing': 0,
+                    'complete': True, 'remote_pages_read': 30, 'remote_revision_revalidated': True}
+        request = dict(self.request, action='pull_inventory', pull_number=7, base_branch='main',
+                       base_sha='b' * 40, limit=100, budget_bytes=64000)
+        with patch('v14.pull_file_inventory.collect_public_inventory', return_value=(files, coverage)) as collect:
+            first = self.service.execute('principal', request)
+        self.assertEqual(100, len(first['files']))
+        self.assertTrue(first['has_more'])
+        self.assertEqual((3001, 3001, 0), tuple(first['coverage'][key] for key in ('expected', 'observed_unique', 'missing')))
+        collect.assert_called_once()
+
+        restored = GraphService(self.storage, self.backend)
+        second_request = dict(request, result_offset=first['next_offset'], result_cursor=first['next_cursor'])
+        with patch('v14.pull_file_inventory.collect_public_inventory', side_effect=AssertionError('durable page recollected')):
+            second = restored.execute('principal', second_request)
+        self.assertEqual('changed/file-100.kt', second['files'][0]['path'])
+        self.assertEqual(first['inventory_sha256'], second['inventory_sha256'])
+        with self.assertRaises(ValueError):
+            restored.execute('principal', dict(second_request, result_offset=201))
+
+    def test_public_pull_continuations_revalidate_only_the_terminal_page(self):
+        backend = SimpleNamespace(authorize=MagicMock(return_value=self.head))
+        service = GraphService(self.storage, backend, public=True)
+        files = [{'path': f'changed/{index}.kt'} for index in range(201)]
+        coverage = {'source': 'APPROVED_GIT_MIRROR', 'base_sha': 'b' * 40, 'head_sha': self.head,
+                    'expected': len(files), 'observed_unique': len(files), 'missing': 0,
+                    'complete': True, 'remote_pages_read': 1, 'remote_revision_revalidated': True}
+        request = dict(self.request, action='pull_inventory', pull_number=7, base_branch='main',
+                       base_sha='b' * 40, limit=100, budget_bytes=64000)
+        with patch('v14.pull_file_inventory.collect_public_inventory', return_value=(files, coverage)):
+            first = service.execute('principal', request)
+        backend.authorize.reset_mock()
+        second_request = dict(request, result_offset=first['next_offset'], result_cursor=first['next_cursor'])
+        second = service.execute('principal', second_request)
+        backend.authorize.assert_not_called()
+        self.assertNotIn('terminal_revalidated', second)
+        final_request = dict(request, result_offset=second['next_offset'], result_cursor=second['next_cursor'])
+        with patch('v14.pull_file_inventory.public_inventory_revision') as revision:
+            final = service.execute('principal', final_request)
+        backend.authorize.assert_called_once()
+        revision.assert_called_once_with(backend, final_request, '/repos/owner/repo', len(files))
+        self.assertTrue(final['terminal_revalidated'])
+        self.assertFalse(final['has_more'])
 
     def tearDown(self):
         self.temp.cleanup()
@@ -459,6 +691,43 @@ class GraphServiceTests(unittest.TestCase):
         metrics = self.call('metrics')
         self.assertEqual('Not measured', metrics['token_savings'])
         self.assertGreater(metrics['measurements'][0]['requests'], 0)
+
+    def test_repair_lookup_reaches_old_encrypted_notes_and_resolves_distant_supersession(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='CONTEXT_OVERFLOW distinctive ancient symptom', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        store = self.service.store
+        for index in range(520):
+            store.note(namespace, {'kind': 'decision', 'content': 'Unrelated note ' + str(index),
+                                   'sha': self.head, 'sources': {}})
+        found = self.call('diagnose', log='CONTEXT_OVERFLOW')
+        self.assertEqual([old['note_id']], [row['id'] for row in found['previous_repairs']])
+        self.assertTrue(found['previous_repairs'][0]['supersession_verified'])
+        self.assertNotIn(b'distinctive ancient symptom', self.database.read_bytes())
+        self.assertNotIn(b'context_overflow', self.database.read_bytes().lower())
+        replacement = self.call('note', kind='repair', content='Use the replacement implementation',
+                                paths=['a.py'], supersedes=old['note_id'])
+        self.assertNotEqual(old['note_id'], replacement['note_id'])
+        self.assertEqual([], self.call('diagnose', log='CONTEXT_OVERFLOW')['previous_repairs'])
+        self.assertFalse(store.has_note(scope('other', self.actor, 'owner/repo', 'feature'), old['note_id']))
+
+    def test_legacy_note_lookup_migrates_bounded_rows_and_discloses_incomplete_index(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='Legacy distinctive exception', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        for index in range(25):
+            self.service.store.note(namespace, {'kind': 'decision', 'content': 'Legacy unrelated ' + str(index),
+                                                'sha': self.head, 'sources': {}})
+        self.storage.tx(lambda db: (db.execute('DELETE FROM code_graph_note_terms'),
+                                    db.execute('DELETE FROM code_graph_note_index')))
+        result = self.call('diagnose', log='Legacy distinctive')
+        self.assertEqual([old['note_id']], [row['id'] for row in result['previous_repairs']])
+        note = result['previous_repairs'][0]
+        self.assertGreater(note['history_index_pending'], 0)
+        self.assertFalse(note['supersession_verified'])
+        self.assertTrue(note['review_required'])
+        count = self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM code_graph_note_index').fetchone()[0])
+        self.assertLessEqual(count, 16)
 
     def test_notes_supersession_requirement_links_and_changed_source_review(self):
         self.call('index')

@@ -1,0 +1,3 @@
+/workspace/scratch/8d9a3890e6da/backlog-validation/provider-boundary-host/sources/ProviderSessionDispatcherTest.kt:52:61: warning: unnecessary safe call on a non-null receiver of type 'LocalProviderSessionOptions'.
+                assertTrue(requireNotNull(invocation.options?.advertisedTools).isEmpty())
+                                                            ^^

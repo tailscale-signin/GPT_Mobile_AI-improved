@@ -1,0 +1,131 @@
+{
+  "base_sha": "53d7f79bb583dc16a6484454faba1d73e546102c",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt": "dfc3f13fa32200425db51d009ee0f399c6a5f1d13bd3a2a1b576d58638fd47ab",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordination.kt": "09624189be7e423dded5243303e42849dcac95374ea8086737c9b6786313a89d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt": "de231a8b706f2eb5d23d7db76b51d2d641d9475177351a7e5d156d6718cfc6b9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt": "a89e4319527358daadf5e68bfed114da1f040d079e31e0a32cfaf7059025a435",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCacheTest.kt": "ef1c17560eaeddba2662a90fb886f778c069e92660390139d036ad468a1343e3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt": "bf2e2e01fc083f709586deefd29233c81ffdbd80e98263bde42d514baffb3f59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt": "d0701f619d5ebe6eefbfbcffc470431ade61615455d39c2471ec820469cd2065",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt": "3134953cc6f2ad9e418ff682d9ed285ebd84c621aa21550ac83e9bfa93ab168b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphFailure.kt": "7b0c3212898879adc88871dd7d10a042f58c07ac68e607c9cfe12c741914a0bc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphResponse.kt": "f8a06815e505c88d5b6dae6b4d3ad8a570fc3fb0ea4da936c9628a480b1a2ed8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "983a02f31f8fbbdf458ca5a61bf55c0f1055a83de965af18954e54bf7081a276",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "2fa51f03989cd843faf895239d4df5cd57014871551c039d78e968eb65adeb6a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshness.kt": "b9e917fa174d4feea4418a82ee1e6c5b0a990514201820e2d859c4ec67e27aa6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "211e7fbbb1fa69518db85e9fbd562ca9acd06049645faae7c4d619503a838eeb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolErrorDiagnostics.kt": "a9f742862735a3fe3900f1cbcd18d7f9c9c16f758dcd0d8d4db9e07838c81f69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "0cd4217051db5300a27accd7a1a4dc8dd123fbd09c6c92538d6b21baf3209496",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "6169d55167b521a55295d4504260138768bb8784129beb8d9e63890dab606389",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccountingTest.kt": "6de4f04a0cd66263545ab2b97682145bcd9778cca44307baa6a195472753a6c2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModelsTest.kt": "271960c3c23b483615b21bab05a50b53badfa18122301ac2e6f58cd3f325048d"
+  },
+  "whole_sources_and_tests": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordination.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCacheTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt"
+  ],
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt",
+      "compiled_file": "Context.kt",
+      "compiled_sha256": "09934e74db992875c157d5252b14ca3bb6ca555ba2999df552f09f96f2fa5bd3",
+      "scope": "Exact context DTO and validation; unrelated prompt rendering excluded"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
+      "compiled_file": "SyncObservation.kt",
+      "compiled_sha256": "a46e5857585c11091a6db2acc09c05be56f92b60939a27659558eb3cf7b34b3b",
+      "scope": "Complete production closed sync-observation classifier"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphFailure.kt",
+      "compiled_file": "GraphFailures.kt",
+      "compiled_sha256": "2c67fd9a17c0b4f70461a2d69bc0ea2a5d6266694e215ffc43f43347512f343a",
+      "scope": "Exact prerequisite values and complete unavailable/HTTP failure classes; unrelated capability classifier excluded"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphResponse.kt",
+      "compiled_file": "GraphOperationException.kt",
+      "compiled_sha256": "902febc061d4725d69bb5e9c6b1dcaf39be9fd4388cbb6ef9f3e801a146dfa6f",
+      "scope": "Exact operation wrapper; unused default failureCode adapter only; real cause and uncertainty fields preserved"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+      "compiled_file": "Digest.kt",
+      "compiled_sha256": "059a618ece328a785e1285e6a3fdf99275b42fa2132f3d6758de4969ac64ffe8",
+      "scope": "Exact repository hash; evidence hash aliases same SHA256 algorithm"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+      "compiled_file": "ReadRetryScope.kt",
+      "compiled_sha256": "3a9a59979ad0fec7d9d3aef5c0706b116a9e8c900a9cbbfb63ea3bfde5f211a7",
+      "scope": "Exact read retry scope; no transport/retry execution claimed"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshness.kt",
+      "compiled_file": "ReadFreshness.kt",
+      "compiled_sha256": "9165e131142f3af05e8aa0869a9a0f6d7093266104a08aa0a63d1473731cedf2",
+      "scope": "Exact closed freshness enum values"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
+      "compiled_file": "InspectionRejection.kt",
+      "compiled_sha256": "f11d931e8fe47cf814ef5e1e9d26159ad57c72fa192320d6c9ae4dbddbd8b887",
+      "scope": "Complete typed issue continuation rejection"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolErrorDiagnostics.kt",
+      "compiled_file": "ValidationKeys.kt",
+      "compiled_sha256": "997c25a427ef265825c2973ab282325552a22db2805ba464c8277ffed7674975",
+      "scope": "Exact allowed validation receipt keys"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+      "compiled_file": "OutcomeCodes.kt",
+      "compiled_sha256": "e1bf68784455437e37d122bdcc72fcd7a22bdf6e6a1e18acfd365a2eebb0e506",
+      "scope": "Exact unknown mutation outcome codes"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "Result.kt",
+      "compiled_sha256": "112889516acabf53794817b5f5df35297ab326e7da9a061ff3c6c54e17076f9d",
+      "scope": "Complete exact result/media/resource/content DTO declarations"
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "compiled_file": "Acceptance.kt",
+      "compiled_sha256": "13daa378ae7cc3f783868660169f8049521175d9de85aac94999f23d6c29f3b0",
+      "scope": "Exact Kotlin typed acceptance DTOs and init constraints"
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccountingTest.kt",
+      "compiled_file": "GitHubDispatchAccountingTest.kt",
+      "compiled_sha256": "f5b1d709340b165897ca2771794cb4ba0c5d33638551334d2cac3ac043c5fe28",
+      "scope": "Complete new regression methods only: handledAgentMerge404SeparatesTransportHandlerDomainAndCoverage, successfulPageHandlerCannotClaimCompleteInventoryOrDomainSuccess"
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModelsTest.kt",
+      "compiled_file": "GatewayEngineeringModelsTest.kt",
+      "compiled_sha256": "6a0e01cd2131b785a971d33737c1ef9aad1efa583fd5e9a81e25aa1747c34419",
+      "scope": "Complete new regression methods only: typedAcceptanceRoundTripsWithoutTurningVerificationIntoARequiredChange"
+    }
+  ],
+  "ports": [
+    "LoggingPort.kt",
+    "OpaqueNullablePorts.kt",
+    "OpaquePrivacyPort.kt"
+  ],
+  "compile_exit": 0,
+  "scope": "Production graph coordination, cache, sync failure projection, GitHub dispatch accounting and typed acceptance DTOs. No Gateway network client, Android, Room or physical device execution.",
+  "junit_exit": 0
+}

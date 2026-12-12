@@ -1,0 +1,6 @@
+test_changed_outputs_only_with_part_and_complete_verification (test_gateway_workspace_outputs.WorkspaceOutputTests.test_changed_outputs_only_with_part_and_complete_verification) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK

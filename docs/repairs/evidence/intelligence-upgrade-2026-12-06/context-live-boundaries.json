@@ -1,0 +1,28 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole ContextBuilder, CanonicalCombinedHistory, LocalContextPlanner, CombinedWriterContext and helpers with schema ports for Android entities, catalog/operation selection and combined metadata; RequestAdmission numeric boundary port. All ContextBuilder and CombinedWriterContextProvenance tests and four named local planning methods only. Does not qualify Android repository dispatch, production model entities/revision selection, provider protocols, tool selection, or physical execution.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole ContextBuilder, CanonicalCombinedHistory, LocalContextPlanner, CombinedWriterContext and helpers with schema ports for Android entities, catalog/operation selection and combined metadata; RequestAdmission numeric boundary port. All ContextBuilder and CombinedWriterContextProvenance tests and four named local planning methods only. Does not qualify Android repository dispatch, production model entities/revision selection, provider protocols, tool selection, or physical execution.",
+  "tests_passed": 24,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt": "5aebd98d52739ee19d55202781b9ce4575281be232efc79811d5c88a63ba6f29",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderContextPolicy.kt": "13f5c1b0412c5ac54d779d3ca178515a3e3fdfd6bde0d1ef73268f0fbd43e24a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "568622004e0e74be9b010aa5b04b5bc37bfa1a676037399f6a7eab84b62e5d2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CanonicalCombinedHistory.kt": "cd2ae9925aa533cbe8cd8f9e00995134314c6172364ee4240385cc5fd4477753",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt": "b3b970291e3247bf08f49de00b0b6f9a8e551421a9238f67952fb1dad81b54fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalOutputAllocation.kt": "06115d331755ae5728582ab7ba1fc8784a2725e40d9f6af7ae933f1be4fe0cb9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AssistantMessageUtils.kt": "7470c3960a33f3f57d96e656462df21093b98e547aa4b5a8c32716514047ac96",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudget.kt": "d704d4cdc068da69faa3f7e3b39c10528f8d151762f651d8d820d44c6a445193",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt": "4ff2aca3cf285c47b89de83f647712baf0f404ffe74e078f076599f2c5223f74",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilderTest.kt": "7d6fd30bd07174f557b6f80ffc850b1ed173ecb1ac3bd02bb6ee715684e4693f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlannerTest.kt": "f69c5e871aedd2da587cd1d4d5cca336aa058c7e7c835547ac777f4aa97cfec2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContextProvenanceTest.kt": "0cacbdd73e11664625efc3436665dd6db220d384f8c2f9a891ac75cc1dda70c4"
+  },
+  "producer_receipt_sha256": "32039aa310a8ef0efbab237e7dc124c0fe298138cef6695a1f081336d0f5e2d7",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

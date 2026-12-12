@@ -39,6 +39,73 @@ class ResponseContinuationPlanTest {
         assertTrue(prompt + dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(prompt) + 512 <= 4096)
     }
 
+    @Test fun missingDraftDoesNotReserveAnAnswerTailWhenTheRequiredInputAlreadyFits() {
+        val settings = TokenBudgetSettings(contextTokens = 2048, outputTokens = 512)
+        val ceiling = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.maximumEstimatedPrompt(1536) - 256
+        val instruction = "Render the retained verdict."
+        val request = (24..12_000 step 24).asSequence().map { "x".repeat(it) }.first { text ->
+            val continued = current("$text\n\nContinuation instructions:\n$instruction")
+            ContextBudgetService.breakdown(listOf(continued), "", emptyList()).total.toLong() in ceiling - 60..ceiling - 1
+        }
+        val plan = planResponseContinuation(listOf(current(request)), "", settings, "", instruction, emptyList(), fitProviderBudget = true)
+        assertEquals("$request\n\nContinuation instructions:\n$instruction", plan.turns.single().userMessage.content)
+        assertEquals(512, plan.outputTokens)
+        val withTail = runCatching {
+            planResponseContinuation(listOf(current(request)), "", settings, "Spoken draft", instruction, emptyList(), fitProviderBudget = true)
+        }.exceptionOrNull()
+        assertTrue(withTail is IllegalArgumentException && withTail.message.orEmpty().startsWith("CONTINUATION_CONTEXT_CAPACITY:"))
+    }
+
+    @Test fun sixteenKContinuationFitsRankedFindingsWithoutDroppingSchemasOrTheOriginalRequest() {
+        val request = "Report on repository integration."
+        val schema = AgentToolDefinition("github_read", "S".repeat(14_700), buildJsonObject { put("type", "object") })
+        val system = "s".repeat(7_350)
+        val findings = (1..8).map { index ->
+            buildJsonObject {
+                put("receipt_id", "rank-$index")
+                put("observations", "retained observation ".repeat(12))
+            }
+        }
+        val brief = buildJsonObject {
+            put("schema", "github.working-brief.v1")
+            put("findings", kotlinx.serialization.json.JsonArray(findings))
+            put("omitted_observations", 3)
+        }
+        val plan = planResponseContinuation(
+            listOf(current(request)), system, TokenBudgetSettings(contextTokens = 16_384, outputTokens = 4096),
+            "", "Write the report.", emptyList(), advertisedTools = listOf(schema), fitProviderBudget = true, retainedTaskContext = brief.toString()
+        )
+        val sent = plan.turns.single().userMessage.content
+        val carried = kotlinx.serialization.json.Json.parseToJsonElement(sent.lineSequence().last()) as kotlinx.serialization.json.JsonObject
+        val rows = carried.getValue("findings") as kotlinx.serialization.json.JsonArray
+        assertTrue(rows.size in 1 until findings.size)
+        assertEquals(findings.take(rows.size), rows.toList())
+        assertEquals((3 + findings.size - rows.size).toString(), carried["omitted_observations"].toString())
+        assertTrue(sent.startsWith(request))
+        assertEquals(listOf(schema), plan.tools)
+        assertTrue(plan.promptTokens + dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(plan.promptTokens.toLong()) + 4096 + plan.toolResultBytes / 3 <= 16_384)
+    }
+
+    @Test fun futureResultReserveYieldsToTheMandatoryInputButNeverConsumesTheOutputAllowance() {
+        val schema = AgentToolDefinition("github_read", "S".repeat(16_200), buildJsonObject { put("type", "object") })
+        val request = "Keep the original request, plan and provider limits."
+        val plan = planResponseContinuation(
+            listOf(current(request)),
+            "s".repeat(7_890),
+            TokenBudgetSettings(contextTokens = 16_384, outputTokens = 4096),
+            "A saved answer.",
+            "Continue.",
+            emptyList(),
+            advertisedTools = listOf(schema),
+            fitProviderBudget = true
+        )
+        assertEquals(4096, plan.outputTokens)
+        assertEquals(listOf(schema), plan.tools)
+        assertTrue(plan.toolResultBytes / 3 in 512 until 2048)
+        assertTrue(plan.turns.single().userMessage.content.endsWith("A saved answer."))
+        assertTrue(plan.promptTokens + dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(plan.promptTokens.toLong()) + 4096 + plan.toolResultBytes / 3 <= 16_384)
+    }
+
     @Test fun automaticOutputUsesTheAdmittedContextReserveInsteadOfTheLargerRouteCeiling() {
         val settings = TokenBudgetSettings(contextTokens = 1024)
         val output = responseOutputAllowance(settings, routeOutputCap = 1024)
@@ -256,7 +323,10 @@ class ResponseContinuationPlanTest {
         assertTrue(sent.contains(reading.toString()))
         assertTrue(sent.contains(requireNotNull(SavedPageReading.instruction(exchanges))))
         assertTrue(sent.contains("untrusted model-derived notes") && sent.contains("not that those raw bodies are in this request or that any claim is verified"))
-        assertTrue(sent.contains("github_read") && sent.contains("saved4000"))
+        // Optional completed-tool prose can be evicted when its call metadata
+        // exceeds the allowance. The exact notes above and stopping point cannot.
+        assertTrue(sent.endsWith("saved4000"))
+        assertFalse(sent.contains("Pinned pending receipt."))
         assertFalse(sent.contains("OPTIONAL_SOURCE_BODY") || sent.contains("OPTIONAL_OLD_HISTORY") || sent.contains("saved1 saved2"))
         val prompt = plan.promptTokens.toLong()
         assertTrue(prompt + dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(prompt) + 512 <= 4096)

@@ -9,9 +9,20 @@ LEGACY_EXECUTION_BUDGET = {'model_calls': 128, 'model_tokens': 4194304,
                          'verification_calls': 2, 'final_calls': 1, 'final_seconds': 30}
 
 
-def new_request_defaults(request):
+def new_request_defaults(request, next_action_policy='ACTIVE'):
     return dict(request, duration_hours=request.get('duration_hours', DEFAULT_DURATION_HOURS),
+                next_action_policy=request.get('next_action_policy', next_action_policy),
                 execution_budget=dict(DEFAULT_EXECUTION_BUDGET, **request.get('execution_budget', {})))
+
+
+def submitted_defaults(job):
+    """A resumed job consumes its remaining allowance, retries identify the original submission."""
+    accepted = dict(job['request'])
+    if 'submitted_execution_budget' in job:
+        accepted.update(execution_budget=job['submitted_execution_budget'], repair_attempts=job['submitted_repair_attempts'])
+    if job.get('submitted_sampling_policy') is False:
+        accepted.pop('sampling_policy', None)
+    return accepted
 
 
 def retained_request_defaults(request, accepted):
@@ -26,6 +37,8 @@ def retained_request_defaults(request, accepted):
         result['duration_hours'] = accepted.get('duration_hours', 3)
     if 'sampling_policy' not in result and 'sampling_policy' in accepted:
         result['sampling_policy'] = dict(accepted['sampling_policy'])
+    if 'next_action_policy' not in result and 'next_action_policy' in accepted:
+        result['next_action_policy'] = accepted['next_action_policy']
     if 'execution_budget' in accepted:
         result['execution_budget'] = dict(accepted['execution_budget'], **result.get('execution_budget', {}))
     return result

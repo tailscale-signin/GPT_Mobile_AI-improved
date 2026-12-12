@@ -19,6 +19,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerFailureBoundaryTest {
+    @Test fun planningMemoryRefusalReachesTheWaitOwnerBeforeAnyProviderDispatch() = runBlocking {
+        val gate = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
+        val before = gate.reservedBytes
+        val observed = mutableListOf<AgentRunEvent>()
+        var observedRounds = 0
+        var requests = 0
+        val session = object : AgentProviderSession {
+            override fun observeLoopRound(rounds: Int) {
+                observedRounds = rounds
+                // Initialization already completed. Refuse only this admitted
+                // round's replay preparation inside collectRound's upstream flow.
+                gate.observeSystemHeadroom(0)
+            }
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                requests++
+                error("The provider must not run before replay memory is admitted")
+            }
+        }
+        gate.observeSystemHeadroom(Long.MAX_VALUE)
+        try {
+            val failure = runCatching { AgentRunner(AgentRunLimits(maxRounds = 1)).run(session, emptyList()).toList(observed) }.exceptionOrNull()
+            assertTrue(failure is dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred)
+            val deferred = failure as dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
+            assertEquals("tool_replay", deferred.operation)
+            assertEquals(0L, deferred.observedHeadroomBytes)
+            assertEquals(1, observedRounds)
+            assertEquals(0, requests)
+            assertTrue(observed.providerEvents().isEmpty())
+            assertEquals(before, gate.reservedBytes)
+        } finally {
+            gate.observeSystemHeadroom(Long.MAX_VALUE)
+        }
+    }
+
+    @Test fun memoryExceptionAfterProviderInvocationDoesNotGrantLocalPreparationReplay() = runBlocking {
+        var requests = 0
+        val session = provider {
+            requests++
+            emit(ProviderEvent.TextDelta("Retained partial answer"))
+            throw dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "response_processing")
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 1)).run(session, emptyList()).toList().providerEvents()
+        assertEquals(1, requests)
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("Retained partial answer") })
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+    }
+
     @Test fun titleOnlyCompletionRecoversOnceWithoutRepeatingTools() = runBlocking {
         var attempts = 0
         val session = provider {

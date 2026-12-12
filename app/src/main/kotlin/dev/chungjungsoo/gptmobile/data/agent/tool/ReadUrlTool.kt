@@ -148,6 +148,13 @@ class ReadUrlTool(
         val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
         if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION")
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
+        val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        if (policy?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
+        if (policy?.reservePage() == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+        }
         var responseReceived = false
         val result = try {
             kotlinx.coroutines.withTimeoutOrNull(25_000) {
@@ -169,17 +176,24 @@ class ReadUrlTool(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
-            error(callId, "JAVA_HEAP_PRESSURE: waiting for Java heap capacity.")
+            throw exception
         } catch (exception: ReadUrlException) {
-            if (exception.redirectRefusal != null || exception.message.orEmpty().let { it.contains("binary") || it.contains("HTTP 404") || it.contains("HTTP 405") }) unavailableUrls += start.toASCIIString()
-            if (exception.message in setOf("HTTP 404", "HTTP 405", "HTTP 410")) {
+            // Domain scope belongs to the current request, not the source. A later
+            // authorized scope must be evaluated again rather than treated as missing.
+            val refusal = exception.redirectRefusal
+            if ((refusal != null && refusal != RedirectRefusal.DOMAIN_SCOPE) ||
+                exception.httpStatus in setOf(404, 405, 410) ||
+                exception.message.orEmpty().contains("binary")
+            ) {
+                unavailableUrls += start.toASCIIString()
+            }
+            if (exception.httpStatus in setOf(404, 405, 410)) {
                 val now = System.currentTimeMillis()
                 if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value <= now }
                 if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = now + 300_000
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = "Read URL failed: ${exception.message}."
-            val refusal = exception.redirectRefusal
             if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
             } else {
@@ -276,7 +290,7 @@ class ReadUrlTool(
                 var documentSha256: String? = null
                 val rawText = if (documentExtension == null) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
                 val document = if (documentExtension != null && documentContext != null) {
-                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256)
+                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256, bodyReceived = boundedBody.consumedBytes > 0)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         val file = java.io.File.createTempFile("research-", ".$documentExtension", documentContext.cacheDir)
                         try {
@@ -581,7 +595,7 @@ class ReadUrlTool(
         isError = true,
         errorCode = code,
         dispatched = dispatched,
-        executionReceipt = searchOperationReceipt(callId, "read_url", if (dispatched) "RETRIEVAL" else "PRECHECK", requestSent, false, code, status = status),
+        executionReceipt = searchOperationReceipt(callId, "read_url", if (dispatched) "RETRIEVAL" else "PRECHECK", requestSent, readUrlPrecheckRetryable(code), code, status = status),
         retainedContent = ToolResultContent.Json(
             dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult(
                 url = "",
@@ -719,6 +733,8 @@ internal object SpecialUseAddress {
 
 private enum class RedirectRefusal { DOMAIN_SCOPE, HOP_LIMIT, LOCATION_MISSING, LOOP, LOCATION_INVALID }
 
+internal fun readUrlPrecheckRetryable(code: String?): Boolean = code in setOf("JAVA_HEAP_PRESSURE", "DNS_RECOVERY")
+
 private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null) : Exception(message)
 
 private data class BoundedBody(
@@ -836,30 +852,3 @@ internal suspend fun copyCompleteDocument(read: suspend (ByteArray) -> Int, writ
         total += count
     }
 }
-
-private fun documentExtractionHandoff(callId: String, url: URI, includeDomains: List<String>, excludeDomains: List<String>, pageStart: Int, pageLimit: Int, textOffset: Int, expectedSha256: String?) = AgentToolResult(
-    callId,
-    ToolResultContent.Json(
-        buildJsonObject {
-            put("outcome", "DOCUMENT_EXTRACTION_REQUIRED")
-            put("coverage", "unread")
-            put("message", "The document exceeds the inline reader limit. Resume with the bounded extraction arguments below; no full-text evidence has been verified.")
-            put("nextTool", "read_url")
-            put(
-                "arguments",
-                buildJsonObject {
-                    put("url", url.toString())
-                    put("extractDocument", true)
-                    put("documentPageStart", pageStart)
-                    put("documentPageLimit", pageLimit)
-                    if (textOffset > 0) put("documentTextOffset", textOffset)
-                    expectedSha256?.let { put("expectedDocumentSha256", it) }
-                    put("includeDomains", JsonArray(includeDomains.map(::JsonPrimitive)))
-                    put("excludeDomains", JsonArray(excludeDomains.map(::JsonPrimitive)))
-                }
-            )
-        }
-    ),
-    isError = true,
-    errorCode = "DOCUMENT_EXTRACTION_REQUIRED"
-)

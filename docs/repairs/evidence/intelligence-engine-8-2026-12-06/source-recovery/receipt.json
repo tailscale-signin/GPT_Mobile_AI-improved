@@ -1,0 +1,63 @@
+{
+  "scope": "Whole production repository state store, saved view store, source coverage and PR health/check selection, with complete store/health regression test classes. Real local disk deletion/restart/atomic retention and SHA/layout/scope validation execute. Android/Hilt/Inject boundary annotations only; actual SecretVault interface. The file-backed test constructor does not exercise Android encryption or live credentials, AgentRunner automatic dispatch or remote GitHub refetch.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSavedViewStore.kt": "4c05cd1fac986a20c142ed2c4295c70df98acad5f5b3cb57e00287b0076fe5ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadCoverage.kt": "f31d39601de05ea3741ee35fb53dec56134ed726731463715aae6124368d81f7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt": "4fca6f7e8dcd146f3a9e2daa738bb97dad4b16d890d353524610ba78a96bc5fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthCheckSelection.kt": "4a869f66be84e6a7e1f9f5c00eb71f36ec144d921edb86ca44bb2f45a68f643d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedSavedViewStoreTest.kt": "3e26fee7cb3cf24598eafd8359697bf37fb260a4340b5d5a8363305510884adf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt": "4d37b4fb5bb2a798f9b37fce3f8524369567dd23b41e002fa3eeb90e18d35539"
+  },
+  "slice_sha256": [
+    {
+      "sha256": "221c1357c8d1304b5c287421ac2edd7337bb64ffa99612f40ae7163c57e003ce",
+      "name": "SecretVault.interface"
+    }
+  ],
+  "port_sha256": {
+    "Android.kt": "b51738ed74a5305b07165b6031e53a01e2daf0e668b13903cd03657a894f7532",
+    "Hilt.kt": "a25c4474a9879385d1a842282c3fc7aa90cab939a98ac4999892bf3eca11dbaa",
+    "Inject.kt": "ad333e973206e9a8546878dc3234430bd1cf4a7683e64c60ca867ef697366b05"
+  },
+  "compile_command": [
+    "java",
+    "-Xmx650m",
+    "-cp",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xplugin=/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-d",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/tests.jar",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/sources/Android.kt",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/sources/Hilt.kt",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/sources/Inject.kt",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/sources/SecretVault.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSavedViewStore.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadCoverage.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthCheckSelection.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedSavedViewStoreTest.kt",
+    "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/a9904276a0fc/source-recovery-host/tests.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubPinnedSavedViewStoreTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubPullRequestHealthTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n.......................\nTime: 0.247\n\nOK (23 tests)\n\n"
+}

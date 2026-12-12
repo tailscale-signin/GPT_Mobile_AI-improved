@@ -1,0 +1,25 @@
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPreferencesTest
+.................
+Time: 3.199
+
+OK (17 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanTest
+........
+Time: 0.043
+
+OK (8 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanPreferencesTest
+.........
+Time: 0.19
+
+OK (9 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlanTest
+........
+Time: 0.025
+
+OK (8 tests)
+
+TOTAL tests=42 failures=0

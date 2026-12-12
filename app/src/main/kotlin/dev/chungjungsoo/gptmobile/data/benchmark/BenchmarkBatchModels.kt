@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 enum class BenchmarkBatchState { QUEUED, RUNNING, STOPPED, INTERRUPTED, STORAGE_PAUSED, COMPLETED, COMPLETED_WITH_FAILURES, COMPLETED_WITH_BLOCKERS }
@@ -33,7 +34,29 @@ data class BenchmarkFailure(
     val retryable: Boolean = false,
     val nextEligibleAt: Long? = null,
     val failureScope: BenchmarkFailureScope? = null,
-    val recoveryAction: BenchmarkRecoveryAction? = null
+    val recoveryAction: BenchmarkRecoveryAction? = null,
+    /** Identity of this root incident; dependent dispositions reference it instead. */
+    val eventId: String? = null,
+    /** Closed provider evidence only; never raw error bodies, prompts or request identifiers. */
+    val providerFailureDetails: JsonObject? = null
+)
+
+/** Preparation is run-level work, never an attempted or graded fixture. */
+@Serializable
+data class BenchmarkPreparationReceipt(
+    val eventId: String,
+    val stage: String,
+    val status: String,
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val elapsedMs: Long? = null,
+    val queueWaitMs: Long? = null,
+    val queueDeadlineMs: Long? = null,
+    /** Generic inference role plus a hash; never raw owner names, routes or credentials. */
+    val blockerLabels: List<String> = emptyList(),
+    val failure: BenchmarkFailure? = null,
+    /** A process-loss snapshot is a lower bound, not a completed elapsed measurement. */
+    val lastObservedElapsedMs: Long? = null
 )
 
 @Serializable
@@ -51,7 +74,9 @@ data class BenchmarkQueueItem(
     val retryOfRunId: String? = null,
     val auditModelBinding: AppAuditModelBenchmarkBinding? = null,
     val engineeringRepeatIndex: Int? = null,
-    val engineeringContextVariant: String? = null
+    val engineeringContextVariant: String? = null,
+    /** Explicitly resumed only from a proven between-case checkpoint. */
+    val resumeCommittedCases: Boolean = false
 ) {
     val terminal: Boolean get() = state !in setOf(BenchmarkQueueState.QUEUED, BenchmarkQueueState.RUNNING)
 }
@@ -88,7 +113,10 @@ data class BenchmarkBatch(
     /** Imported route identity is unknown; starting a new batch accepts current settings. */
     val redactedEndpointProfileUids: Set<String> = emptySet(),
     val engineeringPlan: BenchmarkEngineeringPlan? = null,
-    val engineeringPauseReason: String? = null
+    val engineeringPauseReason: String? = null,
+    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
+    /** An independent, unranked retest of positively unstarted workloads. */
+    val targetedRetestOfRunId: String? = null
 ) {
     val pending: List<BenchmarkQueueItem> get() = items.filter { it.state == BenchmarkQueueState.QUEUED }
     val handled: Int get() = items.count { it.terminal }
@@ -114,7 +142,11 @@ data class BenchmarkAttempt(
     val physicalRequestIds: List<String> = emptyList(),
     val logicalRequestId: String? = null,
     val invocationIds: List<String> = emptyList(),
-    val queuedAt: Long? = null
+    val queuedAt: Long? = null,
+    /** Old timestamp aliases remain readable; only observed timestamps establish execution. */
+    val recordKind: String = "LEGACY_UNSPECIFIED",
+    val observedStartedAt: Long? = null,
+    val observedDeadlineAt: Long? = null
 )
 
 @Serializable

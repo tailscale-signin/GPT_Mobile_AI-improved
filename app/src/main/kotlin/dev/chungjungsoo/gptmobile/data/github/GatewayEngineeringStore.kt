@@ -52,6 +52,13 @@ class GatewayEngineeringStore @Inject constructor(private val database: ChatData
         }
     }
 
+    internal suspend fun permitsOutputRetention(chatId: Int): Boolean = dao.localChat(chatId)?.let { !it.isTemporary && !it.privacyModeLocked && !it.privacyModeEnabled } == true
+
+    internal suspend fun bindingHeader(requestId: String): GatewayEngineeringBinding? {
+        migrateLegacy()
+        return dao.binding(requestId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding) }
+    }
+
     suspend fun add(binding: GatewayEngineeringBinding) {
         migrateLegacy()
         database.withTransaction {

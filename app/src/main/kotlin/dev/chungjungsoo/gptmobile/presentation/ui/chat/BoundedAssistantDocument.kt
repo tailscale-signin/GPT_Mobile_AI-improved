@@ -89,7 +89,8 @@ internal fun BoundedAssistantDocument(
     val currentLoader by rememberUpdatedState(loadBlocks)
     val cache = remember(reference) { CombinedDocumentPageCache { first, count -> currentLoader(reference, first, count) } }
     val page = remember<suspend (Int) -> CombinedDocumentBlock>(cache) { { index -> cache.get(index) } }
-    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards)
+    val searchTarget = LocalConversationSearchTarget.current
+    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards, initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0)
 }
 
 /** Contributor tabs share the bounded viewport; only the selected original is read. */
@@ -118,7 +119,7 @@ internal fun BoundedOriginalAssistantDocument(
         LinearProgressIndicator(Modifier.fillMaxWidth())
     } else {
         key(identity) {
-            DocumentViewport(identity, total, null, proseColor, page, outputTrace?.copy(partId = "source:${reader.source.platformUid}:${reader.source.originalDocument?.payloadId}"), articleCards, reader::endTabTransition)
+            DocumentViewport(identity, total, null, proseColor, page, outputTrace?.copy(partId = "source:${reader.source.platformUid}:${reader.source.originalDocument?.payloadId}"), articleCards, reader::endTabTransition, initialBlock = LocalConversationSearchTarget.current.let { target -> target.block.takeIf { target.documentId == reader.source.originalDocument?.payloadId } ?: 0 })
         }
     }
 }
@@ -178,11 +179,12 @@ private fun DocumentViewport(
     articleCards: @Composable (String) -> Unit,
     onVisiblePage: (() -> Unit)? = null,
     streaming: Boolean = false,
-    pageVersion: (Int) -> Any = { page }
+    pageVersion: (Int) -> Any = { page },
+    initialBlock: Int = 0
 ) {
     if (count == 0) return
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
-    val state = rememberLazyListState()
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = initialBlock.coerceIn(0, count - 1))
     LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(viewport).testTag("combined_document")) {
         items(count = count, key = { "$identity:block:$it" }, contentType = { "answer-block" }) { index ->
             val latestPage by rememberUpdatedState(page)

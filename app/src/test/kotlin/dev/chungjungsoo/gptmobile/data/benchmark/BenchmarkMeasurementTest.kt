@@ -67,7 +67,7 @@ class BenchmarkMeasurementTest {
     @Test fun reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer() = runTest {
         val sample = BenchmarkRunner({ _, _ -> session(flowOf(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 512, finishReason = "length"), ProviderEvent.Completed)) }).run(test, false)
         assertEquals(BenchmarkOutcome.ERROR, sample.outcome)
-        assertEquals("NO_VISIBLE_ANSWER", sample.failureCategory)
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, sample.failureCategory)
         assertEquals(512, sample.reasoningTokens)
         assertEquals("final_reported", sample.reasoningTokenConfidence)
         assertEquals(0, sample.outputCharacters)

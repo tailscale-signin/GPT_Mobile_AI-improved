@@ -23,6 +23,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InvocationLedgerTest {
+    @Test fun gatewayHttpRejectionKeepsStageScopedDispatchThroughAccountingAndFailureSummary() = runTest {
+        val saved = mutableListOf<ModelInvocation>()
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val ledger = InvocationLedger(database)
+        val details = dev.chungjungsoo.gptmobile.data.network.structuredProviderFailure(
+            """{"error":{"code":"CONVERSATION_CONFLICT","failed_stage":"conversation_admission","dispatch_state":"not_dispatched","retryable":false,"request_replay_allowed":false}}""",
+            409
+        )
+        val error = dev.chungjungsoo.gptmobile.data.network.error.ProviderStreamFailure.event("CONVERSATION_CONFLICT", "Review the saved conversation", details = details, httpStatus = 409)
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.Failed(error.message, errorCode = error.code, failureDetails = error.failureDetails)
+            )
+        }
+        ledger.wrap(session, "run", "turn", "LLAMA", "model", "primary", 10, 100, 1000).streamRound(emptyList(), emptyList()).toList()
+        val record = saved.last { it.status == "FAILED" }
+        val json = kotlinx.serialization.json.Json
+        val failure = json.parseToJsonElement(requireNotNull(record.usageEvidenceJson)).jsonObject.getValue("failure").jsonObject
+        assertEquals("false", failure.getValue("dispatched").jsonPrimitive.content)
+        assertEquals("true", failure.getValue("httpRequestDispatched").jsonPrimitive.content)
+        assertEquals("false", failure.getValue("upstreamInferenceDispatched").jsonPrimitive.content)
+        val timeline = kotlinx.serialization.json.JsonArray(
+            listOf(kotlinx.serialization.json.JsonObject(mapOf("type" to kotlinx.serialization.json.JsonPrimitive("NOTICE"), "profileFailure" to failure)))
+        )
+        val evidence = requireNotNull(dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticMessageFailureEvidence(17, timeline))
+        val summary = dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticFailureSummary("run", "FAILED", null, "test", 1, "build", listOf(evidence))
+        assertEquals("false", summary.getValue("dispatched").jsonPrimitive.content)
+        assertEquals("true", summary.getValue("http_request_dispatched").jsonPrimitive.content)
+        assertEquals("false", summary.getValue("upstream_inference_dispatched").jsonPrimitive.content)
+        assertEquals("UPSTREAM_INFERENCE", summary.getValue("dispatch_scope").jsonPrimitive.content)
+        assertEquals("NOT_DISPATCHED", summary.getValue("dispatch_state").jsonPrimitive.content)
+        assertEquals("NO", summary.getValue("remote_acceptance").jsonPrimitive.content)
+    }
+
     @Test fun nativeTransportFailurePersistsEachAdmittedProfileWithoutNeedingAProviderUsageEvent() = runTest {
         val saved = mutableListOf<ModelInvocation>()
         val dao = mockk<InvocationDao>(relaxed = true)
@@ -401,6 +439,37 @@ class InvocationLedgerTest {
         ledger.recover()
         coVerify(exactly = 1) { dao.recover() }
         coVerify(exactly = 0) { dao.clear() }
+    }
+
+    @Test fun ordinaryUnbudgetedRequestsExposeOnlyAdmissionDetailsWithoutEnablingAccounting() = runTest {
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(false)
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val ledger = InvocationLedger(database)
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                val dispatch = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext])
+                assertEquals(null, dispatch.diagnosticRunId)
+                val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
+                val admission = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare("private payload", "primary", dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 8192), dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(100, 15, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE), 256, "permissions").receipt
+                dispatch.serialized("private payload", admission)
+                emit(ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 16384, actualRuntime = "LITERT_LM"))
+                emit(ProviderEvent.TextDelta("Response"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = ledger.wrap(session, "private-run", "turn", "LITERT_LM", "model", "primary", 10, 100, Int.MAX_VALUE).streamRound(emptyList(), emptyList()).toList()
+        val details = requireNotNull(events.filterIsInstance<ProviderEvent.Notice>().single().executionRequest)
+        assertEquals(8192L, details.contextTokens)
+        assertEquals(256L, details.outputTokens)
+        assertTrue(details.invocationId.startsWith("execution-observation:"))
+        assertTrue(!details.toString().contains("private"))
+        assertTrue(events.filterIsInstance<ProviderEvent.Usage>().isEmpty())
+        assertTrue(ledger.active.value.isEmpty())
+        coVerify(exactly = 0) { dao.reserve(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.save(any()) }
     }
 
     @Test fun `debug mode persists unlimited requests and retains history when turned off`() = runTest {

@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "integrated_base_revision": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "reason": "Concurrent integration changed source-bound artifacts. Superseded exact receipts and hashes remain historical; current-source replacements are listed separately in replacement_evidence.",
+  "historical_evidence": {
+    "continuation-fast-contracts": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+      "scope": "Complete canonical fast gate: current inventory/ownership/CI/dependency/package/security contracts; 1307 host test cases (1300 passed,7 environment skips); Android regex/resource and whitespace checks. Includes13 architecture-owner controls and6 exact task-artifact SQL cases.",
+      "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+      "source_binding": {
+        "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+        "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+        "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+        "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+        "scripts/tests/test_ci_modernization.py": "d1394424618f8aa5ac8d69a6998f276baeb12f3f38199b85966bb9dac1141ef0",
+        "docs/architecture/authority-boundaries.json": "b3d00b86a27497606b5aee6c4599fbb3973379ef5c2dc10054e85c9d885cbf85",
+        ".github/workflows/pr-validation.yml": "f2d064711e846562262ec11dac61095e10a4ececf91a54bf9c09599f49570e91",
+        "app/src/main/assets/diagnostics/app-code-inventory.json": "74d0c9974a65bcfe8ab54ba43c125a91cb46f3d00ad9b6bc79480f99375a48ea",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+      }
+    },
+    "continuation-gateway-full": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+      "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+      "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+      "source_binding": {
+        "gateway/manifest-v14.json": "b1e2b761f87ae79c0b5aaeb4daeeecdce9dbb2f9d64077a6be533480d286a665",
+        "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+        "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+        "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+      }
+    },
+    "inventory-reference-contracts": {
+      "stage": "host",
+      "result": "PASS",
+      "scope": "10 inventory/evidence-stage gate regressions and 15 repository reference tests, including exact compact source bindings and unchanged byte admission limit.",
+      "limitations": "Host-only deterministic contract checks; code/test existence and synthetic expected answers do not establish full product, provider, device or release qualification.",
+      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/inventory-reference-contracts.json",
+      "source_binding": {
+        "scripts/check_intelligence_architecture.py": "57f843bc8d0fdada23ca213f762a3b62d2e2bc9caa6e7e900db8e57cd471957e",
+        "scripts/tests/test_intelligence_architecture.py": "680f6921e6089dcf1f8fe2a50fbba056c12f0c61cb7a0ae48efcf5be183298e8",
+        "scripts/generate_repository_reference.py": "fb5f275cb54a2baed7b8f2d5e036d71352c93a75bd5b4b53cf2be842b4ad37c2",
+        "scripts/tests/test_repository_reference.py": "2f4c315c2205ded31d1aac16028417f4fb1f1ad5308e7a5ef03ffb5f78a7738e"
+      }
+    }
+  },
+  "supersession_notes": {
+    "inventory-reference-contracts": "The historical combined 10+15 result is retained unchanged. The current entry is replaced with the actual 15-test repository-reference rerun after scanner-safe declaration framing; it makes no new claim for the separate 10 inventory tests.",
+    "continuation-gateway-full": "The complete integrated Linux Gateway gate was rerun successfully: 189 Python suites, 2625 cases including 44 explicit skips, and 7 Node bridge tests. The historical record below is preserved; current qualification uses the new source-bound receipt.",
+    "continuation-fast-contracts": "The complete canonical fast gate passed on the final fa4 integration: 1307 cases, 1300 passed and 7 explicit skips, exit0, with unchanged source bindings during execution. This is host/source contract qualification only, not Android, device, provider or release execution."
+  },
+  "replacement_evidence": {
+    "continuation-gateway-full": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+    "continuation-fast-contracts": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json"
+  },
+  "historical_evidence_revisions": [
+    {
+      "identifier": "continuation-fast-contracts",
+      "basis_revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+      "reason": "The second concurrent integration changed source-bound generated artifacts. This historical fa4 fast result is retained; integrated current-source fast qualification awaits a real rerun.",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+        "scope": "Complete canonical fast gate after the compatibility and hosted-CI fixes: inventory/ownership/CI/dependency/package/security contracts;1307 host cases (1300 passed,7 skipped); Android regex/resource and whitespace checks. Includes13 architecture-owner controls and6 exact task-artifact SQL cases.",
+        "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+        "source_binding": {
+          "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+          "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+          "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+          "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+          "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
+          "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
+          ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
+          "app/src/main/assets/diagnostics/app-code-inventory.json": "edf850d97e2ac01494ce1a3da196d95fb017c154bf5323d8897be468c6d9fbd3",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+        }
+      }
+    },
+    {
+      "identifier": "continuation-policy-v4-recovery",
+      "basis_revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+      "reason": "The concurrent legacy-v4 fix and its original passing probe are preserved; changed failure-presentation and research-hash-source bytes required a current exact-source rerun. The new receipt preserves the same declared comparison/serialization boundary.",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/fixed/receipt.json",
+        "scope": "Actual legacy v4 policy class and current policy/task/request/response-detail sources compiled with real serialization plugin. Exact CombinedRecoverySnapshot contract-comparison block; only snapshot/message holders for that block are ports. Three unchanged answer-policy tests and three unchanged task-contract tests are source slices. This does not execute full CombinedRecoverySnapshot owner, sealed snapshot/Room recovery, Android or provider routes; those three new native regression tests require hosted Android.",
+        "limitations": "Exact production comparison and legacy serialization probe; full snapshot owner, Room and Android execution remain unqualified. The identical baseline has one reproducible failure.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "5756bebb0385ea9758d45103a7f5e18f8c924cc8a5c1689340331a84f3ba75db",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicyTest.kt": "d05015af478337fa98169e5eec6f427af855d8733e56145eff75015cbc3ba8a5",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
+        }
+      }
+    },
+    {
+      "identifier": "continuation-fast-contracts",
+      "basis_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "reason": "The hosted compiler on predecessor fa4fbcab32c77da60d5ce806c8b6a0fa54512de1 found a preserved test DAO signature mismatch; its corrected source requires current generated references and the canonical fast gate to be rechecked after metadata regeneration.",
+      "historical_receipt_sha256": "5f819d6ad196c16e1e872b68a2bfa16320f28953a8eaa63d7553419a497cefde",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
+        "scope": "Complete canonical fast gate on the merged sources: inventory and ownership, CI, dependency, package, secret-pattern, Python, Android regex/resource and whitespace contracts.",
+        "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+        "source_binding": {
+          "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+          "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+          "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+          "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+          "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
+          "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
+          ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
+          "app/src/main/assets/diagnostics/app-code-inventory.json": "82053067aee1d208768b29b816203bafcf251b347f8fd5b9888f881988a5134f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+        }
+      },
+      "requirement_refs": [
+        "IE-225",
+        "IE-288",
+        "IE-289",
+        "IE-290",
+        "IE-297",
+        "IE-298",
+        "IE-300"
+      ]
+    },
+    {
+      "identifier": "continuation-gateway-full",
+      "basis_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "reason": "The Gateway schedule-recovery fixture was corrected against its current task objective. The bound package manifest and complete Linux Gateway gate must rerun after regeneration.",
+      "historical_receipt_sha256": "05df4be1eaa5b5e502aaca0ab12ce27c74b4942855f53dac08e40530868166ef",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+        "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+        "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+        "source_binding": {
+          "gateway/manifest-v14.json": "6eeb9effdbb92aa6cf277cd7ee65962d31b657b4d48f29eaf40b6d97349cfac5",
+          "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+          "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+          "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+        }
+      },
+      "requirement_refs": [
+        "IE-170",
+        "IE-171",
+        "IE-172",
+        "IE-173",
+        "IE-174",
+        "IE-175",
+        "IE-176",
+        "IE-177",
+        "IE-178",
+        "IE-179",
+        "IE-180",
+        "IE-181",
+        "IE-182",
+        "IE-183",
+        "IE-184",
+        "IE-185",
+        "IE-186",
+        "IE-187",
+        "IE-188",
+        "IE-189",
+        "IE-190",
+        "IE-191",
+        "IE-192"
+      ]
+    }
+  ]
+}

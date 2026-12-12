@@ -9,6 +9,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequestCircuitTest {
+    @Test fun cooldownWithNegativeClockOriginCannotSilentlyAdmitWritesAtZeroDeadline() {
+        var time = -100L
+        val circuit = GitHubRequestCircuit(1, 100, now = { time })
+        circuit.failed(circuit.admit(), IOException("connection failure"))
+        assertEquals(100L, circuit.retryAfterMillis())
+        assertTrue(runCatching { circuit.admit(readOnly = false) }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        time = -1L
+        assertEquals(1L, circuit.retryAfterMillis())
+        assertTrue(runCatching { circuit.admit() }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        time = 0L
+        assertEquals(0L, circuit.retryAfterMillis())
+        assertTrue(runCatching { circuit.admit(readOnly = false) }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        val probe = circuit.admit()
+        assertTrue(probe.probe)
+        circuit.succeeded(probe)
+        assertFalse(circuit.admit(readOnly = false).probe)
+    }
+
+    @Test fun cooldownAtZeroOriginAndNearMaximumClockReadingRemainsBounded() {
+        for (origin in listOf(0L, Long.MAX_VALUE - 50)) {
+            var time = origin
+            val circuit = GitHubRequestCircuit(1, 100, now = { time })
+            circuit.failed(circuit.admit(), IOException("connection failure"))
+            assertEquals(100L, circuit.retryAfterMillis())
+            time += 25
+            assertEquals(75L, circuit.retryAfterMillis())
+            assertTrue(runCatching { circuit.admit() }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        }
+    }
+
+    @Test fun writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement() {
+        var time = 10L
+        val circuit = GitHubRequestCircuit(1, 100, now = { time })
+        circuit.failed(circuit.admit(), IOException("dns"))
+        time += 100
+        assertTrue(runCatching { circuit.admit(readOnly = false) }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        val old = circuit.admit()
+        circuit.failed(old, CancellationException())
+        val current = circuit.admit()
+        circuit.succeeded(old)
+        assertTrue(runCatching { circuit.admit() }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        circuit.succeeded(current)
+        assertFalse(circuit.admit(readOnly = false).probe)
+    }
+
     @Test fun policyDenialDoesNotTripHealOrExtendARealTransportCircuit() {
         var time = 0L
         val circuit = GitHubRequestCircuit(1, 100, now = { time })

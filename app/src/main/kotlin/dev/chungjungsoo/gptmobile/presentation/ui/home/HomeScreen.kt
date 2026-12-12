@@ -179,7 +179,8 @@ fun HomeScreen(
     navigateToNewChat: (androidx.compose.ui.geometry.Offset) -> Unit = {},
     navigateToVoice: (androidx.compose.ui.geometry.Offset) -> Unit = {},
     navigateToWorkspace: (Int) -> Unit = {},
-    navigateToGateway: () -> Unit = {}
+    navigateToGateway: () -> Unit = {},
+    onSearchMatchClick: ((dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch) -> Unit)? = null
 ) {
     // Start the retained process monitor; destination visibility never depends on a probe.
     val gatewayMenu: GatewayMenuViewModel = hiltViewModel()
@@ -188,8 +189,10 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val homeFeatures by homeViewModel.featureSettings.collectAsStateWithLifecycle()
+    val unassignedResearchRecovery by homeViewModel.unassignedResearchRecovery.collectAsStateWithLifecycle()
     val openExistingChat: (ChatRoomV2, Int?) -> Unit = { room, target ->
-        onExistingChatClick(room, target)
+        val match = homeViewModel.searchState.value.page.matches.firstOrNull { it.room.id == room.id && it.messageId == target }
+        if (match != null && onSearchMatchClick != null && homeViewModel.searchQuery.value.isNotBlank()) onSearchMatchClick(match) else onExistingChatClick(room, target)
     }
     val currentTab by homeViewModel.currentTab.collectAsStateWithLifecycle()
     val chatListState by homeViewModel.chatListState.collectAsStateWithLifecycle()
@@ -202,7 +205,11 @@ fun HomeScreen(
     val completedGenerations by homeViewModel.completedGenerations.collectAsStateWithLifecycle()
     val archivedChats by homeViewModel.archivedChats.collectAsStateWithLifecycle()
     val searchQuery by homeViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchState by homeViewModel.searchState.collectAsStateWithLifecycle()
     val favoriteMessages by homeViewModel.favoriteMessages.collectAsStateWithLifecycle()
+    val favoritePage by homeViewModel.favoritePage.collectAsStateWithLifecycle()
+    val favoritePageNumber by homeViewModel.favoritePageNumber.collectAsStateWithLifecycle()
+    val favoriteQuery by homeViewModel.favoriteSearchQuery.collectAsStateWithLifecycle()
     val favoriteGroups by homeViewModel.favoriteGroups.collectAsStateWithLifecycle()
     val selectedFavoriteGroup by homeViewModel.selectedFavoriteGroup.collectAsStateWithLifecycle()
     val messageGroups by homeViewModel.messageGroups.collectAsStateWithLifecycle()
@@ -214,7 +221,6 @@ fun HomeScreen(
     val selectedChatCount = selectedRooms.size
     val selectedChat = selectedRooms.singleOrNull()
     val duplicatedChatMessage = stringResource(R.string.duplicated_chat)
-    val deletedChatsMessage = stringResource(R.string.deleted_chats, selectedChatCount)
     val archiveSnackbarState = remember { SnackbarHostState() }
     val homeScope = rememberCoroutineScope()
 
@@ -224,6 +230,15 @@ fun HomeScreen(
     val conversationFolders by homeViewModel.folders.collectAsStateWithLifecycle()
     val selectedFolderId by homeViewModel.selectedFolderId.collectAsStateWithLifecycle()
     val folderError by homeViewModel.folderError.collectAsStateWithLifecycle()
+    val deletionReceipt by homeViewModel.deletionReceipt.collectAsStateWithLifecycle()
+    deletionReceipt?.let { receipt ->
+        AlertDialog(
+            onDismissRequest = homeViewModel::dismissDeletionReceipt,
+            title = { Text("Conversation deletion") },
+            text = { Text(receipt.summary()) },
+            confirmButton = { TextButton(onClick = homeViewModel::dismissDeletionReceipt) { Text("Done") } }
+        )
+    }
     var movingChatIds by rememberSaveable { mutableStateOf<IntArray?>(null) }
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -444,12 +459,20 @@ fun HomeScreen(
                                 onBounds = { id, bounds -> folderBounds[id] = bounds }
                             )
                         }
+                        if (chatListState.isSearchMode) {
+                            ConversationSearchControls(searchState, homeViewModel::filterSearch, homeViewModel::previousSearchPage, homeViewModel::nextSearchPage, homeViewModel::retrySearch)
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f).homeRowFades(listState, homeFeatures.edgeFades && !chatListState.isSelectionMode).onGloballyPositioned { conversationListTop = it.boundsInRoot().top },
                             contentPadding = PaddingValues(top = 12.dp, bottom = if (completedGenerations.isEmpty() || chatListState.isSearchMode || chatListState.isSelectionMode) 104.dp else 156.dp),
                             state = listState
                         ) {
-                            if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty()) {
+                            if (unassignedResearchRecovery.isNotEmpty()) {
+                                item(key = "home-unassigned-research-recovery", contentType = "recovery-notice") {
+                                    dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCard(unassignedResearchRecovery)
+                                }
+                            }
+                            if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {
                                 item(key = "home-chats-empty", contentType = "empty-notice") {
                                     Text(
                                         modifier = Modifier
@@ -543,7 +566,8 @@ fun HomeScreen(
                                             homeViewModel.selectChat(idx)
                                         },
                                         animateStatus = homeFeatures.responseAnimation,
-                                        rowActions = selectionActions
+                                        rowActions = selectionActions,
+                                        searchMatch = searchState.page.matches.firstOrNull { it.room.id == chatRoom.id }.takeIf { chatListState.isSearchMode }
                                     )
                                 } else {
                                     var dragging by remember(chatRoom.id) { mutableStateOf(false) }
@@ -698,12 +722,16 @@ fun HomeScreen(
                             onAddGroupClick = { showAddGroupDialog = true },
                             onRenameGroup = homeViewModel::renameFavoriteGroup,
                             onDeleteGroup = homeViewModel::deleteFavoriteGroup,
-                            onFavoriteClick = { message ->
-                                selectedDetailMessage = message
-                            },
+                            onFavoriteClick = { message -> homeViewModel.openFavorite(message) { selectedDetailMessage = it } },
                             onToggleFavorite = { message ->
                                 homeViewModel.toggleFavorite(message.id, !message.isFavorite)
-                            }
+                            },
+                            pageNumber = favoritePageNumber,
+                            hasNextPage = favoritePage.next != null,
+                            previousPage = homeViewModel::previousFavoritePage,
+                            nextPage = homeViewModel::nextFavoritePage,
+                            query = favoriteQuery,
+                            onQuery = homeViewModel::updateFavoriteSearchQuery
                         )
                     }
                 }
@@ -798,7 +826,9 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = { chatPendingDelete = null },
                 title = { Text(stringResource(R.string.delete_chat_dialog_title)) },
-                text = { Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title)) },
+                text = {
+                    Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE)
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         homeViewModel.deleteChat(chatToDelete)
@@ -877,7 +907,6 @@ fun HomeScreen(
                 onDismissRequest = homeViewModel::closeDeleteWarningDialog,
                 onConfirm = {
                     homeViewModel.deleteSelectedChats()
-                    Toast.makeText(context, deletedChatsMessage, Toast.LENGTH_SHORT).show()
                     homeViewModel.closeDeleteWarningDialog()
                 }
             )
@@ -1204,7 +1233,8 @@ internal fun ChatListItem(
     rowActions: Map<String, () -> Unit> = emptyMap(),
     compact: Boolean = false,
     animateStatus: Boolean = true,
-    workProgress: ConversationWorkProgress? = null
+    workProgress: ConversationWorkProgress? = null,
+    searchMatch: dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch? = null
 ) {
     var menuOpen by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -1311,6 +1341,17 @@ internal fun ChatListItem(
             supportingContent = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ProfileNameText(usingPlatform, compact)
+                    searchMatch?.snippet?.let { snippet ->
+                        Text(snippet, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        val source = when (searchMatch.kind) {
+                            "attachment" -> "Attachment"
+                            "document" -> "Saved answer · block ${(searchMatch.block ?: 0) + 1}"
+                            "contribution" -> "Contributing reply"
+                            "revision" -> "Earlier reply ${(searchMatch.revisionIndex ?: 0) + 1}"
+                            else -> "Matching message"
+                        }
+                        Text(source + if (chatRoom.isArchived) " · Archived" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                     ConversationProgressBar(workProgress, motionEnabled)
                     chatRoom.draftText?.takeIf { it.isNotBlank() }?.let { draft ->
                         Text("Draft: $draft", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1354,13 +1395,25 @@ fun FavoritesList(
     onRenameGroup: (String, String) -> Unit,
     onDeleteGroup: (String) -> Unit,
     onFavoriteClick: (MessageV2) -> Unit,
-    onToggleFavorite: (MessageV2) -> Unit
+    onToggleFavorite: (MessageV2) -> Unit,
+    pageNumber: Int = 1,
+    hasNextPage: Boolean = false,
+    previousPage: () -> Unit = {},
+    nextPage: () -> Unit = {},
+    query: String = "",
+    onQuery: (String) -> Unit = {}
 ) {
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var editingText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(query, onQuery, label = { Text("Search starred replies") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = previousPage, enabled = pageNumber > 1) { Text("Previous") }
+            Text("Page $pageNumber", style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = nextPage, enabled = hasNextPage) { Text("Next") }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1733,7 +1786,7 @@ fun DeleteWarningDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.delete_selected_chats)) },
-        text = { Text(stringResource(R.string.this_operation_can_t_be_undone)) },
+        text = { Text(stringResource(R.string.this_operation_can_t_be_undone) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)

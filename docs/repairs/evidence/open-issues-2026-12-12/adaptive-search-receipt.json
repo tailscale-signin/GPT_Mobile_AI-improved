@@ -1,0 +1,100 @@
+{
+  "scope": "Whole AdaptiveWebSearchTest class and its complete four-file Kotlin source closure; no declaration extraction or stub owners.",
+  "source_revision": "40db0b4b60bea845f141a2c0d95beb91e34bba66",
+  "incoming_merge_revision": null,
+  "source_state": "Compiled copies are byte-for-byte identical to merged working-tree sources; commit alone does not identify the open merge.",
+  "runner_sha256": "fb042a4294a4e94b268fae37ccbf48740034091d8085d2747b3fdff84dd2e12b",
+  "whole_files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+      "source_sha256": "7e29b7fc41d7e2563ee07731aaa2f9a1cd198928e0ff35b8364333418e681d0d",
+      "compiled_sha256": "7e29b7fc41d7e2563ee07731aaa2f9a1cd198928e0ff35b8364333418e681d0d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt",
+      "source_sha256": "3eca43d5d8f697f9dc89481b49d31163d171aa735c4f1a8917e993f5b2b56220",
+      "compiled_sha256": "3eca43d5d8f697f9dc89481b49d31163d171aa735c4f1a8917e993f5b2b56220"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+      "source_sha256": "8b5bd7cccdbaa0e84d3c7c9613c88c7c0b90e51e248796e27265b97a2d3bd909",
+      "compiled_sha256": "8b5bd7cccdbaa0e84d3c7c9613c88c7c0b90e51e248796e27265b97a2d3bd909"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt",
+      "source_sha256": "3f6cce3be3366c73b7fb1945f753ba4b4df401ed5d339b6c3ceab8fdba6d184f",
+      "compiled_sha256": "3f6cce3be3366c73b7fb1945f753ba4b4df401ed5d339b6c3ceab8fdba6d184f"
+    }
+  ],
+  "test_class": "dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest",
+  "test_cases": [
+    "simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings",
+    "aggregateAndNativeTransportShareOneReservationAndChargeEveryRetry",
+    "reservationCannotBypassOfflinePolicyOrBorrowAnotherRunsAllowance",
+    "subjectSpecificOfficialSourceIsRankedAheadOfSyndicatedStories",
+    "anOfficialLandingPageMustContainTheRequestedObservation",
+    "contradictoryStatusInSnippetsPreventsEarlyEvidenceSufficiency",
+    "cachedAnswerRejectsSubjectContradictionEvenFromNonPreferredPublisher",
+    "mixedStatusClaimsInOnePassageCannotEstablishEarlySufficiency",
+    "cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus",
+    "historicalOrFragmentedStatusDoesNotJustifyCurrentEarlyCompletion",
+    "retainedDenialsAndRetractionsPreventEarlyStatusCompletion"
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "dependency_pin_manifest_sha256": "780195d3796d2ae6c5e83d89dd7b911fa0c466bd374474e7f8ff7e404075bf00",
+  "not_run": [
+    "Full Android/Compose/Hilt build",
+    "Live search provider behavior or end-to-end search qualification"
+  ],
+  "started_at_utc": "2026-12-12T07:42:36Z",
+  "compile_command": [
+    "/usr/bin/java",
+    "-Xmx256m",
+    "-XX:MaxMetaspaceSize=192m",
+    "-XX:ReservedCodeCacheSize=64m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xplugin=/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar",
+    "-d",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/tests.jar",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/source/AdaptiveWebSearch.kt",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/source/AdaptiveWebSearchTest.kt",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/source/IntelligenceEffort.kt",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/source/SearchEffortReceipt.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "/usr/bin/java",
+    "-Xmx256m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/4314798204a8/tool-validation/adaptive-current/tests.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/25f390abe3e3/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest"
+  ],
+  "test_exit": 0,
+  "test_count": 11,
+  "tests_jar_sha256": "3d152b19ba5ceaa2eb49469fa8717b745028b22e9ad330dcd6e1fdfddca2b49f",
+  "source_unchanged_after_execution": true,
+  "finished_at_utc": "2026-12-12T07:42:44Z"
+}

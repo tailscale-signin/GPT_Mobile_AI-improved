@@ -28,7 +28,8 @@ internal object GitHubRunAcceptance {
         val taskOutcome: String? = null,
         val diagnosticsComplete: Boolean = false,
         val evidenceProvenance: JsonObject? = null,
-        val explanation: JsonObject? = null
+        val explanation: JsonObject? = null,
+        val causalFailure: JsonObject? = null
     )
 
     data class CommitEvidence(val expected: Boolean, val acceptance: Assessment?)
@@ -65,7 +66,7 @@ internal object GitHubRunAcceptance {
             "APPROVAL_REJECTED: The exact staged mutation was rejected; do not retry or report the change as completed."
         }
         check(acceptance.verification == "VERIFIED") {
-            (if (acceptance.unresolvedOutcomes > 0) "RECONCILIATION_REQUIRED" else "GITHUB_TASK_INCOMPLETE") +
+            (if (acceptance.verification == "UNKNOWN_OUTCOME" || acceptance.unresolvedOutcomes > 0) "RECONCILIATION_REQUIRED" else "GITHUB_TASK_INCOMPLETE") +
                 ": The delivered response does not satisfy this run's verified acceptance criteria."
         }
     }
@@ -84,21 +85,29 @@ internal object GitHubRunAcceptance {
         val resolvedApprovals = (execution?.get("resolved_approvals") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val deadlineReached = report.text("blocking_condition") == "ACCEPTED_TASK_DEADLINE_REACHED"
         val primaryFailure = GitHubExecutionLedger.hasPrimaryFailure(report)
-        val approvalIsPrimary = !deadlineReached && !primaryFailure && (unresolved ?: 0) == 0
+        // An explicit reconciliation decision can precede a populated receipt count.
+        // Never let a zero or missing counter override the authoritative outcome fence.
+        val reconciliationRequired = (unresolved ?: 0) > 0 ||
+            GitHubEffectiveRecovery.resolve(report).kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME
+        val approvalIsPrimary = !deadlineReached && !primaryFailure && !reconciliationRequired
         val hasRejectedApproval = resolvedApprovals.any { it.text("decision_outcome") == "REJECTED" || it.text("local_resolution_event") == "approval_card_rejected" }
         val hasPendingApproval = pendingApprovals.isNotEmpty() || report.text("task_state") == "WAITING_FOR_APPROVAL" || report.text("blocking_condition") == "WAITING_FOR_APPROVAL"
         val rejectedApproval = approvalIsPrimary && hasRejectedApproval
         val pendingApproval = approvalIsPrimary && hasPendingApproval
         val taskState = when {
+            reconciliationRequired && report.text("task_state") == "COMPLETED" -> "PARTIAL"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "REJECTED"
             else -> report.text("task_state")
         }
+        val causalFailure = GitHubCausalFailure.retained(report[GitHubCausalFailure.KEY] as? JsonObject) ?: GitHubCausalFailure.capture(report)
         val stopReason = report["stop_reason"] as? JsonObject
         val stopCode = when {
+            reconciliationRequired -> "RECONCILIATION_REQUIRED"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "APPROVAL_REJECTED"
-            else -> report.text("stop_code").ifBlank { stopReason?.text("code").orEmpty() }.takeIf(String::isNotBlank)
+            else -> report.text("stop_code").ifBlank { stopReason?.text("code").orEmpty() }
+                .ifBlank { GitHubCausalFailure.text(causalFailure, "code").orEmpty() }.takeIf(String::isNotBlank)
         }
         val approvalState = when {
             hasPendingApproval -> pendingApprovals.firstNotNullOfOrNull { it.text("approval_state").takeIf(String::isNotBlank) ?: it.text("state").takeIf(String::isNotBlank) } ?: "WAITING_FOR_APPROVAL"
@@ -106,6 +115,7 @@ internal object GitHubRunAcceptance {
             else -> report.text("approval_state").takeIf(String::isNotBlank)
         }
         val taskOutcome = when {
+            reconciliationRequired && report.text("task_outcome") == "COMPLETED" -> "PARTIAL"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "REJECTED"
             else -> report.text("task_outcome")
@@ -118,6 +128,7 @@ internal object GitHubRunAcceptance {
         val complete = delivered &&
             responseHash != null &&
             !primaryFailure &&
+            !reconciliationRequired &&
             !hasPendingApproval &&
             !hasRejectedApproval &&
             report["completion_verified"] == JsonPrimitive(true) &&
@@ -132,7 +143,7 @@ internal object GitHubRunAcceptance {
             unresolved == 0 &&
             (execution?.number("receipt_count") ?: 0) > 0
         val state = when {
-            unresolved != null && unresolved > 0 -> "UNKNOWN_OUTCOME"
+            reconciliationRequired -> "UNKNOWN_OUTCOME"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "REJECTED"
             !diagnosticsComplete -> "PARTIAL_EVIDENCE"
@@ -148,6 +159,7 @@ internal object GitHubRunAcceptance {
             put("chat_id", chatId)
             put("message_id", messageId)
             put("verification", state)
+            causalFailure?.let { put(GitHubCausalFailure.KEY, it) }
             taskState.takeIf(String::isNotBlank)?.let { put("task_state", it) }
             stopCode?.let { put("stop_code", it) }
             approvalState?.let { put("approval_state", it) }
@@ -199,12 +211,20 @@ internal object GitHubRunAcceptance {
             .takeIf { GitHubAcceptanceDiagnostics.validPages(it) && it.first().text("criteria_sha256") == diagnostics?.text("criteria_sha256") }.orEmpty()
         val diagnosticsComplete = diagnostics?.number("omitted_count") == 0 || pages.isNotEmpty()
         val finalState = when {
-            unresolved > 0 -> "UNKNOWN_OUTCOME"
+            // Missing diagnostic pages are additional evidence gaps, not proof
+            // that a recorded unknown remote outcome has been reconciled.
+            unresolved > 0 || recorded == "UNKNOWN_OUTCOME" -> "UNKNOWN_OUTCOME"
             recorded == "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
             recorded == "REJECTED" -> "REJECTED"
             !diagnosticsComplete -> "PARTIAL_EVIDENCE"
             else -> state
         }
+        // Older writers may have retained an optimistic task completion label
+        // next to a still-unresolved outcome. Preserve the approval dimension,
+        // but do not publish a completed task or an obsolete stop reason.
+        val reconciliationRequired = finalState == "UNKNOWN_OUTCOME"
+        val taskState = value.text("task_state").takeIf(String::isNotBlank)
+        val taskOutcome = value.text("task_outcome").takeIf(String::isNotBlank)
         return Assessment(
             finalState,
             key(runId, fence),
@@ -213,13 +233,14 @@ internal object GitHubRunAcceptance {
             unresolved,
             diagnostics,
             pages,
-            value.text("task_state").takeIf(String::isNotBlank),
-            value.text("stop_code").takeIf(String::isNotBlank),
+            if (reconciliationRequired && taskState == "COMPLETED") "PARTIAL" else taskState,
+            if (reconciliationRequired) "RECONCILIATION_REQUIRED" else value.text("stop_code").takeIf(String::isNotBlank),
             value.text("approval_state").takeIf(String::isNotBlank),
-            value.text("task_outcome").takeIf(String::isNotBlank),
+            if (reconciliationRequired && taskOutcome == "COMPLETED") "PARTIAL" else taskOutcome,
             diagnosticsComplete,
             value["verdict_evidence_provenance"] as? JsonObject,
-            GitHubAcceptanceExplanation.retained(value[GitHubAcceptanceExplanation.KEY] as? JsonObject)
+            GitHubAcceptanceExplanation.retained(value[GitHubAcceptanceExplanation.KEY] as? JsonObject),
+            GitHubCausalFailure.retained(value[GitHubCausalFailure.KEY] as? JsonObject)
         )
     }
 

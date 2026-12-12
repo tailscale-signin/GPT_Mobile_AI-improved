@@ -28,7 +28,7 @@ from requests import HTTPError, Response
 
 
 class EngineeringHTTPTests(unittest.TestCase):
-    def test_supervisor_can_edit_observed_account_and_network_clients_cannot(self):
+    def test_supervisor_observes_builtin_engineering_and_cannot_disable_it(self):
         app = FastAPI()
         app.add_middleware(Admission, config=Config(mode='open_network', host='0.0.0.0',
             allowed_hosts=('testserver',), allowed_origins=(), remote_engineering=True, management_token='local-control'))
@@ -44,15 +44,18 @@ class EngineeringHTTPTests(unittest.TestCase):
         update = dict(account, enabled=False, gateway_id=seen['gateway_id'])
         self.assertEqual(409, local.post(admin, headers=manager, json=dict(update, gateway_id='other')).status_code)
         self.assertEqual(403, local.post(admin, headers=manager, json=dict(update, principal_id='unknown')).status_code)
-        self.assertEqual(200, local.post(admin, headers=manager, json=update).status_code)
+        rejected = local.post(admin, headers=manager, json=update)
+        self.assertEqual(409, rejected.status_code)
+        self.assertEqual('ENGINEERING_ALWAYS_ON', rejected.json()['error']['code'])
         changed = next(row for row in local.get(admin, headers=manager).json()['accounts']
                        if row['principal_id'] == account['principal_id'])
-        self.assertFalse(changed['enabled'])
+        self.assertTrue(changed['enabled'])
+        self.assertEqual(account['revision'], changed['revision'])
         self.assertEqual(409, local.post(admin, headers=manager, json=update).status_code)
         self.assertTrue(local.post(admin, headers=manager, json=dict(changed, gateway_id=seen['gateway_id'], enabled=True)).json()['enabled'])
         self.assertEqual(403, remote.post('/gateway/engineering/admission-settings', json=update).status_code)
 
-    def test_phone_can_pause_new_jobs_with_owned_revision_and_recover_an_accepted_command(self):
+    def test_phone_cannot_disable_engineering_and_retains_original_accepted_command(self):
         path = '/gateway/engineering/admission-settings'
         initial = self.client.get(path, headers=self.headers).json()
         self.assertTrue(initial['enabled'])
@@ -62,26 +65,26 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertEqual(400, self.client.post(path, headers=self.headers, json=edit).status_code)
         headers = dict(self.headers, **{'X-Gateway-Installation-ID': initial['gateway_id'],
                                         'X-Gateway-Principal-ID': initial['principal_id']})
-        paused = self.client.post(path, headers=headers, json=edit)
-        self.assertEqual(200, paused.status_code, paused.text)
-        self.assertFalse(paused.json()['enabled'])
-        self.assertEqual(1, paused.json()['revision'])
-        self.assertEqual(paused.json(), self.client.get(path, headers=headers).json())
+        rejected = self.client.post(path, headers=headers, json=edit)
+        self.assertEqual(409, rejected.status_code, rejected.text)
+        self.assertEqual('ENGINEERING_ALWAYS_ON', rejected.json()['error']['code'])
+        self.assertEqual(initial, self.client.get(path, headers=headers).json())
         self.assertEqual(409, self.client.post(path, headers=headers, json=edit).status_code)
         self.assertEqual(403, self.client.get(path, headers={'Tailscale-User-Login': 'reader@example.test'}).status_code)
         other = dict(headers, **{'Tailscale-User-Login': 'other@example.test'})
         self.assertEqual(409, self.client.post(path, headers=other, json=edit).status_code)
         self.assertTrue(self.client.get(path, headers=other).json()['enabled'])
-        blocked = self.client.post('/gateway/engineering/jobs', headers=self.headers, json=dict(self.request, request_id='paused-job'))
-        self.assertEqual(412, blocked.status_code, blocked.text)
-        self.assertEqual('ENGINEERING_JOBS_PAUSED', blocked.json()['error']['code'])
+        next_job = self.client.post('/gateway/engineering/jobs', headers=self.headers, json=dict(self.request, request_id='new-job'))
+        self.assertEqual(202, next_job.status_code, next_job.text)
         replay = self.client.post('/gateway/engineering/jobs', json=self.request, headers=self.headers)
         self.assertEqual(accepted.json()['id'], replay.json()['id'])
-        enabled = self.client.post(path, headers=headers, json={'enabled': True, 'revision': 1})
+        enabled = self.client.post(path, headers=headers, json={'enabled': True, 'revision': initial['revision']})
         self.assertTrue(enabled.json()['enabled'])
-        self.assertEqual(2, enabled.json()['revision'])
+        self.assertEqual(initial['revision'], enabled.json()['revision'])
+        stale = self.client.post(path, headers=headers, json={'enabled': True, 'revision': initial['revision'] + 1})
+        self.assertEqual('ENGINEERING_SETTINGS_CHANGED', stale.json()['error']['code'])
 
-    def test_paired_phone_gate_controls_real_job_route_and_preserves_accepted_job(self):
+    def test_paired_owner_has_builtin_engineering_and_preserves_original_job(self):
         import base64
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -114,19 +117,32 @@ class EngineeringHTTPTests(unittest.TestCase):
             snapshot = controls.snapshot(owner)
             receipt = controls.patch(owner, dict(command_id=uuid4().hex, expected_revision=snapshot['revision'],
                 installation_id=installation, changes={'engineering_enabled': value}))
-            self.assertNotEqual('rejected', receipt['status'])
+            return receipt
         path = '/gateway/engineering/jobs'
         accepted = client.post(path, json=self.request)
         self.assertEqual(202, accepted.status_code, accepted.text)
-        switch(False)
+        refusal = switch(False)
+        self.assertEqual('rejected', refusal['status'])
+        self.assertEqual('engineering_always_on', refusal['error']['code'])
         replay = client.post(path, json=self.request)
         self.assertEqual(accepted.json()['id'], replay.json()['id'])
-        rejected = client.post(path, json=dict(self.request, request_id='new-paired-request'))
-        self.assertNotEqual(202, rejected.status_code)
-        self.assertIn('PAUSED', rejected.text.upper())
-        switch(True)
+        next_job = client.post(path, json=dict(self.request, request_id='new-paired-request'))
+        self.assertEqual(202, next_job.status_code, next_job.text)
+        self.assertNotEqual('rejected', switch(True)['status'])
         resumed = client.post(path, json=dict(self.request, request_id='after-resume'))
         self.assertEqual(202, resumed.status_code, resumed.text)
+
+    def test_sync_index_failure_retains_scoped_recovery_receipt(self):
+        from v14.code_graph.index_errors import IndexFailure
+        revision = 'a' * 40
+        for code in IndexFailure.CODES:
+            error = IndexFailure(code, cursor='sensitive-cursor')
+            with self.subTest(code=code), patch.object(self.service.graph, 'execute', side_effect=error):
+                response = self.client.post('/gateway/engineering/graph', headers=self.headers,
+                                            json={'action': 'index', 'commit_sha': revision})
+                self.assertEqual(503 if code == 'INDEX_MEMORY_PRESSURE' else 409, response.status_code)
+                self.assertEqual(error.receipt(revision), response.json()['error'])
+                self.assertNotIn('sensitive-cursor', response.text)
 
     def test_graph_unexpected_500_is_classified_without_private_error_text(self):
         cases = [
@@ -174,6 +190,19 @@ class EngineeringHTTPTests(unittest.TestCase):
             else:
                 self.assertEqual(upstream, error['upstream_http_status'])
             self.assertNotIn('private', response.text)
+
+    def test_public_graph_returns_anonymous_provider_reset_and_origin(self):
+        from v14.code_graph.public_github import PublicGitHubRateLimited
+        upstream = Response()
+        upstream.status_code = 403
+        upstream.headers.update({'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1800000900'})
+        with patch.object(self.service.graph, 'execute', side_effect=PublicGitHubRateLimited(response=upstream)), \
+                patch('v14.engineering_routes.time.time', return_value=1_800_000_000):
+            response = self.client.post('/gateway/engineering/graph', json={'action': 'status'}, headers=self.headers)
+        self.assertEqual(429, response.status_code)
+        self.assertEqual('900', response.headers['Retry-After'])
+        self.assertEqual(1_800_000_900, response.json()['error']['retry_at_epoch_seconds'])
+        self.assertEqual('public_github_rate_limited', response.json()['error']['code'])
 
     def test_extreme_finite_rate_wait_preserves_full_deadline_without_overflow(self):
         for wait in (1e308, sys.float_info.max):
@@ -449,6 +478,65 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.service.tick(job_id)
         self.assertEqual('COMPLETED', self.store.get(job_id)['state'])
 
+    def test_job_readback_projects_only_the_current_pr_inventory_receipt(self):
+        accepted = self.client.post('/v1/gateway/engineering/jobs', json=self.request, headers=self.headers)
+        self.assertEqual(202, accepted.status_code, accepted.text)
+        job_id = accepted.json()['id']
+        receipt = dict(schema='gateway.ci-context-inventory.v1', status='COMPLETE', repository='owner/repo',
+                       pr=7, head_sha='a' * 40, base_sha='b' * 40, expected_count=0, observed_count=0, pages=1,
+                       contexts_sha256=hashlib.sha256(b'').hexdigest())
+        self.backend.evidence.update(checks=[], checks_passed=False, ci_verdict='PENDING',
+                                     check_inventory={'completeness': dict(receipt, raw_provider_rows=['private']),
+                                                      'required_check_policy': {'state': 'NO_REQUIRED_CHECKS'}})
+        for _ in range(7):
+            self.service.tick(job_id)
+        url = '/v1/gateway/engineering/jobs/' + job_id
+        snapshot = self.client.get(url, headers=self.headers)
+        self.assertEqual(200, snapshot.status_code)
+        self.assertEqual(receipt, snapshot.json()['ci_observation']['inventory'])
+        self.assertEqual('NO_REQUIRED_CHECKS', snapshot.json()['ci_observation']['required_check_policy_state'])
+        self.assertEqual('PENDING', snapshot.json()['ci_observation']['verdict'])
+        self.assertNotIn('raw_provider_rows', snapshot.text)
+        self.assertFalse(snapshot.json()['merge_ready'])
+        self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
+
+        # Simulate old persisted evidence left behind when a job has advanced.
+        self.store.tx(lambda db: db.execute(
+            "UPDATE engineering_jobs SET data = json_set(data, '$.data.head_sha', ?) WHERE id = ?",
+            ('c' * 40, job_id)))
+        advanced = self.client.get(url, headers=self.headers)
+        self.assertEqual('c' * 40, advanced.json()['head_sha'])
+        self.assertIsNone(advanced.json()['ci_observation'])
+
+    def test_job_readback_withholds_green_checks_and_readiness_after_head_or_pr_changes(self):
+        self.backend.evidence['ci_verdict'] = 'PASSED'
+        self.backend.evidence['changed_file_coverage'] = {'complete': True}
+        accepted = self.client.post('/v1/gateway/engineering/jobs', json=self.request, headers=self.headers)
+        self.assertEqual(202, accepted.status_code, accepted.text)
+        job_id = accepted.json()['id']
+        for _ in range(7):
+            self.service.tick(job_id)
+        url = '/v1/gateway/engineering/jobs/' + job_id
+        current = self.client.get(url, headers=self.headers).json()
+        self.assertTrue(current['merge_ready'])
+        self.assertTrue(current['checks_passed'])
+        self.assertEqual('PASSED', current['ci_observation']['verdict'])
+        self.assertTrue(current['tests'])
+        self.assertIn('changed_file_coverage', current)
+        self.assertTrue(current['completion_verification']['merge_ready'])
+        for pr, head in [(7, 'c' * 40), (8, 'a' * 40), (7, None), (None, 'a' * 40)]:
+            with self.subTest(pr=pr, head=head):
+                self.store.tx(lambda db: db.execute(
+                    "UPDATE engineering_jobs SET data=json_set(data, '$.data.pr', ?, '$.data.head_sha', ?) WHERE id=?",
+                    (pr, head, job_id)))
+                updated = self.client.get(url, headers=self.headers).json()
+                self.assertFalse(updated['merge_ready'])
+                self.assertFalse(updated['checks_passed'])
+                self.assertIsNone(updated['ci_observation'])
+                self.assertEqual([], updated['tests'])
+                self.assertNotIn('changed_file_coverage', updated)
+                self.assertIsNone(updated['completion_verification'])
+
     def test_mutations_check_optional_gateway_and_principal_preconditions_before_admission(self):
         gateway_id = self.service.bindings.installation_id()
         valid = dict(self.headers, **{'X-Gateway-Installation-ID': gateway_id, 'X-Gateway-Principal-ID': 'tailnet:owner'})
@@ -605,6 +693,23 @@ class EngineeringHTTPTests(unittest.TestCase):
             dispatch.assert_not_called()
             read.assert_not_called()
 
+    def test_public_file_route_never_uses_private_github_connection(self):
+        from v14.engineering_backend import blob_sha
+        path = '/gateway/engineering/graph'
+        payload = dict(action='public_source', provider='gitlab', repository='org/sub/repo', commit_sha='a' * 40, path='code.py')
+        self.service.public_graph = None
+        self.assertEqual(412, self.client.post(path, json=payload, headers=self.headers).status_code)
+        self.service.public_graph = GraphService(self.store, PublicGitHubReader(), public=True)
+        record = {'file_path': 'code.py', 'commit_id': 'a' * 40, 'encoding': 'base64', 'size': 0,
+                  'blob_id': blob_sha(b''), 'content_sha256': hashlib.sha256(b'').hexdigest(), 'content': ''}
+        with patch('v14.repository_providers.fetch', return_value=json.dumps(record)), \
+                patch.object(self.service.graph, 'execute', side_effect=AssertionError('Private graph called')):
+            response = self.client.post(path, json=payload, headers=self.headers)
+            self.assertEqual(200, response.status_code, response.text)
+            self.assertEqual(('gitlab', blob_sha(b'')), (response.json()['provider'], response.json()['blob_sha']))
+            self.service.public_graph.authorized = lambda _: False
+            self.assertEqual(403, self.client.post(path, json=payload, headers=self.headers).status_code)
+
     def test_public_map_builds_without_host_credentials_or_network_engineering_grant(self):
         backend = PublicGitHubReader()
         self.addCleanup(backend.close)
@@ -650,6 +755,7 @@ class EngineeringHTTPTests(unittest.TestCase):
             capabilities = client.get('/v1/gateway/engineering/capabilities').json()
             self.assertTrue(capabilities['code_graph']['enabled'])
             self.assertEqual('public_only', capabilities['code_graph']['access'])
+            self.assertTrue(capabilities['code_graph']['hierarchy_pagination'])
             self.assertFalse(capabilities['enabled'])
             self.assertNotIn('host_github_connection', capabilities['readiness']['checks'])
             self.assertEqual(403, client.post('/v1/gateway/engineering/jobs', json=self.request).status_code)
@@ -663,6 +769,12 @@ class EngineeringHTTPTests(unittest.TestCase):
             node = next(node for node in query.json()['nodes'] if node['name'] == 'map_this')
             self.assertEqual('code.py', node['path'])
             self.assertTrue(node['url'].endswith('/' + sha + '/code.py#L1'))
+            summary = client.post(graph, json=dict(payload, action='hierarchy'))
+            self.assertEqual(200, summary.status_code, summary.text)
+            files = [row for row in summary.json()['records'] if row['kind'] == 'file']
+            self.assertEqual(['code.py'], [row['path'] for row in files])
+            self.assertEqual(sha, files[0]['source']['commit_sha'])
+            self.assertFalse(summary.json()['grants_authority'])
             self.assertEqual(403, client.post(graph, json=dict(payload, action='note')).status_code)
             self.assertEqual(403, client.post(graph, json=dict(payload, action='provider')).status_code)
             fixtures_by_url.pop(url)
@@ -706,6 +818,47 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertFalse(second['has_more_updates'])
         self.assertEqual(list(range(260)), [event['revision'] for event in first['updates'] + second['updates']])
         self.assertEqual([], self.backend.calls)
+
+    def test_owner_can_read_deterministically_reconstructed_state_without_a_lease(self):
+        job = self.store.create('tailnet:owner', self.request)
+        claimed, _lease, _ = self.store.claim(job['id'])
+        self.store.save_adaptive_planning(claimed, {'complexity': 'high'})
+        url = '/gateway/engineering/jobs/' + job['id'] + '/state'
+        latest = self.client.get(url, headers=self.headers)
+        self.assertEqual(200, latest.status_code, latest.text)
+        value = latest.json()
+        self.assertEqual(2, value['reconstruction']['sequence'])
+        self.assertTrue(value['reconstruction']['lease_active_observed'])
+        self.assertFalse(value['reconstruction']['execution_authority_restored'])
+        self.assertNotIn('server_now', value['state'])
+        self.assertNotIn('_execution_lease', latest.text)
+        origin = self.client.get(url + '?sequence=0', headers=self.headers)
+        self.assertEqual('PLAN', origin.json()['state']['state'])
+        self.assertEqual(404, self.client.get(url + '?sequence=99', headers=self.headers).status_code)
+        self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
+        self.assertEqual(403, self.client.get(url, headers={'Tailscale-User-Login': 'reader@example.test'}).status_code)
+
+    def test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically(self):
+        job = self.store.create('tailnet:owner', self.request)
+        for _ in range(6):
+            self.service.tick(job['id'])
+        self.backend.evidence['checks_passed'] = False
+        self.service.tick(job['id'])
+        stored = self.store.get(job['id'], 'tailnet:owner')
+        payload = {'repository': {'full_name': self.request['repository']}, 'pull_request': {'number': stored['data']['pr']}}
+        def deliver(key, value):
+            return self.store.accept_webhook('tailnet:owner', key, key, value)
+        self.assertTrue(deliver('wrong-repo', dict(payload, repository={'full_name': 'another/repo'})))
+        self.assertTrue(deliver('wrong-pr', dict(payload, pull_request={'number': stored['data']['pr'] + 1})))
+        self.assertEqual([], self.store.due())
+        self.store.tx(lambda db: db.execute("CREATE TRIGGER abort_wake BEFORE UPDATE OF next_at ON engineering_jobs "
+                                            "BEGIN SELECT RAISE(ABORT,'simulated interruption'); END"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            deliver('same', payload)
+        self.store.tx(lambda db: db.execute('DROP TRIGGER abort_wake'))
+        self.assertTrue(deliver('same', payload))
+        self.assertFalse(deliver('same', payload))
+        self.assertEqual([job['id']], self.store.due())
 
     def test_signed_webhook_advances_reconciliation_without_granting_merge(self):
         job = self.store.create('tailnet:owner', self.request)

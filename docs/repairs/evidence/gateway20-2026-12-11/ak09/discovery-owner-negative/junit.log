@@ -1,0 +1,24 @@
+JUnit version 4.13.2
+.....E......
+Time: 0.23
+There was 1 failure:
+1) crossOrganizationRecordsDuplicateIdsAndMalformedPermissionsAreRejected(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscoveryTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscoveryTest$crossOrganizationRecordsDuplicateIdsAndMalformedPermissionsAreRejected$1.invokeSuspend(GitHubOrganizationDiscoveryTest.kt:138)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscoveryTest.crossOrganizationRecordsDuplicateIdsAndMalformedPermissionsAreRejected(GitHubOrganizationDiscoveryTest.kt:129)
+
+FAILURES!!!
+Tests run: 11,  Failures: 1

@@ -43,12 +43,27 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private val taskStore = ResearchTaskStore(directory)
     private val recoveryCorpora by lazy { dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpusStore(File(directory, "recovery-corpora")) }
     val executionState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchExecutionRecord>> get() = taskStore.executions
+    val storageRecoveryState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = taskStore.recoveryProblems
     suspend fun execution(rootWorkId: String, persistent: Boolean = true) = taskStore.execution(rootWorkId, persistent)
     suspend fun reconcileExecutions(chatIds: Set<Int>) = taskStore.reconcile(chatIds)
     suspend fun reconcileAllExecutions() = taskStore.reconcile()
     suspend fun loadPartial(rootWorkId: String, checkpointId: String, chatId: Int, authority: String, stage: String, profileUid: String, expectedRunId: String): String? =
         taskStore.partial(rootWorkId, checkpointId, true, chatId, authority, stage, profileUid, expectedRunId)
     suspend fun resumeExecution(rootWorkId: String, actionId: String, persistent: Boolean = true, reconciled: Boolean = false, expectedAttempt: ResearchAttempt? = null) = taskStore.resumeAttempt(rootWorkId, actionId, persistent, reconciled, expectedAttempt)
+    suspend fun questionPlanReview(rootWorkId: String, persistent: Boolean = true): ResearchPlanReview? = taskStore.questionPlanReview(rootWorkId, persistent)
+    suspend fun narrowQuestionPlan(review: ResearchPlanReview, retainedQuestionIds: Set<String>, persistent: Boolean = true): ResearchPlanReview {
+        check(review.chatId !in deletedChats) { "Conversation was deleted" }
+        return taskStore.narrowQuestionPlan(review, retainedQuestionIds, persistent)
+    }
+    internal suspend fun requireFrozenDeliveryScope(chatId: Int, rootWorkId: String, runId: String, persistent: Boolean) =
+        taskStore.requireFrozenDeliveryScope(rootWorkId, chatId, runId, persistent)
+
+    /** Applies current user scope to a read projection; never saves or replaces archived evidence. */
+    internal suspend fun deliveryProjection(chatId: Int, rootWorkId: String, snapshot: ResearchSnapshot): ResearchSnapshot {
+        check(chatId !in deletedChats) { "Conversation was deleted" }
+        val persistent = taskStore.accepted(rootWorkId, false) == null
+        return taskStore.deliveryProjection(rootWorkId, chatId, snapshot, persistent)
+    }
     suspend fun updateExecution(rootWorkId: String, expected: ResearchAttempt, state: ResearchAttemptState, persistent: Boolean = true, reason: String? = null, runId: String? = null, profileUid: String? = null, dispatched: Boolean = false, checkpointId: String? = null, evidenceRevision: String? = null, readableSources: Int? = null, queueMillis: Long? = null) =
         taskStore.transition(rootWorkId, expected.attemptId, expected.generation, state, persistent, reason, runId, profileUid, dispatched, checkpointId, evidenceRevision, readableSources, queueMillis)
     private val sessionIndex = ResearchSessionIndex(directory)
@@ -403,7 +418,9 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val own = richestResearchSnapshot(ownSnapshots)
                 val siblings = if (shareEnabled) mutable.value.values.filter { it.chatId == chatId && it.turnId == turnId && it.authority != authority && it.snapshot.task == corpusTask } else emptyList()
                 val public = authorizedResearchTransfer(siblings, null).filter { it.sources.isNotEmpty() }
-                if (public.isEmpty()) own else richestResearchSnapshot(public + listOfNotNull(own))
+                val snapshot = if (public.isEmpty()) own else richestResearchSnapshot(public + listOfNotNull(own))
+                val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }
+                if (selected != null) snapshot?.withQuestionPlan(selected.plan, selected.revision) else snapshot
             }
         }
         override suspend fun <T> withTaskLock(task: String, block: suspend () -> T): T {
@@ -490,7 +507,9 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val accepted = taskStore.accepted(turnId, persistent) ?: return@withContext snapshot
             if (attemptFence == null) attemptFence = taskStore.execution(turnId, persistent)?.attempt
             require(snapshot.taskId.isBlank() || snapshot.taskId == accepted.taskId) { "RESEARCH_CHECKPOINT_TASK_MISMATCH" }
-            snapshot.copy(task = accepted.taskText, taskId = accepted.taskId, rootWorkId = accepted.rootWorkId, originatingUserMessageId = accepted.originatingUserMessageId, taskChatId = accepted.chatId)
+            val bound = snapshot.copy(task = accepted.taskText, taskId = accepted.taskId, rootWorkId = accepted.rootWorkId, originatingUserMessageId = accepted.originatingUserMessageId, taskChatId = accepted.chatId)
+            val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }
+            if (selected != null) bound.withQuestionPlan(selected.plan, selected.revision) else bound
         }
 
         override suspend fun publicQuestionPlan(task: String, value: ResearchPlanContract?): ResearchPlanContract? = withContext(Dispatchers.IO) {
@@ -711,6 +730,33 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Read-only historical pages never hydrate source bodies or populate the session cache. */
+    suspend fun artifactPage(chatId: Int, before: ResearchArtifactCursor? = null, limit: Int = 16): ResearchArtifactPage = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext ResearchArtifactPage()
+        lock.withReadLock {
+            if (chatId in deletedChats) ResearchArtifactPage() else sessionIndex.artifactPage(chatId, before, limit)
+        }
+    }
+
+    suspend fun artifactMetadata(chatId: Int, runId: String): ResearchArtifactMetadata? = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) null else sessionIndex.metadata(file(runId), verifyContent = true)?.takeIf { it.chatId == chatId && it.runId == runId }?.artifact()
+        }
+    }
+
+    /** Reuse the most recent completed public findings within this conversation only. */
+    internal suspend fun implementationArtifact(chatId: Int, request: String, sourceMessageId: Int, expectedRunId: String? = null): ResearchImplementationArtifact? = withContext(Dispatchers.IO) {
+        if (!ResearchImplementationArtifact.requested(request)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) return@withReadLock null
+            val stored = sessionIndex.entries(chatId).filter { it.complete && (expectedRunId == null || it.runId == expectedRunId) }.take(8).mapNotNull { read(it.file) }
+            val current = mutable.value.values.filter { it.chatId == chatId && it.snapshot.complete && (expectedRunId == null || it.runId == expectedRunId) }
+            (current + stored).distinctBy { it.runId to it.snapshot.updatedAt }.sortedByDescending { it.snapshot.updatedAt }
+                .firstNotNullOfOrNull { ResearchImplementationArtifact.from(it, chatId, sourceMessageId) }
+        }
+    }
+
     /** Scope-bound immutable references survive retries without embedding previous recovery bundles. */
     internal suspend fun retainRecoveryCorpus(chatId: Int, rootWorkId: String, authority: String, corpus: dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus): Pair<String, dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus> = withContext(Dispatchers.IO) {
         lock.withReadLock {
@@ -720,10 +766,15 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Archive exports retain the complete original questions, claims and source versions. */
     suspend fun exportChat(chatId: Int): List<ResearchSession> = exportSelected(chatId, null, null)
 
     suspend fun exportTurn(chatId: Int, turnIds: Set<String>, allowedAuthorities: Set<String>? = null): List<ResearchSession> =
         exportSelected(chatId, turnIds, allowedAuthorities)
+
+    /** Recovery and new delivery apply the saved user selection after merging retained versions. */
+    internal suspend fun recoveryTurn(chatId: Int, turnIds: Set<String>, allowedAuthorities: Set<String>? = null): List<ResearchSession> =
+        exportSelected(chatId, turnIds, allowedAuthorities).map { session -> session.copy(snapshot = deliveryProjection(chatId, session.turnId, session.snapshot)) }
 
     private suspend fun exportSelected(chatId: Int, turnIds: Set<String>?, authorities: Set<String>?): List<ResearchSession> = withContext(Dispatchers.IO) {
         lock.withReadLock {
@@ -913,11 +964,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
 
     suspend fun featureDiagnostics(chatId: Int): JsonObject = withContext(Dispatchers.IO) {
         val executionRecords = taskStore.exportExecutions(setOf(chatId))
+        val storageProblems = Json.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(ResearchStorageProblem.serializer()),
+            taskStore.recoveryProblems.value.values.filter { it.chatId == null || it.chatId == chatId }
+        )
         val database = featureDatabase ?: return@withContext buildJsonObject {
             put("available", false)
             put("scope", "selected_chat")
             put("executionAuthority", "versioned_atomic_file")
             put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+            put("storageRecovery", storageProblems)
         }
         val dao = database.research()
         database.withTransaction {
@@ -930,6 +986,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 put("acceptedTasks", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(AcceptedResearchTask.serializer()), taskStore.exportTasks(setOf(chatId))))
                 put("executionAuthority", "versioned_atomic_file")
                 put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+                put("storageRecovery", storageProblems)
                 put("sourceValidations", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchSourceValidation.serializer()), dao.allSourceValidations().filter { row -> dao.version(row.versionId)?.workId in workIds }))
                 put("identityResolutions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchIdentityResolution.serializer()), dao.allIdentityResolutions().filter { it.workId in workIds && it.relatedWorkId in workIds }))
                 put("jobTransitions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationTransition.serializer()), jobs.flatMap { dao.transitions(it.jobId) }))

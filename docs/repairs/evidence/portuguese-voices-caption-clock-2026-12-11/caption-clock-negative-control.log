@@ -1,0 +1,35 @@
+JUnit version 4.13.2
+..E...E.E....E
+Time: 0.011
+There were 4 failures:
+1) aMissedTimestampProbeKeepsMeasuredPresentationInsteadOfJumpingToConsumedAudio(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest)
+java.lang.AssertionError: expected:<200> but was:<600>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at org.junit.Assert.assertEquals(Assert.java:633)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest.aMissedTimestampProbeKeepsMeasuredPresentationInsteadOfJumpingToConsumedAudio(VoicePlaybackClockTest.kt:13)
+2) retainedTimestampExpiresAtTheSameBoundAsAnExplicitSample(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest)
+java.lang.AssertionError: expected:<15100> but was:<15500>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at org.junit.Assert.assertEquals(Assert.java:633)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest.retainedTimestampExpiresAtTheSameBoundAsAnExplicitSample(VoicePlaybackClockTest.kt:46)
+3) invalidPlatformSamplesCannotDiscardAStillCurrentMeasuredAnchor(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest)
+java.lang.AssertionError: expected:<200> but was:<600>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at org.junit.Assert.assertEquals(Assert.java:633)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest.invalidPlatformSamplesCannotDiscardAStillCurrentMeasuredAnchor(VoicePlaybackClockTest.kt:22)
+4) olderOrRegressiveTimestampSamplesCannotReplaceTheCurrentAnchor(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest)
+java.lang.AssertionError: expected:<300> but was:<500>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at org.junit.Assert.assertEquals(Assert.java:633)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackClockTest.olderOrRegressiveTimestampSamplesCannotReplaceTheCurrentAnchor(VoicePlaybackClockTest.kt:31)
+
+FAILURES!!!
+Tests run: 10,  Failures: 4

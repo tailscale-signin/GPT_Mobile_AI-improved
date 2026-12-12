@@ -1,0 +1,42 @@
+JUnit version 4.13.2
+.E...E.E.E.E
+Time: 0.056
+There were 5 failures:
+1) interruptedExtractionKeepsItsInspectionActionDespiteRetainedCompletedBatches(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"INSPECT_THE_RECORDED_PROVIDER_FAILURE"> but was:<"RESUME_VERIFICATION">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.interruptedExtractionKeepsItsInspectionActionDespiteRetainedCompletedBatches(GitHubRecoveryProjectionTest.kt:122)
+2) legacyPendingApprovalsCannotGrantAdmissionWhenPrimaryFailureFlagsAreMissing(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"RESUME_VERIFICATION"> but was:<"WAITING_FOR_APPROVAL">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.legacyPendingApprovalsCannotGrantAdmissionWhenPrimaryFailureFlagsAreMissing(GitHubRecoveryProjectionTest.kt:78)
+3) aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"RESUME_VERIFICATION"> but was:<"INSPECT_VERIFICATION_FAILURE">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified(GitHubRecoveryProjectionTest.kt:138)
+4) taskDeadlinePrecedesAnOlderApprovalButNeverUncertainRemoteWrites(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"AUTHORIZE_NEW_TIME_WINDOW"> but was:<"WAITING_FOR_APPROVAL">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.taskDeadlinePrecedesAnOlderApprovalButNeverUncertainRemoteWrites(GitHubRecoveryProjectionTest.kt:60)
+5) currentFailureKeepsPendingAndRejectedApprovalActionsSecondary(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"INSPECT_EXECUTION_FAILURE"> but was:<"WAITING_FOR_APPROVAL">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.currentFailureKeepsPendingAndRejectedApprovalActionsSecondary(GitHubRecoveryProjectionTest.kt:34)
+
+FAILURES!!!
+Tests run: 7,  Failures: 5

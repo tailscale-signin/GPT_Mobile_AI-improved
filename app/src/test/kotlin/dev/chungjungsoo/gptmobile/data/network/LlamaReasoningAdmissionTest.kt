@@ -24,6 +24,105 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LlamaReasoningAdmissionTest {
+    @Test fun instantUsesOnlyExistingExactTemplateProofWithoutProbingOrReducingHardOutput() = runBlocking {
+        val paths = mutableListOf<String>()
+        HttpClient(
+            MockEngine { request ->
+                paths += request.url.encodedPath
+                val response = when (request.url.encodedPath) {
+                    "/props" -> """{"model_alias":"selected","build_info":"instant-cache-fixture","default_generation_settings":{"n_ctx":32768},"chat_template":"enable_thinking"}"""
+                    "/apply-template" -> {
+                        val root = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                        val on = root.getValue("chat_template_kwargs").jsonObject["enable_thinking"] == JsonPrimitive(true)
+                        buildJsonObject { put("prompt", "user: Template capability check.\nassistant:<think>\n" + if (on) "" else "\n</think>\n") }.toString()
+                    }
+                    else -> error("No inference is authorized in this fixture")
+                }
+                respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val preparation = ModelRequestPreparation(network)
+            val config = ProviderRequestConfig(
+                "https://instant-cache.invalid/v1",
+                null,
+                providerType = "LLAMA",
+                requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+                preferCachedInstantReasoning = true
+            )
+            val payload = """{"model":"selected","messages":[{"role":"user","content":"Reply OK."}],"max_tokens":4096}"""
+            suspend fun prepare(value: ProviderRequestConfig) =
+                Json.parseToJsonElement(preparation.prepare(payload, value, "selected", 4096)).jsonObject
+            val cold = prepare(config)
+            assertFalse(cold.containsKey("chat_template_kwargs"))
+            assertEquals(listOf("/props"), paths)
+            val explicit = prepare(config.copy(reasoningMode = ReasoningMode.ON))
+            assertEquals(JsonPrimitive(true), explicit.getValue("chat_template_kwargs").jsonObject["enable_thinking"])
+            assertEquals(listOf("/props", "/apply-template", "/apply-template"), paths)
+            val warm = prepare(config)
+            assertEquals(JsonPrimitive(false), warm.getValue("chat_template_kwargs").jsonObject["enable_thinking"])
+            assertEquals(cold["max_tokens"], warm["max_tokens"])
+            assertEquals(cold["messages"], warm["messages"])
+            val receipt = ReasoningControlReceipt.fromPayload(warm.toString(), config)
+            assertFalse(receipt.disableRequested)
+            assertTrue(receipt.transmitsDisable)
+            assertEquals(config.requestedIntelligenceEffort, receipt.requestedIntelligenceEffort)
+            assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+            for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filterNot { it == config.requestedIntelligenceEffort }) {
+                assertFalse(prepare(config.copy(requestedIntelligenceEffort = level)).containsKey("chat_template_kwargs"))
+            }
+            assertFalse(prepare(config.copy(preferCachedInstantReasoning = false)).containsKey("chat_template_kwargs"))
+            assertFalse(prepare(config.copy(queuePersistent = true)).containsKey("chat_template_kwargs"))
+            assertEquals(JsonPrimitive(true), prepare(config.copy(maximizeReasoning = true)).getValue("chat_template_kwargs").jsonObject["enable_thinking"])
+            assertEquals(JsonPrimitive(false), prepare(config.copy(reasoningMode = ReasoningMode.OFF)).getValue("chat_template_kwargs").jsonObject["enable_thinking"])
+            assertEquals(listOf("/props", "/apply-template", "/apply-template"), paths)
+        }
+    }
+
+    @Test fun boundedTaskResumeUsesVerifiedAutoControlAndReplansTheExactFinalWire() = runBlocking {
+        val paths = mutableListOf<String>()
+        HttpClient(
+            MockEngine { request ->
+                paths += request.url.encodedPath
+                val response = when (request.url.encodedPath) {
+                    "/props" -> """{"model_alias":"selected","build_info":"bounded-task-resume","default_generation_settings":{"n_ctx":5632},"chat_template":"enable_thinking"}"""
+                    "/apply-template" -> {
+                        val root = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                        val on = root.getValue("chat_template_kwargs").jsonObject["enable_thinking"] == JsonPrimitive(true)
+                        buildJsonObject { put("prompt", "user: Template capability check.\nassistant:<think>\n" + if (on) "" else "\n</think>\n") }.toString()
+                    }
+                    else -> error("No inference is authorized by this capacity preparation fixture")
+                }
+                respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val preparation = ModelRequestPreparation(network)
+            val root = Json.parseToJsonElement("""{"model":"selected","messages":[{"role":"system","content":"Respect accepted read-only authority. ${"s".repeat(6400)}"},{"role":"user","content":"Continue accepted issue 2836 at sha:abc; retain receipt-1."}],"tools":[{"type":"function","function":{"name":"github_read","description":"Read exact retained evidence.","parameters":{"type":"object","description":"${"docs".repeat(1500)}","properties":{"evidence_id":{"type":"string"}},"required":["evidence_id"],"additionalProperties":false}}}],"max_tokens":1310}""").jsonObject
+            for ((mode, maximize, expected) in listOf(Triple(ReasoningMode.AUTO, false, false), Triple(ReasoningMode.ON, false, true), Triple(ReasoningMode.OFF, false, false), Triple(ReasoningMode.AUTO, true, true))) {
+                val config = ProviderRequestConfig("https://bounded-task-resume.invalid/v1", null, providerType = "LLAMA", contextCeiling = 5632, requestRole = "github-task-resume", reasoningMode = mode, maximizeReasoning = maximize)
+                val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet(), "run", "invocation")
+                val wire = kotlinx.coroutines.withContext(dispatch) { preparation.prepare(root.toString(), config, "selected", 4096) }
+                val sent = Json.parseToJsonElement(wire).jsonObject
+                assertEquals(root["messages"], sent["messages"])
+                assertEquals(JsonPrimitive(expected), sent.getValue("chat_template_kwargs").jsonObject["enable_thinking"])
+                assertEquals(JsonPrimitive(1310), sent["max_tokens"])
+                assertFalse(sent.getValue("tools").toString().contains("docsdocs"))
+                assertTrue(sent.getValue("tools").toString().contains("Read exact retained evidence."))
+                val receipt = dispatch.receipts.single()
+                assertEquals(listOf("tool_schema_annotations_v1"), receipt.promptBudget?.deliberateCompactions)
+                assertEquals(mode, receipt.reasoning?.requested)
+                assertEquals(if (expected) ReasoningMode.ON else ReasoningMode.OFF, receipt.reasoning?.effective)
+                assertTrue(receipt.promptTokens + receipt.safetyTokens + requireNotNull(receipt.outputTokens) <= 5632)
+            }
+            assertEquals(listOf("/props", "/apply-template", "/apply-template"), paths)
+        }
+    }
+
     @Test fun repairUsesBoundedAutoControlWithoutChangingExplicitReasoningPolicy() = runBlocking {
         val paths = mutableListOf<String>()
         HttpClient(

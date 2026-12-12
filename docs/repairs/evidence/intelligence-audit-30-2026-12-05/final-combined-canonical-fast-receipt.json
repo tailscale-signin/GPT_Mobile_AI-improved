@@ -1,0 +1,19 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "implementationCommit": "71ccc5350a0a7abf72c901d43a5ff0aed90404ef",
+  "testedStagedTree": "7e656f141badc1e121184eb638b9177682efadf7",
+  "startedAtUtc": "2026-12-05T18:07:00.790016+00:00",
+  "finishedAtUtc": "2026-12-05T18:07:58.157816+00:00",
+  "exitCode": 0,
+  "status": "PASSED",
+  "logSha256": "fe1b3bfeaee84a52c3bf147fea5e59f0337fc7360041cfa38526a9140316a105",
+  "postRunSourceStable": true,
+  "qualification": "Complete canonical host gate on final combined sources and staged metadata, including concurrent8e diagnostics. Full Android and exact pushed-head hosted gates remain independent. This result receipt and ledger entry are added afterward and checked separately to avoid self-reference.",
+  "testsRun": 1253,
+  "testSeconds": 47.563,
+  "skipped": 7,
+  "regexLiteralPatterns": 2646,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38
+}

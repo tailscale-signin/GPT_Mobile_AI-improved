@@ -105,6 +105,18 @@ fun CombinedSettingsControls(
         ) { onChange(preferences.copy(sourceDiversity = it).applyTo(normalized)) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text("Start with a majority", style = MaterialTheme.typography.titleSmall)
+                Text("For conversations with tools off. Start after a majority finish; later replies stay available. Requires a source diversity below Every contributor.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                preferences.quorumSynthesis,
+                { onChange(preferences.copy(quorumSynthesis = it).applyTo(normalized)) },
+                enabled = enabled && normalized.isSupported && preferences.sourceDiversity < 100,
+                modifier = Modifier.testTag("combined_quorum_synthesis").semantics { contentDescription = "Start with a majority" }
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Check retained evidence", style = MaterialTheme.typography.titleSmall)
                 Text("Separate supported, disputed and unverified claims. Uses existing evidence and grants.", style = MaterialTheme.typography.bodySmall)
             }

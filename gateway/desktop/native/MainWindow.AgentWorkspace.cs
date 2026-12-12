@@ -69,9 +69,14 @@ public partial class MainWindow
             var workers=new StackPanel();
             workers.Children.Add(Ui.Text("Workers keep separate context and candidate changes. The parent task owns publication.",13,"MutedBrush"));
             foreach(var worker in board.Array("workers").OfType<JsonObject>())
-                workers.Children.Add(Ui.Card(Ui.Column(Ui.Text(worker.Text("worker_id")+" · "+worker.Text("role"),15,bold:true),
+            {
+                var card = Ui.Column(Ui.Text(worker.Text("worker_id")+" · "+worker.Text("role"),15,bold:true),
                     Ui.Text(worker.Text("objective",""),13),Ui.Text($"{worker.Text("state")} · {worker.Text("calls")}/{worker.Text("budget")} calls",13),
-                    Ui.Text(worker.Text("findings",worker.Text("last_action","Waiting")),13,"MutedBrush"))));
+                    Ui.Text(worker.Text("findings",worker.Text("last_action","Waiting")),13,"MutedBrush"));
+                if (worker.Text("state") == "ACTIVE")
+                    card.Children.Add(ActionButton("Cancel worker", "worker_cancel", () => new JsonObject { ["worker_id"] = worker.Text("worker_id") }));
+                workers.Children.Add(Ui.Card(card));
+            }
             workers.Children.Add(ActionButton("Start worker","worker_wave",WorkerForm));
             if(board.Array("workers").Count>0)workers.Children.Add(ActionButton("Advance ready workers","worker_wave",()=>new JsonObject{["workers"]=new JsonArray(board.Array("workers").OfType<JsonObject>().Where(w=>w.Text("state")=="ACTIVE").Select(w=>(JsonNode?)new JsonObject{["worker_id"]=w.Text("worker_id")}).ToArray())}));
             foreach(var terminal in board.Array("terminals").OfType<JsonObject>())

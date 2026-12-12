@@ -8,6 +8,30 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ProviderExceptionDetailsTest {
+    @Test fun missingConversationIsTypedWithoutErasingEarlierDispatch() {
+        val turn = dev.chungjungsoo.gptmobile.data.context.ConversationTurn(
+            dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(content = "Analyze this conversation", platformType = null),
+            null,
+            true
+        )
+        val manifest = dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.inspect(listOf(turn), listOf(turn), turn.userMessage.content)
+        val error = dev.chungjungsoo.gptmobile.data.context.ConversationContextIncompleteException(manifest)
+        for (partial in listOf(false, true)) {
+            val detail = requireNotNull(providerExceptionDetails(error, partial))
+            assertEquals("CONTEXT_SUBJECT_INCOMPLETE", detail.code)
+            assertEquals(false, detail.retryable)
+            val fields = requireNotNull(detail.failureDetails)
+            assertEquals(JsonPrimitive("planning"), fields["failed_stage"])
+            assertEquals(JsonPrimitive("NOT_DISPATCHED"), fields["attempt_dispatch_state"])
+            assertEquals(JsonPrimitive(false), fields["request_replay_allowed"])
+            assertEquals(JsonPrimitive("RESTORE_REQUESTED_CONVERSATION"), fields["recovery_action"])
+            assertEquals(JsonPrimitive(partial), fields["partial_output_preserved"])
+            assertEquals(JsonPrimitive(true), fields["context_missing_source"])
+            assertNull(fields["dispatched"])
+            assertNull(fields["remote_acceptance"])
+        }
+    }
+
     @Test fun rejectedCapacityEvidenceKeepsTheCompleteNumericPartitionAndNoPrivateIdentity() {
         val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("private-profile", "private-route", "private-credential", "private-model", "private-model", "private-runtime", "private-template", "private-allocation")
         val capacity = dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 5632, outputTokens = 2048, provenance = dev.chungjungsoo.gptmobile.data.context.CapacityProvenance.VERIFIED_ROUTE, observedAtMillis = 1000)

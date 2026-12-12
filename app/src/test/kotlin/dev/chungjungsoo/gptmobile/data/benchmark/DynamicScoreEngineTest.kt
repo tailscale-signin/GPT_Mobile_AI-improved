@@ -6,6 +6,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DynamicScoreEngineTest {
+    @Test fun currentSuiteSeparatesActualStructuredWireFormatsAndPreservesHistoricalCohorts() {
+        val original = run("profile", 150)
+        val native = original.copy(
+            suiteVersion = 15,
+            samples = original.samples.map {
+                it.copy(adapterRequestSettings = mapOf("responseSchemaDigest" to "a".repeat(64), "responseSchemaContract" to "CHAT_COMPLETIONS", "responseFormatMode" to "JSON_SCHEMA_STRICT", "responseFormatDigest" to "b".repeat(64)))
+            }
+        )
+        val prompt = native.copy(
+            samples = native.samples.map {
+                it.copy(adapterRequestSettings = it.adapterRequestSettings - "responseFormatDigest" + ("responseFormatMode" to "PROMPT_ONLY"))
+            }
+        )
+        assertTrue(DynamicScoreEngine.cohort(native) != DynamicScoreEngine.cohort(prompt))
+        assertEquals(DynamicScoreEngine.cohort(native.copy(suiteVersion = 14)), DynamicScoreEngine.cohort(prompt.copy(suiteVersion = 14)))
+    }
+
     @Test fun appAuditRecordsCannotEnterOrRescaleTheModelScorePopulation() {
         val model = run("model", 150)
         val malformedImportedAudit = run("app-audit", 999999).copy(mode = BenchmarkMode.APP_AUDIT)
@@ -170,6 +187,30 @@ class DynamicScoreEngineTest {
         assertEquals(-50.0, benchmarkComparisonMetrics(second, first).first { it.label == "Speed score" }.difference!!, .0001)
         assertTrue(benchmarkComparisonMetrics(first, second.copy(cohort = "different")).all { it.difference == null })
         assertNull(benchmarkComparisonMetrics(first.copy(overall = null), second).first().difference)
+    }
+
+    @Test
+    fun comparisonDoesNotPromoteProvisionalTimingOrCrossPolicyEvidence() {
+        val rows = DynamicScoreEngine.snapshot(listOf(run("a", 100), run("b", 200)), 1, 2000).rows
+        val first = rows.first { it.profileUid == "a" }
+        val second = rows.first { it.profileUid == "b" }
+        val provisional = benchmarkComparisonMetrics(first, second.copy(verified = false))
+        val timing = setOf("App rating", "Speed score", "Response score", "Consistency", "Generation", "First response")
+        assertTrue(provisional.filter { it.label in timing }.all { !it.comparable && it.difference == null })
+        assertTrue(provisional.single { it.label == "Functional task compliance" }.comparable)
+        val differentPolicy = second.copy(executionPolicy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1)
+        assertTrue(benchmarkComparisonMetrics(first, differentPolicy).all { !it.comparable })
+    }
+
+    @Test
+    fun comparisonRejectsNonfiniteAndInvalidTimingMeasurements() {
+        val rows = DynamicScoreEngine.snapshot(listOf(run("a", 100), run("b", 200)), 1, 2000).rows
+        val first = rows.first { it.profileUid == "a" }
+        val second = rows.first { it.profileUid == "b" }
+        val invalid = second.copy(speed = Double.NaN, firstTextMs = -1.0, quality = Double.POSITIVE_INFINITY)
+        val metrics = benchmarkComparisonMetrics(first, invalid)
+        assertTrue(metrics.filter { it.label in setOf("Generation", "First response", "Functional task compliance") }.all { it.second == null && it.difference == null })
+        assertNull(BenchmarkComparisonMetric("overflow", -Double.MAX_VALUE, Double.MAX_VALUE, true).difference)
     }
 
     @Test

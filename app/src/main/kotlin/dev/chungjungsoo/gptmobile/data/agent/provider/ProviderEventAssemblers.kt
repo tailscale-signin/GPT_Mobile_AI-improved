@@ -36,7 +36,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-class OpenAIResponsesEventAssembler {
+class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject> = emptyMap()) {
     private var reportedModelId: String? = null
     private var responseId: String? = null
     private var responsePayloadObserved = false
@@ -53,7 +53,10 @@ class OpenAIResponsesEventAssembler {
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent ->
             listOfNotNull(
                 event.metadata?.let { ProviderEvent.GatewayMetadataCaptured(it) },
-                event.providerResponseTiming?.let { ProviderEvent.Usage(providerResponseTiming = it, phase = dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL) }
+                event.serializedOutputTokens?.let { ProviderEvent.RequestConfigured(effectiveOutputTokens = it) },
+                event.providerResponseTiming?.let {
+                    ProviderEvent.Usage(providerResponseTiming = it, reasoningControlReceipt = event.reasoningControlReceipt, phase = ProviderUsagePhase.INITIAL)
+                }
             )
 
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCreatedEvent -> {
@@ -113,11 +116,23 @@ class OpenAIResponsesEventAssembler {
         is FunctionCallArgumentsDoneEvent -> {
             val call = pending.remove(event.itemId)
                 ?: return listOf(invalidToolFrame("OpenAI returned arguments for an unknown function call.", "UNFINISHED_STREAM"))
-            toolCall(call.callId, call.name, event.arguments, reportedModelId)
+            toolCall(call.callId, call.name, event.arguments, reportedModelId, schemas[call.name])
         }
 
         is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseIncompleteEvent -> buildList {
-            event.response.usage?.let { add(ProviderEvent.Usage(it.inputTokens, it.outputTokens, it.totalTokens, reasoningTokens = (it.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 })) }
+            val usage = event.response.usage
+            if (usage != null || event.response.reasoningControlReceipt != null) {
+                add(
+                    ProviderEvent.Usage(
+                        usage?.inputTokens,
+                        usage?.outputTokens,
+                        usage?.totalTokens,
+                        reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 },
+                        reasoningControlReceipt = event.response.reasoningControlReceipt,
+                        providerResponseTiming = event.response.providerResponseTiming
+                    )
+                )
+            }
             val reason = (event.response.incompleteDetails?.get("reason") as? JsonPrimitive)?.content
             val details = buildJsonObject {
                 put("failed_stage", "response_stream")
@@ -150,7 +165,20 @@ class OpenAIResponsesEventAssembler {
         }
 
         is ResponseCompletedEvent -> buildList {
-            event.response.usage?.let { add(ProviderEvent.Usage(it.inputTokens, it.outputTokens, it.totalTokens, reasoningTokens = (it.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 })) }
+            val usage = event.response.usage
+            // Responses reports an explicit completed event rather than a Chat Completions
+            // stop reason. Retain that distinction without inventing token counts or "stop".
+            add(
+                ProviderEvent.Usage(
+                    usage?.inputTokens,
+                    usage?.outputTokens,
+                    usage?.totalTokens,
+                    finishReason = "response.completed",
+                    reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 },
+                    reasoningControlReceipt = event.response.reasoningControlReceipt,
+                    providerResponseTiming = event.response.providerResponseTiming
+                )
+            )
             add(ProviderEvent.Completed)
         }
 
@@ -158,13 +186,14 @@ class OpenAIResponsesEventAssembler {
     }
 }
 
-class AnthropicEventAssembler {
+class AnthropicEventAssembler(private val schemas: Map<String, JsonObject> = emptyMap()) {
     private var reportedModelId: String? = null
     private val toolGuard = ToolStreamGuard(ProviderToolBatchPolicy.PREFERRED_MAX_CALLS)
     private data class PendingCall(
         val callId: String,
         val name: String,
-        val arguments: StringBuilder = StringBuilder()
+        val arguments: StringBuilder = StringBuilder(),
+        val initialObjectObserved: Boolean = false
     )
 
     private val pending = mutableMapOf<Int, PendingCall>()
@@ -223,7 +252,7 @@ class AnthropicEventAssembler {
                     toolGuard.identifier(name)
                     toolGuard.append(initialInput)
                     check(event.index !in pending && event.index !in completed) { "Duplicate provider tool block" }
-                    pending[event.index] = PendingCall(callId, name, StringBuilder(initialInput))
+                    pending[event.index] = PendingCall(callId, name, StringBuilder(initialInput), event.contentBlock.input != null)
                 }
 
                 else -> Unit
@@ -269,7 +298,7 @@ class AnthropicEventAssembler {
                 completed[event.index] = RedactedThinkingContent(data)
             }
             val call = pending.remove(event.index) ?: return emptyList()
-            val events = toolCall(call.callId, call.name, call.arguments.toString(), reportedModelId)
+            val events = toolCall(call.callId, call.name, call.arguments.toString().ifEmpty { if (call.initialObjectObserved) "{}" else "" }, reportedModelId, schemas[call.name])
             if (events.singleOrNull() is ProviderEvent.ToolCall) {
                 completed[event.index] = ToolUseContent(
                     call.callId,
@@ -294,7 +323,7 @@ class AnthropicEventAssembler {
 }
 
 object GeminiEventMapper {
-    fun accept(response: GenerateContentResponse): List<ProviderEvent> {
+    fun accept(response: GenerateContentResponse, schemas: Map<String, JsonObject> = emptyMap()): List<ProviderEvent> {
         response.error?.let { return listOf(ProviderEvent.Failed(it.message, errorCode = it.code?.toString(), failureDetails = it.failureDetails)) }
         val events = mutableListOf<ProviderEvent>()
         response.usageMetadata?.let { usage ->
@@ -309,7 +338,7 @@ object GeminiEventMapper {
             part.functionCall?.let { call ->
                 val event = ProviderEvent.ToolCall(call.id ?: java.util.UUID.randomUUID().toString(), call.name, call.args, reportedModelId = dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(response.modelVersion))
                 if (!admission.admit(event)) throw requireNotNull(admission.rejection)
-                events += event
+                events += dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(event, schemas[call.name])
             }
         }
         response.candidates.orEmpty().mapNotNull { it.finishReason }.firstOrNull()?.let { events += ProviderEvent.Usage(finishReason = it) }

@@ -495,6 +495,35 @@ class GitHubToolTest {
         }
     }
 
+    @Test fun filteredRunIndexWithMissingRowsIsReadAgainOnceWithTheSameFilters() = runTest {
+        for (recovers in listOf(false, true)) {
+            val requests = mutableListOf<String>()
+            val http = HttpClient(
+                MockEngine { request ->
+                    requests.add(request.url.toString())
+                    val rows = if (recovers && requests.size == 2) """[{"id":7}]""" else "[]"
+                    respond("""{"total_count":1,"workflow_runs":$rows}""")
+                }
+            )
+            try {
+                val args = buildJsonObject {
+                    put("action", "list_workflow_runs")
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("head_sha", "a".repeat(40))
+                    put("status", "failure")
+                }
+                val result = GitHubTool("token", http).execute("filtered", args)
+                val page = Json.parseToJsonElement((result.content as ToolResultContent.Text).text).jsonObject
+                assertEquals(2, requests.size)
+                assertEquals(requests.first(), requests.last())
+                assertEquals(recovers.toString(), page["history_complete"].toString())
+            } finally {
+                http.close()
+            }
+        }
+    }
+
     @Test fun workflowRunPagesPreserveFiltersAndExposeTheUpstreamSearchCeiling() = runTest {
         val http = HttpClient(
             MockEngine { request ->

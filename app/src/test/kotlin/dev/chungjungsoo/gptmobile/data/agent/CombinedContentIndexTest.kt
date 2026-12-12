@@ -8,6 +8,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CombinedContentIndexTest {
+    @Test fun earlyOutlineIsReusedOnlyForTheSamePolicyAndCandidateSelection() {
+        CombinedContentIndexes.clear()
+        val source = CombinedModelResponse("a", "A", content = "The river flows west.\n\nThe river carries sediment.", claimExtractionVersion = 4)
+        val index = CombinedContentIndexes.get(listOf(source))
+        val policy = CombinedAnswerPolicy.from("Explain river transport in 100 words")
+        val outline = index.outline(policy)
+        assertSame(outline, CombinedContentIndexes.get(listOf(source)).outline(policy))
+        assertEquals(CombinedSectionPlan.create(policy, index.records), outline)
+        assertNotSame(outline, index.outline(policy.copy(targetWords = 200)))
+        assertNotSame(outline, index.outline(policy, index.records.take(1)))
+        val changed = CombinedContentIndexes.get(listOf(source.copy(content = "The river flows east.")))
+        assertNotSame(outline, changed.outline(policy))
+        assertEquals(CombinedSectionPlan.create(policy, changed.records), changed.outline(policy))
+    }
+
     @Test fun frozenBodiesReuseExtractionButChangedBodyOwnerAndAttemptInvalidateIt() {
         CombinedContentIndexes.clear()
         val source = CombinedModelResponse("bridge", "Bridge", content = "Portugal joined the EU in 1986.", attemptId = "one", createdAt = 10)

@@ -84,6 +84,36 @@ class GitHubPullRequestHealthTest {
         assertTrue(gitHubPullRequestHealth(response(), head, "b".repeat(40)).eligible)
     }
 
+    @Test fun observedConflictsRemainActionableWithoutReviewsOrCheckInventory() {
+        for (conflict in listOf("mergeable" to "CONFLICTING", "mergeStateStatus" to "DIRTY")) {
+            for ((index, input) in listOf(response(), response(more = true), response(checks = emptyList())).withIndex()) {
+                val original = input.getValue("data").jsonObject.getValue("repository").jsonObject.getValue("pullRequest").jsonObject
+                val available = if (index == 0) original - setOf("commits", "reviewDecision") else original
+                val pr = JsonObject(available + (conflict.first to JsonPrimitive(conflict.second)))
+                val result = gitHubPullRequestHealth(buildJsonObject { put("data", buildJsonObject { put("repository", buildJsonObject { put("pullRequest", pr) }) }) }, head, "b".repeat(40))
+                assertEquals("CONFLICTS", result.state)
+                assertEquals(head, result.headSha)
+                assertEquals("b".repeat(40), result.baseSha)
+                assertEquals(null, result.requiredChecks)
+                assertFalse(result.eligible)
+                assertFalse(result.githubPermitsMerging)
+                assertFalse(result.requestedValidationPassed)
+            }
+        }
+        val unknown = gitHubPullRequestHealth(response(merge = "UNKNOWN", checks = emptyList()), head)
+        assertEquals("UNKNOWN", unknown.state)
+    }
+
+    @Test fun conflictsNeverOverrideChangedOrMissingRevisionGuards() {
+        assertEquals("STALE", gitHubPullRequestHealth(response(merge = "DIRTY", headSha = "c".repeat(40)), head).state)
+        assertEquals("STALE", gitHubPullRequestHealth(response(merge = "DIRTY"), head, "c".repeat(40)).state)
+        val missing = gitHubPullRequestHealth(response(merge = "DIRTY", headSha = ""), "")
+        assertEquals("UNKNOWN", missing.state)
+        assertFalse(missing.githubPermitsMerging)
+        assertFalse(missing.requestedValidationPassed)
+        assertFalse(gitHubPullRequestHealth(response(merge = "DIRTY"), head).requestedValidationPassed)
+    }
+
     @Test fun greenChecksCannotOverrideGitHubMergeRules() {
         for (merge in listOf("BLOCKED", "BEHIND", "DIRTY", "UNKNOWN", "UNSTABLE", "HAS_HOOKS")) {
             assertFalse(merge, gitHubPullRequestHealth(response(merge = merge), head).eligible)
@@ -95,6 +125,20 @@ class GitHubPullRequestHealthTest {
         assertFalse(draft.eligible)
         assertEquals(1, draft.requiredChecks)
         assertEquals(null, gitHubPullRequestHealth(JsonObject(emptyMap()), head).requiredChecks)
+    }
+
+    @Test fun onlyExplicitNullCanRepresentNoReviewRequirement() {
+        val source = response().toString()
+        fun withDecision(json: String) = Json.parseToJsonElement(source.replace("\"reviewDecision\":\"APPROVED\"", "\"reviewDecision\":$json")).jsonObject
+        val none = gitHubPullRequestHealth(withDecision("null"), head)
+        assertEquals("NOT_REQUIRED", none.review)
+        assertTrue(none.eligible)
+        for (invalid in listOf("{}", "[]", "false", "17", "\"NOT_REQUIRED\"")) {
+            val health = gitHubPullRequestHealth(withDecision(invalid), head)
+            assertEquals("UNKNOWN", health.review)
+            assertFalse(health.eligible)
+        }
+        assertFalse(gitHubPullRequestHealth(JsonObject(response() + ("errors" to JsonObject(emptyMap()))), head).eligible)
     }
 
     @Test fun onlyCompleteCurrentEvidenceCanBecomeEligible() {

@@ -1,0 +1,10 @@
+test_every_material_checkpoint_reconstructs_deterministically_without_authority (test_gateway_v14_engineering.DurableEngineeringTests.test_every_material_checkpoint_reconstructs_deterministically_without_authority) ... ok
+test_state_reconstruction_rejects_a_missing_transition (test_gateway_v14_engineering.DurableEngineeringTests.test_state_reconstruction_rejects_a_missing_transition) ... ok
+test_existing_task_migrates_as_an_honest_incomplete_baseline (test_gateway_v14_engineering.DurableEngineeringTests.test_existing_task_migrates_as_an_honest_incomplete_baseline) ... ok
+test_owner_can_read_deterministically_reconstructed_state_without_a_lease (test_gateway_v14_engineering_http.EngineeringHTTPTests.test_owner_can_read_deterministically_reconstructed_state_without_a_lease) ... ok
+test_compaction_keeps_identity_and_pins_with_authenticated_cold_read_through (test_gateway_streaming_history.StreamingHistoryTests.test_compaction_keeps_identity_and_pins_with_authenticated_cold_read_through) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.932s
+
+OK

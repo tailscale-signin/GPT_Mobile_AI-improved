@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +30,131 @@ class GitHubStatusCorrectnessTest {
     private val now = 1_000_000L
     private val health = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
     private val tools: List<AgentToolDefinition> = listOf("github_context", "github_pr", "github_ci").map { GitHubOperationTool.definition(it) }
+
+    @Test fun truncatedRefreshCannotBorrowTheEarlierCompleteTraversal() {
+        val arguments = JsonObject(args("checks") + mapOf("commit_sha" to JsonPrimitive(head), "page" to JsonPrimitive(1)))
+        val original = receipt("github_context", arguments, checks(1, 1, 1))
+        val clipped = receipt("github_context", arguments, buildJsonObject { put("observationTruncated", true) })
+        val success = mapOf("page" to original)
+        assertTrue(GitHubStatusEvidence.checks(success, head, now, 0).complete)
+        assertFalse(GitHubStatusEvidence.checks(success + ("refresh" to clipped), head, now, 0).complete)
+        val otherHead = JsonObject(clipped + ("arguments" to JsonObject(arguments + ("commit_sha" to JsonPrimitive(other)))))
+        assertTrue(GitHubStatusEvidence.checks(success + ("other" to otherHead), head, now, 0).complete)
+    }
+
+    @Test fun aClippedMiddlePageReacquiresItsSuffixOnceAtTheSelectedSha() {
+        fun page(number: Int, count: Int): JsonObject {
+            val arguments = JsonObject(args("checks") + ("page" to JsonPrimitive(number)))
+            return receipt("github_context", arguments, checks(number, count, 201))
+        }
+        val saved = base().toMutableMap()
+        saved["first"] = page(1, 100)
+        saved["middle"] = page(2, 100)
+        saved["last"] = page(3, 1)
+        assertTrue(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
+        val middle = saved.getValue("middle")
+        saved["refresh"] = JsonObject(middle + ("result" to buildJsonObject { put("observationTruncated", true) }))
+        assertEquals(2, GitHubStatusEvidence.checks(saved, head, now, 0).nextPage)
+        assertEquals(JsonPrimitive(2), GitHubStatusRequest.nextCall(tools, saved, now, 0)?.arguments?.get("page"))
+        val clippedAgain = saved + ("second-refresh" to saved.getValue("refresh"))
+        assertNull(GitHubStatusRequest.nextCall(tools, clippedAgain, now, 0))
+        saved["replacement"] = page(2, 100)
+        assertFalse(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
+        assertEquals(JsonPrimitive(3), GitHubStatusRequest.nextCall(tools, saved, now, 0)?.arguments?.get("page"))
+        saved["new-last"] = page(3, 1)
+        assertTrue(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
+    }
+
+    @Test fun validIndependentStatusObservationsSurviveWithoutAHeadlineOrModelDraft() {
+        val records = base().filterKeys { it == "prs" }
+        val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second
+        val coverage = report.getValue("status_coverage").jsonArray.map { it.jsonObject }
+        val pulls = coverage.single { it["item"] == JsonPrimitive("Open pull requests (draft/ready)") }
+        assertEquals(JsonPrimitive(true), pulls["observed"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("prs"))), pulls["receipt_ids"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+        assertEquals(JsonPrimitive(0), report["displayed_status_claims"])
+        assertEquals(JsonPrimitive(0), report["verified_claim_count"])
+        assertEquals(JsonPrimitive(false), report["claims_verified"])
+        assertNull(GitHubEvidencePolicy.status(records, now + GitHubEvidencePolicy.MAX_AGE_MS + 1, 0, health))
+        assertNull(GitHubEvidencePolicy.status(emptyMap(), now, 0, health))
+    }
+
+    @Test fun sixteenVerifiedPullFactsCannotCompleteEightUnwitnessedRequirements() {
+        val records = base(listOf(pull(91), pull(92))).filterKeys { it == "prs" }
+        val accepted = (1..8).map { "Inspect changed implementation and test source for accepted criterion $it" }
+        val (_, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, "status", accepted))
+        assertEquals(JsonPrimitive(16), report["displayed_status_claims"])
+        assertEquals(JsonPrimitive(16), report["verified_claim_count"])
+        val remaining = report.getValue("remaining_requirements").jsonArray
+        assertEquals(8, remaining.size)
+        assertTrue(remaining.all { row -> row.jsonObject.getValue("receipt_ids").jsonArray.isEmpty() })
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        val checkpoint = GitHubStatusRequest.checkpoint(tools, records, now, 0, "status", null, report, buildJsonObject { put("remaining_calls", 0) })
+        assertEquals(8, checkpoint.getValue("remaining_requirement_ids").jsonArray.size)
+        assertEquals(JsonPrimitive(false), checkpoint["plan_complete"])
+    }
+
+    @Test fun denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers() {
+        val source = checks(1, 100, 100)
+        val details = source.getValue("check_details").jsonObject
+        val rows = details.getValue("check_runs").jsonArray.map { row ->
+            JsonObject(row.jsonObject + mapOf("name" to JsonPrimitive("long check name ".repeat(36)), "run_attempt" to JsonPrimitive(2)))
+        }
+        val full = JsonObject(source + ("check_details" to JsonObject(details + ("check_runs" to JsonArray(rows)))))
+        val projected = GitHubEvidenceProjection.receipt(receipt("github_context", args("checks"), full))
+        val inventory = GitHubStatusEvidence.checks(mapOf("page" to projected), head, now, 0)
+        assertTrue(inventory.complete)
+        assertEquals(100, inventory.observedChecks)
+        val kept = requireNotNull(GitHubStatusEvidence.data(projected))["check_details"]!!.jsonObject.getValue("check_runs").jsonArray
+        assertEquals(JsonPrimitive(2), kept.last().jsonObject["run_attempt"])
+    }
+
+    @Test fun reserveTheLastAffordableCheckPagesOnlyForAnAcceptedRequirement() {
+        val status = base().getValue("status")
+        val records = mapOf("status" to status, "first" to receipt("github_context", args("checks"), checks(1, 100, 1001)))
+        val criterion = GitHubStatusRequest.requirements("status")[2]
+        val budgeted = GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf(criterion))
+        assertEquals(JsonPrimitive(2), budgeted?.arguments?.get("page"))
+        assertEquals(JsonPrimitive(head), budgeted?.arguments?.get("commit_sha"))
+        val shadow = mutableListOf<ProviderEvent.ToolCall>()
+        val selected = GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf(criterion), protectLastPages = false, observeCandidate = shadow::add)
+        assertEquals(JsonPrimitive("list"), selected?.arguments?.get("action"))
+        assertEquals(budgeted?.arguments, shadow.single().arguments)
+        for (unreserved in listOf(
+            GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 9),
+            GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf("another criterion"))
+        )) {
+            assertEquals(JsonPrimitive("list"), unreserved?.arguments?.get("action"))
+        }
+    }
+
+    @Test fun oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages() {
+        val pages = linkedMapOf<String, JsonObject>()
+        for (number in 1..11) {
+            val source = checks(number, if (number == 11) 1 else 100, 1001)
+            val details = source.getValue("check_details").jsonObject
+            val rows = details.getValue("check_runs").jsonArray.map { raw ->
+                JsonObject(
+                    raw.jsonObject + (
+                        "app" to buildJsonObject {
+                            put("id", 42)
+                            put("slug", "github-actions")
+                            put("description", "large metadata ".repeat(160))
+                        }
+                        )
+                )
+            }
+            val full = JsonObject(source + ("check_details" to JsonObject(details + ("check_runs" to JsonArray(rows)))))
+            val compact = GitHubEvidenceProjection.retainedCheckPage(full)
+            if (number < 11) assertEquals(JsonPrimitive("EXACT_INVENTORY_FIELDS"), compact["check_row_projection"])
+            pages["page-$number"] = receipt("github_context", JsonObject(args("checks") + ("page" to JsonPrimitive(number))), compact)
+            val observed = GitHubStatusEvidence.checks(pages, head, now, 0)
+            assertEquals(minOf(1001, number * 100), observed.observedChecks)
+            assertEquals(number == 11, observed.complete)
+        }
+    }
 
     @Test fun compactCatalogStatusReadsReachRetainedAcceptanceWithExactToolNames() = runBlocking {
         val suffix = "__selected_connection"
@@ -146,7 +272,9 @@ class GitHubStatusCorrectnessTest {
         val receipts = base() + ("checks" to receipt("github_context", args("checks"), checks(1, 3, 3)))
         val original = receipts.toString()
         val accepted = GitHubRequestCompletion.requirements("status")
-        val report = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", accepted)).second
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", accepted))
+        assertFalse(text.contains("## Answer coverage"))
+        assertFalse(text.contains("## Remaining work"))
         val requirements = report.getValue("requirements").jsonArray.map { it.jsonObject }
         assertEquals(accepted, requirements.map { it.getValue("requirement").jsonPrimitive.content })
         assertEquals(accepted.map(GitHubRequestCompletion::id), requirements.map { it.getValue("id").jsonPrimitive.content })
@@ -162,7 +290,11 @@ class GitHubStatusCorrectnessTest {
         }
         assertEquals(original, receipts.toString())
         val retained = accepted + "Inspect an additional separately accepted requirement"
-        val unresolved = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", retained)).second
+        val (partialText, unresolved) = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", retained))
+        assertTrue(partialText.contains("4 of 5 requested answer items verified."))
+        assertTrue(partialText.contains(retained.last()))
+        val contract = unresolved.getValue("acceptance_contract").jsonObject.getValue("criteria").jsonArray
+        assertEquals(retained, contract.map { it.jsonObject.getValue("text").jsonPrimitive.content })
         assertEquals(retained.last(), unresolved.getValue("requirements").jsonArray.last().jsonObject.getValue("requirement").jsonPrimitive.content)
         assertEquals(JsonPrimitive(false), unresolved["completion_verified"])
     }
@@ -285,7 +417,7 @@ class GitHubStatusCorrectnessTest {
         )
         records["policy"] = receipt("github_context", branch.arguments, unknown)
         assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
-        assertEquals(6, GitHubExecutionLimits.toolCalls("status", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
+        assertEquals(32, GitHubExecutionLimits.toolCalls("status", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
         assertEquals(8, GitHubExecutionLimits.toolCalls("$health Budget: 8 tool calls.", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
         assertEquals(4, GitHubExecutionLimits.toolCalls("$health Budget: 4 tool calls.", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
     }
@@ -372,6 +504,34 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive("REFRESH_REPOSITORY_ACCESS"), GitHubTaskLifecycle.acceptanceFailureDetails(JsonObject(report + ("stop_reason" to stop)))["recovery_action"])
     }
 
+    @Test fun routineRepositoryStatusCanVerifyOneThousandChecksWithoutExhaustingDefaultScope() {
+        val request = "Show me the status of the gptmobile repo."
+        val records = linkedMapOf<String, JsonObject>()
+        val pages = mutableListOf<Int>()
+        val limit = GitHubExecutionLimits.toolCalls(request, 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID))
+        assertEquals(32, limit)
+        while (records.size < limit) {
+            val next = GitHubStatusRequest.nextCall(tools, records, now, 0, request, remainingCalls = limit - records.size) ?: break
+            val source = if (next.name == "github_context" && next.arguments["action"] == JsonPrimitive("checks")) {
+                assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+                val page = next.arguments.getValue("page").jsonPrimitive.content.toInt()
+                pages += page
+                checks(page, 100, 1000)
+            } else {
+                healthSource(next.name, next.arguments)
+            }
+            records[next.callId] = receipt(next.name, next.arguments, source)
+        }
+        assertEquals((1..10).toList(), pages)
+        assertTrue(records.size < limit)
+        val inventory = GitHubStatusEvidence.checks(records, head, now, 0)
+        assertTrue(inventory.complete)
+        assertEquals(1000, inventory.observedChecks)
+        val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, request)).second
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, request))
+    }
+
     @Test fun completeHealthPresetCollectsTwoCheckPagesAndTwoPrReviewsWithinItsAllowance() {
         val records = linkedMapOf<String, JsonObject>()
         val limit = GitHubExecutionLimits.toolCalls(health, 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID))
@@ -381,7 +541,7 @@ class GitHubStatusCorrectnessTest {
             actions += "${next.name}:${next.arguments.getValue("action").jsonPrimitive.content}"
             records[next.callId] = receipt(next.name, next.arguments, healthSource(next.name, next.arguments))
         }
-        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:checks", "github_context:branch", "github_ci:runs", "github_pr:context", "github_pr:context"), actions)
+        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:branch", "github_ci:runs", "github_context:checks", "github_pr:context", "github_pr:context"), actions)
         assertEquals(32, limit)
         val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second
         assertEquals(JsonPrimitive(true), report["completion_verified"])
@@ -394,16 +554,25 @@ class GitHubStatusCorrectnessTest {
         val request = "$health\nBudget: 6 tool calls."
         val records = linkedMapOf<String, JsonObject>()
         val limit = GitHubExecutionLimits.toolCalls(request, 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID))
+        val actions = mutableListOf<String>()
         repeat(limit) {
             val next = requireNotNull(GitHubStatusRequest.nextCall(tools, records, now, 0, request))
+            actions += "${next.name}:${next.arguments.getValue("action").jsonPrimitive.content}"
             records[next.callId] = receipt(next.name, next.arguments, healthSource(next.name, next.arguments))
         }
         assertEquals(6, limit)
+        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:branch", "github_ci:runs"), actions)
         val (text, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, request))
         val requirements = report.getValue("requirements").jsonArray.map { it.jsonObject }
+        assertEquals(JsonPrimitive("BLOCKED"), requirements[2]["acceptance_state"])
         assertEquals(JsonPrimitive("PASS"), requirements[3]["acceptance_state"])
-        assertEquals(JsonPrimitive("BLOCKED"), requirements[5]["acceptance_state"])
+        assertEquals(JsonPrimitive("PASS"), requirements[4]["acceptance_state"])
+        assertEquals(JsonPrimitive("PASS"), requirements[5]["acceptance_state"])
         assertEquals(JsonPrimitive("BLOCKED"), requirements[6]["acceptance_state"])
+        val inventory = report.getValue("check_inventory").jsonObject
+        assertEquals(JsonPrimitive(false), inventory["complete"])
+        assertEquals(JsonPrimitive(100), inventory["observed_checks"])
+        assertEquals(JsonPrimitive(150), inventory["reported_total_checks"])
         assertEquals(JsonPrimitive(false), report["completion_verified"])
         assertTrue(text.contains("Unavailable observations"))
         val budget = buildJsonObject {
@@ -415,10 +584,13 @@ class GitHubStatusCorrectnessTest {
         val checkpoint = GitHubStatusRequest.checkpoint(tools, records, now, 0, request, null, report, budget)
         assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), checkpoint.getValue("stop_reason").jsonObject["code"])
         val next = checkpoint.getValue("next_read").jsonObject
-        assertEquals(JsonPrimitive("github_ci"), next["tool"])
-        assertEquals(JsonPrimitive("runs"), next.getValue("arguments").jsonObject["action"])
-        assertEquals(JsonPrimitive("main"), next.getValue("arguments").jsonObject["branch"])
+        assertEquals(JsonPrimitive("github_context"), next["tool"])
+        assertEquals(JsonPrimitive("checks"), next.getValue("arguments").jsonObject["action"])
+        assertEquals(JsonPrimitive(head), next.getValue("arguments").jsonObject["commit_sha"])
+        assertEquals(JsonPrimitive(2), next.getValue("arguments").jsonObject["page"])
         assertEquals(JsonPrimitive(true), next["requires_new_allowance"])
+        assertEquals(JsonPrimitive(1), checkpoint["minimum_check_page_reads"])
+        assertEquals(JsonPrimitive(1), checkpoint["check_page_allowance_shortfall"])
         assertEquals(2, checkpoint.getValue("remaining_requirement_ids").jsonArray.size)
         assertEquals(before, records.toString())
         assertEquals(4, GitHubExecutionLimits.toolCalls(health, 4, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
@@ -524,6 +696,15 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(head), next.arguments["expected_head_sha"])
         assertEquals(JsonPrimitive(other), next.arguments["expected_base_sha"])
         assertEquals(JsonPrimitive(false), next.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), next.arguments["include_checks"])
+        val emptyReview = receipt("github_pr", next.arguments, JsonObject(emptyMap()))
+        records["empty-review"] = emptyReview
+        val retry = requireNotNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        assertEquals(next.arguments, retry.arguments)
+        records["second-empty-review"] = emptyReview
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        records.remove("empty-review")
+        records.remove("second-empty-review")
         val observed = buildJsonObject {
             put(
                 "merge_health",
@@ -534,6 +715,10 @@ class GitHubStatusCorrectnessTest {
                 }
             )
         }
+        // A prior combined check/health read can already prove this same revision pair.
+        records["legacy-review"] = receipt("github_pr", JsonObject(next.arguments + ("include_checks" to JsonPrimitive(true))), observed)
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        records.remove("legacy-review")
         records["review"] = receipt("github_pr", next.arguments, observed)
         assertEquals(JsonPrimitive(true), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
         records["review"] = receipt(
@@ -814,6 +999,7 @@ class GitHubStatusCorrectnessTest {
 
     private fun args(action: String) = buildJsonObject {
         put("action", action)
+        if (action == "list") put("state", "open")
         if (action in setOf("checks", "commits")) put("commit_sha", head)
     }
 

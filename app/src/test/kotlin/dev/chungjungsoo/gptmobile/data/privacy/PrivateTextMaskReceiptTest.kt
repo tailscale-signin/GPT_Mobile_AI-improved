@@ -7,6 +7,26 @@ import org.junit.Test
 
 class PrivateTextMaskReceiptTest {
     @Test
+    fun installationTokensStayLocalWithCompleteReceiptRangesAndRespectCategoryOptOut() {
+        val stateless = "ghs_" + "12345_" + "header_a-".repeat(16) + "." + "payload_b-".repeat(20) + "." + "signature_c-".repeat(16)
+        for (token in listOf(stateless, "ghs_" + "A".repeat(36))) {
+            val input = "Handle $token remains local"
+            val mask = PrivateTextMask(setOf(PrivacyCategory.SECRETS), emptyList())
+            val protected = mask.protectWithReceipt(input)
+            assertFalse(protected.text.contains(token))
+            assertEquals(listOf(PrivacyProtectedRange(7, 7 + token.length)), protected.receipt.ranges)
+            assertEquals(listOf(token), protected.receipt.protectedValues(input))
+            assertFalse(protected.receipt.toString().contains(token))
+            val restored = mask.sealWithReceipts()(protected.text)
+            assertEquals(input, restored.text)
+            assertEquals(protected.receipt.ranges, restored.receipt.ranges)
+            val optedOut = PrivateTextMask(setOf(PrivacyCategory.CONTACTS), emptyList()).protectWithReceipt(input)
+            assertEquals(input, optedOut.text)
+            assertTrue(optedOut.receipt.ranges.isEmpty())
+        }
+    }
+
+    @Test
     fun protectedInputReceiptUsesOriginalOffsetsAndRestorationCreatesResponseOffsets() {
         val mask = PrivateTextMask(setOf(PrivacyCategory.CUSTOM), listOf("Alice"))
         val input = "🙂 Alice arrived."

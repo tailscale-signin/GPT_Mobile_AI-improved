@@ -20,7 +20,7 @@ class DeviceHardwareGovernorTest {
         assertFalse(normalState.isThrottlingRequired)
         assertFalse(normalState.isModeratePressure)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(normalState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(normalState, isHighRamDevice = true)
 
         assertEquals(8L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -37,7 +37,7 @@ class DeviceHardwareGovernorTest {
             isPowerSaveMode = false
         )
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(normalState, isHighRamDevice = false)
+        val policy = deviceThrottlingPolicy(normalState, isHighRamDevice = false)
 
         assertEquals(33L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -56,7 +56,7 @@ class DeviceHardwareGovernorTest {
         assertFalse(moderateState.isThrottlingRequired)
         assertTrue(moderateState.isModeratePressure)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(moderateState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(moderateState, isHighRamDevice = true)
 
         assertEquals(33L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -75,7 +75,7 @@ class DeviceHardwareGovernorTest {
 
         assertTrue(severeState.isThrottlingRequired)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(severeState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(severeState, isHighRamDevice = true)
 
         assertEquals(250L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -94,7 +94,7 @@ class DeviceHardwareGovernorTest {
 
         assertTrue(criticalState.isThrottlingRequired)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(criticalState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(criticalState, isHighRamDevice = true)
 
         assertEquals(250L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -113,7 +113,7 @@ class DeviceHardwareGovernorTest {
 
         assertTrue(lowBatteryState.isThrottlingRequired)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(lowBatteryState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(lowBatteryState, isHighRamDevice = true)
 
         assertEquals(250L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -132,7 +132,7 @@ class DeviceHardwareGovernorTest {
         assertFalse(chargingLowState.isThrottlingRequired)
         assertFalse(chargingLowState.isModeratePressure)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(chargingLowState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(chargingLowState, isHighRamDevice = true)
 
         assertEquals(8L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)
@@ -149,7 +149,7 @@ class DeviceHardwareGovernorTest {
 
         assertTrue(powerSaveState.isThrottlingRequired)
 
-        val policy = DeviceHardwareGovernor.computeThrottlingPolicy(powerSaveState, isHighRamDevice = true)
+        val policy = deviceThrottlingPolicy(powerSaveState, isHighRamDevice = true)
 
         assertEquals(250L, policy.streamPublishIntervalMillis)
         assertEquals(1.0f, policy.topKReductionRatio, 0.001f)

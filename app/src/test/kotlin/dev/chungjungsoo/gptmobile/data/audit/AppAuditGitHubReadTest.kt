@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.audit
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubApiContractFailure
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClient
 import io.ktor.client.HttpClient
@@ -161,8 +162,14 @@ class AppAuditGitHubReadTest {
         }
     }
 
-    @Test fun ordinaryClientCallsKeepTheirExistingInventoryNormalization() = runTest {
-        val http = HttpClient(MockEngine { respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) })
+    @Test fun ordinaryClientRejectsMalformedChecksAndNormalizesValidEmptyInventories() = runTest {
+        var validChecks = false
+        val http = HttpClient(
+            MockEngine { request ->
+                val response = if (validChecks && request.url.encodedPath.endsWith("/check-runs")) """{"total_count":0,"check_runs":[]}""" else "{}"
+                respond(response, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        )
         try {
             val client = GitHubWorkspaceClient("fixture-ordinary", http, persistentState = false)
             val arguments = buildJsonObject {
@@ -170,6 +177,9 @@ class AppAuditGitHubReadTest {
                 put("repo", repository.repo)
                 put("ref", repository.ref)
             }
+            val malformed = runCatching { client.execute("get_commit_checks", arguments) }.exceptionOrNull()
+            assertTrue(malformed is GitHubApiContractFailure)
+            validChecks = true
             for ((action, field) in listOf("get_commit_checks" to "check_runs", "get_commit_detail" to "files")) {
                 val result = client.execute(action, arguments) as JsonObject
                 assertEquals(JsonArray(emptyList()), result[field])

@@ -1,0 +1,25 @@
+{
+  "source_revision": "e58a384425ef4278b98ec65a2d9e780603714ec9",
+  "command": "python3 scripts/check_android_compile_memory.py",
+  "exit_code": 1,
+  "source_sha256": "303f7a984507cfc09ce6ea3cb61750f5b99a09d49830d0c2378c85bde7aa31a7",
+  "observation": {
+    "availableBytes": null,
+    "cgroups": null,
+    "heapMiB": 6144,
+    "metaspaceMiB": 768,
+    "ram": {
+      "MemAvailable": 8840818688,
+      "MemTotal": 10451402752,
+      "SwapFree": 0,
+      "SwapTotal": 0
+    },
+    "requiredBytes": 9395240960,
+    "reserveMiB": 2048,
+    "schemaVersion": 1,
+    "status": "UNKNOWN",
+    "swapCountsAsHeadroom": false
+  },
+  "message": "Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.",
+  "scope": "Read-only compiler admission observation. No full Android build, retry or device test was started."
+}

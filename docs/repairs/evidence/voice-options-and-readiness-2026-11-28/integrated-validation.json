@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "implementationParent": "539b27955b1a18281c84ec28209131f463ab70bc",
+  "scopes": {
+    "microphone": {
+      "passed": 101,
+      "recordedSourceBindings": 67,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "fb3113468a89a35c017a5c57ae8e2855dbb3595b0b874e916ea769922378ea7d"
+    },
+    "preferences": {
+      "passed": 166,
+      "recordedSourceBindings": 104,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "f00be606d23f2792ee16c06089f99914932b290c62b2b0e8a915a6f98ed96ae8"
+    },
+    "recognition": {
+      "passed": 39,
+      "recordedSourceBindings": 17,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "12324b73077c6e8326f01791de9e7858d195375c654f35a17f34e6ea7014706e"
+    },
+    "activity-ui": {
+      "passed": 46,
+      "recordedSourceBindings": 25,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "a24fe84deec18054b3a05faf5477c4ed512e5fced330e1093980519418ccceec",
+      "supportJarHashMatches": true,
+      "extractedParentBindings": 8,
+      "allExtractedParentsMatch": true
+    },
+    "volume-ui": {
+      "passed": 1,
+      "recordedSourceBindings": 3,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "eb4a3408036423aca852ee947aee52ffe450df75856b75b8e13fc02486cca468",
+      "supportJarHashMatches": true,
+      "sectionDeclarationMatches": true,
+      "sectionSha256": "6b5648bfb8e9a9b852f3a61636399b8ebfd58a8c7b15cb7efa76b81281bf3027",
+      "parentReconciliation": "Whole VoiceChatScreen changed outside the exact compiled VoiceSettingsSection declaration; that declaration remains identical."
+    },
+    "meter-routing": {
+      "passed": 4,
+      "recordedSourceBindings": 2,
+      "allRecordedWholeSourcesMatch": true,
+      "manifestSha256": "d95d9ffe788dcb13d5833493216306c4081c41c69f6bc338a5338b8ae9fb3c76"
+    },
+    "playback": {
+      "passed": 11,
+      "recordedSourceBindings": 56,
+      "allRecordedWholeSourcesMatch": true,
+      "additionalJavaBindings": 3,
+      "extractedParentBindings": 7,
+      "unchangedExtractedParents": 6,
+      "reconciledParent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
+      "reconciliationSha256": "803b80adc4e20dd265bc6ceb667ea92f28b2a4de7bf24f495e39fee9995d5723",
+      "manifestSha256": "090637e9e295abcfc99fa319b97448ede2856b96d10508b0518e4c6d5cf46684"
+    },
+    "android-service-merge": {
+      "passed": 11,
+      "recordedProductionBindings": 86,
+      "allRecordedWholeSourcesMatch": true,
+      "incomingTestUnchanged": true,
+      "manifestSha256": "1568f0d517fa0da109223767339d567e215acad8350e91a22707a50246d26039"
+    }
+  },
+  "scopeLimit": "Focused host checks with injected native/audio boundaries and actual Compose components. This does not establish a complete Android APK build or physical-device execution. Counts from overlapping scopes are not summed. The activity fixture excludes three complete conversation-screen cases; see its source manifest.",
+  "branchReconciliation": {
+    "voiceChangeCommit": "c2ccfcb9a5",
+    "incomingHead": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "sourceBindingsRechecked": 137,
+    "wholeInputDrift": [],
+    "scope": "Remote feature work retained; shared release notes and feature entries combined, generated inventories rebuilt. Voice code and tested declarations remained unchanged.",
+    "status": "combined tree validated"
+  },
+  "canonicalHostValidation": {
+    "status": "passed",
+    "command": "bash scripts/validate-local.sh fast",
+    "testsRun": 966,
+    "passed": 959,
+    "skipped": 7,
+    "log": "host-fast.log"
+  }
+}

@@ -9,11 +9,21 @@ internal object RoutineTaskPolicy {
     private val translation = Regex("(?is)^(?:please\\s+)?translate(?:\\s+this)?\\s+(?:to|into)\\s+[\\p{L}][\\p{L}\\s-]{0,40}:\\s*\\S")
     private val externalOrAdditionalWork = Regex("(?i)https?://|www\\.|\\b(?:attachments?|attached|files?|documents?|spreadsheets?|images?|repositories|repository|then|also|afterwards)\\b")
 
+    // A colon can introduce content, but it does not prove all subsequent text is quoted.
+    // Commas, dashes and list markers can also introduce another action.
+    // Ambiguous additional instructions keep normal preparation rather than using the shortcut.
+    private val additionalInstruction = Regex(
+        """(?i)(?:[:.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:send|email|message|post|publish|upload|download|open|search|browse|look\s+up|check|find|fetch|read|save|delete|remove|install|run|execute|book|order|buy|schedule|call|contact|submit|share|update|change|test|commit|merge|deploy|restart|reboot|approve|cancel|retry|repair|fix|ask|consult|tell\s+me|give\s+me|show\s+me|answer|explain|calculate|compare|summarize|translate|rewrite)\b"""
+    )
+    private val additionalQuestion = Regex(
+        """(?i)(?:[.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:what|who|where|when|why|how|which|can\s+you|could\s+you|would\s+you)\b"""
+    )
+
     fun classify(request: String): RoutineTaskKind? {
         val text = request.trim()
         if (!CombinedRequestScope.isStraightforward(text) || CombinedRequestScope.requestsExplicitParticipants(text)) return null
         if (greeting.matches(text)) return RoutineTaskKind.GREETING
-        if (externalOrAdditionalWork.containsMatchIn(text)) return null
+        if (externalOrAdditionalWork.containsMatchIn(text) || additionalInstruction.containsMatchIn(text) || additionalQuestion.containsMatchIn(text)) return null
         return RoutineTaskKind.INLINE_TEXT_TRANSFORMATION.takeIf {
             transformation.containsMatchIn(text) || translation.containsMatchIn(text)
         }

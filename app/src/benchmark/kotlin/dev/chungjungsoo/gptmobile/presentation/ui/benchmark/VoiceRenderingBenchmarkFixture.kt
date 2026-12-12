@@ -87,7 +87,7 @@ internal fun VoiceRenderingBenchmarkFixture() {
         if (state.phase == VoicePhase.LISTENING && state.transcript.isNotEmpty()) Text("Listening input active", Modifier.testTag("voice_benchmark_listening"))
         if (state.phase == VoicePhase.LISTENING && listeningSampled) Text("Input frames sampled", Modifier.testTag("voice_benchmark_listening_sampled"))
         if (finished) Text("Rendering complete", Modifier.testTag("voice_benchmark_complete"))
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).then(if (state.phase == VoicePhase.SPEAKING) Modifier.testTag("voice_benchmark_speaking") else Modifier)) {
             if (transcript) {
                 VoiceTranscriptFrame("Benchmark profile", true, {}, { transcript = false }, {}, {}) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("voice_benchmark_document")) {

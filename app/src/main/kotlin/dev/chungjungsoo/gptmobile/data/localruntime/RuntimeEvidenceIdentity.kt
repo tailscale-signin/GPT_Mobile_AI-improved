@@ -38,7 +38,8 @@ internal object RuntimeEvidenceIdentity {
             ggufBatchTokens = spec.ggufBatchTokens,
             ggufMicroBatchTokens = spec.ggufMicroBatchTokens,
             ggufPromptThreads = spec.ggufPromptThreads,
-            cacheEnabled = spec.cacheEnabled
+            cacheEnabled = spec.cacheEnabled,
+            ggufGpuLayers = spec.ggufGpuLayers
         )
     }
 

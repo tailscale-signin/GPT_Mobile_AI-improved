@@ -1,0 +1,367 @@
+{
+  "schema": "intelligence-evidence-source-audit.v1",
+  "recorded_at_utc": "2026-12-12T02:42:19.243628+00:00",
+  "scope": "All 17 evidence entries and 156 registry source bindings in the 300-row intelligence inventory, plus corresponding receipt source bindings. This is a source-freshness audit; only continuation-memory was re-executed.",
+  "manifest_before_sha256": "de2a7ac927e77a457eefde1acbbe84f0eb9088dddd6b6a4325f94669dcf2bbab",
+  "manifest_after_sha256": "f52b51a7d5220d6cf4731477c2f972a66f534ea45b4f5928cc745cfcbb59a66e",
+  "requirements_changed": false,
+  "rerun_evidence": [
+    "continuation-memory"
+  ],
+  "before": [
+    {
+      "id": "criterion-incremental",
+      "binding_count": 12,
+      "receipt_binding_count": 12,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/receipt.json",
+      "receipt_sha256": "254348351479cd060035e94d34a9a219e6e986e229b456490235f92df0aa306c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "ci-identities",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/ci-identities.json",
+      "receipt_sha256": "ffd49142a235d8b6a830456cbabb134d8cb1d23af2c7a4f979cdc02a78ae5ea0",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "public-diagnosis",
+      "binding_count": 4,
+      "receipt_binding_count": 4,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
+      "receipt_sha256": "2c68980b3ecb8e0a267e4e972caecf98e8219bcf31d2ca80e97e0aa2e5f914ce",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "architecture-evaluation",
+      "binding_count": 5,
+      "receipt_binding_count": 5,
+      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/architecture-evaluation.json",
+      "receipt_sha256": "996a0088378144084682a5bc3d0383a90d8b3e4ae6ef541c67d0bbcda8a66d02",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "inventory-reference-contracts",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/receipt.json",
+      "receipt_sha256": "94dba64ed2be9dd0a696432a358690b7ca56437795713aee355ca2c505c69f06",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-memory",
+      "binding_count": 16,
+      "receipt_binding_count": 16,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/receipt.json",
+      "receipt_sha256": "fafd095a86de4dc94868cd3481a4da1f93aa3cbb8ae5f16151a0913a672410a7",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt",
+          "expected": "2d1a7b7a9b131270c804610879111315dd6f42844b111d888ce08ce0a6fdb072",
+          "actual": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c"
+        }
+      ],
+      "stale_receipt_bindings": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt",
+          "expected": "2d1a7b7a9b131270c804610879111315dd6f42844b111d888ce08ce0a6fdb072",
+          "actual": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c"
+        }
+      ]
+    },
+    {
+      "id": "continuation-research",
+      "binding_count": 38,
+      "receipt_binding_count": 38,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/receipt.json",
+      "receipt_sha256": "e5b36765b90d676e7964d1f1033ce8ed1c5150e85d5557cd27771156ed31fa8e",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-delegation-contract",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/delegation-contract/receipt.json",
+      "receipt_sha256": "7a057c8e211f91269f7b182868ef77a71aeb999e223868542024c3912b682199",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-deletion-sql",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/deletion-sql/receipt.json",
+      "receipt_sha256": "d7d9a2d7de68ae96df11e01dc3f8a3dc10574e721905f93f75491742322db0bb",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-interval-accounting",
+      "binding_count": 6,
+      "receipt_binding_count": 6,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/receipt.json",
+      "receipt_sha256": "8e6c73eb0727c3077b5fd33bfc63a6097b4d5f708df596ac735e399f3b696f72",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "procedure-research",
+      "binding_count": 10,
+      "receipt_binding_count": 10,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/receipt.json",
+      "receipt_sha256": "77d71dbfb83bdaf3298f845ab18a76837fde710a05fcdc365ba60d4f51cb100c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-connected-memory-consent",
+      "binding_count": 4,
+      "receipt_binding_count": 4,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
+      "receipt_sha256": "f22058b4e4066b91ba37085d77929cfa1e215ff617685b47636943ca97b7253c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-android-output-resume",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/receipt.json",
+      "receipt_sha256": "141de2ec4fd26e185c587ca00353a948ae8d0a68af5c859e8187becb24dcd09b",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-qualified-dependencies",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
+      "receipt_sha256": "85c8622be65183a9357c1a9cd0f1070278e407f2692ca6a7f83acdfe0c8e56f4",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-artifact-seek-sql",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/sql-receipt.json",
+      "receipt_sha256": "775ca6264b2f5a76bc2f2228f37621994fc02e439ba3dd6dfb62383bedd4e3d6",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-task-artifact-projector",
+      "binding_count": 8,
+      "receipt_binding_count": 8,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "receipt_sha256": "6529ea281bcc218c4de6245f8b3378fa6c2376e613cd046d77a152a24544c323",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-orphan-research-recovery",
+      "binding_count": 36,
+      "receipt_binding_count": 36,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+      "receipt_sha256": "ad713efbeac87db091933f546344a2fbea9903b981ab5865f27e9500c1416e85",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    }
+  ],
+  "after": [
+    {
+      "id": "criterion-incremental",
+      "binding_count": 12,
+      "receipt_binding_count": 12,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/receipt.json",
+      "receipt_sha256": "254348351479cd060035e94d34a9a219e6e986e229b456490235f92df0aa306c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "ci-identities",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/ci-identities.json",
+      "receipt_sha256": "ffd49142a235d8b6a830456cbabb134d8cb1d23af2c7a4f979cdc02a78ae5ea0",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "public-diagnosis",
+      "binding_count": 4,
+      "receipt_binding_count": 4,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
+      "receipt_sha256": "2c68980b3ecb8e0a267e4e972caecf98e8219bcf31d2ca80e97e0aa2e5f914ce",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "architecture-evaluation",
+      "binding_count": 5,
+      "receipt_binding_count": 5,
+      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/architecture-evaluation.json",
+      "receipt_sha256": "996a0088378144084682a5bc3d0383a90d8b3e4ae6ef541c67d0bbcda8a66d02",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "inventory-reference-contracts",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/receipt.json",
+      "receipt_sha256": "94dba64ed2be9dd0a696432a358690b7ca56437795713aee355ca2c505c69f06",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-memory",
+      "binding_count": 16,
+      "receipt_binding_count": 16,
+      "receipt": "docs/repairs/evidence/intelligence-memory-refresh-2026-12-12/receipt.json",
+      "receipt_sha256": "5c92ef7fdeeebf4e40dc2a695a3b97b1d8c19839d6f6259b363a085ca0f01bdd",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-research",
+      "binding_count": 38,
+      "receipt_binding_count": 38,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/receipt.json",
+      "receipt_sha256": "e5b36765b90d676e7964d1f1033ce8ed1c5150e85d5557cd27771156ed31fa8e",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-delegation-contract",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/delegation-contract/receipt.json",
+      "receipt_sha256": "7a057c8e211f91269f7b182868ef77a71aeb999e223868542024c3912b682199",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-deletion-sql",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/deletion-sql/receipt.json",
+      "receipt_sha256": "d7d9a2d7de68ae96df11e01dc3f8a3dc10574e721905f93f75491742322db0bb",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-interval-accounting",
+      "binding_count": 6,
+      "receipt_binding_count": 6,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/receipt.json",
+      "receipt_sha256": "8e6c73eb0727c3077b5fd33bfc63a6097b4d5f708df596ac735e399f3b696f72",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "procedure-research",
+      "binding_count": 10,
+      "receipt_binding_count": 10,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/receipt.json",
+      "receipt_sha256": "77d71dbfb83bdaf3298f845ab18a76837fde710a05fcdc365ba60d4f51cb100c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-connected-memory-consent",
+      "binding_count": 4,
+      "receipt_binding_count": 4,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
+      "receipt_sha256": "f22058b4e4066b91ba37085d77929cfa1e215ff617685b47636943ca97b7253c",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-android-output-resume",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/receipt.json",
+      "receipt_sha256": "141de2ec4fd26e185c587ca00353a948ae8d0a68af5c859e8187becb24dcd09b",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-qualified-dependencies",
+      "binding_count": 3,
+      "receipt_binding_count": 3,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
+      "receipt_sha256": "85c8622be65183a9357c1a9cd0f1070278e407f2692ca6a7f83acdfe0c8e56f4",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-artifact-seek-sql",
+      "binding_count": 2,
+      "receipt_binding_count": 2,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/sql-receipt.json",
+      "receipt_sha256": "775ca6264b2f5a76bc2f2228f37621994fc02e439ba3dd6dfb62383bedd4e3d6",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-task-artifact-projector",
+      "binding_count": 8,
+      "receipt_binding_count": 8,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "receipt_sha256": "6529ea281bcc218c4de6245f8b3378fa6c2376e613cd046d77a152a24544c323",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    },
+    {
+      "id": "continuation-orphan-research-recovery",
+      "binding_count": 36,
+      "receipt_binding_count": 36,
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+      "receipt_sha256": "ad713efbeac87db091933f546344a2fbea9903b981ab5865f27e9500c1416e85",
+      "registry_matches_receipt_bindings": true,
+      "stale_registry_bindings": [],
+      "stale_receipt_bindings": []
+    }
+  ]
+}

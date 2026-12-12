@@ -1,15 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.Choice
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.Delta
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ErrorDetail
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCompletedEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCreatedEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseErrorEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseInProgressEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseIncompleteEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseObject
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponsesStreamEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.UnknownEvent
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
@@ -403,7 +407,9 @@ class OpenAIAPIImpl @Inject constructor(
             val admittedPayload = requestPreparation.prepare(gatewayRequest.payload, config.copy(onSerializedOutputTokens = { admittedOutputTokens = it }), preparedRequest.model, null)
             // The serializer bridge retains intent even when no response arrives. A
             // request observation must not masquerade as a provider response chunk.
-            val reasoningControlReceipt = ReasoningControlReceipt.fromPayload(admittedPayload, config).also { activeControlReceipt = it }
+            val reasoningControlReceipt = ReasoningControlReceipt.fromPayload(admittedPayload, config)
+                .copy(physicalAttemptId = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.receipts?.lastOrNull()?.physicalAttemptId)
+                .also { activeControlReceipt = it }
             // Continuation needs the admitted physical cap in every chat mode,
             // including ordinary Free chats whose profile allows a larger output.
             if (free != null || config.captureGenerationReceipt || config.requestRole == "synthesis") admittedOutputTokens?.let { emit(ChatCompletionChunk(serializedOutputTokens = it)) }
@@ -423,7 +429,7 @@ class OpenAIAPIImpl @Inject constructor(
                 config.freeDiagnostics?.stage = "dispatch"
                 config.freeDiagnostics?.attempted()
                 dispatchStarted = true
-                val responseObserver = ProviderResponseObserver().also { activeResponseObserver = it }
+                val responseObserver = ProviderResponseObserver(physicalAttemptId = reasoningControlReceipt.physicalAttemptId).also { activeResponseObserver = it }
                 dispatchRetryGuard.dispatched()
                 requestDispatched = true
                 anyRequestDispatched = true
@@ -502,7 +508,7 @@ class OpenAIAPIImpl @Inject constructor(
             val errorBody = readProviderErrorBody(response, if (free != null) 16_384 else 256 * 1024)
             val structuredFailure = structuredProviderFailure(errorBody, response.status.value)
             val waitRefusal = providerRateLimitWaitRefusal(config, commandId, dispatchRetryGuard.remoteOutcomeUnknown || receivedGatewayToolActivity, receivedAssistantPayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
-            val failureDetails = JsonObject(
+            val rejectionDetails = JsonObject(
                 kotlinx.serialization.json.buildJsonObject {
                     put("failed_stage", "model_invocation")
                     put("http_status", response.status.value)
@@ -518,7 +524,20 @@ class OpenAIAPIImpl @Inject constructor(
                         response.headers::get
                     )
             )
-            val retainedGatewayAttempts = hasRetainedGatewayAttempts(failureDetails)
+            val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
+            val failureDetails = providerSchemaRejectionBoundary(
+                rejectionDetails,
+                response.status.value,
+                receivedPayload = receivedAssistantPayload || receivedGatewayToolActivity,
+                remoteOutcomeUnknown = dispatchRetryGuard.remoteOutcomeUnknown,
+                gatewayBound = commandId != null ||
+                    config.requireGatewayConversation ||
+                    config.gatewayConversationSync ||
+                    config.gatewayConversationId != null ||
+                    config.gatewayConversationKey != null ||
+                    response.headers["X-Gateway-Job-ID"] != null ||
+                    retainedGatewayAttempts
+            )
             // Error responses also own durable job identity. Publish trusted headers
             // before any saved-result lookup which may itself lose connectivity.
             gatewayResponseMetadata { response.headers[it] }?.let { metadata ->
@@ -643,6 +662,7 @@ class OpenAIAPIImpl @Inject constructor(
         private suspend fun readJsonChatResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, reasoningControlReceipt: ReasoningControlReceipt, responseObserver: ProviderResponseObserver, usageReceipt: FreeTokenUsageReceipt, gatewayMetadata: GatewayResponseMetadata) {
             val responseBody = response.boundedResponseText()
             val decoded = decodeOpenAICompletion(NetworkClient.openAIJson, responseBody)
+            responseObserver.observeChatRoute(response.call.request.url.toString(), decoded.id, decoded.provider)
             config.freeDiagnostics?.response = FreeResponseObservation.fromHeaders("json") { response.headers[it] }.withChunk(decoded)
             usageReceipt.observe(decoded.usage, decoded.hasAssistantStreamPayload())
             usageReceipt.completed(decoded.error == null)
@@ -787,6 +807,7 @@ class OpenAIAPIImpl @Inject constructor(
                 } else {
                     null
                 }
+                responseObserver.observeChatRoute(response.call.request.url.toString(), decoded.id, decoded.provider)
                 val parsingTiming = responseObserver.parsed(decoded.hasAssistantGeneratedOutput())
                 config.freeDiagnostics?.response = config.freeDiagnostics?.response?.withChunk(decoded)
                 usageReceipt.observe(decoded.usage, decoded.hasAssistantStreamPayload())
@@ -1061,6 +1082,10 @@ class OpenAIAPIImpl @Inject constructor(
                     var admittedOutputTokens: Int? = null
                     val gatewayRequest = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayConversationRequest(NetworkClient.openAIJson.encodeToString(preparedRequest), effectiveConfig)
                     val admittedPayload = requestPreparation.prepare(gatewayRequest.payload, effectiveConfig.copy(onSerializedOutputTokens = { admittedOutputTokens = it }), preparedRequest.model, null)
+                    val dispatch = kotlinx.coroutines.currentCoroutineContext()[RequestDispatchContext]
+                    val physicalAttempt = dispatch?.receipts?.lastOrNull()?.physicalAttemptId
+                    val reasoningControl = dispatch?.serializedReasoningControls?.lastOrNull()?.takeIf { it.physicalAttemptId == physicalAttempt }
+                        ?: ReasoningControlReceipt.fromPayload(admittedPayload, effectiveConfig).copy(physicalAttemptId = physicalAttempt)
                     gatewayRequest.beforeDispatch(effectiveConfig)
                     gatewayRequest.armDispatch(effectiveConfig)
                     effectiveConfig.freeDiagnostics?.stage = "dispatch"
@@ -1078,20 +1103,33 @@ class OpenAIAPIImpl @Inject constructor(
                             effectiveConfig.token?.let { bearerAuth(it) }
                             diagnosticHeaders.forEach { (key, value) -> header(key, value) }
                         }.execute { response ->
-                            readResponse(response, admittedPayload, responseObserver, gatewayRequest.commandId)
+                            readResponse(response, admittedPayload, responseObserver, gatewayRequest.commandId, reasoningControl, admittedOutputTokens)
                         }
                     }
                 }
             }
         }
 
-        private suspend fun readResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, responseObserver: ProviderResponseObserver, commandId: String?) {
+        private suspend fun readResponse(
+            response: io.ktor.client.statement.HttpResponse,
+            admittedPayload: String,
+            responseObserver: ProviderResponseObserver,
+            commandId: String?,
+            reasoningControl: ReasoningControlReceipt,
+            admittedOutputTokens: Int?
+        ) {
             responseObserver.headersReceived(response.status.value) { response.headers[it] }
             if (response.status.isSuccess()) {
                 dispatchRetryGuard.accepted()
                 ProviderCooldown.observeQuota(effectiveConfig) { response.headers[it] }
             }
-            emit(ResponseGatewayMetadataEvent(providerResponseTiming = responseObserver.snapshot()))
+            emit(
+                ResponseGatewayMetadataEvent(
+                    providerResponseTiming = responseObserver.snapshot(),
+                    reasoningControlReceipt = reasoningControl,
+                    serializedOutputTokens = admittedOutputTokens
+                )
+            )
             ProviderConnectivityPreflight.responseReceived(effectiveConfig.apiUrl)
             GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
             effectiveConfig.freeDiagnostics?.responded()
@@ -1099,19 +1137,32 @@ class OpenAIAPIImpl @Inject constructor(
                 readRejectedResponse(response, admittedPayload, responseObserver, commandId)
                 return
             }
-            readSseResponse(response, responseObserver, commandId)
+            readSseResponse(response, responseObserver, commandId, reasoningControl)
         }
 
         private suspend fun readRejectedResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, responseObserver: ProviderResponseObserver, commandId: String?) {
             val errorBody = readProviderErrorBody(response, 256 * 1024)
             val structuredFailure = structuredProviderFailure(errorBody, response.status.value)
             val waitRefusal = providerRateLimitWaitRefusal(effectiveConfig, commandId, dispatchRetryGuard.remoteOutcomeUnknown, receivedResponsePayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
-            val failureDetails = JsonObject(
-                mapOf("failed_stage" to JsonPrimitive("model_invocation")) +
+            val rejectionDetails = JsonObject(
+                mapOf("failed_stage" to JsonPrimitive("model_invocation"), "http_status" to JsonPrimitive(response.status.value)) +
                     ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint) +
                     structuredFailure.orEmpty()
             )
-            val retainedGatewayAttempts = hasRetainedGatewayAttempts(failureDetails)
+            val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
+            val failureDetails = providerSchemaRejectionBoundary(
+                rejectionDetails,
+                response.status.value,
+                receivedPayload = receivedResponsePayload,
+                remoteOutcomeUnknown = dispatchRetryGuard.remoteOutcomeUnknown,
+                gatewayBound = commandId != null ||
+                    effectiveConfig.requireGatewayConversation ||
+                    effectiveConfig.gatewayConversationSync ||
+                    effectiveConfig.gatewayConversationId != null ||
+                    effectiveConfig.gatewayConversationKey != null ||
+                    response.headers["X-Gateway-Job-ID"] != null ||
+                    retainedGatewayAttempts
+            )
             providerBudgetFailure(
                 errorBody,
                 response.status.value,
@@ -1195,7 +1246,12 @@ class OpenAIAPIImpl @Inject constructor(
             return
         }
 
-        private suspend fun readSseResponse(response: io.ktor.client.statement.HttpResponse, responseObserver: ProviderResponseObserver, commandId: String?) {
+        private suspend fun readSseResponse(
+            response: io.ktor.client.statement.HttpResponse,
+            responseObserver: ProviderResponseObserver,
+            commandId: String?,
+            reasoningControl: ReasoningControlReceipt
+        ) {
             LocalServiceHealth.recordLocalHandshakeSuccess(effectiveConfig.apiUrl)
             effectiveConfig.freeDiagnostics?.stage = "generation"
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
@@ -1208,6 +1264,7 @@ class OpenAIAPIImpl @Inject constructor(
             val channel = response.bodyAsChannel()
             val events = ProviderEventReader(channel)
             var observedResponseId: String? = null
+            var responseIdentityConflict = false
             while (!channel.isClosedForRead) {
                 val line = events.readLine() ?: break
                 val data = SseUtils.extractSseData(line) ?: continue
@@ -1222,11 +1279,18 @@ class OpenAIAPIImpl @Inject constructor(
                 } catch (_: kotlinx.serialization.SerializationException) {
                     continue
                 }
-                when (decoded) {
-                    is ResponseCreatedEvent -> observedResponseId = decoded.response.id
-                    is ResponseInProgressEvent -> observedResponseId = decoded.response.id
-                    is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseFailedEvent -> observedResponseId = decoded.response.id
-                    else -> Unit
+                val eventResponseId = when (decoded) {
+                    is ResponseCreatedEvent -> decoded.response.id
+                    is ResponseInProgressEvent -> decoded.response.id
+                    is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseFailedEvent -> decoded.response.id
+                    else -> null
+                }
+                if (eventResponseId != null) {
+                    responseIdentityConflict = responseIdentityConflict || observedResponseId?.let { it != eventResponseId } == true
+                    observedResponseId = eventResponseId
+                }
+                responseObserver.observeResponsesEvent(decoded)?.let { timing ->
+                    emit(ResponseGatewayMetadataEvent(providerResponseTiming = timing))
                 }
                 val errorCode = when (decoded) {
                     is ResponseErrorEvent -> decoded.code
@@ -1270,6 +1334,20 @@ class OpenAIAPIImpl @Inject constructor(
                     null
                 }
                 val classifiedEvent = when (decoded) {
+                    is ResponseCompletedEvent -> if (responseIdentityConflict) {
+                        decoded
+                    } else {
+                        decoded.copy(
+                            response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
+                        )
+                    }
+                    is ResponseIncompleteEvent -> if (responseIdentityConflict) {
+                        decoded
+                    } else {
+                        decoded.copy(
+                            response = bindReasoningResponse(decoded.response, observedResponseId, reasoningControl, responseObserver.snapshot())
+                        )
+                    }
                     is ResponseErrorEvent -> {
                         val reportedMessage = effectiveConfig.readableProviderError(providerErrorDetails(data, decoded.message, effectiveConfig.token), decoded.code)
                         val classified = dev.chungjungsoo.gptmobile.data.network.error.ProviderStreamFailure.event(
@@ -1324,13 +1402,13 @@ class OpenAIAPIImpl @Inject constructor(
                     classifiedEvent
                 }
                 receivedTerminal = receivedTerminal ||
-                    streamEvent is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCompletedEvent ||
+                    streamEvent is ResponseCompletedEvent ||
                     streamEvent is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseFailedEvent ||
-                    streamEvent is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseIncompleteEvent ||
+                    streamEvent is ResponseIncompleteEvent ||
                     streamEvent is ResponseErrorEvent
                 receivedResponsePayload = receivedResponsePayload || streamEvent.hasResponseStreamPayload()
                 receivedVisibleText = receivedVisibleText || streamEvent is dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputTextDeltaEvent && streamEvent.delta.isNotBlank()
-                if (streamEvent is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCompletedEvent) {
+                if (streamEvent is ResponseCompletedEvent) {
                     ProviderCooldown.accepted(effectiveConfig)
                 }
                 emit(streamEvent)
@@ -1341,6 +1419,24 @@ class OpenAIAPIImpl @Inject constructor(
             if (!receivedTerminal) throw java.io.EOFException("STREAM_INTERRUPTED: provider closed SSE before response.completed")
         }
     }
+}
+
+/** Join a terminal response to the exact request without inferring provider compliance from usage. */
+private fun bindReasoningResponse(
+    response: ResponseObject,
+    observedResponseId: String?,
+    control: ReasoningControlReceipt,
+    timing: ProviderResponseTiming
+): ResponseObject {
+    val responseId = safeProviderRequestIdentity(response.id) ?: return response
+    if (observedResponseId != null && responseId != observedResponseId) return response
+    val reportedEffort = ((response.reasoning as? JsonObject)?.get("effort") as? JsonPrimitive)
+        ?.takeIf { it.isString && it.content in REASONING_WIRE_EFFORTS }
+        ?.content
+    return response.copy(
+        providerResponseTiming = timing.copy(generationId = timing.generationId ?: responseId),
+        reasoningControlReceipt = control.copy(acknowledgedEffort = reportedEffort)
+    )
 }
 
 /** A refused HTTP wait must retain the body evidence that made replay unsafe. */

@@ -1,0 +1,41 @@
+{
+  "scenario": "Diagnose CI on failing revision",
+  "end_to_end_status": "PASSED",
+  "source_revision": "306918b10d469103b3c5275a19e0bf97607d4aee",
+  "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+  "qualifier_sha256": "9cea92c7015b9bca9f7dad662479622f9b17605bf992a42376f6337de4764d4c",
+  "harness_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9",
+  "gateway_manifest_sha256": "3cb2b7497e9998a297e2b7e444d4d5b9f41fe5f55d56e86b99cf65cf827f3811",
+  "selection": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "run_id": 48698447592,
+    "head_sha": "278a8567bbca0886288ec6c8dc03e531f74dde78",
+    "attempt": 1
+  },
+  "observed_job": {
+    "head_sha": "278a8567bbca0886288ec6c8dc03e531f74dde78",
+    "run_id": 48698447592,
+    "attempt": 1,
+    "job_id": 149691722861,
+    "name": "Check Kotlin Code Format",
+    "conclusion": "failure",
+    "step_number": 4,
+    "step_name": "Run ktlint",
+    "failure_time": "2026-12-11T02:32:59Z",
+    "diagnosis": {
+      "category": "source",
+      "fingerprint": "d568644ccbcbe79e894edbc43d2a7d4282a9ccefd63608722c570b88f62b31f6",
+      "evidence_line": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt:201:45: error: Newline expected before operand in multiline condition (standard:condition-wrapping)"
+    },
+    "source_location": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+      "line": 201,
+      "commit_sha": "278a8567bbca0886288ec6c8dc03e531f74dde78",
+      "status": "VERIFIED",
+      "reported_column": 45,
+      "blob_sha": "f81e1c2924685dc3e1aaf470a7f651a0215425ba"
+    }
+  },
+  "incorrect_revision_rejected": true,
+  "attempt_qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70"
+}

@@ -1,0 +1,105 @@
+{
+  "schema": "portuguese-voices-caption-clock-repository-validation-v1",
+  "validationDate": "2026-12-11",
+  "sourceBase": "8872421ae8247a76290c69531118e933dc343872",
+  "scope": "Canonical repository fast gate and changed-source lint; excludes full Android build and physical playback.",
+  "fastGate": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "pythonTests": 1415,
+    "skipped": 7,
+    "log": "fast-gate.log",
+    "logSha256": "55dca980da4fc8a9d82e6411b01eede8f1e39dacceffa42fd1e78268b3b14872"
+  },
+  "changedKotlin": {
+    "tool": "ktlint 1.3.1",
+    "exitCode": 0,
+    "count": 28,
+    "sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "f44761bdde6df55b54bc82fc87f642cbac9611e53edea889a0980b07e319b3b6",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt": "a4911e92cefca25dae09e0980eef93a05468bd4dab57001d320fa128ae35d358",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt": "4ea57e68e9f50e2e821b36b25b056c57e1978c8f74e7d1043dd6a9fe0ba50f88",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStore.kt": "35b727b2a15908066c3c3df86e807ef4f9d1c205805ff889045a935f3020d645",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt": "14dea6ba6e943f052e0880c2cfc8683be94915a23a167b033a5990eed2f6c69c",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt": "2446071101d71a0fb248907a5b99ad195f1d2258bb31962dce80fe25b14a1105",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt": "44b22a984cab5e7fd408cc74f965c9d78c961adc77372f125e90efacd8a06906",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt": "720a84bf9604b2ec8949102f57f32d69d5324c3871211f9be93a5639eeec7cdd",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngine.kt": "83927c65fd14695a7624adbf387620c3051cbb1a4641a1badb644fb88e040158",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt": "2263717f33a47c1ad08c3d4cd8f9aa69648d5a79ef6eb6fb6a29dc144e5178d0",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt": "4a6311583588063d15e9ed2731c3ca5bb9ea80e10b9bb9668701d39020841804",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt": "754bcc6993b3d1a35a6401774763d1697f541cdbfc8bafe9cd5b6fb12e23a637",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LicenseScreen.kt": "628b80afb87b04325f170d50d69a586749b33556d25608e35eda1538b513113b",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PortugueseSpeechModelCard.kt": "7a684a42900c71ba6cf36ee7dd6df2d55856c9207a050e6dee406c2987d72640",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt": "a0622a3aafcc61a29d0126ee4a42e2de072d5610a9c3ec63f4beec0b97706fec",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "b02574d38c20536d0d0c12e22e323e94a1f8eafd7ec7e8cb9e0a4b4f0ae6d57e",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendV2Test.kt": "b0948d0824cfceb231e7e0459b14bce37d5a9a25ce05eecb832609570328617b",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStoreTest.kt": "daed37e3e02ab3b02a6b751915f7b6e6c3ed2090cc32fac52d01bcd929013940",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactoryTest.kt": "a07655c80ef099ddfb9c7bea3162a881ab0aca32b56241b10ffd4e4f39ca85e8",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineTest.kt": "91d825b98fc14a38affe85e44c742028c187b686e6d6c1dab36fdb1afb7a4690",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt": "39582a9843926244410c4a0305a3ba13d23c2e338ededcdf603b89b32b44bb36",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClockTest.kt": "902cf49935c46067f6009d1691fe162fa5d4508fe5ceff2986feea8707f6e1a0",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocolTest.kt": "8107aa81a00c7976a05d33bce4cfb7fdd046bd78045f7c3c6e9a69ca5ac6c7e1",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PortugueseReplayModelAvailabilityTest.kt": "d34a0431dffb3005fdf8dacb56c3318d943e126c4bdccc7b9a316c6c7bd8a3e6",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt": "cbd1c88652c7a464da15f4db252496f2598d45ce013518e95a3677b0daaa06bb",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyLanguageSelectionTest.kt": "5ec86904e8cdae89d7c0c7073ac3d4fbd00171208343ae7c1c3270f0d1b74546",
+      "scripts/validation/PortugueseAppAdapterHostIntegration.kt": "24f1c12124834a0f46f3bfe83e95994b7f51c4d5e6105ae1ec63218e237f4d11",
+      "scripts/validation/PortugueseFrontendParity.kt": "6648399369895c561f8601ecdae4c4fbde6c6f62b97a29be95befc41d56225ec"
+    }
+  },
+  "receiptBindings": [
+    {
+      "receipt": "native-v2.json",
+      "bindings": 9,
+      "mismatches": []
+    },
+    {
+      "receipt": "native-legacy.json",
+      "bindings": 9,
+      "mismatches": []
+    },
+    {
+      "receipt": "caption-clock.json",
+      "bindings": 56,
+      "mismatches": []
+    },
+    {
+      "receipt": "playback-protocol.json",
+      "bindings": 40,
+      "mismatches": []
+    },
+    {
+      "receipt": "portuguese-adapter.json",
+      "bindings": 50,
+      "mismatches": []
+    },
+    {
+      "receipt": "../../../audits/portuguese-v2-frontend-parity.json",
+      "bindings": 19,
+      "mismatches": []
+    },
+    {
+      "receipt": "portuguese-replay.json",
+      "bindings": 2,
+      "mismatches": []
+    }
+  ],
+  "androidCompileAdmission": {
+    "status": "UNKNOWN",
+    "requiredBytes": 9395240960,
+    "compilerRun": false,
+    "reason": "Verified compiler headroom could not be established; the guard was not bypassed."
+  },
+  "limitations": [
+    "Fast-gate output includes simulated fixture messages; those are not live device, provider, signature or compiler qualification.",
+    "Seven Python tests were skipped by the unchanged test suite.",
+    "The independent host-adapter and native receipts identify their bounded production-source scopes.",
+    "Physical handset timing accuracy and subjective voice quality have not been measured."
+  ],
+  "originalSourceBase": "783a021fe11fd17b541dcec4c59a8b3945666199",
+  "integrationWorktreeHead": "87069f73b84fa9e601923329163063b89594b671",
+  "concurrentCommitsIntegrated": [
+    "8872421ae8247a76290c69531118e933dc343872",
+    "11fb4549b2f4d62bf39511b4a934afa428f89e33",
+    "30dccc318e169a6792c4bcfd269f7945eed87926"
+  ]
+}

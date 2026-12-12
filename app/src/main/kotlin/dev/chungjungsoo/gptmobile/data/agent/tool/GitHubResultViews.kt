@@ -1,18 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournal
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.UUID
-import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -30,7 +31,7 @@ internal class GitHubResultViews(
     init {
         require(pageBytes >= 2048)
     }
-    private data class Entry(val scope: String, val operation: String, val modelName: String, val fragments: List<JsonObject>, val metadata: JsonObject, val continuations: List<JsonObject>, val expires: Long, val bytes: Int, val originalError: Boolean, val originalErrorCode: String?, val pageBytes: Int, val context: JsonObject, val sourceRecovery: JsonObject?, val issuedCursors: MutableSet<String> = mutableSetOf(), val failedPersistenceCursors: MutableSet<String> = mutableSetOf(), val compressedSource: ByteArray? = null, val sourceCharacters: Int = 0, val sourceSha256: String? = null, val sourceCallId: String? = null, val compactProjection: Boolean = false, val payloadSha256: String? = null) {
+    private data class Entry(val scope: String, val operation: String, val modelName: String, val fragments: List<JsonObject>, val metadata: JsonObject, val continuations: List<JsonObject>, val expires: Long, val bytes: Int, val originalError: Boolean, val originalErrorCode: String?, val pageBytes: Int, val context: JsonObject, val sourceRecovery: JsonObject?, val issuedCursors: MutableSet<String> = mutableSetOf(), val failedPersistenceCursors: MutableSet<String> = mutableSetOf(), val compressedSource: ByteArray? = null, val sourceCharacters: Int = 0, val sourceSha256: String? = null, val sourceCallId: String? = null, val compactProjection: Boolean = false, val payloadSha256: String? = null, val querySource: ByteArray? = null, val queryCharacters: Int = 0) {
         val fragmentCount: Int get() = if (compressedSource == null) fragments.size else (sourceCharacters + SOURCE_FRAGMENT_CHARACTERS - 1) / SOURCE_FRAGMENT_CHARACTERS
     }
     private data class EvictedView(
@@ -70,12 +71,15 @@ internal class GitHubResultViews(
         }
         val display = value(upstream.content) ?: return upstream
         val value = upstream.retainedContent?.let(::value) ?: display
-        val bytes = value.toString().toByteArray().size
+        val bytes = ReplayJsonBytes.countUpTo(value, MAX_SERIALIZED_SOURCE_BYTES)
+        if (bytes > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
         val sourcePages = operation == "github_read" &&
             !upstream.isError &&
-            request["response_detail"] != JsonPrimitive("full") &&
             bytes > pageBytes / 2 &&
             GitHubSourcePages.supports(value)
+        // Full source ranges still use code-first pages. The complete original
+        // envelope remains in the same immutable view; response_detail must not
+        // force callers through schema/metadata fragments before their source.
         if (sourcePages) {
             val recipes = mutableListOf<JsonObject>()
             retainContinuations(value, "", operation, modelName, request, recipes)
@@ -108,6 +112,7 @@ internal class GitHubResultViews(
             put("schema", SCHEMA)
             put("operation", operation)
             put("local_page_complete", true)
+            put("saved_query_available", operation in QUERY_OPERATIONS)
             put("data", displayBody)
             summary?.let { put("semantic_summary", it) }
             if (display != value) put("original_available_via_recovery", true)
@@ -119,13 +124,17 @@ internal class GitHubResultViews(
                 if (continuations.size == 1) put("continuation_call", continuations.single().getValue("call"))
             }
         }
-        val compactOverflow = display != value && !upstream.isError && small.toString().encodeToByteArray().size > pageBytes
+        val compactOverflow = display != value && !upstream.isError && ReplayJsonBytes.countUpTo(small, pageBytes) > pageBytes
         if (bytes > MAX_SOURCE_BYTES) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
         var metadataBytes = 0
         val metadata = JsonObject(
             (value as? JsonObject).orEmpty().filter { (key, item) ->
-                val cost = key.length + item.toString().toByteArray().size
-                (key in METADATA && cost <= 256 && metadataBytes + cost <= minOf(768, pageBytes / 8)).also { if (it) metadataBytes += cost }
+                if (key !in METADATA) {
+                    false
+                } else {
+                    val cost = key.length + ReplayJsonBytes.countUpTo(item, 256).toInt()
+                    (cost <= 256 && metadataBytes + cost <= minOf(768, pageBytes / 8)).also { if (it) metadataBytes += cost }
+                }
             }
         )
         val buffer = FragmentBuffer(capacityBytes)
@@ -149,14 +158,16 @@ internal class GitHubResultViews(
         }
         val fragments = buffer.records
         if (fragments.any { it.toString().toByteArray().size > pageBytes / 3 } || fragments.isEmpty()) return overflow(upstream, operation, modelName, value, request)
-        // Retain fragments and compact metadata only, without a duplicate source tree.
-        // Account for strings, object/collection overhead and continuation copies.
+        // Keep the issued fragment layout stable, plus bounded compressed exact source
+        // for record queries. Account for both; a second parsed source tree is not kept.
         val defaults = if (operation in setOf("github_context", "github_ci", "github_pr")) mapOf("response_detail" to JsonPrimitive("compact")) else emptyMap()
         val context = JsonObject((defaults + (value as? JsonObject).orEmpty() + request).filterKeys { it in SAVED_CONTEXT_KEYS })
-        val retained = buffer.bytes + metadata.toString().toByteArray().size * 2L + lastContinuations.sumOf { it.toString().toByteArray().size * 2L + 256 } + context.toString().toByteArray().size * 2L + sourceRecovery.toString().toByteArray().size * 2L + 1024
+        val queryText = if (operation in QUERY_OPERATIONS) value.toString() else null
+        val querySource = queryText?.let(::encodeSource)
+        val retained = buffer.bytes + (querySource?.size ?: 0) + metadata.toString().toByteArray().size * 2L + lastContinuations.sumOf { it.toString().toByteArray().size * 2L + 256 } + context.toString().toByteArray().size * 2L + sourceRecovery.toString().toByteArray().size * 2L + 1024
         if (retained > capacityBytes) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
-        val entry = Entry(scope, operation, modelName, fragments, metadata, lastContinuations, now() + 10 * 60_000, retained.toInt(), upstream.isError, upstream.errorCode, pageBytes, context, sourceRecovery, sourceSha256 = GitHubRepositoryStateStore.digest(value.toString()), sourceCallId = upstream.callId, compactProjection = compactOverflow)
-        if (small.toString().toByteArray().size <= pageBytes) {
+        val entry = Entry(scope, operation, modelName, fragments, metadata, lastContinuations, now() + 10 * 60_000, retained.toInt(), upstream.isError, upstream.errorCode, pageBytes, context, sourceRecovery, sourceSha256 = GitHubRepositoryStateStore.digest(value.toString()), sourceCallId = upstream.callId, compactProjection = compactOverflow, querySource = querySource, queryCharacters = queryText?.length ?: 0)
+        if (ReplayJsonBytes.countUpTo(small, pageBytes) <= pageBytes) {
             authorize(entry, small)
             store(id, entry, capture)
             val visible = sourceCorrection?.let { JsonObject(small + mapOf("correction_call" to it, "recovery_action" to JsonPrimitive("RECOVER_SOURCE_EVIDENCE"))) }
@@ -164,7 +175,7 @@ internal class GitHubResultViews(
             return upstream.copy(
                 content = ToolResultContent.Json(visible),
                 executionReceipt = JsonObject(
-                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry, visible) + buildJsonObject {
                         summary?.let { put("semantic_summary", it) }
                         if (upstream.retainedContent != null) {
                             put("retained_original_complete", true)
@@ -183,7 +194,7 @@ internal class GitHubResultViews(
         val retainedRecipes = JsonArray(continuations)
         val completeRecipes = continuations.size <= 128 && retainedRecipes.toString().encodeToByteArray().size <= 64 * 1024
         val receipt = JsonObject(
-            upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+            upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                 summary?.let { put("semantic_summary", it) }
                 put("retained_original_complete", completeRecipes)
                 if (completeRecipes) put("retained_remote_continuations", retainedRecipes)
@@ -197,7 +208,7 @@ internal class GitHubResultViews(
     }
 
     @Synchronized
-    fun read(scope: String, operation: String, modelName: String, cursor: String, callId: String, context: JsonObject = JsonObject(emptyMap())): AgentToolResult {
+    fun read(scope: String, operation: String, modelName: String, cursor: String, callId: String, context: JsonObject = JsonObject(emptyMap()), query: JsonObject? = null): AgentToolResult {
         purge()
         val parts = cursor.split(':')
         val entry = parts.firstOrNull()?.let(entries::get)
@@ -212,7 +223,11 @@ internal class GitHubResultViews(
             offset != null &&
             (parts.size == 2 || requestedBytes != null && requestedBytes in 1024..entry.pageBytes)
         ) {
-            val issued = entry.issuedCursors.firstOrNull { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+            // A malformed page size must never arbitrarily select between multiple
+            // issued alternatives. Prefer the unique same-offset candidate, or
+            // the smallest already-issued window for a missing/altered size.
+            val issued = entry.issuedCursors.filter { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+                .minByOrNull { it.split(':').getOrNull(2)?.toIntOrNull() ?: entry.pageBytes }
             if (issued != null) {
                 return AgentToolResult(
                     callId,
@@ -228,7 +243,12 @@ internal class GitHubResultViews(
                     true,
                     errorCode = "SAVED_VIEW_CURSOR_ALTERED",
                     dispatched = false,
-                    executionReceipt = savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256)
+                    executionReceipt = JsonObject(
+                        savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256) + buildJsonObject {
+                            put("reason_code", "SAVED_VIEW_CURSOR_ALTERED")
+                            put("saved_view_correction_cursor_hash", GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000$issued"))
+                        }
+                    )
                 )
             }
         }
@@ -288,13 +308,19 @@ internal class GitHubResultViews(
                 true,
                 errorCode = "SAVED_VIEW_UNAVAILABLE",
                 dispatched = false,
-                executionReceipt = savedViewDiagnostics(
-                    scope,
-                    cursor,
-                    known?.operation ?: scopedEntry?.operation,
-                    if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
-                    if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
-                    known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                executionReceipt = JsonObject(
+                    savedViewDiagnostics(
+                        scope,
+                        cursor,
+                        known?.operation ?: scopedEntry?.operation,
+                        if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
+                        if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
+                        known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                    ) + buildJsonObject {
+                        // Keep the native-issued recipe with its exact cursor,
+                        // source and scope proof when the body is compacted.
+                        known?.recovery?.let { put("source_recovery_call", it) }
+                    }
                 )
             )
         }
@@ -383,7 +409,8 @@ internal class GitHubResultViews(
         val refreshed = entry.copy(expires = now() + 10 * 60_000)
         entries.remove(parts[0])
         entries[parts[0]] = refreshed
-        val page = page(parts[0], refreshed, offset, modelName, requestedBytes)
+        val queried = query?.let { querySaved(refreshed, operation, modelName, cursor, it, requestedBytes) }
+        val page = queried?.body ?: page(parts[0], refreshed, offset, modelName, requestedBytes)
         authorize(refreshed, page)
         if (page["page_capacity_exceeded"] == JsonPrimitive(true)) {
             return AgentToolResult(
@@ -393,19 +420,34 @@ internal class GitHubResultViews(
                 errorCode = "SAVED_VIEW_PAGE_CAPACITY",
                 sharedResult = true,
                 dispatched = false,
-                executionReceipt = savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256)
+                executionReceipt = JsonObject(
+                    sourceIdentity(entry) + savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
+                        page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
+                        page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
+                    }
+                )
             )
         }
         return AgentToolResult(
             callId,
             ToolResultContent.Json(page),
-            entry.originalError,
-            errorCode = entry.originalErrorCode,
+            queried?.errorCode != null || entry.originalError,
+            errorCode = queried?.errorCode ?: entry.originalErrorCode,
             sharedResult = true,
             dispatched = false,
             executionReceipt = JsonObject(
                 sourceIdentity(entry) + savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
                     put("saved_view_body_bytes", page.toString().encodeToByteArray().size)
+                    // Bind the native page separately from later replay/control annotations.
+                    put("saved_view_body_sha256", GitHubRepositoryStateStore.digest(page.toString()))
+                    // Preserve the native interval and issued smaller recipes across
+                    // replay compaction. Child deliveries can cover this source range
+                    // without pretending this original body was sent to a provider.
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRange.fromPage(page)?.let { put("saved_view_page_range", it.receipt()) }
+                    page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
+                    page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
+                    page["continuation_call"]?.let { put("saved_view_continuation_call", it) }
+                    page["continuation_options"]?.let { put("saved_view_continuation_options", it) }
                     if (entry.originalError) entry.originalErrorCode?.let { put("saved_view_original_error_code", it) }
                     if (context.isNotEmpty()) put("saved_view_selectors_hash", selectorsHash(cursor, context))
                 }
@@ -413,10 +455,87 @@ internal class GitHubResultViews(
         )
     }
 
+    /** Query the exact saved source without consuming or advancing its legacy fragment cursor. */
+    private fun querySaved(entry: Entry, operation: String, modelName: String, cursor: String, query: JsonObject, byteLimit: Int): GitHubSavedEvidenceQuery.Result {
+        val bytes = entry.querySource ?: entry.compressedSource?.takeUnless { entry.compactProjection }
+        val characters = if (entry.querySource != null) entry.queryCharacters else entry.sourceCharacters
+        val source = if (bytes != null && entry.sourceSha256 != null) {
+            runCatching { Json.parseToJsonElement(decodeSource(bytes, characters, entry.sourceSha256)) }.getOrNull()
+        } else {
+            null
+        }
+        if (source == null) {
+            return GitHubSavedEvidenceQuery.Result(
+                buildJsonObject {
+                    put("schema", SCHEMA)
+                    put("operation", operation)
+                    put("query_error", "EXACT_SAVED_QUERY_BODY_UNAVAILABLE")
+                    put("message", "This saved view has no complete integrity-checked query body. Its original issued pages remain available; do not repeat the originating operation.")
+                    put("remote_dispatched", false)
+                    put("source_coverage_advanced", false)
+                    put("recovery_call", savedCall(modelName, cursor))
+                },
+                "SAVED_VIEW_UNAVAILABLE"
+            )
+        }
+        val identity = buildJsonObject {
+            put("scope_sha256", GitHubRepositoryStateStore.digest("github.saved-view.scope.v1\u0000${entry.scope}"))
+            put("owner", entry.context["owner"] ?: entry.metadata["owner"] ?: JsonNull)
+            put("repo", entry.context["repo"] ?: entry.metadata["repo"] ?: JsonNull)
+            val revision = buildJsonObject {
+                for (key in listOf("commit_sha", "expected_head_sha", "expected_base_sha", "base_sha", "head_sha", "branch", "ref")) {
+                    (entry.context[key] ?: entry.metadata[key])?.let { put(key, it) }
+                }
+            }
+            put("revision", revision)
+            put("revision_observed", revision.isNotEmpty())
+            put("selectors_sha256", GitHubRepositoryStateStore.digest(GitHubExecutionJournal.canonical(entry.context).toString()))
+            entry.sourceCallId?.let { put("source_call_id", it) }
+        }
+        return GitHubSavedEvidenceQuery.execute(source, requireNotNull(entry.sourceSha256), identity, operation, modelName, cursor, query, byteLimit)
+    }
+
     /** A fragment links to its original observation; opening it cannot refresh that observation. */
-    private fun sourceIdentity(entry: Entry): JsonObject = buildJsonObject {
+    private fun sourceIdentity(entry: Entry, initialPage: JsonObject? = null): JsonObject = buildJsonObject {
         entry.sourceSha256?.let { put("saved_view_source_sha256", it) }
         entry.sourceCallId?.let { put("saved_view_source_call_id", it) }
+        if (entry.operation == "github_context" &&
+            (
+                entry.context["action"] == JsonPrimitive("organization_repositories") ||
+                    entry.metadata["schema"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.SCHEMA)
+                )
+        ) {
+            put("saved_view_source_action", dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.ACTION)
+            // This is the captured source binding, never a caller-supplied continuation value.
+            entry.metadata["account_binding"]?.let { put("saved_view_account_binding", it) }
+        }
+        // A first source response has no view_cursor invocation yet. Retain its
+        // exact native identity so replay can prefer its bounded body to old
+        // history without treating allocation as proof of model delivery.
+        if (entry.operation == "github_read" &&
+            !entry.originalError &&
+            initialPage != null &&
+            !entry.sourceCallId.isNullOrBlank() &&
+            entry.sourceSha256 != null &&
+            (initialPage["source_page"] == JsonPrimitive(true) || initialPage["data"]?.let(GitHubSourcePages::supports) == true)
+        ) {
+            val serialized = initialPage.toString()
+            val bytes = serialized.encodeToByteArray().size
+            if (bytes in 1..8192) {
+                put(
+                    "initial_source_page",
+                    buildJsonObject {
+                        put("schema", "github.initial-source-page.v1")
+                        put("call_id", entry.sourceCallId)
+                        put("tool", entry.modelName)
+                        put("scope_sha256", GitHubRepositoryStateStore.digest("github.saved-view.scope.v1\u0000${entry.scope}"))
+                        put("source_sha256", entry.sourceSha256)
+                        put("body_sha256", GitHubRepositoryStateStore.digest(serialized))
+                        put("body_bytes", bytes)
+                    }
+                )
+            }
+        }
     }
 
     /** Durable bodies and issued handles are stored separately to avoid rewriting source on every page. */
@@ -443,6 +562,10 @@ internal class GitHubResultViews(
             entry.compressedSource?.let {
                 put("source_gzip_base64", Base64.getEncoder().encodeToString(it))
                 put("source_characters", entry.sourceCharacters)
+            }
+            entry.querySource?.let {
+                put("query_source_gzip_base64", Base64.getEncoder().encodeToString(it))
+                put("query_source_characters", entry.queryCharacters)
             }
             put("compact_projection", entry.compactProjection)
             put("metadata", entry.metadata)
@@ -477,6 +600,10 @@ internal class GitHubResultViews(
         val encoded = text("source_gzip_base64")
         val compressed = encoded?.takeIf { it.length <= capacityBytes * 4L / 3 + 4 }?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
         if (encoded != null && compressed == null || fragments.isEmpty() && compressed == null || fragments.size != (snapshot["fragments"] as JsonArray).size) return false
+        val queryEncoded = text("query_source_gzip_base64")
+        val querySource = queryEncoded?.takeIf { it.length <= capacityBytes * 4L / 3 + 4 }?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+        val queryCharacters = (snapshot["query_source_characters"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0
+        if (queryEncoded != null && (querySource == null || queryCharacters !in 1..MAX_SERIALIZED_SOURCE_BYTES || compressed != null)) return false
         val sourceCharacters = (snapshot["source_characters"] as? JsonPrimitive)?.intOrNull ?: 0
         val sourceHash = text("source_sha256")
         val payloadHash = text("payload_sha256")
@@ -488,21 +615,37 @@ internal class GitHubResultViews(
         if (sourceCallId != null && (sourceCallId.isBlank() || sourceCallId.length > 512)) return false
         if (compressed != null && (fragments.isNotEmpty() || sourceCharacters !in 1..MAX_SERIALIZED_SOURCE_BYTES || sourceHash?.matches(Regex("[a-f0-9]{64}")) != true)) return false
         if (compressed != null && compactProjection && payloadHash == null) return false
-        if (compressed != null && runCatching { decodeSource(compressed, sourceCharacters, payloadHash ?: requireNotNull(sourceHash)) }.isFailure) return false
+        if (compressed != null &&
+            runCatching {
+                SavedJsonTextWindow.read(compressed, sourceCharacters, payloadHash ?: requireNotNull(sourceHash), 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
+            }.isFailure
+        ) {
+            return false
+        }
+        if (querySource != null &&
+            (
+                sourceHash == null ||
+                    runCatching {
+                        SavedJsonTextWindow.read(querySource, queryCharacters, sourceHash, 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
+                    }.isFailure
+                )
+        ) {
+            return false
+        }
         val pageSize = (snapshot["page_bytes"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 2048..pageBytes } ?: return false
         val metadata = snapshot["metadata"] as? JsonObject ?: return false
         val continuations = (snapshot["continuations"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: return false
         val context = snapshot["context"] as? JsonObject ?: return false
         val recovery = snapshot["source_recovery"] as? JsonObject
         val originalError = (snapshot["original_error"] as? JsonPrimitive)?.booleanOrNull ?: return false
-        val size = (compressed?.size?.toLong() ?: fragments.sumOf { it.toString().encodeToByteArray().size * 2L + 256 }) + metadata.toString().encodeToByteArray().size * 2L +
+        val size = (compressed?.size?.toLong() ?: fragments.sumOf { it.toString().encodeToByteArray().size * 2L + 256 }) + (querySource?.size ?: 0) + metadata.toString().encodeToByteArray().size * 2L +
             continuations.sumOf { it.toString().encodeToByteArray().size * 2L + 256 } + context.toString().encodeToByteArray().size * 2L + recovery.toString().encodeToByteArray().size * 2L + 1024
         if (size > capacityBytes || fragments.any { it.toString().encodeToByteArray().size > pageSize / 3 }) return false
         entries.remove(id)?.let { retainedBytes -= it.bytes }
         while (entries.isNotEmpty() && (entries.size >= 32 || retainedBytes + size > capacityBytes)) evict(entries.keys.first())
         val entry = Entry(
             scope, operation, modelName, fragments, metadata, continuations, now() + 10 * 60_000, size.toInt(),
-            originalError, text("original_error_code"), pageSize, context, recovery, issued.toMutableSet(), failed.toMutableSet(), compressed, sourceCharacters, sourceHash, sourceCallId, compactProjection, payloadHash
+            originalError, text("original_error_code"), pageSize, context, recovery, issued.toMutableSet(), failed.toMutableSet(), compressed, sourceCharacters, sourceHash, sourceCallId, compactProjection, payloadHash, querySource, queryCharacters
         )
         entries[id] = entry
         retainedBytes += entry.bytes
@@ -538,16 +681,37 @@ internal class GitHubResultViews(
     )
 
     private fun page(id: String, entry: Entry, offset: Int, modelName: String, pageBytes: Int = entry.pageBytes): JsonObject {
-        val source = entry.compressedSource?.let { decodeSource(it, entry.sourceCharacters, entry.payloadSha256 ?: requireNotNull(entry.sourceSha256)) }
-        if (offset >= GitHubSourcePages.FIRST && source != null && entry.operation == "github_read") {
+        val compressed = entry.compressedSource
+        if (offset >= GitHubSourcePages.FIRST && compressed != null && entry.operation == "github_read") {
+            val source = decodeSource(compressed, entry.sourceCharacters, entry.payloadSha256 ?: requireNotNull(entry.sourceSha256))
             val root = Json.parseToJsonElement(source) as JsonObject
             return sourcePage(id, modelName, root, offset, pageBytes, entry.continuations, entry.pageBytes) ?: buildJsonObject {
                 put("schema", SCHEMA)
                 put("operation", entry.operation)
                 put("page_capacity_exceeded", true)
+                put("requested_page_bytes", pageBytes)
                 put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                put("recovery_options", largerSavedOptions(modelName, id, offset, pageBytes, entry.pageBytes))
                 put("original_call", savedCall(modelName, "$id:0:${entry.pageBytes}"))
             }
+        }
+        val source = compressed?.let {
+            val first = offset.toLong() * SOURCE_FRAGMENT_CHARACTERS
+            // Each json_text record has its own 64-byte digest and cannot be
+            // combined with pointer fragments. Admit one failed candidate plus
+            // a lookahead unit for a surrogate pair crossing the page boundary.
+            val windowEnd = minOf(
+                entry.sourceCharacters.toLong(),
+                first + (pageBytes.toLong() / 64 + 2) * SOURCE_FRAGMENT_CHARACTERS + 1
+            ).toInt()
+            SavedJsonTextWindow.read(
+                it,
+                entry.sourceCharacters,
+                entry.payloadSha256 ?: requireNotNull(entry.sourceSha256),
+                (first - 1).coerceAtLeast(0).toInt(),
+                windowEnd,
+                MAX_SERIALIZED_SOURCE_BYTES
+            )
         }
         var metadataBytes = 0
         val metadata = if (pageBytes < 2048) {
@@ -563,12 +727,14 @@ internal class GitHubResultViews(
         val records = mutableListOf<JsonObject>()
         var next = offset
         var compact = false
+        var smallContinuationOptions = pageBytes < 2048
         fun envelope(): JsonObject = buildJsonObject {
             val complete = next == entry.fragmentCount
             put("schema", SCHEMA)
             put("operation", entry.operation)
             put("local_page_complete", complete)
             if (entry.compactProjection) put("projection", "COMPACT")
+            put("saved_query_available", entry.operation in QUERY_OPERATIONS && (entry.querySource != null || entry.compressedSource != null && !entry.compactProjection))
             if (entry.originalError) {
                 put("source_operation_failed", true)
                 entry.originalErrorCode?.let { put("source_error_code", it) }
@@ -594,8 +760,8 @@ internal class GitHubResultViews(
             )
             entry.sourceSha256?.let { put("source_sha256", it) }
             put("recovery_call", savedCall(modelName, "$id:$offset:${recoveryPageBytes(pageBytes)}"))
-            // Small-context pages keep their historical envelope. Larger pages
-            // issue exact alternatives so the runner can honor a later budget.
+            // Recovery stays bounded by the current page; continuation options
+            // allow a later round to grow only through handles actually issued here.
             if (!compact && pageBytes >= 2048) put("recovery_options", savedOptions(modelName, id, offset, entry.pageBytes, MIN_RECOVERY_PAGE_BYTES))
             entry.sourceRecovery?.takeIf { !compact && it.toString().toByteArray().size <= pageBytes / 4 }?.let { put("source_recovery_call", it) }
             if (!complete) {
@@ -603,7 +769,9 @@ internal class GitHubResultViews(
                     "continuation_call",
                     savedCall(modelName, "$id:$next:$pageBytes")
                 )
-                if (!compact && pageBytes >= 2048) put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                if ((!compact && pageBytes >= 2048) || smallContinuationOptions) {
+                    put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                }
             } else if (entry.continuations.isNotEmpty()) {
                 put("remote_continuations", JsonArray(entry.continuations))
                 if (entry.continuations.size == 1) put("continuation_call", entry.continuations.single().getValue("call"))
@@ -616,10 +784,15 @@ internal class GitHubResultViews(
             if (combined == null) records += fragment else records[records.lastIndex] = combined
             next++
             if (envelope().toString().toByteArray().size > pageBytes) {
-                // Retry a blocked first record without optional metadata and alternate handles.
+                // Retry a blocked first record without optional metadata. Small-page
+                // continuation handles survive only when the measured envelope fits.
                 // The primary cursor and any final remote continuations stay exact.
                 if (next == offset + 1 && !compact) {
                     compact = true
+                    if (envelope().toString().toByteArray().size <= pageBytes) continue
+                }
+                if (next == offset + 1 && smallContinuationOptions) {
+                    smallContinuationOptions = false
                     if (envelope().toString().toByteArray().size <= pageBytes) continue
                 }
                 if (combined == null) records.removeAt(records.lastIndex) else records[records.lastIndex] = requireNotNull(previous)
@@ -635,13 +808,19 @@ internal class GitHubResultViews(
                 put("page_capacity_exceeded", true)
                 put("requested_page_bytes", pageBytes)
                 put("fragment_offset", offset)
-                if (pageBytes < entry.pageBytes) put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                if (pageBytes < entry.pageBytes) {
+                    put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                    put("recovery_options", largerSavedOptions(modelName, id, offset, pageBytes, entry.pageBytes))
+                }
                 entry.sourceRecovery?.takeIf { it.toString().toByteArray().size <= pageBytes / 4 }?.let { put("source_recovery_call", it) }
                 put("message", "This saved record exceeds the admitted page allowance. Increase the result/context allowance or narrow the immutable read; no cursor advanced and no upstream action was repeated.")
             }
         }
         return envelope()
     }
+
+    private fun largerSavedOptions(modelName: String, id: String, offset: Int, requested: Int, maximum: Int): JsonArray =
+        JsonArray(listOf(2048, 4096, 8192).filter { it > requested && it < maximum }.map { bytes -> savedCall(modelName, "$id:$offset:$bytes") })
 
     private fun retainContinuations(value: JsonElement, pointer: String, operation: String, modelName: String, request: JsonObject, target: MutableList<JsonObject>): JsonElement = when (value) {
         is JsonObject -> JsonObject(
@@ -684,7 +863,7 @@ internal class GitHubResultViews(
         continuation.filterKeys { it in properties && it != "action" }.forEach { (key, value) -> values[key] = value }
         if (operation == "github_context") {
             val native = (continuation["action"] as? JsonPrimitive)?.content
-            val action = mapOf("changed_since" to "changes", "list_branches" to "branches", "branch_context" to "branch", "branch_dependencies" to "branch_dependencies", "list_commits" to "commits", "get_commit_detail" to "commit", "search_commits" to "commit_search", "recovery_context" to "recovery", "get_commit_status_summary" to "checks", "search_repositories" to "repositories")[native]
+            val action = mapOf("changed_since" to "changes", "list_branches" to "branches", "branch_context" to "branch", "branch_dependencies" to "branch_dependencies", "list_commits" to "commits", "get_commit_detail" to "commit", "search_commits" to "commit_search", "recovery_context" to "recovery", "get_commit_status_summary" to "checks", "search_repositories" to "repositories", "list_organization_repositories" to "organization_repositories")[native]
             if (action != null) values["action"] = JsonPrimitive(action)
             continuation["base"]?.let { values["base_sha"] = it }
         }
@@ -702,7 +881,10 @@ internal class GitHubResultViews(
             continuation["expected_head"]?.let { values["expected_head_sha"] = it }
         }
         if (operation == "github_issue") {
-            val action = mapOf("list_issues" to "list", "issue_context" to "context", "issue_comments" to "comments", "issue_events" to "history")[(continuation["action"] as? JsonPrimitive)?.content]
+            val action = (
+                mapOf("list_issues" to "list", "issue_context" to "context", "issue_comments" to "comments", "issue_events" to "history") +
+                    dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions.entries.associate { it.value to it.key }
+                )[(continuation["action"] as? JsonPrimitive)?.content]
             if (action != null) values["action"] = JsonPrimitive(action)
         }
         if (operation == "github_repository" && nextAction == JsonPrimitive("repository_lifecycle_status")) values["action"] = JsonPrimitive("status")
@@ -793,22 +975,31 @@ internal class GitHubResultViews(
             savedCall(modelName, "$id:$position:$allowance")
         }
 
+    private fun encodeSource(source: String): ByteArray {
+        val output = ByteArrayOutputStream()
+        GZIPOutputStream(output).use { stream -> ReplayUtf8.forEachEncodedChunk(source) { stream.write(it) } }
+        return output.toByteArray()
+    }
+
     /** Large notes/logs stay compressed once, instead of multiplying thousands of JSON objects. */
     private fun compressed(scope: String, upstream: AgentToolResult, operation: String, modelName: String, value: JsonElement, request: JsonObject, pageBytes: Int, display: JsonElement, capture: ((Pair<String, JsonObject>) -> Unit)?, sourcePages: Boolean = false, compactProjection: Boolean = false): AgentToolResult {
+        if (ReplayJsonBytes.countUpTo(value, MAX_SERIALIZED_SOURCE_BYTES) > MAX_SERIALIZED_SOURCE_BYTES) {
+            return overflow(upstream, operation, modelName, value, request)
+        }
+        val projection = if (compactProjection) retainContinuations(display, "", operation, modelName, request, mutableListOf()) else value
+        if (ReplayJsonBytes.countUpTo(projection, MAX_SERIALIZED_SOURCE_BYTES) > MAX_SERIALIZED_SOURCE_BYTES) {
+            return overflow(upstream, operation, modelName, value, request)
+        }
         val original = value.toString()
-        if (original.encodeToByteArray().size > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
-        val source = if (compactProjection) retainContinuations(display, "", operation, modelName, request, mutableListOf()).toString() else original
-        val plain = source.encodeToByteArray()
-        if (plain.size > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
-        val output = ByteArrayOutputStream()
-        GZIPOutputStream(output).use { it.write(plain) }
-        val compressed = output.toByteArray()
+        val source = if (compactProjection) projection.toString() else original
+        if (ReplayUtf8.byteCount(source) > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
+        val compressed = encodeSource(source)
         val continuations = mutableListOf<JsonObject>()
         retainContinuations(value, "", operation, modelName, request, continuations)
         // This fallback is for large bodies. Oversized continuation graphs still
         // fail explicitly, with the original operation receipt intact.
         if (continuations.toString().encodeToByteArray().size > pageBytes / 4) return overflow(upstream, operation, modelName, value, request)
-        val metadata = JsonObject((value as? JsonObject).orEmpty().filter { (key, item) -> key in METADATA && item.toString().encodeToByteArray().size <= 128 }.entries.take(8).associate { it.toPair() })
+        val metadata = JsonObject((value as? JsonObject).orEmpty().filter { (key, item) -> key in METADATA && ReplayJsonBytes.countUpTo(item, 128) <= 128 }.entries.take(8).associate { it.toPair() })
         val context = JsonObject(request.filterKeys { it in SAVED_CONTEXT_KEYS })
         val recovery = immutableRecovery(operation, modelName, request, value)
         val cost = compressed.size.toLong() + metadata.toString().encodeToByteArray().size * 2L +
@@ -818,8 +1009,8 @@ internal class GitHubResultViews(
         val entry = Entry(
             scope, operation, modelName, emptyList(), metadata, continuations, now() + 10 * 60_000, cost.toInt(),
             upstream.isError, upstream.errorCode, pageBytes, context, recovery,
-            compressedSource = compressed, sourceCharacters = source.length, sourceSha256 = GitHubRepositoryStateStore.digest(original), sourceCallId = upstream.callId,
-            compactProjection = compactProjection, payloadSha256 = if (compactProjection) GitHubRepositoryStateStore.digest(source) else null
+            compressedSource = compressed, sourceCharacters = source.length, sourceSha256 = ReplayUtf8.observe(original).sha256, sourceCallId = upstream.callId,
+            compactProjection = compactProjection, payloadSha256 = if (compactProjection) ReplayUtf8.observe(source).sha256 else null
         )
         val summary = if (display == value || compactProjection) {
             null
@@ -846,7 +1037,7 @@ internal class GitHubResultViews(
             content = ToolResultContent.Json(first),
             retainedContent = upstream.retainedContent ?: upstream.content,
             executionReceipt = JsonObject(
-                upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                     put("retained_original_complete", true)
                     put("retained_remote_continuations", JsonArray(continuations))
                     put("saved_result_encoding", "GZIP_JSON_UTF8")
@@ -857,33 +1048,19 @@ internal class GitHubResultViews(
         )
     }
 
-    private fun decodeSource(compressed: ByteArray, characters: Int, hash: String): String {
-        val bytes = GZIPInputStream(ByteArrayInputStream(compressed)).use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                check(output.size() + count <= MAX_SERIALIZED_SOURCE_BYTES) { "Saved result exceeds its decompression bound" }
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray()
-        }
-        val source = bytes.decodeToString()
-        check(source.length == characters && GitHubRepositoryStateStore.digest(source) == hash) { "Saved result integrity changed" }
-        return source
-    }
+    private fun decodeSource(compressed: ByteArray, characters: Int, hash: String): String =
+        SavedJsonTextWindow.readAll(compressed, characters, hash, MAX_SERIALIZED_SOURCE_BYTES)
 
-    private fun sourceFragment(source: String, index: Int): JsonObject {
+    private fun sourceFragment(source: SavedJsonTextWindow.Window, index: Int): JsonObject {
         var start = index * SOURCE_FRAGMENT_CHARACTERS
-        var end = minOf(start + SOURCE_FRAGMENT_CHARACTERS, source.length)
-        if (start > 0 && source[start].isLowSurrogate()) start--
-        if (end < source.length && source[end].isLowSurrogate()) end--
+        var end = minOf(start + SOURCE_FRAGMENT_CHARACTERS, source.totalCharacters)
+        if (start > 0 && source.charAt(start).isLowSurrogate()) start--
+        if (end < source.totalCharacters && source.charAt(end).isLowSurrogate()) end--
         val text = source.substring(start, end)
         return buildJsonObject {
             put("kind", "json_text")
             put("offset", start)
-            put("total_characters", source.length)
+            put("total_characters", source.totalCharacters)
             put("value", text)
             put("sha256", GitHubRepositoryStateStore.digest(text))
         }
@@ -904,8 +1081,12 @@ internal class GitHubResultViews(
                     "receipt",
                     JsonObject(
                         (value as? JsonObject).orEmpty().filter { (key, item) ->
-                            val size = item.toString().toByteArray().size
-                            (key in METADATA + RECEIPTS && size <= 1024 && receiptBytes + size <= 2048).also { if (it) receiptBytes += size }
+                            if (key !in METADATA && key !in RECEIPTS) {
+                                false
+                            } else {
+                                val size = ReplayJsonBytes.countUpTo(item, 1024).toInt()
+                                (size <= 1024 && receiptBytes + size <= 2048).also { if (it) receiptBytes += size }
+                            }
                         }
                     )
                 )
@@ -945,7 +1126,7 @@ internal class GitHubResultViews(
         executionReceipt = JsonObject(
             upstream.executionReceipt.orEmpty() + buildJsonObject {
                 put("presentation_error_code", "RETAINED_RESULT_CAPACITY")
-                put("saved_view_id", "unavailable_" + GitHubRepositoryStateStore.digest(value.toString()).take(24))
+                put("saved_view_id", "unavailable_" + ReplayUtf8.observe(value.toString()).sha256.take(24))
                 put("saved_view_persistence", "UNAVAILABLE")
                 put("upstream_completed", !upstream.isError)
                 put("presentation_state", "CAPACITY_REJECTED")
@@ -1067,6 +1248,8 @@ internal class GitHubResultViews(
     }
 
     companion object {
+        val QUERY_OPERATIONS = setOf("github_context", "github_ci", "github_pr", "github_issue", "github_read", "github_search")
+
         // Only read selectors can accompany a cursor, and read() compares every
         // supplied value with the retained request. Never retain write payloads.
         val SAVED_CONTEXT_KEYS = setOf(
@@ -1074,7 +1257,8 @@ internal class GitHubResultViews(
             "file_extension", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold",
             "min_lines", "max_lines", "context_lines", "max_new_blobs", "batch_size",
             "index_cursor", "search_id", "path", "ranges", "start_line", "end_line", "pull_number",
-            "response_detail", "page", "per_page", "ref", "branch", "head_sha", "workflow_id", "run_id", "job_id"
+            "response_detail", "page", "per_page", "ref", "branch", "head_sha", "base_sha", "expected_head_sha", "expected_base_sha",
+            "workflow_id", "run_id", "run_attempt", "job_id"
         )
 
         fun selectorsHash(cursor: String, selectors: JsonObject): String = GitHubRepositoryStateStore.digest(
@@ -1094,7 +1278,7 @@ internal class GitHubResultViews(
         // require an exact issued alternative selected against the actual budget.
         private const val MIN_RECOVERY_PAGE_BYTES = 1536
         private fun recoveryPageBytes(pageBytes: Int): Int = minOf(pageBytes, MIN_RECOVERY_PAGE_BYTES)
-        private val METADATA = setOf("schema", "owner", "repo", "ref", "commit_sha", "tree_sha", "head_sha", "base_sha", "evidence_id", "complete", "status", "stage_id", "task_id", "execution_id", "id", "number", "sha", "html_url", "url", "run_id", "release_id", "pull_number")
+        private val METADATA = setOf("schema", "account_binding", "owner", "repo", "ref", "commit_sha", "tree_sha", "head_sha", "base_sha", "evidence_id", "complete", "status", "stage_id", "task_id", "execution_id", "id", "number", "sha", "html_url", "url", "run_id", "release_id", "pull_number")
         private val RECEIPTS = setOf("commit", "pull_request", "release", "workflow_run", "receipt", "expected_head_sha")
         val shared = GitHubResultViews()
     }

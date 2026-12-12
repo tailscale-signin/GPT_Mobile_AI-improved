@@ -1,0 +1,1448 @@
+{
+  "base_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "branch": "work/intelligence-completion-2026-12-06",
+  "scope": "IE-001 through IE-144 residual assessment; additions IE-208 and IE-292 described separately. Other agents own root presentation/CI, research/memory, and Gateway work. No status promotions.",
+  "requirements": [
+    {
+      "id": "IE-001",
+      "title": "Conversation references",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-002",
+      "title": "Compound objectives",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native retained-session observations now have an independent exact-run/chat/request deliverable even when PR comparison is blocked or audit reads are unavailable. This is explicitly partial conversation analysis; full semantic diagnosis and separate recommendation execution remain incomplete.",
+      "existing_next_action": "Qualify central coroutine acquisition and verified publication on the hosted build, then extend independent evidence-backed semantic diagnosis without treating session counts as a full diagnosis.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-003",
+      "title": "Versioned objective",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "GitHub accepted task contracts are versioned and referenced by evidence; equivalent mandatory objective-version attribution is not demonstrated for every ordinary answer and adapter action.",
+      "existing_next_action": "Extend objective identity through non-GitHub answer publication and qualify amendment preservation.",
+      "this_agent_change": "Primary and child runners, retained invocation usage and ordinary request observations carry hashed root/objective-version/request/attempt/parent-trigger attribution. Fresh tool receipts acquire it before existing evidence and checkpoint observers. Broader adapter attribution and durable ordinary-task acceptance owner remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-004",
+      "title": "Semantic task routing",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Shared conversation intent and clause-boundary latest-PR comparison routing are wired and covered by positive, quoted, negative and retrospective fixtures. General semantic/paraphrase routing remains incomplete.",
+      "existing_next_action": "Run full dispatch tests and extend broader paraphrase evaluation without conflating quoted material with current commands.",
+      "this_agent_change": "Added bounded localized explicit routing fixtures and preserved negated/quoted guards; this is not universal semantic/paraphrase classification.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-005",
+      "title": "Steering classification",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "No new source defect proven in classified status/continuation/cancellation paths; preserved frontier behavior across full queue and UI needs qualification.",
+      "existing_next_action": "Run steering and resumed-frontier integration fixtures on the exact candidate head.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-006",
+      "title": "Explicit comparison modes",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Installed build, latest PR baseline and bound source roles are separated in production; full current-head live/Room integration remains unqualified.",
+      "existing_next_action": "Retain explicit comparison labels and run revision-role fixtures plus current-head integration.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-007",
+      "title": "Persistent exclusions",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Accepted GitHub scope and constraints persist, but universal inheritance and validation for every delegated child plan are not established.",
+      "existing_next_action": "Bind child task scope to parent objective version and reject expansion at dispatch.",
+      "this_agent_change": "Explicit accepted parent exclusions are inherited through child lineage and delegated input and cannot be silently truncated. Native no-tools/no-search/no-browse exclusions remove schemas before round selection and reject unadvertised excluded calls. ProviderSessionDispatcher tightens shared RequestConstraints before factories capture tools, filters LiteRT executors/advertisements, and prevents excluded schemas at every round. No-tools disables both tool flags and reserve; native no-search/no-browse remain distinct while opaque Gateway-local tools are denied because the shared contract cannot express a safe capability subset. User-disabled tools stay disabled. A newly accepted objective version may lift prior constraints; arbitrary semantic exclusions and live backend obedience still need separate work/qualification.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness.",
+      "new_boundary_evidence": "provider-boundary-host/receipt.json:13 tests; objective-host/receipt.json:30 tests. AgentRunner native regression added for hosted Android execution."
+    },
+    {
+      "id": "IE-008",
+      "title": "Known-answer resolution",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Compatible GitHub baselines and recovery state are reused; general source-aware known-answer lookup before all clarification flows is not implemented as one shared path.",
+      "existing_next_action": "Reuse scoped recorded answers before creating new clarification choices and retain their provenance.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-009",
+      "title": "Goal-specific completion",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "GitHub acceptance requires task evidence and bounded final claims; deep interaction analysis outside GitHub lacks the same explicit required-evidence criteria.",
+      "existing_next_action": "Add conversation-analysis criteria to compound objective acceptance without treating metadata as diagnosis.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-010",
+      "title": "Contradiction handling",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Task amendments and latest instruction selection exist; selective invalidation of only dependent work after conflicting preferences is not proven across ordinary tasks.",
+      "existing_next_action": "Record amendment dependencies and test changed constraints with preserved unrelated completed evidence.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-011",
+      "title": "Clarification threshold",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Scoped prerequisite resolution reduces some questions, but no blinded unnecessary-question benchmark is available in this run.",
+      "existing_next_action": "Create the blinded task review dataset and compare clarification rate with assumption correctness.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-012",
+      "title": "Task scope preview",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Plans and steering exist; a general editable scope preview that updates ongoing independent work is not demonstrated in the current UI flow.",
+      "existing_next_action": "Add a versioned scope preview and amendment action backed by existing steering.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-013",
+      "title": "Dependency planning",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "GitHub prerequisite and unmet-criterion scheduling is wired; a universal explicit dependency graph with executable next steps for every node remains incomplete.",
+      "existing_next_action": "Generalize typed dependency nodes and retain blocked reason plus authorized next action.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-014",
+      "title": "Simple-task path",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Ordinary requests can avoid the GitHub execution workflow; no paired simple-answer latency and instruction-adherence benchmark was run.",
+      "existing_next_action": "Benchmark the direct path under identical models, context and instructions before claiming latency improvement.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-015",
+      "title": "Hypothesis ledger",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "A bounded public diagnosis ledger is now additive to the existing verification checkpoint: observations, correlations and inferences retain exact supporting/opposing receipt references, availability and disconfirming-check state through restart. Specific automated discriminating checks and controlled causal-reproduction qualification remain incomplete.",
+      "existing_next_action": "Run the new real EvidenceBook restart test in hosted gates; extend native receipt-backed discriminating observations without storing private deliberation or creating another task manager.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-016",
+      "title": "Value-directed actions",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "This run supplies local typed aggregates and records; the planner does not yet universally score query selection by unmet criterion, uncertainty, cost and risk.",
+      "existing_next_action": "Qualify saved query selection in the fragment-loop planner fixture without expanding the task budget.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-017",
+      "title": "Progress detection",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Receipt-backed criterion progress and duplicate/recovery bounds exist; unchanged-observation replanning requires exact full-run qualification.",
+      "existing_next_action": "Run repeated-observation fixtures with retained progress and bounded next-action changes.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-018",
+      "title": "Alternative plans",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Pinned ranges, comparison recovery and typed blockers provide GitHub alternatives; general alternate-plan representation and cross-route selection remain partial.",
+      "existing_next_action": "Persist selected fallback and its authorization/quality tradeoff per dependency.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-019",
+      "title": "Disconfirming checks",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "The ledger records required-but-not-run disconfirmation, same-run/head later-success counterevidence and unavailable opposition. It never promotes patterns or repeated attempts to reproduced cause. Automated selection/execution of tailored alternative-hypothesis checks is incomplete.",
+      "existing_next_action": "Qualify persistence and add source-qualified controlled comparisons before any causal promotion; retain contrary observations even when their bodies become unavailable.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-020",
+      "title": "Causal separation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Public verified observations, native path correlations and inferred causes are explicitly distinct; causal reproduction remains NOT_ESTABLISHED. Missing timing pointers fail receipt qualification. Universal diagnosis rendering and controlled reproduced-cause records remain incomplete.",
+      "existing_next_action": "Qualify all diagnosis output paths against the typed causal-strength record and implement controlled reproduction only when eligible observed comparison evidence exists.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-021",
+      "title": "Adaptive reasoning effort",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Effort and workflow selection exist, but paired hard-task accuracy under fixed accepted budgets was not evaluated.",
+      "existing_next_action": "Run paired difficulty-stratified evaluations and retain model/configuration identity.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-022",
+      "title": "Evidence-aware stopping",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Production acceptance and finite budget gates stop completed or blocked acquisition; full ordinary-task coverage remains unqualified.",
+      "existing_next_action": "Run completed-criteria fixtures asserting no redundant discovery or optional validation.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-023",
+      "title": "Plan revision history",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Contract amendments and checkpoint revisions persist; human-readable reasons for every plan graph revision are not a general invariant.",
+      "existing_next_action": "Store revision reasons with dependency changes and test restart reconstruction from latest snapshot.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-024",
+      "title": "Verified procedure reuse",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Existing replay qualification binds version/schema/environment and independent runs; the memory owner now disqualifies recipes with newer unresolved failures. General varied-task reusable procedure qualification remains partial.",
+      "existing_next_action": "Run the recovery-memory regression suite on the hosted build and extend independent evaluation beyond the current branch-review recovery recipe.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-025",
+      "title": "Stable task identity",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Task binding survives GitHub continuation/restart in source; full process-death and ordinary-route identity qualification is outstanding.",
+      "existing_next_action": "Exercise restart fixtures showing the same task ID and distinct attempt IDs.",
+      "this_agent_change": "Stable root hash derives from existing accepted turn key; retries have separate attempts and children retain the accepted objective version. No new lifecycle owner or cross-device fencing authority.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-026",
+      "title": "Attempt lineage",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Attempt/checkpoint identities and worker context exist; all captured diagnostic attempts have not been reconciled to original requests with one mandatory parent-trigger-objective lineage schema.",
+      "existing_next_action": "Complete lineage attribution and verify the captured nine-attempt/five-request acceptance fixture.",
+      "this_agent_change": "Content-free lineage now covers approved ordinary/child runner and model invocation paths. Old restored receipts are not relabelled. Historical diagnostics and every adapter still need reconciliation.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-027",
+      "title": "Canonical transitions",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Durable transitions reject conflicting updates, while lifecycle projection is separate; there is no single demonstrated transition authority across every worker and route.",
+      "existing_next_action": "Centralize effect admission against legal transitions and retain rejected transition diagnostics.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-028",
+      "title": "Transactional checkpoints",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Checkpoint journals and immutable payloads are used, but a global atomic state/evidence/budget/next-action transaction spanning Android and Gateway is not established.",
+      "existing_next_action": "Define one commit envelope or recoverable journal transaction and inject process termination between every persistence boundary.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-029",
+      "title": "Operation outbox",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Planned/dispatched/result batch records and unknown-outcome handling exist; a universal operation outbox across all effectful adapters is not implemented.",
+      "existing_next_action": "Unify dispatch intent/outcome records and test never-dispatched versus uncertain recovery.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-030",
+      "title": "Ownership fencing",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Local ownership and durable version guards exist; stale simultaneous phone and Gateway ownership has not been qualified as one shared fence.",
+      "existing_next_action": "Bind every effect and checkpoint write to the current ownership epoch and test stale workers.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-031",
+      "title": "Versioned state updates",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Journal conflict/version checks exist; compare-and-swap semantics across all persistence providers are not proven.",
+      "existing_next_action": "Use expected version at each task-state write and exercise competing-worker advancement.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-032",
+      "title": "Independent state dimensions",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Execution outcome, accepted criteria, waits and delivery are separate in the GitHub reporting path; cross-route presentation requires qualification.",
+      "existing_next_action": "Verify delivered-error, waiting-memory and uncertain-effect fixtures never report objective completion.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-033",
+      "title": "Durable choice objects",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Bound task/revision choice persistence exists; complete Room/UI process-death behavior is not executed by portable tests.",
+      "existing_next_action": "Run durable pending-choice restart and incompatible-later-task rejection through the UI dispatcher.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-034",
+      "title": "Immutable source payloads",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Content digests, encrypted persisted saved bodies and source pins exist; active retention plus query-body restart is under test this run.",
+      "existing_next_action": "Verify exact payload restoration, deletion and capacity eviction without granting new remote authority.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-035",
+      "title": "Snapshot replay",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Deterministic journal and replay helpers exist; one end-to-end snapshot/event replay equivalence suite across all task state has not been demonstrated.",
+      "existing_next_action": "Add deterministic replay equivalence for the declared task-state boundary and fault positions.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-036",
+      "title": "Schema evolution",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Versioned persisted records and exact legacy saved-view restore exist; all pending operation schema migrations lack a single supported-version matrix.",
+      "existing_next_action": "Declare supported checkpoint migrations and verify old pending work resumes or yields a typed recoverable incompatibility.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-037",
+      "title": "Resume admission",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "The repository performs accepted deadline admission before GitHub preparation; exact full UI/resume integration was not run here.",
+      "existing_next_action": "Execute expired-review fixtures asserting zero model, discovery and tool dispatch before the blocker.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-038",
+      "title": "Budget epochs",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Explicit deadline renewal is bounded and call debt persists; exact full-process renewal qualification remains outstanding.",
+      "existing_next_action": "Verify a permitted epoch is applied once and does not reset used total calls.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-039",
+      "title": "Correct resume target",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Continuation schedules unmet criteria and freshness checks reuse compatible evidence; all acceptance fixtures need current-head qualification.",
+      "existing_next_action": "Exercise resumptions that retain completed reads and acquire only the first unresolved dependency.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-040",
+      "title": "Blocker suppression",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Expired-checkpoint fingerprints and retained wait state suppress repeated identical blockers in source; full three-resume fixture is not run here.",
+      "existing_next_action": "Run repeated-expired-resume fixture and verify one actionable waiting state.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-041",
+      "title": "Idempotent actions",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native GitHub operation identity and approval binding exist; idempotency coverage differs by external adapter and must be declared.",
+      "existing_next_action": "Require stable IDs for supported effects and qualify duplicate delivery on each declared adapter.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-042",
+      "title": "Uncertain-outcome reconciliation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Unknown outcomes are separated from never-dispatched failures and reconciliation gates exist; live network-loss-after-write qualification is outstanding.",
+      "existing_next_action": "Run fault-injected write/reconcile fixtures and ensure no unexamined retry is admitted.",
+      "this_agent_change": "Restored the explicit uncertain-writes-must-not-be-repeated instruction for pending output tool checkpoints without changing observed-read preservation or terminal outcome.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-043",
+      "title": "Typed recovery policies",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Typed transport, argument, admission and uncertain-effect recovery have separate gates; full adapter matrix is not qualified here.",
+      "existing_next_action": "Run deterministic-invalid versus transient-transport fixtures for every supported execution route.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-044",
+      "title": "Network continuation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Gateway and saved-output continuation paths retain IDs and unfinished work; reconnect behavior across all streaming adapters is not uniformly qualified.",
+      "existing_next_action": "Verify last-event replay and unfinished-operation recovery under transport disconnection.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-045",
+      "title": "Cancellation propagation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Coroutine cancellation and uncertain outcomes are present; physical retirement acknowledgment for every remote/native child is not established.",
+      "existing_next_action": "Propagate cancellation through owned workers and persist uncertain remainder until confirmed retirement.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-046",
+      "title": "Partial-result preservation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Retained bounded findings and terminal delivery survive several synthesis failures in source; complete UI publication needs current-head qualification.",
+      "existing_next_action": "Exercise final synthesis failure after useful content and assert nonempty retained answer with limits.",
+      "this_agent_change": "Terminal warning correction preserves the existing retained-fact path; Android/UI delivery qualification remains pending.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-047",
+      "title": "Recovery rehearsal",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Portable fixtures cannot qualify Android process death, Room transaction behavior or Windows/Gateway physical execution paths.",
+      "existing_next_action": "Run recovery rehearsal on supported Android and Windows environments and retain environment-bound receipts.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-048",
+      "title": "Actionable recovery controls",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Typed recovery categories and actions exist; every blocker-to-control mapping has not been validated through the current UI.",
+      "existing_next_action": "Complete control mapping and verify each action preserves original task and current authority.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-049",
+      "title": "Distinct resource budgets",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Distinct calls, result bytes, context and time controls share accepted ceilings in the current paths; full delegated accounting qualification remains open.",
+      "existing_next_action": "Run the 32-call fixture and nested-worker bounds without increasing existing total allowance.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-050",
+      "title": "Deadline semantics",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Relative active-time and absolute deadline policy exists with wait accounting; UI text/counter parity requires device qualification.",
+      "existing_next_action": "Verify presets, displayed counters and enforcement against the same accepted deadline semantics.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-051",
+      "title": "Completion reserve",
+      "residual_kind": "EXTERNAL_HISTORICAL_FIXTURE_REQUIRED",
+      "existing_gap": "Acquisition reserves verification/final work and bounded explanations; the original captured 32-call trace is unavailable, so fixture success is not exact historical replay.",
+      "existing_next_action": "Exercise supported-answer publication after acquisition reaches its ceiling, preserving truthful missing evidence.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-052",
+      "title": "Adaptive context reserve",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Prepared context and output/result reservations exist; model-specific context-limit behavior requires adapter qualification.",
+      "existing_next_action": "Run supported tokenizer/provider capacity fixtures with projection before physical dispatch.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-053",
+      "title": "Fair scheduling",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Queueing and heap admission exist; bounded-latency fairness among indexing, chat, cancellation and playback is not proven by a shared scheduler policy.",
+      "existing_next_action": "Define interactive priorities and run starvation/latency fixtures under long indexing load.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-054",
+      "title": "Resource reallocation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Status continuation focuses unanswered criteria and rejects incompatible reused pages; dynamic value-based allocation across all resources remains partial.",
+      "existing_next_action": "Prioritize unresolved criteria and qualified aggregate queries before re-observing completed sections.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-055",
+      "title": "Cost forecasting",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Known limits and observed usage are exposed; predictive pagination/model-cost forecasts with confidence/unknown assumptions are not a shared production feature.",
+      "existing_next_action": "Add bounded cost forecasts tied to observed page size and provider usage without treating unknowns as zero.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-056",
+      "title": "Budget-preserving delegation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Nested budgets share caps and output bounds; atomic child reservation/return for every worker dimension is not demonstrated.",
+      "existing_next_action": "Use parent-owned reservations and qualify competing children plus unused-capacity return.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-057",
+      "title": "Per-operation timeouts",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Per-call/network/watch bounds exist; hung-operation behavior requires exact adapter cancellation qualification.",
+      "existing_next_action": "Run hanging-call fixtures asserting bounded timeout and retained task reserve.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-058",
+      "title": "Budget transparency",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Usage values remain nullable and work measurement separates available counters; all user-facing money/usage projections have not been qualified.",
+      "existing_next_action": "Verify missing usage stays unknown across UI, exports and totals.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-059",
+      "title": "User budget preferences",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Per-run configured/accepted limits persist; reusable account-and-task-scoped budget preference objects with explicit inheritance are not established.",
+      "existing_next_action": "Persist preference provenance and scope, validate current authorization before applying it.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-060",
+      "title": "Backpressure",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Queue/heap/result capacities bound several subsystems; end-to-end pressure across remote queues, events and artifacts is not one proven contract.",
+      "existing_next_action": "Define queue admission/deferred outcomes and test sustained overload without unbounded growth.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-061",
+      "title": "Complete external inventory",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Production registry retains inventory while model gets progressive schemas; supported connector/provider inventory completeness needs current-head qualification.",
+      "existing_next_action": "Run catalog discovery with all relevant capabilities available but schemas omitted from the initial prompt.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-062",
+      "title": "Stable capability identities",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Connection-qualified identity and schema fingerprints exist; rename compatibility across every adapter cannot be inferred from display aliases.",
+      "existing_next_action": "Bind stable capability/connection IDs through history and qualify aliases after renames without cross-account routing.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-063",
+      "title": "Schema fingerprints",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Prepared contracts use structural fingerprints; selective invalidation across real provider catalogs remains unqualified.",
+      "existing_next_action": "Change one schema and assert unrelated prepared contracts remain valid while the affected one is rejected.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-064",
+      "title": "Action-level loading",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Action-level schema projection/admission is wired; the new query schema must remain reachable within the same supported context bounds.",
+      "existing_next_action": "Run schema admission fixtures and query discovery through projected action contracts.",
+      "this_agent_change": "Fixed current-head compact-schema regression without increasing the 2766-token allowance. Equivalent local/remote exclusion encoding avoids duplicated field maps; query documentation is deduplicated and all validation keywords remain.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-065",
+      "title": "Capability-state separation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "GitHub readiness and observed conformance are separate; all connectors do not yet share the complete discovered/authorized/reachable/advertised/qualified state model.",
+      "existing_next_action": "Persist route-scoped state dimensions and reject qualification without execution evidence.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-066",
+      "title": "Event-driven refresh",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Catalog caches and freshness windows avoid some duplicate work; event-driven credential/schema/connection invalidation is not demonstrated universally.",
+      "existing_next_action": "Wire known account/catalog events to scoped invalidation and preserve immediate revocation checks.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-067",
+      "title": "Contract examples",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native descriptions, schema alternatives and repair examples exist; versioned schema-validated examples for every connector action are incomplete.",
+      "existing_next_action": "Validate contract examples against their current fingerprints and omit private/account-specific values.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-068",
+      "title": "Task capability coverage",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Task-required capability admission guards source-read pruning; full catalog/provider matrix remains unqualified.",
+      "existing_next_action": "Exercise review tasks with constrained context and assert at least one authorized source acquisition path survives.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-069",
+      "title": "Route performance history",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Capability observations and route policy exist; sufficient recent version/environment-qualified performance history is not a mandatory routing input.",
+      "existing_next_action": "Record outcome/latency/cost observations with tool/model/environment versions and expose uncalibrated choices.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-070",
+      "title": "Prerequisite registry",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Native conformance prerequisites and fixture dependencies are planned; live permissions, cleanup and every adapter's prerequisites remain unqualified.",
+      "existing_next_action": "Run missing-ID/permission/fixture scenarios before conformance dispatch.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-071",
+      "title": "Discovery deduplication",
+      "residual_kind": "EXTERNAL_HISTORICAL_FIXTURE_REQUIRED",
+      "existing_gap": "Versioned discovery and acquired schemas are reusable; the exact captured repeated checks-schema trace is unavailable.",
+      "existing_next_action": "Run synthetic unchanged discovery replay asserting one acquisition per compatible catalog identity.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-072",
+      "title": "Registry inspection",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Searchable inventory and typed diagnostics are surfaced; user-facing inspection of every unavailable capability's cause is not complete.",
+      "existing_next_action": "Add concise capability detail states linked to current account/permission/schema observations.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-073",
+      "title": "Typed result envelopes",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Shared AgentToolResult and native GitHub envelopes exist; universal adapter conformance including effect certainty and freshness is not qualified.",
+      "existing_next_action": "Run the shared envelope fixtures against each supported connector and transport adapter.",
+      "this_agent_change": "Added typed TASK_EXCLUSION_BLOCKED undispatched precheck result classification for explicit accepted native tool exclusions.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-074",
+      "title": "Exact schema validation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Physical dispatch admission validates compiled schemas plus native rules; all adapter direct callback paths require exact current-head qualification.",
+      "existing_next_action": "Verify invalid schema calls never reach any supported connector, including direct and restored invocations.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-075",
+      "title": "Business-rule validation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Repository/action/revision/authorization preconditions are wired to native execution; live cross-account behavior is not exercised here.",
+      "existing_next_action": "Run schema-valid wrong-target and revoked-authority fixtures at dispatch time.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-076",
+      "title": "Bounded argument repair",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Bounded repairs and identical rejection reuse prevent deterministic retry loops in source; full provider interaction remains unqualified.",
+      "existing_next_action": "Run repeated malformed proposals and assert typed bounded stop without transport retry.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-077",
+      "title": "Typed failure taxonomy",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Waits, precheck rejection, dispatch outcomes and memory wait are distinct; full report/UI behavior requires qualification.",
+      "existing_next_action": "Verify saved baseline/user/memory waits do not increment failed-tool or completed-objective counts.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-078",
+      "title": "Atomic target binding",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Latest PR/source binding persists observed repository and revisions without bypassing live authority; whole runner/store gate remains unqualified.",
+      "existing_next_action": "Run latest PR resolution plus direct pinned read after restart with changed-account rejection.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-079",
+      "title": "Host-side read recipes",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native status recipes and bounded batches retain scoped results; general host-side multi-source read recipes are not available to every task domain.",
+      "existing_next_action": "Expose deterministic scoped snapshot recipes with each source's partial failure and observation identity.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-080",
+      "title": "Safe read concurrency",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Independent batch work is supported; sibling isolation and resource-bounded concurrency require full connector qualification.",
+      "existing_next_action": "Test independent failures without cancellation of useful siblings and respect shared budgets.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-081",
+      "title": "Write serialization",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native expected revision checks and journals protect writes; serialization of all conflicting effects across phone/Gateway remains incomplete.",
+      "existing_next_action": "Use target-scoped effect locks plus current expected revision and test competing worker writes.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-082",
+      "title": "Transport cancellation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Typed uncertain/completed outcomes exist; transport retirement and certainty need per-adapter fault qualification.",
+      "existing_next_action": "Inject cancellation before dispatch, during transport and after server effect with explicit retained certainty.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-083",
+      "title": "Executor contract parity",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Shared semantics exist, but portable tests do not prove equivalent direct/API/Gateway transport behavior and deployed versions.",
+      "existing_next_action": "Run the same authorized operation fixture across supported executors and compare scope/outcomes/receipts.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-084",
+      "title": "Tool response validation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Shape, inventory and native evidence validation guard acceptance; all adapter success-envelope variants remain unqualified.",
+      "existing_next_action": "Run malformed-success fixtures that cannot satisfy source/criteria merely by returning HTTP success.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-085",
+      "title": "Host fragment reconstruction",
+      "residual_kind": "EXTERNAL_HISTORICAL_FIXTURE_REQUIRED",
+      "existing_gap": "Exact retained JSON is bounded, compressed and locally queryable without replay. A synthetic 6,682-record payload is processed in one local query. The original 6,682-fragment diagnostic fixture and provider selection of this path remain unqualified.",
+      "existing_next_action": "Run facade and hosted tests, then replay the exact diagnostic fixture and measure model-turn avoidance through real dispatch.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-086",
+      "title": "Typed evidence queries",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Optional typed view_query is wired through all six allowed read tool families, full/action/compact schemas and issued-view execution. Exact scalar filters, escaped pointers, projections, count_only and query-bound continuations are implemented. Full Android facade/provider execution is pending qualification.",
+      "existing_next_action": "Run GitHubSavedEvidenceQueryFacadeTest and the schema/query regressions in hosted gates, including live authorization and cumulative budget enforcement.",
+      "this_agent_change": "Typed query remains present in full/action/compact schemas; existing saved-query regression suite and unchanged compact-admission assertions pass together.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-087",
+      "title": "Deterministic aggregation",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Saved-query matched counts are exact over the captured array and independent of projection completeness. Latest-attempt CI aggregation is implemented by the CI owner. Universal cross-adapter aggregation and remote completeness remain unqualified.",
+      "existing_next_action": "Run query and CheckSummary suites with current production integration; qualify aggregate coverage only against retained records and explicit remote pagination.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-088",
+      "title": "Cursor domains",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "sq1 continuations bind tool, issued view, account scope, repository, observed revision/selectors, source body and query identity. Host negative fixtures reject drift and cross-domain input; full facade and universal adapter qualification remain pending.",
+      "existing_next_action": "Run facade dispatch negatives and inventory other adapters for cursor-domain acceptance; never infer remote completeness from a local query page.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-089",
+      "title": "Collection identity",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Traversal identity includes native query filters/order and saved query/body identity; live provider ordering drift is not qualified here.",
+      "existing_next_action": "Run reordered/filtered collection fixtures ensuring incompatible traversals cannot compose completeness.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-090",
+      "title": "Coverage proofs",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Remote collection coverage and model source delivery are distinct and bounded; all collection adapters require qualification.",
+      "existing_next_action": "Verify gaps, duplicates and terminal reasons against declared totals and preserve partial status.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-091",
+      "title": "Immutable read reuse",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Immutable saved bodies and observation links are reused without refreshing acquisition time; deletion/retention integration remains unqualified.",
+      "existing_next_action": "Run repeated pinned read and saved query fixtures with unchanged original observation provenance.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-092",
+      "title": "Freshness by decision",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Saved cursor reads are local and retain source timestamps; decision-specific remote freshness remains independently enforced.",
+      "existing_next_action": "Assert local saved queries never dispatch status/PR refresh while mutating decisions still require fresh evidence.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-093",
+      "title": "Compact provenance",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Saved queries carry exact source pointers, body hash, revision/selector/scope identity and original observation envelope without advancing legacy source coverage. Final-claim expansion across all answer routes remains incomplete.",
+      "existing_next_action": "Qualify original-record expansion at final citations, retaining observation-time provenance and explicit gaps.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-094",
+      "title": "Record-aware result limits",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Saved queries bound responses by whole records or explicit field projections; oversized records fail locally with a capacity error. Exact counts and captured-record delivery are separate. Broader record-aware defaults and full facade/context integration remain unqualified.",
+      "existing_next_action": "Run full facade and context delivery regressions, then extend record-aware selection to other result shapes without splitting records silently.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-095",
+      "title": "Evidence contradiction graph",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Attempt/revision-aware CI logic is being strengthened by CI owner; no universal contradiction graph across all evidence types exists.",
+      "existing_next_action": "Persist conflicting observations with explicit resolution policy and avoid arrival-order overwrites.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-096",
+      "title": "Exportable evidence bundles",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Original bodies and diagnostic manifests exist internally; a user export with reproducible aggregates, verified coverage and explicit omissions is not a complete general flow.",
+      "existing_next_action": "Add export from retained immutable originals with hashes, query recipes, coverage and missing-payload declarations.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-097",
+      "title": "Canonical repository identity",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Case-normalized names and source/head repository fields avoid several alias/fork confusions; immutable GitHub repository IDs are not mandatory on every stored identity.",
+      "existing_next_action": "Persist and validate observed repository IDs alongside canonical names while preserving fork distinctions.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-098",
+      "title": "Typed revision roles",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Base/head/installed-build/source roles have explicit comparisons and rejection guards; full role matrix needs current-head qualification.",
+      "existing_next_action": "Run exact offending-field mismatch fixtures for each role and keep labels in final output.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-099",
+      "title": "Pinned source access",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Pinned direct range recipes support source inspection before full indexing; live device/Gateway fallback remains unqualified.",
+      "existing_next_action": "Run incomplete-index fixtures that inspect observed source paths at the accepted commit.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-100",
+      "title": "Coverage dimensions",
+      "residual_kind": "EXTERNAL_HISTORICAL_FIXTURE_REQUIRED",
+      "existing_gap": "Tree inventory, blob/source ranges and review evidence are distinct in source; the exact 7473-path historical capture is not available for replay.",
+      "existing_next_action": "Run a complete-tree/partial-source fixture and reject any claim of full source understanding from path count alone.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-101",
+      "title": "Priority indexing",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Priority ordering exists; task-level time-to-useful-coverage comparison is not retained.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-102",
+      "title": "Incremental indexing",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Blob/tree/parser cache paths exist; exact parser/dependency invalidation matrix needs qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-103",
+      "title": "Hybrid source search",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Lexical/symbol/reranking components exist; held-out hybrid retrieval improvement is unmeasured.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-104",
+      "title": "Caller and impact analysis",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Graph impact/call references are lexical candidates; resolved symbol/compiler coverage remains limited.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-105",
+      "title": "Large-PR partitioning",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Bounded review waves exist; reviewer-capacity/risk partition comparison remains unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-106",
+      "title": "Concurrent branch movement",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Pinned source/binding guards exist; all dependent evidence classes require end-to-end branch-movement qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-107",
+      "title": "Alternative comparison sources",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Comparison coverage/alternative inventory owners exist; live provider limits and fallback completeness need exact-pair qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-108",
+      "title": "Repository knowledge map",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Repository map has source-derived lexical relationships; ownership hints and resolved-edge completeness remain partial.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-109",
+      "title": "Problem reproduction",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Evidence-linked failure diagnosis exists; heterogeneous problem reproduction is not a universal executable capability.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-110",
+      "title": "Change-impact planning",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Task proof and source hints exist; full code/resource/config/generated impact coverage is not established.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-111",
+      "title": "Bounded patch scope",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Patch workflow/expected revision checks exist; every changed hunk-to-requirement mapping is not established.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-112",
+      "title": "Integration wiring checks",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Actual dispatch provenance is retained; DI/lifecycle/UI production integration still needs full Android qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-113",
+      "title": "Latest-attempt CI view",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Ordinary summaries now preserve every endpoint-selected independent job; app/name/max-ID cannot hide failure/pending. Identity-qualified latest workflow selection remains separate.",
+      "existing_next_action": "Run complete production Android/Gateway CI and required real-route qualification; continue the explicitly remaining behavior gaps.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-114",
+      "title": "Required-policy evaluation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Required policy and raw checks are separately represented; live ruleset combinations remain unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-115",
+      "title": "Failure classification",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Diagnosis preserves observed symptoms; complete infra/flaky/config/source/resource/policy confusion matrix is absent.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-116",
+      "title": "Relevant test selection",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Behavioral proof obligations exist; automated optimal relevant test selection is not qualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-117",
+      "title": "Production-path qualification",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Host and live evidence scopes are represented; no full Android/device/Windows qualification was run here.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-118",
+      "title": "Concurrency-safe integration",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Expected revision checks/isolated workspaces exist; concurrent multi-writer integration campaign remains unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-119",
+      "title": "Issue lifecycle clarity",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Issue phases distinguish work and verification; administrative closure does not establish release/device success.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-120",
+      "title": "Release evidence chain",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Release candidate checks exist; complete source-to-signed-published-asset chain needs live release qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-121",
+      "title": "Incremental criterion checks",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native deterministic source-inspection, exact comparison inventory and fully supported resource-state clauses reevaluate on each existing observe/retainProgress checkpoint. Exact source/authority/runtime/provider/schema and transitive receipt eligibility are required; final answer delivery remains separate. General implementation semantics and new per-criterion implementation/test associations are not inferred automatically.",
+      "existing_next_action": "Qualify the actual EvidenceBook arrival/restore integration in the hosted Android test target; extend incremental evaluation only through retained native criterion mappings for implementation/test proof, with contradictory latest-attempt coverage.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-122",
+      "title": "Evidence-to-criterion index",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Receipt fingerprint closure and criterion/task/source/policy basis now persist with qualified rows and expose a ledger basis digest. Generic cross-domain receipt indexing remains outside this GitHub implementation.",
+      "existing_next_action": "Run complete production Android/Gateway CI and required real-route qualification; continue the explicitly remaining behavior gaps.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-123",
+      "title": "Explicit invalidation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Progress carry-forward now records exact source/policy/task/criterion/receipt/age invalidation reasons; extraction failure alone preserves eligible prior proof.",
+      "existing_next_action": "Run complete production Android/Gateway CI and required real-route qualification; continue the explicitly remaining behavior gaps.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-124",
+      "title": "Not-reevaluated state",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "NOT_REEVALUATED and INVALIDATED are separate evaluation metadata; acceptance and prior basis remain independently visible. Legacy unqualified status is retained only as historical assessment.",
+      "existing_next_action": "Run complete production Android/Gateway CI and required real-route qualification; continue the explicitly remaining behavior gaps.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-125",
+      "title": "Answer coverage checks",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Native requirement coverage and grounded explanation guards exist; arbitrary requested output formats remain partially model-mediated.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-126",
+      "title": "Claim-source validation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Claims use scoped eligible receipts; false-citation/error rates across held-out tasks are unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-127",
+      "title": "Independent challenge",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Independent specialist review inputs/receipts exist; net quality benefit over direct execution remains unmeasured.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-128",
+      "title": "Deterministic invariants",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Deterministic identifiers/scope/completeness checks exist; broader arithmetic and cross-domain invariant coverage remains partial.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-129",
+      "title": "Contradiction review",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Repair and specialist evidence retain limitations; systematic support/opposition contradiction resolution is not fully qualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-130",
+      "title": "Verified fallback answer",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Native fallback reporting exists; production provider failure-to-delivery chain remains device/live unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": "Pending-tool fallback retains the exact uncertain-write warning. Existing factual fallback and acceptance states are untouched.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-131",
+      "title": "Completion manifest",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Acceptance/execution/delivery manifests exist; cross-domain unified export and immutable source version coverage remain partial.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-132",
+      "title": "Calibrated confidence",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "An executable per-family quality/confidence report and matched-packet comparison now recompute contract outcomes, track abstentions/missing probabilities, and report reliability bins and squared probability error. No real candidate responses, private holdout campaign or live-model calibration is established.",
+      "existing_next_action": "Collect authorized candidate and reference responses for the same frozen packet; independently evaluate fresh private tasks and human usefulness before claiming calibrated confidence or product comparability.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-133",
+      "title": "Intent-aware context compiler",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope. Missing required historical turns still fail before dispatch; full Android/provider, archives and broader implicit references remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-134",
+      "title": "Protected context core",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope. Missing required historical turns still fail before dispatch; full Android/provider, archives and broader implicit references remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-135",
+      "title": "Context coverage manifest",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope. Missing required historical turns still fail before dispatch; full Android/provider, archives and broader implicit references remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-136",
+      "title": "Hierarchical summaries",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Source-retained excerpts and task context exist; hierarchical task/chat/project/artifact summaries with expandable coverage are not fully implemented.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-137",
+      "title": "Compaction invariants",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope. Missing required historical turns still fail before dispatch; full Android/provider, archives and broader implicit references remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-138",
+      "title": "Raw evidence separation",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Durable raw receipt store and prompt projections are separate; complete crash/persistence qualification remains pending.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-139",
+      "title": "Provider continuation fidelity",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Frozen replay/provider continuation controls exist; every provider API opaque-state migration/fallback remains unqualified.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-140",
+      "title": "Portable semantic state",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Task contract/recovery data are portable within supported execution paths; general model/API semantic-state migration needs explicit qualification.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-141",
+      "title": "Query-focused retrieval",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Question-focused older-span retrieval exists; semantic retrieval benefit beyond lexical overlap is not measured.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-142",
+      "title": "Context deduplication",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Schema and receipt identity reuse exists; unified cross-context dedup preserving contrary sources is partial.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-143",
+      "title": "Wire-size admission",
+      "residual_kind": "QUALIFICATION_OF_EXISTING_OWNER",
+      "existing_gap": "Serialized admission exists; real serving tokenizer/provider/device calibration remains route-specific and unqualified here.",
+      "existing_next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
+      "this_agent_change": null,
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    },
+    {
+      "id": "IE-144",
+      "title": "Context-loss alarms",
+      "residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "existing_gap": "Explicit conversation and previous-response sources are protected at visible-source selection, primary admission and local planning. Failed delivery remains quoted data; native artifact and aggregate-text identity survive writer freezing; unreadable required text sources block with actionable guidance. Whole Android/provider dispatch, complete archive/receipt coverage, and implicit or multilingual references remain unqualified.",
+      "existing_next_action": "Run the full current-source Android dispatch and persistence gates, then qualify archive and provider-specific source delivery without treating prepared excerpts as complete originals.",
+      "this_agent_change": "Explicit PT/ES/FR/DE/NL/IT conversation subjects and bounded everything-above requests now select the existing protected history/coverage admission. Quoted and negative references do not acquire scope. Missing required historical turns still fail before dispatch; full Android/provider, archives and broader implicit references remain unqualified.",
+      "acceptance_satisfied": false,
+      "note": "Qualification-only classification means no further defect was established in this scoped review; it is not a claim of production completeness."
+    }
+  ]
+}

@@ -97,6 +97,65 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
                 with self.subTest(manifest=invalid), self.assertRaises(ValueError):
                     replay.load_snapshot(self.write(directory, invalid, body))
 
+    def test_rejects_ambiguous_manifest_keys_and_nonfinite_values(self):
+        manifest, body = self.fixture()
+        encoded = json.dumps(manifest)
+        malformed = (
+            (encoded.replace('"captureCompleted": true', '"captureCompleted": false, "captureCompleted": true'), "Duplicate"),
+            (encoded.replace('"records": 1', '"records": 2, "records": 1'), "Duplicate"),
+            (encoded[:-1] + ', "extra": NaN}', "Non-finite"),
+            (encoded[:-1] + ', "extra": Infinity}', "Non-finite"),
+            (encoded[:-1] + ', "extra": -Infinity}', "Non-finite"),
+            (encoded[:-1] + ', "extra": 1e999}', "Non-finite"),
+            (encoded[:-1] + ', "extra": -1e999}', "Non-finite"),
+            (encoded[:-1] + ', "extra": {"nested": [1e309]}}', "Non-finite"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for raw, reason in malformed:
+                self.assertNotEqual(encoded, raw)
+                path = Path(directory) / "capture.zip"
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("critical-app-logs.jsonl", body)
+                    archive.writestr("manifest.json", raw)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    replay.load_snapshot(path)
+
+    def test_stage_claim_types_are_strict_without_rejecting_reference_metadata(self):
+        manifest, body = self.fixture()
+        noncritical = dict(criticalEvidenceAvailable=False, emptyCriticalEvidence=False)
+        empty = dict(usefulRecords=0, criticalEvidenceAvailable=False,
+                     emptyCriticalEvidence=True, retryRecommended=True)
+        changes = (
+            lambda root: root.update(usefulRecords=True),
+            lambda root: root.update(usefulRecords=1.0),
+            lambda root: (root["stages"][0].update(critical=1), root.update(noncritical)),
+            lambda root: (root["stages"][0].pop("critical"), root.update(noncritical)),
+            lambda root: root["stages"][0].update(status=[]),
+            lambda root: (root["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason=1),
+                          root.update(empty)),
+            lambda root: (root["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason=" "),
+                          root.update(empty)),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, change in enumerate(changes):
+                broken = copy.deepcopy(manifest)
+                change(broken)
+                with self.subTest(change=index), self.assertRaises(ValueError):
+                    replay.load_snapshot(self.write(directory, broken, body))
+            self.assertEqual(manifest, replay.load_snapshot(self.write(directory, manifest, body)))
+            optional = copy.deepcopy(manifest)
+            optional["stages"][0]["critical"] = False
+            optional.update(noncritical)
+            self.assertEqual(optional, replay.load_snapshot(self.write(directory, optional, body)))
+            reference = copy.deepcopy(manifest)
+            reference["stages"][0].update(evidenceRecords=0, sourceReference=dict(stage="critical_logs"))
+            reference.update(empty)
+            self.assertEqual(reference, replay.load_snapshot(self.write(directory, reference, body)))
+            absent = copy.deepcopy(manifest)
+            absent["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason="NO_RETAINED_LOGS")
+            absent.update(empty)
+            self.assertEqual(absent, replay.load_snapshot(self.write(directory, absent, body)))
+
     def test_rejects_incomplete_final_line(self):
         manifest, body = self.fixture()
         body = body.rstrip(b"\n")
@@ -213,6 +272,17 @@ class DiagnosticBundleInspectionTest(unittest.TestCase):
                 with self.subTest(change=index), self.assertRaises(ValueError):
                     replay.load_snapshot(self.write(directory, self.fixture(), manifest_change=change))
 
+    def test_rejects_ambiguous_nested_manifest_even_with_updated_outer_digest(self):
+        parts = self.fixture()
+        with zipfile.ZipFile(io.BytesIO(parts[self.latest_name])) as archive:
+            entries = {entry: archive.read(entry) for entry in archive.namelist()}
+        raw = entries["manifest.json"]
+        entries["manifest.json"] = raw.replace(b'"records": 1', b'"records": 2, "records": 1', 1)
+        self.assertNotEqual(raw, entries["manifest.json"])
+        parts[self.latest_name] = self.archive_bytes(entries)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "Duplicate"):
+            replay.load_snapshot(self.write(directory, parts))
+
     def test_rejects_inner_stage_corruption_even_after_outer_digest_is_updated(self):
         parts = self.changed_part(self.fixture(), self.latest_name, lambda root: root["stages"][0].update(sha256="0" * 64))
         with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "stage digest"):
@@ -244,6 +314,27 @@ class DiagnosticBundleInspectionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid or duplicate"):
                 replay.load_snapshot(self.write(directory, self.fixture(), manifest_change=lambda root: root["parts"][0].update(fileName="../outside.zip")))
             self.assertFalse((Path(directory).parent / "outside.zip").exists())
+
+    def test_stage_dependency_counts_require_exact_json_types(self):
+        # Python treats True, 1 and 1.0 as equal; archive evidence must not.
+        changes = (
+            lambda reference: reference.update(records=True),
+            lambda reference: reference.update(records=1.0),
+            lambda reference: reference.update(bytes=float(reference["bytes"])),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, change in enumerate(changes):
+                parts = self.changed_part(self.fixture(), self.latest_name,
+                                          lambda root: change(root["stages"][0]["continuedFrom"]))
+                with self.subTest(change=index), self.assertRaisesRegex(ValueError, "complete dependencies"):
+                    replay.load_snapshot(self.write(directory, parts))
+                partial = replay.load_snapshot(self.write(directory, parts, missing=[
+                    dict(fileName=self.first_name, reason="STAGE_REFERENCE_MISMATCH"),
+                ]))
+                self.assertFalse(partial["dependencyClosureComplete"])
+                self.assertEqual("partial", partial["result"])
+                self.assertEqual("STAGE_REFERENCE_MISMATCH", partial["unresolvedDependencies"][0]["reason"])
+            self.assertTrue(replay.load_snapshot(self.write(directory, self.fixture()))["dependencyClosureComplete"])
 
     def test_enforces_cumulative_inflation_and_part_count_limits(self):
         parts = self.fixture(content="a" * 20000)

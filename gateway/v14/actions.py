@@ -81,7 +81,7 @@ class ActionLedger:
 
     @staticmethod
     def _create_table(db):
-        db.execute("""CREATE TABLE IF NOT EXISTS gateway_actions (
+        definition = """CREATE TABLE IF NOT EXISTS gateway_actions (
             principal_id TEXT NOT NULL,
             job_id TEXT NOT NULL,
             action_id TEXT NOT NULL,
@@ -89,19 +89,33 @@ class ActionLedger:
             binding_digest TEXT NOT NULL,
             argument_digest TEXT NOT NULL,
             model_call_id_digest TEXT,
-            state TEXT NOT NULL CHECK(state IN ('dispatching','completed','completed_omitted','uncertain')),
+            state TEXT NOT NULL CHECK(state IN ('dispatching','completed','completed_omitted','uncertain','not_dispatched')),
             certainty TEXT NOT NULL CHECK(certainty IN ('known','unknown')),
             result_json TEXT,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL,
+            operation_kind TEXT NOT NULL DEFAULT 'mutation',
             PRIMARY KEY(principal_id, job_id, action_id)
-        )""")
-        db.execute("CREATE INDEX IF NOT EXISTS index_gateway_actions_updated ON gateway_actions(updated_at)")
+        )"""
+        db.execute(definition)
         columns = {row[1] for row in db.execute("PRAGMA table_info(gateway_actions)")}
         if "model_call_id_digest" not in columns:
             db.execute("ALTER TABLE gateway_actions ADD COLUMN model_call_id_digest TEXT")
         if "operation_kind" not in columns:
             db.execute("ALTER TABLE gateway_actions ADD COLUMN operation_kind TEXT NOT NULL DEFAULT 'mutation'")
+        if "'not_dispatched'" not in db.execute("SELECT sql FROM sqlite_master WHERE name='gateway_actions'").fetchone()[0]:
+            # SQLite cannot extend the old state CHECK in place. Replace it in
+            # one transaction, retaining immutable identities and every attempt.
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if "'not_dispatched'" not in db.execute("SELECT sql FROM sqlite_master WHERE name='gateway_actions'").fetchone()[0]:
+                    db.execute("ALTER TABLE gateway_actions RENAME TO gateway_actions_before_admission")
+                    db.execute(definition)
+                    names = ('principal_id,job_id,action_id,binding_json,binding_digest,argument_digest,'
+                             'model_call_id_digest,state,certainty,result_json,created_at,updated_at,operation_kind')
+                    db.execute(f"INSERT INTO gateway_actions ({names}) SELECT {names} FROM gateway_actions_before_admission")
+                    db.execute("DROP TABLE gateway_actions_before_admission")
+        db.execute("CREATE INDEX IF NOT EXISTS index_gateway_actions_updated ON gateway_actions(updated_at)")
         db.execute("""CREATE TABLE IF NOT EXISTS gateway_action_attempts (
             attempt INTEGER PRIMARY KEY AUTOINCREMENT, principal_id TEXT NOT NULL, job_id TEXT NOT NULL,
             action_id TEXT NOT NULL, operation_kind TEXT NOT NULL, state TEXT NOT NULL,
@@ -205,6 +219,24 @@ class ActionLedger:
                             return ActionReplay(json.loads(result_json))
                         if state == "completed_omitted":
                             raise ActionResultUnavailable("The prior external result was recorded but exceeded the replay limit")
+                        if state == "not_dispatched" and certainty == "known":
+                            try:
+                                admission = json.loads(result_json)
+                            except (TypeError, ValueError):
+                                admission = None
+                            if (not isinstance(admission, dict) or admission.get('schema') != 'gateway.action-admission.v1'
+                                    or admission.get('dispatched') is not False
+                                    or admission.get('code') not in {'GITHUB_CREDENTIALS_SUSPENDED', 'GITHUB_CREDENTIAL_POLICY_UNAVAILABLE'}):
+                                raise ExternalOutcomeUnknown("The saved local rejection has no valid non-dispatch proof")
+                            pending = db.execute("SELECT 1 FROM gateway_actions WHERE principal_id=? AND job_id=? AND operation_kind='mutation' AND state IN ('dispatching','uncertain') LIMIT 1",
+                                                 (principal_id, job_id)).fetchone()
+                            if pending and operation_kind == MUTATION:
+                                raise ExternalOutcomeUnknown("This gateway job has an unresolved external action; reconcile it before further dispatch")
+                            db.execute("UPDATE gateway_actions SET state='dispatching',certainty='unknown',result_json=NULL,updated_at=? WHERE principal_id=? AND job_id=? AND action_id=?",
+                                       (time.time(), principal_id, job_id, action_id))
+                            db.execute("INSERT INTO gateway_action_attempts(principal_id,job_id,action_id,operation_kind,state,started_at) VALUES(?,?,?,?, 'dispatching',?)",
+                                       (principal_id, job_id, action_id, operation_kind, time.time()))
+                            return None
                         if state == "uncertain" and operation_kind != MUTATION:
                             db.execute("UPDATE gateway_actions SET state='dispatching',updated_at=? WHERE principal_id=? AND job_id=? AND action_id=?", (time.time(), principal_id, job_id, action_id))
                             db.execute("INSERT INTO gateway_action_attempts(principal_id,job_id,action_id,operation_kind,state,started_at) VALUES(?,?,?,?, 'dispatching',?)", (principal_id,job_id,action_id,operation_kind,time.time()))
@@ -260,6 +292,30 @@ class ActionLedger:
             # failure is therefore uncertainty, never permission to call again.
             raise ExternalOutcomeUnknown("Tool completed but its result could not be durably committed") from exc
         return result
+
+    def reject_before_dispatch(self, principal_id: str, job_id: str, action_id: str, code: str) -> None:
+        """Record only a caller-proven local credential rejection before MCP I/O."""
+        if code not in {'GITHUB_CREDENTIALS_SUSPENDED', 'GITHUB_CREDENTIAL_POLICY_UNAVAILABLE'}:
+            raise ActionLedgerError("Unknown local credential admission outcome")
+        result, _ = canonical_json({'schema': 'gateway.action-admission.v1', 'code': code, 'dispatched': False},
+                                   maximum_bytes=1024)
+        try:
+            with self.runtime.durable_job_lock:
+                db = self._connect()
+                try:
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+                        changed = db.execute("UPDATE gateway_actions SET state='not_dispatched',certainty='known',result_json=?,updated_at=? WHERE principal_id=? AND job_id=? AND action_id=? AND state='dispatching' AND certainty='unknown'",
+                                             (result, time.time(), principal_id, job_id, action_id)).rowcount
+                        if changed != 1:
+                            raise ActionLedgerUnavailable("Local rejection has no matching pending dispatch intent")
+                        db.execute("UPDATE gateway_action_attempts SET state='not_dispatched',finished_at=? WHERE principal_id=? AND job_id=? AND action_id=? AND state='dispatching'",
+                                   (time.time(), principal_id, job_id, action_id))
+                finally:
+                    db.close()
+        except Exception as error:
+            # An uncommitted admission result never grants a fresh attempt.
+            raise ActionLedgerUnavailable("Could not durably record local credential rejection") from error
 
     def uncertain(self, principal_id: str, job_id: str, action_id: str) -> None:
         lock = getattr(self.runtime, "durable_job_lock", None)

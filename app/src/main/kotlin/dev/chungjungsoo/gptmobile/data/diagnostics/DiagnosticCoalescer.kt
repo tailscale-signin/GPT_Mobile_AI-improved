@@ -7,10 +7,13 @@ internal class DiagnosticCoalescer(private val now: () -> Long = { System.nanoTi
         val sample: String,
         val level: String,
         var at: Long,
-        var suppressed: Int = 0,
+        var suppressed: Long = 0,
         var firstSuppressedAt: Long? = null,
         var lastSuppressedAt: Long? = null,
-        val maxima: MutableMap<String, Long> = mutableMapOf()
+        val maxima: MutableMap<String, Long> = mutableMapOf(),
+        val metadata: ParsedMetadataObservation? = null,
+        val captureEpoch: Long? = null,
+        var lastObservedAt: Long = at
     )
     private val groups = linkedMapOf<String, Group>()
     private val replayMetrics = Regex("(?:^|[ ·])(?<metric>rawTokens|replayTokens|compactionUs)=(?<value>[0-9]+)")
@@ -45,10 +48,50 @@ internal class DiagnosticCoalescer(private val now: () -> Long = { System.nanoTi
         previous.at = at
         return listOfNotNull(summary(previous))
     }
+
+    /** Only an application-validated value can join this path; raw HTTP records use accept unchanged. */
+    @Synchronized fun acceptMetadata(epoch: Long, observation: ParsedMetadataObservation): List<Triple<String, String, String>> {
+        val at = now()
+        val result = mutableListOf<Triple<String, String, String>>()
+        val iterator = groups.iterator()
+        while (iterator.hasNext()) {
+            val group = iterator.next().value
+            if (group.metadata != null && group.captureEpoch != epoch) {
+                iterator.remove()
+                continue
+            }
+            if (group.metadata != null && (at < group.lastObservedAt || at - group.lastObservedAt >= 60_000)) {
+                summary(group)?.let(result::add)
+                iterator.remove()
+            }
+        }
+        val key = "parsed:$epoch:${observation.source.name}:${observation.scopeHash}"
+        val previous = groups[key]
+        if (observation.outcome != ParsedMetadataObservation.Outcome.CAPACITY_VALIDATED || previous == null || previous.metadata != observation) {
+            groups.remove(key)?.let(::summary)?.let(result::add)
+            if (observation.outcome == ParsedMetadataObservation.Outcome.CAPACITY_VALIDATED) {
+                if (groups.size >= 128) groups.remove(groups.keys.first())?.let(::summary)?.let(result::add)
+                groups[key] = Group("Metadata", observation.message(), "I", at, metadata = observation, captureEpoch = epoch)
+            }
+            result += Triple("Metadata", observation.message(), "I")
+            return result
+        }
+        previous.lastObservedAt = at
+        previous.suppressed++
+        if (previous.firstSuppressedAt == null) previous.firstSuppressedAt = at
+        previous.lastSuppressedAt = at
+        if (at - previous.at >= 15_000) {
+            previous.at = at
+            summary(previous)?.let(result::add)
+        }
+        return result
+    }
+
     private fun summary(group: Group): Triple<String, String, String>? {
-        if (group.suppressed == 0) return null
+        if (group.suppressed == 0L) return null
         val peaks = group.maxima.entries.joinToString("") { (name, value) -> " · max_$name=$value" }
-        val line = "Repeated diagnostic count=${group.suppressed} · firstMonotonicMs=${group.firstSuppressedAt} · lastMonotonicMs=${group.lastSuppressedAt}$peaks · sample=${group.sample}"
+        val line = group.metadata?.message(group.suppressed, group.firstSuppressedAt, group.lastSuppressedAt)
+            ?: "Repeated diagnostic count=${group.suppressed} · firstMonotonicMs=${group.firstSuppressedAt} · lastMonotonicMs=${group.lastSuppressedAt}$peaks · sample=${group.sample}"
         group.suppressed = 0
         group.firstSuppressedAt = null
         group.lastSuppressedAt = null
@@ -56,7 +99,9 @@ internal class DiagnosticCoalescer(private val now: () -> Long = { System.nanoTi
         return Triple(group.tag, line, group.level)
     }
 
-    @Synchronized fun drain(): List<Triple<String, String, String>> = groups.values.mapNotNull(::summary)
+    /** An export racing a capture change cannot consume the successor's metadata counts. */
+    @Synchronized fun drain(epoch: Long? = null): List<Triple<String, String, String>> =
+        groups.values.filter { epoch == null || it.captureEpoch == null || it.captureEpoch == epoch }.mapNotNull(::summary)
 
     @Synchronized fun clear() = groups.clear()
 }

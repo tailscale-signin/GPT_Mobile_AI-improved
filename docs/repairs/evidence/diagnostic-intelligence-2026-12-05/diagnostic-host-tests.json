@@ -1,0 +1,123 @@
+{
+  "schema": "gptmobile.host-diagnostic-qualification.v1",
+  "recorded_at_utc": "2026-12-05T16:58:41.569858+00:00",
+  "repository_head": "78b7e31fa9432dc619fbebbf15c5c585f931ae02",
+  "working_tree_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt": "db7f87f73db98612c32c148b8dd5561289192bd5efb3d08437d05c8dd5ce4a79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt": "6fabe183ab3cde0abc262a5389eb54a7b88a20d817aa42c56dcfa8db62b98cf4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadReferences.kt": "b8edf6d914f9b821a6142a56358d76d071e230850cc8678da4955ae96a4b9280",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadBodies.kt": "dcfb8f1a2cc39749fa54e7ec16b3cf88c22b3208765dff1ef984687a2687ec9d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportMemory.kt": "2a7882c019e13a6316f47ebd686a25c534e760800f99d9100cc413097f47d6f5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt": "bd40e05668a8092611c0894ef3a9ad83f04f87de9677660a0fec481c5f28105a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt": "e65d2b296618c246e253652bb67951e734f437faedc503ae3c05f63d7bc1caf1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt": "575e9f3bf2c42e589be764a1ef86b4734d03a05d5c06f05704d23c399a87ca33",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportGate.kt": "252e7c555aab48b01bc49bf11a8ae30cc92e60864e656fd7d2736d3de8f0b238",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt": "de4af6f0e4caad3f49e4515e8184e3ce5d1c7035ac8a2e31279c590fdea8b294",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWait.kt": "24fc7a30eb500aa91224a961efb52add850e23028c5a81151d1b9202827b6708",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt": "49e4b783fdc7db12072bbbaed7ede5445b51214eaff39f20f9276cf60a289769",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureRecoveryTest.kt": "2f7817e58ac519edeac2e085846b0280c3ac7126ed73817322d16a4a6def7d61",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt": "04d7785d3f6315afb7e035df71696ff6e7d0546c50b544589bc65feda401df51",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt": "5ec31f037bfadc895e07c080354b5594442dfa03a931def945bf1909ee43e3c8",
+    "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/DiagnosticHostAuthorityPorts.kt": "6aeb967e56ba2c71bb8e8649c3b94a9c32375b7cdca815fda639165b7c25c825",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "e96c145190a0ca0e864da2bc17df13c82904d9eae9a44c4a14b3ff591839b3f6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt": "99dbd52016f63ad9b3e27f3fd61b66b8b9630630ebc4f46b55e0bd98f18a0b84"
+  },
+  "harness_sha256": "8ee5970aaa68d53b9aae5edd8cca95f8757c86eee69105c7c987f9b3a18a9c8f",
+  "compiler_sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+  "compiler_version": "2.4.20",
+  "java_target": 21,
+  "tested": {
+    "focused_junit_tests": 49,
+    "constrained_heap_junit_tests": 1,
+    "maximum_heap_bytes": 268435456,
+    "retained_receipts": 114,
+    "snapshot_reads": 200,
+    "receipt_hashes": 114
+  },
+  "scope": "Actual staged capture, cursor/hash/partial archive, incident envelope, memory-wait scalar projection, heap gate/cache coordinator and receipt ledger sources; JVM host qualification only.",
+  "limitations": [
+    "CapturedProviderAuthority and RequestAuthorizationGuard are compile-only boundary ports. These tests never construct authority; Android permission/fence behavior is not exercised.",
+    "Injected DiagnosticExportMemory samples trigger collector pressure; the process also runs with a real 256 MiB maximum heap for the receipt fixture.",
+    "DiagnosticDatabaseSourceTest and DiagnosticFailureSummaryTest require integrated CI; they are not included in this receipt.",
+    "No physical-device, live-provider, network, Android/Room, release, or full Gradle build qualification is claimed."
+  ],
+  "commands": [
+    {
+      "argv": [
+        "java",
+        "-cp",
+        "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-version"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "java",
+        "-cp",
+        "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "21",
+        "-cp",
+        "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "-d",
+        "/tmp/diagnostic-host-tests/classes",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadReferences.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadBodies.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportMemory.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportGate.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWait.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureRecoveryTest.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt",
+        "/tmp/gptmobile-d7a45-implementation/docs/repairs/evidence/diagnostic-intelligence-2026-12-05/DiagnosticHostAuthorityPorts.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt",
+        "/tmp/gptmobile-d7a45-implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "java",
+        "-cp",
+        "/tmp/diagnostic-host-tests/classes:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureTest",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureRecoveryTest",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIncidentEnvelopeTest",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticMemoryWaitTest"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx256m",
+        "-Dgptmobile.heapStress=true",
+        "-cp",
+        "/tmp/diagnostic-host-tests/classes:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceHeapTest"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "log_sha256": "828b9010b8d009106f97fe81695d75759a4ee80a93e0e899b2b4607f7a3fb5ad",
+  "raw_log_sha256": "d274a8649f855d2f9af50ffce95de66d463a3d000cdb24854568606c51484825",
+  "log_normalization": "Trailing blank lines removed from the saved text log; test output content is unchanged. raw_log_sha256 records the original captured stream."
+}

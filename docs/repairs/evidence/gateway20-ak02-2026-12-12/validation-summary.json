@@ -1,0 +1,85 @@
+{
+  "scope": "AK02 bounded native management and retained HTTP-outcome fencing. Portable tests do not qualify full Android transport, scheduler, approval UI, Android storage or live GitHub.",
+  "base_revision": "972effd5a88c02410ee5779c61ab37c98b5f6c17",
+  "positive_tests": {
+    "new_owner_and_pagination": 27,
+    "existing_organization_pagination": 5,
+    "existing_issue_remediation": 6
+  },
+  "positive_failures": 0,
+  "positive_skips": 0,
+  "negative_controls": {
+    "issue-number-as-id": {
+      "tests_run": 27,
+      "expected_failures": 1,
+      "detected": true
+    },
+    "skip-inventory-guard": {
+      "tests_run": 27,
+      "expected_failures": 2,
+      "detected": true
+    }
+  },
+  "app_methods_not_run": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementIntegrationTest.kt": [
+      "managementActionsHaveMatchingNativeClassificationAndProjectedSchemas",
+      "milestoneRequestsDiscoverTheIssueFacade",
+      "qualifiedMilestoneContinuationKeepsTheSelectedConnectionAndAction",
+      "missingRetainedTaskScopeStopsBeforeTransport",
+      "temporaryConversationCannotDispatchManagementWithNominalTaskIds",
+      "frozenRepositoryRejectsManagementForAnotherDestination",
+      "credentialChangeDuringLivePreflightStopsTheMutation",
+      "lostNativePostCannotBeRepeatedWithNewDisplayOrExecutionIds"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt": [
+      "issueManagementRequiresExactApprovalDespiteWorkspaceAndRememberedGrants",
+      "issueManagementCannotEscalateReadOnlyPolicyOrMissingApprovalTrust"
+    ]
+  },
+  "app_test_sha256": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementIntegrationTest.kt": "f1d23bdbc8f1fd2ec9a033dd3dea6d09785bbab538e3fc863055c6115b04a863",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt": "ee2652d0e5ba72e5485a35fcd6d98e1138c3427ac842021487f0aec534b45bc4"
+  },
+  "android_integrated_gate": "NOT_RUN; existing 8960 MiB admission gate preserved",
+  "live_github_mutations": "NOT_RUN",
+  "global_ledger_changed": false,
+  "ktlint": {
+    "version": "1.3.1",
+    "tool_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "exit": 0,
+    "command": [
+      "java",
+      "-Xmx512m",
+      "-jar",
+      "/workspace/scratch/143e4fdb8e15/validation/tools/ktlint-1.3.1.jar",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementIntegrationTest.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementPaginationTest.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt"
+    ],
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "reviewed_production_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "9ea408a0d9dc36682c2bbd1dafe670b782b0a1d837fc9fbb4c08cbdff0ff14d7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "4f1cd9d8a604a3a2a09e3d87442c34fb21e91dd3179ec9a4d0a6e1d466377295",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "97907dc6ff804328afd9972dda818dec5f0cb086555940e98c8e568f4557040a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt": "1aeb121fb30f2cf2e75c6437aa7ad5132e730f5a5b6cb54e56e12ed52e6bef0b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "56c03d48ae38609aa910ba074bb94bb8ea871b513eafe70a81ebaef31ad175d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "3f4b2f3dad9416d52ce7faa20e74bbfe2ef333cef7c8a0b7b5470a690e1e6ab4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt": "bddcb5c23bafc70ab4b8433ba2ac3596ef519eaf533b41861a802cd02140cf42",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "f2d15ca644ecde44d7c74f1962c481c79ba3d8487c57dbc4ab5ba63367ec1c55",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt": "b227c137e4b16a59951f6784b73bced512396738b562d3e8c507d7aaf73a76fa"
+  },
+  "independent_review_aggregate_sha256": "a0a1878298ad1fc133e8ebc30a2326c2b9af63a103d2f058cc1770fe9f47515f",
+  "source_integrity_after_execution": "All current whole-file and declaration source hashes still match the five fresh execution receipts.",
+  "changed_kotlin_file_count": 13
+}

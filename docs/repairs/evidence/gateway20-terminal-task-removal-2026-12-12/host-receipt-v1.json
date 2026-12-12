@@ -1,0 +1,40 @@
+{
+  "schema": "gateway20.host-execution-receipt.v1",
+  "observed_at": "2026-12-12T04:09:00-05:00",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "d3ce6a5d1c91aa8b55cdbdd9ffedfaa4ab95ccf4",
+  "revision": "809448c2198403190d84a984a9865c3ba88729c6",
+  "tree": "0aecd8f0f0498cd7a0a17cb8cd0ddb4551502167",
+  "environment": "Linux host, CPython 3.12, production Gateway package and local-supervisor HTTP entry point",
+  "executions": [
+    {
+      "command": "PYTHONPATH=gateway:gateway/tests python3 -m unittest -q test_gateway_queue_controls test_gateway_v14_evidence test_gateway_engineering_ownership test_gateway_conversations test_gateway_incremental_backup",
+      "reported_cases": 107,
+      "passed": 107,
+      "skipped": 0,
+      "failed": 0
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "reported_cases": 1443,
+      "passed": 1436,
+      "skipped": 7,
+      "failed": 0
+    }
+  ],
+  "scope": "The local-supervisor HTTP entry point removes one exact terminal engineering task only after owner, Gateway, revision, lease and operation-reconciliation fences pass. The transaction removes task rows, evidence, artifacts, catalog entries and exact conversation projections, preserves unrelated shared turns, restores append-only guards, retains a hash-only idempotence receipt, rebuilds the SQLite database and truncates WAL frames.",
+  "limitations": [
+    "The endpoint does not remove generation or Copilot tasks and does not implement a scheduled retention policy.",
+    "The observed fixture established logical row absence, an empty SQLite freelist and an absent or empty WAL. An exploratory byte scan still found a superseded marker in allocated SQLite page slack, so raw storage-media erasure is explicitly not claimed.",
+    "Existing encrypted backups and external storage copies are not rewritten or revoked by this operation.",
+    "SSD wear levelling, filesystem snapshots, physical Windows operation and Android storage behavior were not qualified."
+  ],
+  "source_sha256": {
+    "gateway/v14/retained_work_control.py": "6a2fda75fdbb5efb16afbec6a7740843c0ccc4478679f6111452f9ab5bf576b2",
+    "gateway/v14/control_settings.py": "163eaca5d84735c64b6ddfe8a27a2afeb1b7e0443fa49a6a3f92799b78423a6e",
+    "gateway/tests/test_gateway_queue_controls.py": "0084e409b02b19e11a1015421c9e896e2b82f0b36a41bad1d23e4d5448ac9a72",
+    "gateway/manifest-v14.json": "d53651a35eafedd2aa3a8f615c0ed17eddb0dcceecb3082402011d1009f4165e",
+    "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+  }
+}

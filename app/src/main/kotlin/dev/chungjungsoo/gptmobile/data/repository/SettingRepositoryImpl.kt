@@ -41,7 +41,8 @@ class SettingRepositoryImpl @Inject constructor(
     private val secretVault: SecretVault,
     private val walletLocal: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletLocalStore? = null,
     private val providerActivation: dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore? = null,
-    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null
+    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
+    private val profileToolRegistry: dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistry? = null
 ) : SettingRepository {
 
     private val jsonSerializer = Json {
@@ -183,7 +184,7 @@ class SettingRepositoryImpl @Inject constructor(
             next
         }.also {
             walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in it.settingsHome.selectedItems)
-            dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection
+            dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders)
         }
     }
 
@@ -193,6 +194,7 @@ class SettingRepositoryImpl @Inject constructor(
         if (settings.localAssistPolicy.permissionVersion >= 1 &&
             settings.settingsHome.schemaVersion >= 2 &&
             settings.llamaReasoningMigrationVersion >= 1 &&
+            settings.githubCopilotDefaultsVersion >= dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.VERSION &&
             (selected == null || profiles.any { it.uid == selected })
         ) {
             return settings
@@ -205,12 +207,14 @@ class SettingRepositoryImpl @Inject constructor(
     private fun normalizeFeatureReferences(settings: AppFeatureSettings, profiles: List<PlatformV2>): AppFeatureSettings {
         val policy = settings.localAssistPolicy.reconcileSelectedProfile(profiles.mapTo(mutableSetOf()) { it.uid })
         val removed = settings.localAssistPolicy.profileUid != null && policy.profileUid == null
-        return settings.copy(
-            localAssist = settings.localAssist && !removed,
-            localAssistPolicy = policy.migrateProcessingPermissions(profiles),
-            settingsHome = settings.settingsHome.migrate(profiles.filter { it.enabled }.map { it.uid }),
-            llamaReasoningModes = migratedLlamaReasoning(settings, profiles),
-            llamaReasoningMigrationVersion = 1
+        return dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.migrate(
+            settings.copy(
+                localAssist = settings.localAssist && !removed,
+                localAssistPolicy = policy.migrateProcessingPermissions(profiles),
+                settingsHome = settings.settingsHome.migrate(profiles.filter { it.enabled }.map { it.uid }),
+                llamaReasoningModes = migratedLlamaReasoning(settings, profiles),
+                llamaReasoningMigrationVersion = 1
+            )
         )
     }
 
@@ -240,7 +244,7 @@ class SettingRepositoryImpl @Inject constructor(
 
     override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode().map { it.also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled) }
 
-    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection }
+    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders) }
 
     override suspend fun updateFeatureSettings(settings: AppFeatureSettings) = walletFeatureMutation.withLock {
         val previous = settingDataSource.getFeatureSettings()
@@ -251,7 +255,7 @@ class SettingRepositoryImpl @Inject constructor(
         )
         settingDataSource.updateFeatureSettings(normalized)
         walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in normalized.settingsHome.selectedItems)
-        dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = normalized.diagnosticsCollection
+        dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(normalized.diagnosticsCollection, normalized.diagnosticNetworkHeaders)
     }
 
     override suspend fun updateResearchSettings(settings: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings) = settingDataSource.updateResearchSettings(settings)
@@ -479,6 +483,7 @@ class SettingRepositoryImpl @Inject constructor(
             secretRef?.let { secretVault.delete(it) }
         }
         invalidatePlatformCache()
+        profileToolRegistry?.forget(platform.uid)
     }
 
     override suspend fun getPlatformV2ById(id: Int): PlatformV2? {

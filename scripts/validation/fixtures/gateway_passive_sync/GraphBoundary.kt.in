@@ -1,0 +1,86 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+/** Explicit host ports: HTTP, account lookup and encrypted Android storage are not emulated. */
+data class GitHubConversationContext(val connectionUid: String, val owner: String, val repo: String, val ref: String, val commitSha: String, val mainProfileUid: String) {
+    val repository get() = Repository("$owner/$repo")
+    data class Repository(val fullName: String)
+}
+enum class GitHubEngineeringMemoryMode { SESSION_ONLY, PERSISTENT }
+data class GitHubChatProfileOverride(val githubTools: Boolean = true, val engineeringMemory: GitHubEngineeringMemoryMode = GitHubEngineeringMemoryMode.PERSISTENT, val engineeringGatewayProfileUid: String? = "profile") {
+    companion object { val newProfile = GitHubChatProfileOverride() }
+}
+fun engineeringGatewayProfile(profiles: List<PlatformV2>, uid: String?) = profiles.singleOrNull { it.uid == uid && it.enabled }
+fun PlatformV2.engineeringConfig() = uid
+data class GatewayEngineeringCapabilities(val gatewayId: String? = "host", val codeGraph: CodeGraph? = CodeGraph()) {
+    data class CodeGraph(val repositorySync: Int = 1)
+}
+fun GatewayEngineeringCapabilities.requireGraphReadiness() = "principal"
+class GatewayEngineeringClient {
+    val reads = AtomicInteger()
+    suspend fun capabilities(config: String): GatewayEngineeringCapabilities { reads.incrementAndGet(); return GatewayEngineeringCapabilities() }
+}
+internal data class GatewayGraphResponse(val result: JsonObject, val indexOutcomeUnknown: Boolean = false, val indexAttemptHash: String? = null, val confirmedIndexAttemptHash: String? = null)
+internal class GatewayGraphOperationException(cause: Exception, val indexOutcomeUnknown: Boolean = false, val indexAttemptHash: String? = null, val targetRevision: String? = null) : IllegalStateException(cause)
+internal enum class GatewayGraphPrerequisite(val nextAction: String) { READINESS_UNKNOWN("INSPECT_SELECTED_GATEWAY_READINESS") }
+internal class GatewayGraphUnavailableException(val prerequisites: List<GatewayGraphPrerequisite> = emptyList(), val httpStatus: Int? = null) : IllegalStateException()
+internal class GatewayGraphHttpFailure(val httpStatus: Int) : IllegalStateException()
+
+/** Memory-only port shared across owner recreation; this does not prove encrypted-disk durability. */
+class GitHubRepositoryStateStore {
+    private val values = ConcurrentHashMap<String, JsonObject>()
+    val writes = CopyOnWriteArrayList<String>()
+    suspend fun read(scope: String, key: String) = values["$scope:$key"]
+    suspend fun containsRetainedBody(scope: String, key: String) = values.containsKey("$scope:$key")
+    suspend fun write(scope: String, key: String, value: JsonObject) { writes += key; values["$scope:$key"] = value }
+    suspend fun remove(scope: String, key: String) { values.remove("$scope:$key") }
+    suspend fun presentKeys(scope: String, keys: Set<String>, requireRetained: Boolean) = keys.filterTo(mutableSetOf()) { values.containsKey("$scope:$it") }
+    companion object {
+        fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** The synchronize declaration below is copied byte-for-byte from the production owner. */
+class GatewayGraphRepository(val state: GitHubRepositoryStateStore = GitHubRepositoryStateStore()) {
+    private val synchronization = GatewayGraphCoordination()
+    val client = GatewayEngineeringClient()
+    val requests = CopyOnWriteArrayList<JsonObject>()
+    @Volatile var sourceAllowed = true
+    var read: suspend (JsonObject) -> JsonObject = { buildJsonObject { put("status", "NOT_INDEXED") } }
+    private data class Admission(val gateway: PlatformV2 = PlatformV2())
+    private suspend fun admission(context: GitHubConversationContext, expected: String?): Admission {
+        checkSource()
+        return Admission()
+    }
+    private suspend fun verifyAdmission(context: GitHubConversationContext, expected: String?, admitted: Admission) { checkSource() }
+    private fun checkSource() { if (!sourceAllowed) throw GatewayGraphAdmissionException("PERMISSION_REVOKED", "Source authority changed") }
+    private suspend fun executeForMap(context: GitHubConversationContext, arguments: JsonObject, expected: String?, refreshReadiness: Boolean): GatewayGraphResponse {
+        checkSource()
+        requests += arguments
+        return GatewayGraphResponse(read(arguments))
+    }
+    private fun mirrorScope(capability: GatewayEngineeringCapabilities, principal: String, context: GitHubConversationContext) = "${context.owner}/${context.repo}|${context.ref}"
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+@SYNCHRONIZE_DECLARATION@
+}
+
+class GatewayEngineeringRepository {
+    val observations = AtomicInteger()
+    var observed = true
+    suspend fun syncAll(): Boolean { observations.incrementAndGet(); return observed }
+    companion object { const val OBSERVER_GENERATION_KEY = "generation" }
+}

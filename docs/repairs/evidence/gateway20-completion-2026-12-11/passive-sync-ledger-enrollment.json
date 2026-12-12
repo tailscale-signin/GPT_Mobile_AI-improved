@@ -1,0 +1,67 @@
+{
+  "new_cases": 26,
+  "reused_cases": 0,
+  "distinct_positive_cases": 26,
+  "new_evidence_ids": [
+    "passive-sync-b618db734a1d8b69",
+    "passive-sync-f5f211a2e85a3503",
+    "passive-sync-f75ff34d57831b8d",
+    "passive-sync-94055bc7feec38e0",
+    "passive-sync-d4d326fa876d8ade",
+    "passive-sync-678d392caa0f23e3",
+    "passive-sync-1d59f7d53547cf91",
+    "passive-sync-daf5f468aed06280",
+    "passive-sync-16425cdb069efe2c",
+    "passive-sync-9612546271d4531b",
+    "passive-sync-dbe7975684b1c635",
+    "passive-sync-261dce5cc33f1075",
+    "passive-sync-6686ae9f51f8945b",
+    "passive-sync-e31cec1e6198f792",
+    "passive-sync-2a380132fd820a2d",
+    "passive-sync-f3af0b0a9a7cefed",
+    "passive-sync-2ccc518759338b16",
+    "passive-sync-a5314ea3f833d266",
+    "passive-sync-1f0b408c04320f0a",
+    "passive-sync-8b334745b762b3b0",
+    "passive-sync-5ac0dabba6987608",
+    "passive-sync-875d6abce7a4effe",
+    "passive-sync-3489dddf0873f684",
+    "passive-sync-177a1918e971885d",
+    "passive-sync-b6384fbdf3cf15e7",
+    "passive-sync-351b44d38439cfdd"
+  ],
+  "reused_evidence_ids": [],
+  "total_records": 586,
+  "requirement_status": {
+    "AF08": "PARTIAL"
+  },
+  "component": "network",
+  "new_components": 0,
+  "status_counts": {
+    "IMPLEMENTATION_IDENTIFIED": 222,
+    "PARTIAL": 178
+  },
+  "execution_receipt": {
+    "path": "docs/repairs/evidence/gateway20-passive-index-sync-2026-12-11/positive-receipt.json",
+    "sha256": "575329483eb037813d5cb688ebbb3f5a8aaa224f803f9e334576a7dd96d70ff3"
+  },
+  "execution_log": {
+    "path": "docs/repairs/evidence/gateway20-passive-index-sync-2026-12-11/positive-junit.log",
+    "sha256": "c6c782081b6ad5e4a13f5201c37b5a25cb3ef6b697c75bd87a159220e1c87b20"
+  },
+  "bound_executed_input_count": 42,
+  "not_run": [
+    "Android compilation and Hilt construction: existing 8960 MiB admission gate unavailable",
+    "Android framework sensors, WorkManager scheduling and process survival",
+    "Compose repository-status rendering and live Android/Gateway HTTP integration",
+    "Encrypted Android persistence and device restart durability",
+    "GatewayGraphRepositoryTest.optionalResourceDeferralRejectsTheTransferBeforeAnyHttpRequest",
+    "GatewayGraphRepositoryTest.activeSavedIndexCannotForgeLocalPhoneSynchronizationConditions",
+    "GatewayGraphRepositoryTest.completedSavedIndexCannotForgeLocalPhoneSynchronizationConditions",
+    "GatewayGraphRepositoryTest.cancelledSynchronizationObservesTheVerifiedMirrorWithoutPromotingTheTargetOrAcceptingTheRemoteIndex",
+    "GatewayGraphRepositoryTest.selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor",
+    "GatewayGraphPrivacyDispatchTest (updated constructor; Android/Ktor privacy route suite not executed here)"
+  ],
+  "policy": "Exactly 13 policy and 13 portable caller-route methods are enrolled once. Independent replay corroborates the same cases; negative controls do not add positive cases. Unrun application source hashes are checked but excluded from positive input bindings. All peer evidence and other requirement rows are preserved; no status is promoted.",
+  "applied": true
+}

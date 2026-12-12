@@ -98,7 +98,7 @@ object BenchmarkScoreboard {
     fun fromRun(run: BenchmarkRun): ScoreboardSubmission? {
         if (!run.finished || run.canceled || run.stoppedReason != null || benchmarkScoreboardIneligibility(run) != null) return null
         val delegation = run.mode == BenchmarkMode.DELEGATION
-        if (!delegation && run.suiteVersion !in setOf(8, 9, BenchmarkSuiteRegistry.VERSION)) return null
+        if (!delegation && run.suiteVersion !in setOf(8, 9, 16, 17, 18, BenchmarkSuiteRegistry.VERSION)) return null
         val worker = run.samples.mapNotNull { it.delegation }.firstOrNull()
         if ((!delegation && run.local) || (delegation && worker == null)) return null
         val plan = if (delegation) run.delegationPlan ?: return null else run.mode
@@ -155,12 +155,29 @@ object BenchmarkScoreboard {
         val delegation = data.kind == ScoreboardKind.DELEGATION
         if (data.schemaVersion >= 2 && (data.effectiveConfigHash?.matches(Regex("[a-f0-9]{64}")) != true || data.comparisonContextHash?.matches(Regex("[a-f0-9]{64}")) != true || (data.measurementVersion ?: 0) !in 1..100 || (data.scoringVersion ?: 0) !in 1..100)) return null
         if (listOfNotNull(data.backend, data.accelerator, data.loadRegime, data.cacheRegime).any { !it.matches(Regex("[A-Za-z0-9 _./-]{1,80}")) } || data.capabilityManifest.any { it !in setOf("text", "structured", "reasoning", "tools", "images") }) return null
-        if (if (delegation) data.suiteVersion != 1 else data.suiteVersion !in setOf(6, 7, 8, 9, BenchmarkSuiteRegistry.VERSION)) return null
+        if (if (delegation) data.suiteVersion != 1 else data.suiteVersion !in setOf(6, 7, 8, 9, 16, 17, 18, BenchmarkSuiteRegistry.VERSION)) return null
         if (delegation && (data.primaryProvider !in providers + "LITERT_LM" || data.reviewerProvider !in providers + "LITERT_LM" || !validModel(data.primaryModel) || !validModel(data.reviewerModel))) return null
         if (!delegation && listOf(data.primaryProvider, data.primaryModel, data.reviewerProvider, data.reviewerModel).any { it != null }) return null
         if (delegation && data.model.equals(data.reviewerModel, ignoreCase = true)) return null
         if (data.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) return null
-        if (data.schemaVersion >= 3 && (data.executionPolicy != BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 || data.fixtureSetVersion != BenchmarkIntelligenceFixtures.VERSION || data.fixtureRotationSeed == null || data.fixtureRotationSeed < 0)) return null
+        if (data.schemaVersion >= 3 &&
+            (
+                data.executionPolicy != BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 ||
+                    data.fixtureSetVersion != (
+                        if (data.suiteVersion >= 19) {
+                            BenchmarkAnswerContract.VERSION
+                        } else if (data.suiteVersion >= 17) {
+                            BenchmarkAnswerContract.LEGACY_VERSION
+                        } else {
+                            BenchmarkIntelligenceFixtures.VERSION
+                        }
+                        ) ||
+                    data.fixtureRotationSeed == null ||
+                    data.fixtureRotationSeed < 0
+                )
+        ) {
+            return null
+        }
         if (!delegation && data.suiteVersion >= 10 && data.schemaVersion < 3) return null
         val manifest = manifest(data.kind, data.plan, data.suiteVersion, data.fixtureRotationSeed ?: 0).associateBy { it.id }
         val domains = if (data.suiteVersion >= 10) this.domains + setOf("Multilingual", "Grounded reasoning") else this.domains
@@ -238,10 +255,18 @@ object BenchmarkScoreboard {
 }
 
 /** Imported historic submissions retain their original formula; new submissions need an explicit policy. */
-internal fun benchmarkScoreboardIneligibility(run: BenchmarkRun): String? = when {
-    run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "Saved-profile policy is a separate result domain; the portable scoreboard accepts capability policy only."
-    run.executionPolicy == null -> "Execution policy was not recorded; retained history is not silently promoted into the capability scoreboard."
-    benchmarkReadinessExclusion(run) != null -> "Finished positive readiness is required; a retained primary structured failure keeps compatibility fallback provisional."
-    run.mode != BenchmarkMode.DELEGATION && !benchmarkIntelligenceSummary(run).complete -> "Semantic intelligence is incomplete or ungraded; malformed output cannot be submitted as measured zero accuracy."
-    else -> null
+internal fun benchmarkScoreboardIneligibility(run: BenchmarkRun): String? {
+    val readinessExclusion = benchmarkReadinessExclusion(run)
+    return when {
+        run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "Saved-profile policy is a separate result domain; the portable scoreboard accepts capability policy only."
+        run.executionPolicy == null -> "Execution policy was not recorded; retained history is not silently promoted into the capability scoreboard."
+        readinessExclusion != null -> when (readinessExclusion) {
+            "QUICK_RETEST_REQUIRES_FULL_QUALIFICATION" -> "Quick Retest is provisional; run full qualification before submitting to the portable scoreboard."
+            "PRIMARY_STRUCTURED_FAILURE_RETAINED" -> "Primary structured failure is retained; compatibility fallback does not qualify for the portable scoreboard."
+            "FINISHED_POSITIVE_READINESS_NOT_RECORDED" -> "Finished positive readiness is not recorded; complete readiness qualification before submitting."
+            else -> "Readiness qualification blocked: $readinessExclusion."
+        }
+        run.mode != BenchmarkMode.DELEGATION && !benchmarkIntelligenceSummary(run).complete -> "Semantic intelligence is incomplete or ungraded; malformed output cannot be submitted as measured zero accuracy."
+        else -> null
+    }
 }

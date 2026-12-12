@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from contextlib import contextmanager
 import re
 import sqlite3
 import tempfile
@@ -38,6 +39,13 @@ OPAQUE = re.compile(r'(?:[a-f0-9]{32,64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]
 from .diagnostic_schema import ENUMS, NUMBER_ATTRIBUTES, DIGEST_ATTRIBUTES, BOOL_ATTRIBUTES, ENUM_ATTRIBUTES, SCHEMA_DIGEST
 
 LOSS_REASONS = {'OFFLINE_EVICTED', 'QUEUE_FULL', 'RECORD_REJECTED', 'STORAGE_UNAVAILABLE', 'CAPTURE_INTERRUPTED'}
+
+
+def write_zip_manifest(archive, manifest):
+    encoder = json.JSONEncoder(ensure_ascii=True, separators=(',', ':'), sort_keys=True)
+    with archive.open('manifest.json', 'w') as member, io.BufferedWriter(member, 64 * 1024) as stream:
+        for part in encoder.iterencode(manifest):
+            stream.write(part.encode('ascii'))
 
 
 def encoded(value):
@@ -433,20 +441,88 @@ class DiagnosticSessionJournal:
                 'gaps': source['gaps'] if full else source['gaps'][-16:],
                 'gap_ranges_count': len(source['gaps']), 'gap_ranges_truncated': not full and len(source['gaps']) > 16}
 
+    @staticmethod
+    def _export_row(row):
+        # A damaged persisted row must not abort the remaining protected export
+        # or introduce unchecked server-owned metadata into the public payload.
+        try:
+            payload = row['payload']
+            if not isinstance(payload, bytes) or len(payload) >= MAX_EVENT_BYTES:
+                return None
+            event = json.loads(payload)
+            if (identity(event) != (row['origin'], row['boot'], row['sequence'], row['event_id'])
+                    or row['kind'] not in ('android', 'gateway') or event.get('owner') != row['kind']
+                    or not integer(event.get('gateway_ingest_sequence'), 1)
+                    or event['gateway_ingest_sequence'] != row['cursor']
+                    or not integer(event.get('observed_at_utc'))):
+                return None
+            item = sanitize_event(event, imported=row['kind'] == 'android')
+            if item is not None:
+                item.update(gateway_ingest_sequence=row['cursor'], observed_at_utc=event['observed_at_utc'])
+            return item
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            return None
+
+    @staticmethod
+    def _read_sources(db, owner, session):
+        # Watermarks are public metadata too; a damaged row must not expose
+        # arbitrary text or allocate an unbounded JSON payload.
+        rows = db.execute(
+            'SELECT origin,boot,kind,accounted,highest_received,received_count,lost_count,updated,'
+            'substr(CAST(ranges AS BLOB),1,65537) AS ranges,'
+            'substr(CAST(gaps AS BLOB),1,65537) AS gaps FROM origins '
+            'WHERE owner=? AND session=? ORDER BY origin,boot LIMIT ?',
+            (owner, session, MAX_SOURCES + 1))
+        sources = []
+        for row in rows:
+            source = dict(row)
+            if (len(sources) >= MAX_SOURCES
+                    or not all(isinstance(source[key], str) and HEX32.fullmatch(source[key]) for key in ('origin', 'boot'))
+                    or source['kind'] not in ('android', 'gateway')
+                    or not all(integer(source[key]) for key in ('accounted', 'highest_received', 'received_count', 'lost_count', 'updated'))):
+                raise ValueError('Invalid persisted diagnostic source')
+            for key in ('ranges', 'gaps'):
+                raw = source[key]
+                if not isinstance(raw, bytes) or len(raw) > 65536:
+                    raise ValueError('Invalid persisted diagnostic watermark size')
+                try:
+                    value = json.loads(raw)
+                except (ValueError, RecursionError) as exc:
+                    raise ValueError('Invalid persisted diagnostic watermark') from exc
+                if not isinstance(value, list) or len(value) > MAX_RANGES:
+                    raise ValueError('Invalid persisted diagnostic watermark')
+                source[key] = value
+            if not all(isinstance(pair, list) and len(pair) == 2 and integer(pair[0], 1)
+                       and integer(pair[1], pair[0]) for pair in source['ranges']):
+                raise ValueError('Invalid persisted diagnostic range')
+            if not all(isinstance(gap, dict) and set(gap) == {'first', 'last', 'reason'}
+                       and integer(gap['first'], 1) and integer(gap['last'], gap['first'])
+                       and isinstance(gap['reason'], str) and gap['reason'] in LOSS_REASONS
+                       for gap in source['gaps']):
+                raise ValueError('Invalid persisted diagnostic gap')
+            sources.append(source)
+        return sources
+
+    @contextmanager
     def _snapshot(self, principal, session):
         owner = self.owner_key(principal)
         with self.lock:
             try:
                 db = self._connection()
                 capture = self._capture(db, owner, session, None, False)
-                # All mutations share this lock; these three reads describe the same commit.
-                events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE owner=? AND session=? ORDER BY cursor', (owner, session))]
-                sources = []
-                for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=? ORDER BY origin,boot', (owner, session)):
-                    source = dict(row)
-                    source['ranges'], source['gaps'] = json.loads(source['ranges']), json.loads(source['gaps'])
-                    sources.append(source)
-                return capture, events, sources
+                # The caller must consume this cursor before releasing the writer lock.
+                # Read at most the retention limit plus a corruption sentinel.
+                sources = self._read_sources(db, owner, session)
+                rows = db.execute(
+                    'SELECT e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                    'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                    'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                    'WHERE e.owner=? AND e.session=? ORDER BY e.cursor LIMIT ?',
+                    (MAX_EVENT_BYTES, owner, session, MAX_EVENTS + 1))
+                try:
+                    yield capture, rows, sources
+                finally:
+                    rows.close()
             except (OSError, sqlite3.Error, ValueError):
                 self.storage_error = 'DEBUG_STORAGE_UNAVAILABLE'
                 raise DiagnosticProtocolError(self.storage_error, 503) from None
@@ -472,25 +548,24 @@ class DiagnosticSessionJournal:
                 db.row_factory = sqlite3.Row
                 db.execute('BEGIN')
                 total = db.execute('SELECT COUNT(*) FROM events').fetchone()[0]
-            rows = db.execute('SELECT owner,session,cursor,substr(payload,1,?) AS payload FROM events ORDER BY rowid LIMIT ?',
-                              (MAX_EVENT_BYTES + 1, MAX_LOCAL_EXPORT_EVENTS))
+            rows = db.execute(
+                'SELECT e.owner,e.session,e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                'ORDER BY e.rowid LIMIT ?',
+                (MAX_EVENT_BYTES, MAX_LOCAL_EXPORT_EVENTS))
             captures = db.execute('SELECT owner,session,created,last_ingest,evicted,rejected,dropped FROM captures ORDER BY updated DESC LIMIT ?',
                                   (MAX_SESSIONS,)).fetchall()
             clean, rejected, exported = [], 0, 0
             capture_counts, source_windows, clock_domains = {}, {}, {}
             for row in rows:
-                try:
-                    raw = json.loads(row['payload'])
-                    event = sanitize_event(raw, imported=raw.get('owner') != 'gateway')
-                except (ValueError, TypeError, AttributeError, RecursionError):
-                    event = None
+                # Apply the same persisted identity and source checks as session export.
+                event = self._export_row(row)
                 if (event is None or not isinstance(row['owner'], str) or not HEX64.fullmatch(row['owner'])
-                        or not isinstance(row['session'], str) or not HEX32.fullmatch(row['session']) or not integer(row['cursor'])):
+                        or not isinstance(row['session'], str) or not HEX32.fullmatch(row['session']) or not integer(row['cursor'], 1)):
                     rejected += 1
                     continue
-                event.update(session_id=row['session'], principal_digest=row['owner'], gateway_ingest_sequence=row['cursor'])
-                if integer(raw.get('observed_at_utc')):
-                    event['observed_at_utc'] = raw['observed_at_utc']
+                event.update(session_id=row['session'], principal_digest=row['owner'])
                 exported += 1
                 key = row['owner'], row['session']
                 capture_counts[key] = capture_counts.get(key, 0) + 1
@@ -585,23 +660,32 @@ class DiagnosticSessionJournal:
                 if after > capture['last_ingest']:
                     raise DiagnosticProtocolError('DIAGNOSTIC_CURSOR_AHEAD', 409)
                 oldest = db.execute('SELECT MIN(cursor) FROM events WHERE owner=? AND session=?', (owner, session)).fetchone()[0] or capture['last_ingest'] + 1
-                events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE owner=? AND session=? AND cursor>? AND origin!=? ORDER BY cursor LIMIT ?',
-                                                                  (owner, session, after, exclude_origin or '', limit + 1))]
-                sources = []
-                for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=?', (owner, session)):
-                    source = dict(row)
-                    source['ranges'], source['gaps'] = json.loads(source['ranges']), json.loads(source['gaps'])
-                    sources.append(source)
+                # Read pages are a protected delivery path too. Bound each
+                # persisted payload and revalidate its authoritative identity.
+                rows = db.execute(
+                    'SELECT e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                    'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                    'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                    'WHERE e.owner=? AND e.session=? AND e.cursor>? AND e.origin!=? ORDER BY e.cursor LIMIT ?',
+                    (MAX_EVENT_BYTES, owner, session, after, exclude_origin or '', limit + 1))
+                events = [self._export_row(row) for row in rows]
+                sources = self._read_sources(db, owner, session)
             except (OSError, sqlite3.Error, ValueError):
                 self.storage_error = 'DEBUG_STORAGE_UNAVAILABLE'
                 raise DiagnosticProtocolError(self.storage_error, 503) from None
         selected, size, next_cursor = [], 0, after
         for event in events:
+            if len(selected) >= limit:
+                break
+            if event is None:
+                # Deliver an already verified prefix, but never acknowledge
+                # an unreadable row or skip it by advancing the cursor.
+                if selected:
+                    break
+                raise DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503)
             cursor = event['gateway_ingest_sequence']
-            if cursor <= after:
-                continue
             row_size = len((encoded(event) + '\n').encode())
-            if len(selected) >= limit or size + row_size > 48 * 1024:
+            if size + row_size > 48 * 1024:
                 break
             selected.append(event)
             size += row_size
@@ -616,60 +700,100 @@ class DiagnosticSessionJournal:
                 'watermarks': [self._watermark(source) for source in sources], 'evicted_count': capture['evicted'],
                 'clock_ordering': 'origin_sequence_and_causal_trace_only', 'clock_uncertainty_ms': None}
 
-    def export(self, principal, session, versions=None, support_inventory=None):
-        capture, events, sources = self._snapshot(principal, session)
-        # Re-project even persisted values. Never export database edits as arbitrary text.
-        clean = []
-        for event in events:
-            item = sanitize_event(event, imported=event.get('owner') != 'gateway')
-            if item is not None:
-                item.update(gateway_ingest_sequence=event['gateway_ingest_sequence'], observed_at_utc=event['observed_at_utc'])
-                clean.append(item)
-        data = ''.join(encoded(item) + '\n' for item in clean).encode('utf-8')
-        now = int(self.now() * 1000)
-        coverage = []
-        for source in sources:
-            retained = [item for item in clean if item['origin_device_pseudonym'] == source['origin'] and item['origin_boot_id'] == source['boot']]
-            coverage.append(dict(self._watermark(source, full=True), retained_count=len(retained),
-                                 first_retained_sequence=min((x['origin_sequence'] for x in retained), default=None),
-                                 last_retained_sequence=max((x['origin_sequence'] for x in retained), default=None),
-                                 state='observed_recently' if now - source['updated'] <= 30000 else 'disconnected_or_idle',
-                                 last_observed_at_utc=source['updated']))
-        owners = {event.get('owner') for event in clean}
-        missing = [owner for owner in ('android', 'gateway') if owner not in owners]
-        incidents = {}
-        for event in clean:
-            if event['severity'] not in {'warning', 'error', 'critical'}:
-                continue
-            cause = event.get('incident_id') or event.get('operation_id') or event.get('request_id') or event.get('trace_id') or event['event_id']
-            incident = hashlib.sha256(cause.encode()).hexdigest()
-            group = incidents.setdefault(incident, {'incident_id': incident, 'error_codes': [], 'occurrences': 0, 'event_ids': [], 'cause_status': 'unknown' if event['error_code'] == 'UNKNOWN_CAUSE' else 'reported_code'})
-            if event['error_code'] not in group['error_codes']:
-                group['error_codes'].append(event['error_code'])
-            group['occurrences'] += 1
-            if len(group['event_ids']) < 16:
-                group['event_ids'].append(event['event_id'])
-            group['references_truncated'] = group['occurrences'] > len(group['event_ids'])
-        manifest = {'schema_version': 2, 'redaction_version': 1, 'snapshot_id': uuid.uuid4().hex, 'session_id': session,
-                    'captured_at_utc': now, 'capture_started_at_utc': capture['created'], 'utc_timestamp_unit': 'unix_milliseconds',
-                    'event_limit': MAX_EVENTS, 'event_byte_limit': MAX_EVENT_BYTES, 'retained_count': len(clean),
-                    'evicted_count': capture['evicted'], 'rejected_count': capture['rejected'],
-                    'dropped_count': sum(source['lost_count'] for source in sources), 'export_rejected_count': len(events) - len(clean),
-                    'last_ingest_sequence': capture['last_ingest'], 'sources': coverage, 'missing_sources': missing,
-                    'vendor_log_available': False, 'source_versions': versions or {}, 'schema_digest': SCHEMA_DIGEST,
-                    'job_inventory': support_inventory or {'availability': 'not_requested', 'complete': False, 'jobs': []},
-                    'source_availability': {owner: ('retained_evidence' if owner in owners else 'not_observed') for owner in ('android', 'gateway')},
-                    'time_window': {'first_occurred_at_utc': min((x['occurred_at_utc'] for x in clean), default=None),
-                                    'last_occurred_at_utc': max((x['occurred_at_utc'] for x in clean), default=None)},
-                    'clock_ordering': 'origin_sequence_and_causal_trace_only', 'clock_uncertainty_ms': None,
-                    'capture_policy': 'allowlisted_metadata_only; private_sessions_excluded; full_job_evidence_separate',
-                    'files': [{'path': 'events.jsonl', 'records': len(clean), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}],
-                    'incident_count': len(incidents), 'operation_count': len({x['operation_id'] for x in clean if x.get('operation_id')}),
-                    'confirmed_defect_count': None, 'incidents': list(incidents.values()),
-                    'complete': not missing and not capture['evicted'] and not capture['rejected'] and not any(s['lost_count'] for s in sources)
-                                and all(source['state'] == 'observed_recently' for source in coverage)}
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('events.jsonl', data)
-            archive.writestr('manifest.json', encoded(manifest).encode())
-        return output.getvalue()
+    def export(self, principal, session, versions=None, support_inventory=None, *, output=None):
+        try:
+            if output is not None:
+                return self._export(principal, session, versions, support_inventory, output)
+            with io.BytesIO() as buffer:
+                self._export(principal, session, versions, support_inventory, buffer)
+                return buffer.getvalue()
+        except OSError:
+            # Temporary-file creation, compression and cleanup can fail outside
+            # the database snapshot. Never leak a host path or send a partial ZIP.
+            raise DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503) from None
+
+    def _export(self, principal, session, versions, support_inventory, output):
+        # Spool only authorized, re-projected JSONL. Keep no whole-session event
+        # list or uncompressed JSONL byte array in memory. Compression occurs
+        # after the consistent snapshot releases the writer lock.
+        with tempfile.TemporaryFile() as data:
+            digest, byte_count, total, retained_count = hashlib.sha256(), 0, 0, 0
+            retained_by_source, owners, operations, incidents = {}, set(), set(), {}
+            first_occurred, last_occurred = None, None
+            with self._snapshot(principal, session) as (capture, rows, sources):
+                for row in rows:
+                    total += 1
+                    if total > MAX_EVENTS:
+                        raise ValueError('Invalid persisted diagnostic retention count')
+                    event = self._export_row(row)
+                    if event is None:
+                        continue
+                    record = (encoded(event) + '\n').encode('utf-8')
+                    data.write(record)
+                    digest.update(record)
+                    byte_count += len(record)
+                    retained_count += 1
+                    key = event['origin_device_pseudonym'], event['origin_boot_id']
+                    seq = event['origin_sequence']
+                    stats = retained_by_source.setdefault(key, [0, seq, seq])
+                    stats[0] += 1
+                    stats[1], stats[2] = min(stats[1], seq), max(stats[2], seq)
+                    owners.add(event['owner'])
+                    if event.get('operation_id'):
+                        operations.add(event['operation_id'])
+                    occurred = event['occurred_at_utc']
+                    first_occurred = occurred if first_occurred is None else min(first_occurred, occurred)
+                    last_occurred = occurred if last_occurred is None else max(last_occurred, occurred)
+                    if event['severity'] not in {'warning', 'error', 'critical'}:
+                        continue
+                    kind = next(field for field in ('incident_id', 'operation_id', 'request_id', 'trace_id', 'event_id')
+                                if event.get(field))
+                    incident = hashlib.sha256((kind + ':' + event[kind]).encode()).hexdigest()
+                    group = incidents.setdefault(incident, {'incident_id': incident, 'correlation_field': kind,
+                                                            'error_codes': [], 'occurrences': 0, 'unknown_cause_count': 0,
+                                                            'event_ids': []})
+                    if event['error_code'] in {'NONE', 'UNKNOWN_CAUSE'}:
+                        group['unknown_cause_count'] += 1
+                    if event['error_code'] not in group['error_codes']:
+                        group['error_codes'].append(event['error_code'])
+                    group['occurrences'] += 1
+                    if len(group['event_ids']) < 16:
+                        group['event_ids'].append(event['event_id'])
+                    group['references_truncated'] = group['occurrences'] > len(group['event_ids'])
+            for group in incidents.values():
+                unknown = group['unknown_cause_count']
+                group['cause_status'] = ('reported_code' if unknown == 0 else
+                                         'unknown' if unknown == group['occurrences'] else 'mixed')
+            now = int(self.now() * 1000)
+            coverage = []
+            for source in sources:
+                count, first, last = retained_by_source.get((source['origin'], source['boot']), (0, None, None))
+                coverage.append(dict(self._watermark(source, full=True), retained_count=count,
+                                     first_retained_sequence=first, last_retained_sequence=last,
+                                     state='observed_recently' if now - source['updated'] <= 30000 else 'disconnected_or_idle',
+                                     last_observed_at_utc=source['updated']))
+            missing = [owner for owner in ('android', 'gateway') if owner not in owners]
+            manifest = {'schema_version': 2, 'redaction_version': 1, 'snapshot_id': uuid.uuid4().hex, 'session_id': session,
+                        'captured_at_utc': now, 'capture_started_at_utc': capture['created'], 'utc_timestamp_unit': 'unix_milliseconds',
+                        'event_limit': MAX_EVENTS, 'event_byte_limit': MAX_EVENT_BYTES, 'retained_count': retained_count,
+                        'evicted_count': capture['evicted'], 'rejected_count': capture['rejected'],
+                        'dropped_count': sum(source['lost_count'] for source in sources), 'export_rejected_count': total - retained_count,
+                        'last_ingest_sequence': capture['last_ingest'], 'sources': coverage, 'missing_sources': missing,
+                        'vendor_log_available': False, 'source_versions': versions or {}, 'schema_digest': SCHEMA_DIGEST,
+                        'job_inventory': support_inventory or {'availability': 'not_requested', 'complete': False, 'jobs': []},
+                        'source_availability': {owner: ('retained_evidence' if owner in owners else 'not_observed') for owner in ('android', 'gateway')},
+                        'time_window': {'first_occurred_at_utc': first_occurred, 'last_occurred_at_utc': last_occurred},
+                        'clock_ordering': 'origin_sequence_and_causal_trace_only', 'clock_uncertainty_ms': None,
+                        'capture_policy': 'allowlisted_metadata_only; private_sessions_excluded; full_job_evidence_separate',
+                        'files': [{'path': 'events.jsonl', 'records': retained_count, 'bytes': byte_count, 'sha256': digest.hexdigest()}],
+                        'incident_count': len(incidents), 'operation_count': len(operations),
+                        'confirmed_defect_count': None, 'incident_key_version': 2, 'incidents': list(incidents.values()),
+                        'complete': not missing and not capture['evicted'] and not capture['rejected'] and not any(s['lost_count'] for s in sources)
+                                    and retained_count == total
+                                    and all(source['state'] == 'observed_recently' for source in coverage)}
+            data.seek(0)
+            with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                with archive.open('events.jsonl', 'w') as stream:
+                    while chunk := data.read(64 * 1024):
+                        stream.write(chunk)
+                write_zip_manifest(archive, manifest)

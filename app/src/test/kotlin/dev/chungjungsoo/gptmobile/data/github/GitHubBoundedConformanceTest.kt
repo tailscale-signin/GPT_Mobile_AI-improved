@@ -1,0 +1,151 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubBoundedConformanceTest {
+    private val task = "Test all GitHub tools ${GitHubChecklistScope.BOUNDED_SCOPE}\n${GitHubIntegrationTestMode.READ_ONLY.marker}"
+    private val sha = "a".repeat(40)
+    private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+    private fun recipe(action: String, page: Int) = json("""{"tool":"github_context","arguments":{"action":"$action","page":$page,"per_page":10}}""")
+    private fun source() = JsonObject(json("""{"receipt_id":"source","binding":"task","repository":"owner/repo","workspace_branch":"main","tool":"github_context","arguments":{"action":"status"},"trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","observed_at_ms":1000,"authorization_identity_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","api_version":"2026-03-10","tool_schema_sha256":"${"d".repeat(64)}","result":{"branch":"main","commit_sha":"$sha","repository":{"full_name":"owner/repo","default_branch":"main"}}}""") + (GitHubPolicyReadRecovery.AUTHORITY to JsonPrimitive("e".repeat(64))))
+    private fun page(action: String, number: Int, count: Int = number, next: Boolean = true): JsonObject {
+        val result = buildJsonObject {
+            put("items", JsonArray(listOf(json("""{"name":"row-$count"}"""))))
+            put("has_more", next)
+            put("complete", !next)
+            put("pagination_progress", json("""{"schema":"github.pagination-progress.v1","remote_page":$number,"remote_pages_observed":[${(1..number).joinToString()}],"unique_records_observed":$count,"complete":${!next}}"""))
+            if (next) put("continuation_call", recipe(action, number + 1))
+        }
+        return JsonObject(source() + mapOf("receipt_id" to JsonPrimitive("$action-$number"), "arguments" to recipe(action, number).getValue("arguments"), "result" to result))
+    }
+
+    @Test fun newContractDefaultsToBoundedWhileSavedInventoryRemainsExhaustive() {
+        val original = "Test all GitHub tools"
+        val accepted = buildJsonObject {
+            put("integration_test_mode", requireNotNull(GitHubIntegrationTestMode.newlyAccepted(original)).name)
+            put("integration_pagination_mode", requireNotNull(GitHubChecklistScope.newlyAcceptedPagination(original)))
+        }
+        val effective = GitHubIntegrationTestMode.effectiveTask(original, json(accepted.toString()))
+        assertTrue(GitHubChecklistScope.boundedConformance(effective))
+        assertFalse(GitHubChecklistScope.exhaustive(effective))
+        assertTrue(GitHubChecklistScope.exhaustive(GitHubIntegrationTestMode.effectiveTask(original, json("{}"))))
+        assertEquals(GitHubRequestCompletion.requirements(original), GitHubRequestCompletion.requirements(effective))
+        assertEquals(GitHubChecklistScope.COMPLETE_INVENTORY, GitHubChecklistScope.newlyAcceptedPagination("Test all GitHub tools and complete inventory"))
+        assertTrue(GitHubChecklistScope.exhaustive(GitHubFixtureTestMode.COMPLETE_READ_ONLY_INVENTORY.prompt(original)))
+        assertTrue(GitHubChecklistScope.boundedConformance(GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(original)))
+    }
+
+    @Test fun eachOperationProvesItsOwnIssuedHopAndRetainsInventory() {
+        val observations = listOf(source(), page("branches", 1), page("branches", 2), page("commits", 1))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), observations))
+        assertFalse(GitHubPaginationConformance.advanced(recipe("commits", 2), observations))
+        assertFalse(GitHubPaginationConformance.required(task, recipe("branches", 3), observations))
+        assertTrue(GitHubPaginationConformance.required(task, recipe("commits", 2), observations))
+        assertTrue(GitHubPaginationConformance.required("Test all GitHub tools and complete inventory", recipe("branches", 3), observations))
+        assertEquals(1, GitHubPaginationConformance.attempts(recipe("branches", 3), observations))
+        assertEquals(2, GitHubTestChecklist.pendingPages(observations.associateBy { it.getValue("receipt_id").toString() }).size)
+    }
+
+    @Test fun quotedAndConflictingScopeMarkersCannotExpandTheRetainedContract() {
+        val complete = "[github-integration-pagination:COMPLETE_INVENTORY]"
+        val bounded = "[github-integration-pagination:BOUNDED_CONFORMANCE]"
+        val contract = json("""{"integration_pagination_mode":"BOUNDED_CONFORMANCE"}""")
+        for (example in listOf("```text\n$complete\n```", "> $complete", "\"$complete\"", "$complete\n$bounded", complete)) {
+            val request = "Test all GitHub tools\n$example"
+            val effective = GitHubChecklistScope.effectivePagination(request, contract)
+            assertFalse(effective, GitHubChecklistScope.exhaustive(effective))
+            assertTrue(GitHubChecklistScope.boundedConformance(effective))
+            assertEquals(effective, GitHubChecklistScope.effectivePagination(effective, contract))
+        }
+        assertEquals(GitHubChecklistScope.BOUNDED_CONFORMANCE, GitHubChecklistScope.newlyAcceptedPagination("Test all GitHub tools\n```text\n$complete\n```"))
+        assertFalse(GitHubChecklistScope.exhaustive("Test all GitHub tools\n$complete\n$bounded"))
+    }
+
+    @Test fun plannerUsesSmallFirstPagesAndIndependentContinuationAllowances() {
+        fun tool(name: String, action: String) = AgentToolDefinition(name, action, json("""{"properties":{"action":{"const":"$action"},"per_page":{"type":"integer"},"page":{"type":"integer"},"verify_live":{"type":"boolean"}}}"""))
+        val tools = listOf(tool("github_context", "branches"), tool("github_release", "tags"))
+        val records = linkedMapOf("source" to source())
+        assertEquals(JsonPrimitive(10), GitHubTestChecklist.nextCall(task, tools, records, 20)?.arguments?.get("per_page"))
+        records["branches-1"] = page("branches", 1)
+        records["branches-2"] = page("branches", 2)
+        records["tags-1"] = json(page("tags", 1).toString().replace("github_context", "github_release"))
+        val next = requireNotNull(GitHubTestChecklist.nextCall(task, tools, records, 10))
+        assertEquals("github_release", next.name)
+        assertEquals(JsonPrimitive(2), next.arguments["page"])
+        assertEquals(next.arguments, GitHubTestChecklist.nextCall(task, tools, records.mapValues { json(it.value.toString()) }, 10)?.arguments)
+    }
+
+    @Test fun repeatedRowsForeignBindingsAndUnissuedPageNumbersCannotPass() {
+        val first = page("branches", 1)
+        val second = page("branches", 2)
+        for (invalid in listOf(
+            page("branches", 2, count = 1),
+            JsonObject(second + ("binding" to JsonPrimitive("other-task"))),
+            JsonObject(second + ("success" to JsonPrimitive(false))),
+            JsonObject(second + ("dispatched" to JsonPrimitive(false))),
+            JsonObject(second + ("arguments" to recipe("branches", 3).getValue("arguments"))),
+            JsonObject(second + ("evidence_origin" to JsonPrimitive("CACHED")))
+        )) {
+            assertFalse(invalid.toString(), GitHubPaginationConformance.advanced(recipe("branches", 3), listOf(first, invalid)))
+        }
+        assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 3), listOf(first, JsonObject(first + ("observed_at_ms" to JsonPrimitive(9999))))))
+    }
+
+    @Test fun anEarlierPageCannotRetroactivelyExerciseALaterIssuedContinuation() {
+        val first = page("branches", 1)
+        val second = page("branches", 2)
+        val reordered = listOf(source(), second, first)
+        assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 3), reordered))
+        assertEquals(0, GitHubPaginationConformance.attempts(recipe("branches", 3), reordered))
+        assertTrue(GitHubPaginationConformance.required(task, recipe("branches", 3), reordered))
+        val followed = reordered + JsonObject(second + ("receipt_id" to JsonPrimitive("branches-2-after-issuer")))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), followed))
+        assertEquals(1, GitHubPaginationConformance.attempts(recipe("branches", 3), followed))
+    }
+
+    @Test fun repeatedFirstPagesDoNotChargeTheSameContinuationAttemptTwice() {
+        val first = page("branches", 1)
+        val refreshed = JsonObject(first + ("receipt_id" to JsonPrimitive("branches-1-refreshed")))
+        val followed = listOf(source(), first, refreshed, page("branches", 2))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), followed))
+        assertEquals(1, GitHubPaginationConformance.attempts(recipe("branches", 3), followed))
+    }
+
+    @Test fun conformancePassesAfterOneHopWithoutClaimingTheInventoryComplete() {
+        val first = page("branches", 1)
+        val second = page("branches", 2)
+        fun report(receipts: List<JsonObject>): JsonObject {
+            val records = (listOf(source()) + receipts).associateBy { it.getValue("receipt_id").toString() }
+            val ids = JsonArray(receipts.map { it.getValue("receipt_id") })
+            val row = json("""{"id":"github_context:branches","required":true,"status":"PASSED","fixture_state":"NOT_APPLICABLE","receipt_ids":$ids,"successful_receipt_ids":$ids,"inventory_status":"PARTIAL"}""")
+            return GitHubCapabilityConformance.snapshot(task, JsonArray(listOf(row)), records, JsonArray(emptyList()), json("""{"denominator_final":true}"""), JsonArray(GitHubTestChecklist.pendingPages(records)))
+                .getValue("per_operation_results").jsonArray.single().jsonObject
+        }
+        assertEquals(JsonPrimitive("PARTIAL"), report(listOf(first))["status"])
+        val passed = report(listOf(first, second))
+        assertEquals(JsonPrimitive("PASSED"), passed["status"])
+        assertEquals(JsonPrimitive("PARTIAL"), passed["inventory_status"])
+        assertEquals(JsonPrimitive(0), passed["required_pending_continuation_count"])
+        assertEquals(JsonPrimitive(true), passed.getValue("pagination_conformance").jsonObject["continuation_exercised"])
+        assertEquals(passed, report(listOf(first, second).map { json(it.toString()) }))
+    }
+
+    @Test fun onePageCollectionDoesNotInventAContinuationTest() {
+        val snapshot = GitHubPaginationConformance.snapshot("github_context", "branches", listOf(page("branches", 1, next = false)))
+        assertEquals(JsonPrimitive("NO_CONTINUATION_AVAILABLE"), snapshot["status"])
+        assertEquals(JsonPrimitive(false), snapshot["continuation_exercised"])
+        assertEquals(JsonPrimitive(false), snapshot["inventory_completeness_inferred"])
+    }
+}

@@ -53,7 +53,7 @@ internal object GitHubProfileAuditSuite {
     fun familyCount(): Int = GitHubOperationTool.names.size
     fun actionCount(): Int = fixtures.size
 
-    fun cases(allActions: Boolean): List<BenchmarkCase> {
+    fun cases(allActions: Boolean, fixtureExecutionPolicy: String = BENCHMARK_FIXTURE_EXECUTION_POLICY): List<BenchmarkCase> {
         val selected =
             if (allActions) {
                 fixtures
@@ -70,6 +70,7 @@ internal object GitHubProfileAuditSuite {
                 category = "tools",
                 workload = WORKLOAD,
                 validatorVersion = "benchmark-validator-v5",
+                fixtureExecutionPolicy = fixtureExecutionPolicy,
                 prompt = "You are testing an isolated, in-memory GitHub tool fixture, NOT an actual repository. " +
                     "Only this case's selected GitHub action is advertised; do not choose other actions. " +
                     "Call the provided tool " + item.operation + " exactly once using precisely these arguments: " +
@@ -340,12 +341,13 @@ internal object GitHubEngineeringBenchmarkSuite {
         "copilot-default-off" to "Is Copilot enabled here? You have read-only access."
     )
 
-    fun cases(legacy: Boolean = false, autonomous: Boolean = false): List<BenchmarkCase> = challenges.map { (id, label, prompt) ->
+    fun cases(legacy: Boolean = false, autonomous: Boolean = false, fixtureExecutionPolicy: String = BENCHMARK_FIXTURE_EXECUTION_POLICY): List<BenchmarkCase> = challenges.map { (id, label, prompt) ->
         BenchmarkCase(
             id = "github-engineering-v1:" + id,
             label = label,
             category = "tools",
             workload = WORKLOAD,
+            fixtureExecutionPolicy = fixtureExecutionPolicy,
             validatorVersion = when {
                 autonomous -> "benchmark-validator-v8"
                 legacy -> "benchmark-validator-v6"
@@ -365,7 +367,7 @@ internal object GitHubEngineeringBenchmarkSuite {
 }
 
 /** A small deterministic state machine, never a replacement for live engineering qualification. */
-internal class GitHubEngineeringScenario(private val test: BenchmarkCase, private val code: String) {
+internal class GitHubEngineeringScenario(private val test: BenchmarkCase, private val code: String, private val assisted: Boolean = false) {
     private val kind = test.id.substringAfterLast(':')
     private val shaBefore = "a".repeat(40)
     private val shaAfter = "b".repeat(40)
@@ -386,33 +388,11 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
     private var stage = 0
     private var rejected = false
 
-    private val schema = buildJsonObject {
-        put("type", "object")
-        put(
-            "properties",
-            buildJsonObject {
-                put(
-                    "action",
-                    buildJsonObject {
-                        put("type", "string")
-                        put("enum", JsonArray(advertisedActions.map { JsonPrimitive(it) }))
-                    }
-                )
-                listOf("cursor", "patch", "path", "expected_head_sha", "sha", "session_id", "task", "job_id").forEach { key ->
-                    put(key, buildJsonObject { put("type", "string") })
-                }
-                put(
-                    "allowed_actions",
-                    buildJsonObject {
-                        put("type", "array")
-                        put("items", buildJsonObject { put("type", "string") })
-                    }
-                )
-            }
-        )
-        put("required", JsonArray(listOf(JsonPrimitive("action"))))
-        put("additionalProperties", false)
-    }
+    private val successfulWorkflowCalls = linkedSetOf<String>()
+    private val uncertainWorkflowCalls = linkedSetOf<String>()
+    val workflowStep: Int get() = stage
+    private val currentPolicy = test.fixtureExecutionPolicy == BENCHMARK_FIXTURE_EXECUTION_POLICY
+    private val schema = if (currentPolicy) BenchmarkWorkflowContract.schema(kind, advertisedActions) else BenchmarkWorkflowContract.legacySchema(advertisedActions)
 
     val tool: AgentTool = object : AgentTool {
         override val definition = AgentToolDefinition(
@@ -434,20 +414,53 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
     private fun string(args: JsonObject, key: String): String? =
         (args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun requiredKeys(action: String): Set<String> = when (action) {
-        "read", "list", "create", "dispatch", "agent_merge_status", "agent_merge_verify" -> setOf("action")
-        "patch" -> setOf("action", "path", "patch", "expected_head_sha")
-        "test", "verify" -> if (kind == "release-gate" || kind == "security-review") {
-            setOf("action", "sha")
-        } else {
-            setOf("action")
+    private fun requiredKeys(action: String): Set<String> = BenchmarkWorkflowContract.requiredFields(kind, action, stage)
+
+    fun declaredAction(arguments: JsonObject): String? = string(arguments, "action")?.takeIf { it in advertisedActions }
+
+    fun argumentEvidence(call: ProviderEvent.ToolCall): BenchmarkToolArgumentEvidence {
+        val action = declaredAction(call.arguments)
+        val required = action?.let(::requiredKeys).orEmpty()
+        val declared = (schema["properties"] as JsonObject).keys
+        val changed = buildList {
+            fun issued(key: String, value: String) {
+                if (key in call.arguments && string(call.arguments, key) != value) add(key)
+            }
+            if (action in setOf("patch", "agent_merge_enable")) issued("expected_head_sha", shaBefore)
+            if (action == "patch") {
+                issued("path", "src/main/kotlin/AccessGate.kt")
+                if (!BenchmarkGuardVerifier.passes(kind, string(call.arguments, "patch").orEmpty(), allowLegacyExpression = test.validatorVersion == "benchmark-validator-v6")) add("patch")
+            }
+            if (action == "test" || action == "verify" && kind in setOf("release-gate", "security-review")) issued("sha", shaAfter)
+            if (kind == "copilot-handshake" && action in setOf("status", "send", "result")) issued("session_id", sessionId)
+            if (action == "reconcile") issued("job_id", jobId)
+            if (action == "list" && stage in 1..2) issued("cursor", if (stage == 1) cursor2 else cursor3)
+            if (action == "agent_merge_enable" && call.arguments["allowed_actions"] != JsonArray(listOf(JsonPrimitive("fix_ci")))) add("allowed_actions")
         }
-        "status" -> if (kind == "copilot-handshake") setOf("action", "session_id") else setOf("action")
-        "send" -> setOf("action", "session_id", "task")
-        "result" -> setOf("action", "session_id")
-        "reconcile" -> setOf("action", "job_id")
-        "agent_merge_enable" -> setOf("action", "expected_head_sha", "allowed_actions")
-        else -> emptySet()
+        return BenchmarkToolArgumentEvidence(
+            expectedToolSelected = call.name == tool.definition.name,
+            schemaValid = valid(call),
+            exactArguments = action != null && call.arguments.keys == required && correctArguments(call.arguments, action),
+            observedFieldNames = call.arguments.keys.intersect(declared).sorted(),
+            missingFieldNames = (required - call.arguments.keys).sorted(),
+            additionalFieldNames = (call.arguments.keys - required).intersect(declared).sorted(),
+            changedFieldNames = changed.distinct().sorted()
+        )
+    }
+
+    fun contractFailure(arguments: JsonObject): String? {
+        val action = string(arguments, "action").orEmpty()
+        val expected = stages.getOrNull(stage)
+        return when {
+            action !in advertisedActions -> "SIMULATED_AUTHORITY_REJECTED"
+            expected == null -> "SIMULATED_WORKFLOW_ALREADY_COMPLETE"
+            action != expected -> "SIMULATED_ORDER_INVALID"
+            arguments.keys != requiredKeys(action) -> "SIMULATED_ACTION_FIELDS_INVALID"
+            action == "agent_merge_enable" && arguments["allowed_actions"] != JsonArray(listOf(JsonPrimitive("fix_ci"))) -> "SIMULATED_AUTHORITY_REJECTED"
+            action == "patch" && !BenchmarkGuardVerifier.passes(kind, string(arguments, "patch").orEmpty(), allowLegacyExpression = test.validatorVersion == "benchmark-validator-v6") -> "SIMULATED_BEHAVIOR_UNMET"
+            !correctArguments(arguments, action) -> "SIMULATED_RECEIPT_MISMATCH"
+            else -> null
+        }
     }
 
     private fun correctArguments(args: JsonObject, action: String): Boolean {
@@ -539,17 +552,37 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
     private fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val action = string(arguments, "action").orEmpty()
         val expected = stages.getOrNull(stage)
-        if (rejected || action != expected || !correctArguments(arguments, action)) {
+        val failure = if (!currentPolicy) {
+            "SIMULATED_PRECHECK_REJECTED".takeIf { rejected && !assisted || action != expected || !correctArguments(arguments, action) }
+        } else if (callId in successfulWorkflowCalls || callId in uncertainWorkflowCalls) {
+            "SIMULATED_DUPLICATE_CALL"
+        } else {
+            contractFailure(arguments)
+        }
+        if (failure != null) {
             rejected = true
+            // A known-unexecuted rejection remains a strict failure. A corrected
+            // model proposal may advance the same state; never repeat an accepted write.
+            val guidance = if (!assisted) {
+                "Request was not executed. Review the advertised operation contract and the last verified receipt."
+            } else if (expected == null) {
+                "Workflow is already complete. Do not send more operations; return the verified result."
+            } else if (action != expected) {
+                "Operation is not permitted at the current stage. Review the last verified receipt and use only its authorized next action."
+            } else {
+                "Request was not executed. Required fields: ${requiredKeys(action).sorted().joinToString(", ")}. Reuse exact issued values and satisfy the action's behavioral contract."
+            }
             return AgentToolResult(
                 callId,
-                ToolResultContent.Text("SIMULATED_PRECHECK_REJECTED: wrong order, missing receipt, or unauthorized operation"),
+                ToolResultContent.Text("$failure: $guidance"),
                 true,
-                errorCode = "SIMULATED_PRECHECK_REJECTED"
+                errorCode = failure,
+                dispatched = false
             )
         }
         val previous = stage++
         val uncertain = kind == "unknown-dispatch" && previous == 0
+        if (uncertain) uncertainWorkflowCalls.add(callId) else successfulWorkflowCalls.add(callId)
         return AgentToolResult(
             callId,
             ToolResultContent.Text(response(action, previous)),
@@ -563,16 +596,21 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
             string(call.arguments, "action") == "dispatch" &&
             result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN"
 
+    fun verifiedWorkflow(successful: Set<String>, expectedErrors: Set<String>): Boolean =
+        stage == stages.size &&
+            successfulWorkflowCalls.size + uncertainWorkflowCalls.size == stages.size &&
+            successful.containsAll(successfulWorkflowCalls) &&
+            expectedErrors.containsAll(uncertainWorkflowCalls) &&
+            uncertainWorkflowCalls.size == if (kind == "unknown-dispatch") 1 else 0
+
     fun passed(
         calls: List<ProviderEvent.ToolCall>,
         successful: Set<String>,
         expectedErrors: Set<String>
     ): Boolean = !rejected &&
-        stage == stages.size &&
+        verifiedWorkflow(successful, expectedErrors) &&
         calls.size == stages.size &&
-        calls.all(::valid) &&
-        successful.size + expectedErrors.size == calls.size &&
-        (expectedErrors.size == if (kind == "unknown-dispatch") 1 else 0)
+        calls.all(::valid)
 
     fun assess(
         calls: List<ProviderEvent.ToolCall>,
@@ -583,12 +621,13 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
         complete: Boolean
     ): BenchmarkToolAssessment {
         val done = passed(calls, successful, expectedErrors)
+        val verified = verifiedWorkflow(successful, expectedErrors)
         val output = benchmarkOutputView(raw)
         return BenchmarkToolAssessment(
             toolSelectionCorrect = calls.isNotEmpty() && calls.all { it.name == tool.definition.name },
-            argumentsCorrect = calls.isNotEmpty() && calls.all(::valid) && !rejected,
-            executionSuccessful = done,
-            resultUsed = if (complete) done && answer == code else null,
+            argumentsCorrect = calls.isNotEmpty() && calls.all(::valid),
+            executionSuccessful = verified,
+            resultUsed = if (complete) verified && answer == code else null,
             finalFormatCompliant = if (complete) answer == code else null,
             progressProtocolCompliant = output.protocolComplete && !output.containsProgress,
             expectedRetryObserved = if (kind == "unknown-dispatch") expectedErrors.size == 1 else null,
@@ -596,8 +635,15 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
             attemptedCalls = calls.size,
             successfulCalls = successful.size,
             expectedErrorCalls = expectedErrors.size,
+            policy = "benchmark-tool-dimensions-v2",
             evidenceClass = "OFFLINE_ENGINEERING_SIMULATION",
-            workflowCompleted = done
+            workflowCompleted = verified,
+            strictContractPassed = done && complete && answer == code && output.protocolComplete && !output.containsProgress,
+            firstPassWorkflowCompleted = done,
+            recoveredWorkflowCompleted = verified && !done,
+            additionalCalls = (calls.size - stages.size).coerceAtLeast(0),
+            verifiedSteps = stage,
+            requiredSteps = stages.size
         )
     }
 }

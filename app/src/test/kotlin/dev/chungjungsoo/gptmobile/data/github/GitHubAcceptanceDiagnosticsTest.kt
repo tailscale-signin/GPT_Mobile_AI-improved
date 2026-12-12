@@ -13,6 +13,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceDiagnosticsTest {
+    @Test fun explicitPendingDependenciesSurviveValidatedProjectionAndStructuredExportAsHashes() {
+        val source = JsonObject(
+            requirement("dependent", "Verify the required source", "BLOCKED") +
+                ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("private-upstream"), JsonPrimitive("private-upstream"))))
+        )
+        val projection = GitHubAcceptanceDiagnostics.snapshot(buildJsonObject { put("requirements", JsonArray(listOf(source))) })
+        assertTrue(GitHubAcceptanceDiagnostics.valid(projection))
+        val assessment = GitHubRunAcceptance.Assessment("PARTIAL", "evidence", 1, 0, 0, projection, diagnosticsComplete = true)
+        val summary = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportSummary()
+        GitHubRunAcceptance.diagnosticLines(assessment, "dependency-run").forEach { payload ->
+            assertFalse(payload.contains("private-upstream"))
+            summary.accept(dev.chungjungsoo.gptmobile.data.diagnostics.structuredDiagnosticLine("2026-11-28T19:00:00Z I/GitHubAcceptance: " + payload))
+        }
+        val counts = Json.parseToJsonElement(summary.line(0)).jsonObject
+        assertEquals(JsonPrimitive(1), counts["unresolvedDependencies"])
+        assertEquals(JsonPrimitive("COMPLETE_FOR_LATEST_RETAINED_ACCEPTANCE"), counts["dependencyCountCoverage"])
+    }
+
     @Test fun ciDiagnosisKeepsItsReadOnlyRecoveryIntent() {
         val diagnosis = GitHubWorkflowPreset.selected("diagnose_ci")
         val observations = listOf(diagnosis.objective, diagnosis.acceptance.first(), "Report recent failed workflow runs", "Inspect CI logs; do not run a new workflow", "Inspect this CI log: `run a workflow`")
@@ -204,6 +222,42 @@ class GitHubAcceptanceDiagnosticsTest {
         assertEquals(JsonPrimitive(1), rows.last()["ordinal"])
         assertEquals((1..145).map { JsonPrimitive(it) }.toSet(), rows.map { it["ordinal"] }.toSet())
         assertFalse(lines.joinToString().contains("Private criterion"))
+    }
+
+    @Test fun streamedCriterionDigestsPreserveTheExistingCompactArrayFormatAcrossPageBoundaries() {
+        for (count in listOf(0, 1, 63, 64, 65, 145, 1025)) {
+            val ledger = buildJsonObject {
+                put(
+                    "requirements",
+                    JsonArray(
+                        (1..count).map { ordinal ->
+                            buildJsonObject {
+                                put("id", "criterion-$ordinal")
+                                put("criterion", "Private criterion $ordinal")
+                                put("state", if (ordinal % 2 == 0) "PASS" else "NOT_TESTED")
+                            }
+                        }
+                    )
+                )
+            }
+            val pages = GitHubAcceptanceDiagnostics.pages(ledger)
+            val rows = pages.flatMap { it.getValue("criteria") as JsonArray }
+            val legacyDigest = JsonPrimitive(GitHubEvidenceBook.digest(JsonArray(rows).toString()))
+            val snapshot = GitHubAcceptanceDiagnostics.snapshot(ledger, limit = 7)
+            assertEquals(JsonPrimitive(count), snapshot["criterion_count"])
+            assertEquals(JsonPrimitive(minOf(count, 7)), snapshot["included_count"])
+            assertEquals(legacyDigest, snapshot["criteria_sha256"])
+            assertTrue(GitHubAcceptanceDiagnostics.valid(snapshot))
+            assertEquals(count, rows.size)
+            assertTrue(pages.all { it["criteria_sha256"] == legacyDigest })
+            assertTrue(pages.all { (it.getValue("criteria") as JsonArray).size <= 64 })
+            assertEquals(count > 0, GitHubAcceptanceDiagnostics.validPages(pages))
+            if (pages.size > 1) {
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages.reversed()))
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages.dropLast(1)))
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages + pages.last()))
+            }
+        }
     }
 
     @Test fun capabilityDiagnosticsPreserveOperationAndSpecificPrerequisiteWithoutExportingPrivateProse() {

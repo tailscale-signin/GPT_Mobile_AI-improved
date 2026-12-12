@@ -26,6 +26,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReportIncidentProjectionTest {
+    @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
+        val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)
+        assertEquals("TOOL_UNAVAILABLE", ToolReportDiagnostics.reportCode(call, result))
+        assertEquals("UNSUPPORTED_TOOL_SCHEMA", result.errorCode)
+        assertFalse(result.dispatched)
+        val fields = ToolReportDiagnostics.fields(call, result)
+        assertFalse(fields.toString().contains("private"))
+        assertFalse(fields.containsKey("http_status"))
+        assertFalse(fields.containsKey("requires_reconciliation"))
+        assertNull(ToolReportDiagnostics.reportCode(call, result.copy(errorCode = "UNSUPPORTED_TOOL_SCHEMA private schema")))
+    }
+
+    @Test fun searchCooldownProjectsToAReadinessFailureWithBackoffAndZeroDispatches() {
+        val call = event("""{"query":"private keywords"}""").copy(modelToolName = "web_search")
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Text("private provider details"),
+            true,
+            errorCode = "PROVIDER_COOLDOWN",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("schema", "gptmobile.search-operation.v1")
+                put("callId", call.callId)
+                put("errorCode", "PROVIDER_COOLDOWN")
+                put("phase", "SEARCH_AGGREGATION")
+                put("provider", "selected_search_engines")
+                put("state", "PRECHECK_REJECTED")
+                put("completedProviders", 0)
+                put("attemptCount", 3)
+                put("dispatchedAttemptCount", 0)
+                put("budgetRejectedAttemptCount", 0)
+            }
+        )
+        assertEquals("SOURCE_UNAVAILABLE", ToolReportDiagnostics.reportCode(call, result))
+        val fields = ToolReportDiagnostics.fields(call, result)
+        assertEquals(0, fields["search_dispatched_attempt_count"])
+        assertEquals(0, fields["search_budget_rejected_attempt_count"])
+        assertEquals("tool_precheck", fields["failed_stage"])
+        assertEquals("RETRY_AFTER_BACKOFF", fields["recovery_action"])
+        val context = IssueReportContext.fromFields("TOOL_RESULT", fields, 1_800_000_000_000)
+        assertEquals("tool_precheck", context.stage)
+        assertEquals("RETRY_AFTER_BACKOFF", context.recoveryAction)
+        assertFalse(fields.toString().contains("private"))
+        assertNull(ToolReportDiagnostics.reportCode(call.copy(callId = "other"), result))
+        assertNull(ToolReportDiagnostics.reportCode(call.copy(modelToolName = "read_url"), result))
+        assertFalse("recovery_action" in ToolReportDiagnostics.fields(call.copy(callId = "other"), result))
+    }
+
     @Test fun verificationReserveRefusalRetainsItsReasonAndRemainingAllowance() {
         val call = event("""{"view_cursor":"private cursor"}""").copy(modelToolName = "github_search")
         val result = AgentToolResult(
@@ -516,6 +565,88 @@ class ToolReportIncidentProjectionTest {
         assertFalse(snapshot.toString().contains("private"))
     }
 
+    @Test fun callBoundValidatorTypesRemainDistinctFromPersistedProposalTypes() {
+        val call = event("""{"names":["private-tool-name"]}""").copy(modelToolName = "discover_available_tools")
+        val schema = "a".repeat(64)
+        val receipt = buildJsonObject {
+            put("argument_validation_call_id", call.callId)
+            put("argument_validation_tool", call.modelToolName)
+            put("reason_code", "TOOL_ARGUMENT_SCHEMA_REJECTED")
+            put("tool_schema_hash", schema)
+            put("argument_validation_schema_fingerprint", schema)
+            put("unknown_field_hashes", JsonArray(listOf(JsonPrimitive("c".repeat(64)))))
+            put(
+                "argument_validation_types",
+                buildJsonObject {
+                    put("names", "string")
+                    put("page", "number")
+                    put("per_page", "private-invalid-type")
+                    put("private-field", "string")
+                }
+            )
+        }
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("private argument value"), true, errorCode = "INVALID_ARGUMENTS", dispatched = false, executionReceipt = receipt)
+        val snapshot = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", ToolReportDiagnostics.fields(call, result), 1_800_000_000_000))
+        assertEquals(JsonArray(listOf(JsonPrimitive("ARRAY"))), snapshot.values["argument_field_types"])
+        assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
+        assertEquals(JsonPrimitive("NUMBER"), snapshot.values["validator_page_type"])
+        assertEquals(JsonPrimitive(schema), snapshot.values["validator_schema_hash"])
+        val expectedValidatorHashes = listOf("names", "page", "private-field").map { field ->
+            JsonPrimitive(requireNotNull(IssueReportContext.identifierHash("validator-input-field", field)))
+        }
+        assertEquals(JsonArray(expectedValidatorHashes), snapshot.values["validator_argument_field_hashes"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("NUMBER"), JsonPrimitive("STRING"))), snapshot.values["validator_argument_field_types"])
+        assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_V2_FEATURE in snapshot.requiredServiceFeatures())
+        assertEquals(JsonArray(listOf(JsonPrimitive("c".repeat(64)))), snapshot.values["unknown_field_hashes"])
+        assertNull(snapshot.values["validator_per_page_type"])
+        assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE in snapshot.requiredServiceFeatures())
+        assertTrue(snapshot.isValid())
+        assertFalse(snapshot.copy(values = snapshot.values - "validator_schema_hash").isValid())
+        assertFalse(snapshot.values.toString().contains("private"))
+        for (invalid in listOf(
+            result.copy(dispatched = true),
+            result.copy(isError = false),
+            result.copy(callId = "other-result"),
+            result.copy(executionReceipt = JsonObject(receipt - "argument_validation_tool")),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_tool" to JsonPrimitive("other-tool")))),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_call_id" to JsonPrimitive("other-call")))),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_schema_fingerprint" to JsonPrimitive("b".repeat(64)))))
+        )) {
+            val fields = ToolReportDiagnostics.fields(call, invalid)
+            assertTrue(fields.keys.none { it in IssueReportIncidentCapsule.argumentValidatorTypeFields })
+            assertFalse("unknown_field_hashes" in fields)
+        }
+    }
+
+    @Test fun generalizedValidatorEvidenceRequiresSchemaAndRetainsBoundedPairs() {
+        val hashes = (1..16).map { it.toString(16).padStart(64, '0') }
+        val types = List(16) { "STRING" }
+        val fields = mapOf(
+            "diagnostic_area" to "TOOL",
+            "validator_schema_hash" to "a".repeat(64),
+            "validator_argument_field_hashes" to hashes,
+            "validator_argument_field_types" to types,
+            "validator_names_type" to "STRING"
+        )
+        fun capture(input: Map<String, Any?>) =
+            requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", input, 1_800_000_000_000))
+        val bound = capture(fields)
+        assertEquals(JsonArray(hashes.map(::JsonPrimitive)), bound.values["validator_argument_field_hashes"])
+        assertEquals(JsonArray(types.map(::JsonPrimitive)), bound.values["validator_argument_field_types"])
+        assertTrue(bound.isValid())
+        for (invalid in listOf(
+            fields - "validator_schema_hash",
+            fields - "validator_argument_field_types",
+            fields + ("validator_argument_field_types" to types.dropLast(1)),
+            fields + ("validator_argument_field_hashes" to List(16) { hashes.first() })
+        )) {
+            val snapshot = capture(invalid)
+            assertTrue(snapshot.values.keys.none { it in IssueReportIncidentCapsule.validatorArgumentPairFields })
+            assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
+            assertTrue(snapshot.isValid())
+        }
+    }
+
     @Test fun persistedCallAndTypedResolvedReceiptProvideSafeActionShapesWithoutPrivateValues() {
         val arguments = buildJsonObject {
             put("action", "create")
@@ -523,15 +654,14 @@ class ToolReportIncidentProjectionTest {
             put("private_field", "private-token")
         }
         val event = event(arguments.toString())
+        val resolved = buildJsonObject {
+            put("action", "create_issue")
+            put("title", "private-title")
+            put("body", buildJsonObject { put("private_field", "private-body") })
+        }
         val receipt = buildJsonObject {
-            put(
-                "resolved_arguments",
-                buildJsonObject {
-                    put("action", "create_issue")
-                    put("title", "private-title")
-                    put("body", "private-body")
-                }
-            )
+            put("resolved_arguments", dev.chungjungsoo.gptmobile.data.github.GitHubArgumentProvenance.sanitize(resolved))
+            put("resolved_argument_type_evidence", ToolReportDiagnostics.resolvedArgumentEvidence(event.callId, event.modelToolName, resolved))
             put("invalid_fields", JsonArray(listOf(JsonPrimitive("issue_number"), JsonPrimitive("private_field"))))
         }
         val result = AgentToolResult(event.callId, ToolResultContent.Text("private-result"), true, errorCode = "INVALID_ARGUMENTS", executionReceipt = receipt)
@@ -543,8 +673,42 @@ class ToolReportIncidentProjectionTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("STRING"))), snapshot.values["argument_field_types"])
         assertEquals(JsonArray(listOf(JsonPrimitive("issue_number"))), snapshot.values["validation_field_names"])
         assertTrue(snapshot.values["resolved_argument_shape_hash"] is JsonPrimitive)
+        assertEquals(JsonArray(listOf(JsonPrimitive("action"), JsonPrimitive("body"), JsonPrimitive("title"))), snapshot.values["resolved_argument_field_names"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("OBJECT"), JsonPrimitive("STRING"))), snapshot.values["resolved_argument_field_types"])
+        assertEquals(JsonPrimitive("[omitted]"), receipt["resolved_arguments"]?.jsonObject?.get("body"))
         assertFalse(IssueReport.json.encodeToString(IssueReportDiagnostics.serializer(), snapshot).contains("private"))
         assertEquals(receipt, result.executionReceipt)
+        val evidence = receipt.getValue("resolved_argument_type_evidence").jsonObject
+        for (invalid in listOf(
+            JsonObject(receipt - "resolved_argument_type_evidence"),
+            JsonObject(receipt + ("resolved_argument_type_evidence" to JsonObject(evidence + ("call_id" to JsonPrimitive("stale-call"))))),
+            JsonObject(receipt + ("resolved_argument_type_evidence" to JsonObject(evidence + ("model_tool_name" to JsonPrimitive("github_ci")))))
+        )) {
+            val rejected = ToolReportDiagnostics.fields(event, result.copy(executionReceipt = invalid))
+            assertTrue(rejected.keys.none { it.startsWith("resolved_argument_") })
+        }
+    }
+
+    @Test fun wireProjectionSurvivesRoutingAndRejectsSyntheticStaleAndMismatchedEvents() {
+        val schema = Json.parseToJsonElement("""{"type":"object","properties":{"body":{"type":"object"}}}""").jsonObject
+        val call = dev.chungjungsoo.gptmobile.data.agent.provider.toolCall("private-call", "wire_alias", """{"body":{"message":"private payload"}}""", schema = schema)
+            .single() as dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall
+        val routed = call.copy(name = "github_issue", arguments = buildJsonObject { put("action", "read") })
+        val event = event(routed.arguments.toString())
+        val fields = ToolReportDiagnostics.wireFields(event, routed.callId, routed)
+        assertEquals(JsonArray(listOf(JsonPrimitive("OBJECT"))), fields["provider_wire_field_types"])
+        assertEquals(JsonPrimitive(dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.schema(schema)), fields["provider_advertised_schema_hash"])
+        assertFalse(fields.toString().contains("private payload"))
+        val tagged = dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(call, schema, "TAGGED_TEXT").copy(name = routed.name, arguments = routed.arguments)
+        val taggedFields = ToolReportDiagnostics.wireFields(event, tagged.callId, tagged)
+        assertEquals(JsonPrimitive("TAGGED_TEXT"), taggedFields["provider_wire_format"])
+        assertFalse("provider_wire_field_types" in taggedFields)
+        assertFalse("provider_wire_shape_hash" in taggedFields)
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(wireEvidence = null)).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(name = "another")).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, "another", routed).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(wireEvidence = routed.wireEvidence!!.copy(schemaHash = "f".repeat(64)))).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(arguments = JsonObject(emptyMap()))).isEmpty())
     }
 
     @Test fun unknownActionAndMissingOrWrongCallDoNotInventSchemaEvidence() {
@@ -632,13 +796,23 @@ class ToolReportIncidentProjectionTest {
         assertFalse(report.toString().contains("private-upstream-response"))
         assertFalse(ToolReportDiagnostics.fields(event.copy(callId = "different-call"), result).containsKey("remote_pagination_reason"))
         assertFalse(ToolReportDiagnostics.fields(event, result.copy(executionReceipt = JsonObject(receipt + ("traversal_state" to JsonPrimitive("COMPLETE"))))).containsKey("remote_pagination_reason"))
-        for ((tool, action) in listOf("github_context_inspect__selected" to "commits", "github_context__selected" to "branches", "github_context_inspect__selected" to "checks", "github_pr_inspect__selected" to "list", "github_pr__selected" to "checks", "github_issue" to "list")) {
+        for ((tool, action) in listOf("github_context_inspect__selected" to "commits", "github_context__selected" to "branches", "github_context_inspect__selected" to "checks", "github_pr_inspect__selected" to "list", "github_pr__selected" to "checks", "github_issue" to "list", "github_release__selected" to "list", "github_release__selected" to "tags")) {
             val source = event.copy(modelToolName = tool, arguments = buildJsonObject { put("action", action) }.toString())
             val projected = ToolReportDiagnostics.fields(source, result)
             assertEquals(fields["remote_pagination_reason"], projected["remote_pagination_reason"])
             assertEquals(fields["remote_pagination_unique_records"], projected["remote_pagination_unique_records"])
+            val changedProgress = JsonObject(receipt.getValue("pagination_progress").jsonObject + ("upstream_changed_during_traversal" to JsonPrimitive(true)))
+            val changed = result.copy(executionReceipt = JsonObject(receipt + mapOf("traversal_state" to JsonPrimitive("SOURCE_CHANGED"), "pagination_progress" to changedProgress)))
+            val changedReport = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", ToolReportDiagnostics.fields(source, changed), 1_800_000_000_000))
+            assertEquals(JsonPrimitive("SOURCE_CHANGED"), changedReport.values["remote_pagination_reason"])
+            assertEquals(JsonPrimitive(true), changedReport.values["remote_pagination_changed"])
+            assertFalse(changedReport.toString().contains("never include this"))
+            val collecting = result.copy(isError = false, errorCode = null, executionReceipt = JsonObject(receipt + ("traversal_state" to JsonPrimitive("COLLECTING"))))
+            assertFalse(ToolReportDiagnostics.fields(source, collecting).containsKey("remote_pagination_reason"))
         }
         assertFalse(ToolReportDiagnostics.fields(event.copy(modelToolName = "github_issue"), result).containsKey("remote_pagination_reason"))
+        assertFalse(ToolReportDiagnostics.fields(event.copy(modelToolName = "github_release"), result).containsKey("remote_pagination_reason"))
+        assertNull(IssueReportIncidentCapsule.validValue("remote_pagination_reason", JsonPrimitive("private unbounded text")))
     }
 
     @Test fun stageOnlyReportsTheRecordedToolFamilyAndValidatorOwnership() {

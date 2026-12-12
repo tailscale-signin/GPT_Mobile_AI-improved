@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import subprocess
+from unittest.mock import patch
 
 from scripts import generate_repository_reference as reference
 from scripts import sync_agent_metadata as metadata
@@ -70,6 +71,38 @@ class RepositoryReferenceTests(unittest.TestCase):
         second = json.loads((self.root / reference.TARGET).read_text())
         self.assertNotEqual(first['file_blobs']['example.kt'], second['file_blobs']['example.kt'])
         self.assertEqual(first['features'], second['features'])
+
+    def test_wire_bindings_keep_exact_git_identity_without_repeating_unused_metadata(self):
+        complete = reference.document(self.root)
+        reference.synchronize(self.root)
+        wire = json.loads((self.root / reference.TARGET).read_text())
+        self.assertEqual(complete['features'], wire['features'])
+        self.assertEqual({path: row['blob_sha'] for path, row in complete['file_blobs'].items()}, wire['file_blobs'])
+        self.assertFalse(wire['commands_are_authority'])
+        self.assertEqual(reference.blob_sha((self.root / 'example.kt').read_bytes()), wire['file_blobs']['example.kt'])
+        self.assertIn('sha256', complete['file_blobs']['example.kt'])
+        self.assertIn('bytes', complete['file_blobs']['example.kt'])
+        # Public hash declarations retain their complete field identity within a
+        # short scanner line; the feature projection remains compact.
+        lines = (self.root / reference.TARGET).read_text().splitlines()[1:-1]
+        retained = {}
+        for line in lines:
+            declaration = json.loads('{' + line.rstrip(',') + '}')
+            self.assertEqual(1, len(declaration))
+            retained.update(declaration)
+        self.assertEqual(wire['file_blobs'], retained)
+
+    def test_compact_binding_projection_fits_without_enlarging_the_reader_limit(self):
+        complete = reference.document(self.root)
+        wire_bytes = len(reference.serialize_manifest(complete).encode())
+        complete_bytes = len((json.dumps(complete, separators=(',', ':'), ensure_ascii=False) + '\n').encode())
+        self.assertLess(wire_bytes, complete_bytes)
+        with patch.object(reference, 'MAX_MANIFEST_BYTES', wire_bytes):
+            reference.synchronize(self.root)
+            self.assertEqual(wire_bytes, (self.root / reference.TARGET).stat().st_size)
+        with patch.object(reference, 'MAX_MANIFEST_BYTES', wire_bytes - 1):
+            with self.assertRaisesRegex(ValueError, 'bounded runtime reader'):
+                reference.synchronize(self.root)
 
     def test_android_inventory_keeps_non_tool_features_and_detects_projection_drift(self):
         self.feature['routing'].update(role='user_control', tools=[])

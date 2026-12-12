@@ -39,7 +39,7 @@ internal fun writeVoiceSpeechBenchmarkExport(report: VoiceSpeechBenchmarkReport,
                         )
                     }
                 },
-                "playbackResults" to { array(report.playbackResults) { element(playbackJson(it)) } },
+                "playbackResults" to { array(report.playbackResults) { element(playbackJson(it, report.configuration)) } },
                 "engineResults" to {
                     array(report.engineResults) { result ->
                         objectValue(
@@ -119,8 +119,29 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
     put("batteryEnergy", JsonNull)
     put("batteryCounterScope", "WHOLE_DEVICE_REMAINING_NWH_COUNTER_ENDPOINTS_AND_OBSERVED_POWER_EVENTS_NOT_ENGINE_ENERGY_OR_POWER")
     put("batteryCounterWindow", "BACKEND_PUBLICATION_WINDOW_INCLUDES_PREPARATION_WORKLOAD_REPORTING_AND_OBSERVED_CLEANUP_PARTIAL_WORK_RETAINED")
-    put("batteryCounterLimitations", "DEVICE_SUPPORT_RESOLUTION_AND_BROADCAST_DELIVERY_VARY_BACKGROUND_LOAD_AND_UNOBSERVED_TRANSITIONS_ARE_NOT_ISOLATED_NO_AUTOMATIC_ENERGY_RANKING")
+    put("batteryCounterLimitations", "DEVICE_SUPPORT_RESOLUTION_AND_BROADCAST_DELIVERY_VARY_BACKGROUND_LOAD_AND_UNOBSERVED_TRANSITIONS_ARE_NOT_ISOLATED_REVIEW_ONLY_COMPARISON_NO_AUTOMATIC_PROCESSOR_SELECTION")
     put("batteryCounterObservations", buildJsonArray { report.energyObservations.forEach { add(speechBenchmarkEnergyJson(it)) } })
+    put(
+        "workloadRecommendations",
+        buildJsonArray {
+            dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.entries.forEach { workload ->
+                val recommendation = report.workloadRecommendation(workload)
+                add(
+                    buildJsonObject {
+                        put("workload", workload.name)
+                        nullable("requestedRoute", recommendation.backend?.name)
+                        put("comparableRoutes", recommendation.comparableRoutes)
+                        put("medianFirstAudioMs", number(recommendation.firstAudioMs))
+                        put("sustainedProductionRealTimeFactor", number(recommendation.sustainedProductionRealTimeFactor))
+                        put("wholeDeviceNanowattHoursPerAudioMinute", number(recommendation.deviceNanowattHoursPerAudioMinute))
+                        put("selectionApplied", false)
+                        put("energyScope", "WHOLE_DEVICE_MATCHED_CAMPAIGN_NOT_ENGINE_ATTRIBUTION")
+                        put("exclusions", buildJsonObject { recommendation.exclusions.forEach { (backend, reason) -> put(backend.name, reason) } })
+                    }
+                )
+            }
+        }
+    )
     put(
         "measurementAvailability",
         buildJsonObject {
@@ -170,6 +191,7 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
                             put("scenario", plan.scenario.name)
                             put("repeat", plan.repeat)
                             put("fixtureHash", plan.manifest.hash)
+                            put("captionManifestVersion", plan.manifest.version)
                             put("segments", plan.segments.size)
                             put("wordsExpected", plan.manifest.spans.size)
                             put("warmup", plan.warmup)
@@ -206,14 +228,26 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
     put("outcome", report.outcome.name)
     nullable("issue", report.issue?.name)
     nullable("recommendedBackend", report.recommendation()?.name)
+    nullable("measuredStreamingLatencyCandidate", report.measuredStreamingCandidate()?.name)
+    put("streamingComparisons", streamingComparisonsJson(report))
+    put("independentSpeechQuality", buildJsonArray { report.independentSpeechQuality.forEach { add(independentSpeechQualityJson(it)) } })
     put(
         "configuration",
         buildJsonObject {
             val c = report.configuration
             put("engine", c.engine.name)
+            nullable("pcmProcessingId", c.pcmProcessingId)
+            put("enginePcmObservationScope", c.enginePcmObservationScope)
             nullable("engineVoiceId", c.engineVoiceId?.takeIf { it.matches(IDENTITY) })
             put("voiceScope", if (nativeEngine) "configured_native_voice" else "engineVoiceId_is_actual_sdk_voice_native_voice_field_is_not_used")
-            put("threadsScope", if (nativeEngine) "configured_native_cpu_threads" else "not_exposed_by_sdk_native_threads_field_is_not_used")
+            put(
+                "threadsScope",
+                when {
+                    nativeEngine -> "configured_native_cpu_threads"
+                    c.engine == VoiceSpeechBenchmarkEngine.POCKET_COMPILED -> "configured_cpu_transformer_threads_accelerator_thread_count_unobserved"
+                    else -> "not_exposed_by_sdk_native_threads_field_is_not_used"
+                }
+            )
             put("deepDiagnostics", c.deepDiagnostics)
             put("kokoroBucket", c.kokoroBucket.name)
             put("kokoroBucketTokens", c.kokoroBucket.sdkValue)
@@ -234,6 +268,7 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
                 "modelWeightFormat",
                 when {
                     nativeEngine -> c.nativeModelVariant.name
+                    c.engine == VoiceSpeechBenchmarkEngine.POCKET_COMPILED -> "FP16_FP32"
                     c.engine.mediaPipeEngine()?.isKokoro == true -> "INT8_FP16"
                     else -> "INT8"
                 }
@@ -242,6 +277,17 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
                 put("nativeGpuGraphPrecisionRequest", "FP32_WHEN_ADRENO_IS_SELECTED")
             }
             put("acceleratorArithmeticPrecision", "UNOBSERVED")
+            if (c.engine == VoiceSpeechBenchmarkEngine.POCKET_COMPILED) {
+                put(
+                    "requestedGraphPlacement",
+                    buildJsonObject {
+                        put("languageModel", "REQUESTED_BACKEND")
+                        put("mimiTransformer", "CPU")
+                        put("vocoder", "REQUESTED_BACKEND")
+                        put("kernelAttribution", "NOT_MEASURED")
+                    }
+                )
+            }
             put(
                 "deadlines",
                 c.deadlines?.let { limits ->
@@ -286,7 +332,7 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
             }
         }
     )
-    put("playbackResults", buildJsonArray { report.playbackResults.takeIf { includeRecords }.orEmpty().forEach { add(playbackJson(it)) } })
+    put("playbackResults", buildJsonArray { report.playbackResults.takeIf { includeRecords }.orEmpty().forEach { add(playbackJson(it, report.configuration)) } })
     put("engineResults", buildJsonArray { report.engineResults.takeIf { includeRecords }.orEmpty().forEach { add(speechEngineBenchmarkJson(it, playback = report.configuration.playback)) } })
 }
 
@@ -324,8 +370,7 @@ private fun playbackBackendJson(report: VoiceSpeechBenchmarkReport, backend: Voi
                         put(
                             "status",
                             when {
-                                target == VoiceSpeechCancellationTarget.INFERENCE && backend.isStreamingLocal -> "UNAVAILABLE"
-                                target == VoiceSpeechCancellationTarget.SDK_STREAM_CALL && !backend.isStreamingLocal -> "UNAVAILABLE"
+                                target in setOf(VoiceSpeechCancellationTarget.INFERENCE, VoiceSpeechCancellationTarget.SDK_STREAM_CALL) && target !in targets -> "UNAVAILABLE"
                                 probe?.cancellationTargetReached == true -> "OBSERVED"
                                 probe != null -> "ATTEMPTED"
                                 scheduled && target in targets -> "PLANNED"
@@ -690,7 +735,7 @@ private fun readFailureObservation(o: JsonObject, validatedAudio: Boolean = fals
     )
 }
 
-private fun playbackJson(r: VoiceSpeechPlaybackResult) = buildJsonObject {
+private fun playbackJson(r: VoiceSpeechPlaybackResult, configuration: VoiceSpeechBenchmarkConfiguration) = buildJsonObject {
     put("requestedBackend", r.requestedBackend.name)
     put("state", r.state.name)
     nullable("firstPcmMs", r.firstPcmMs)
@@ -721,32 +766,70 @@ private fun playbackJson(r: VoiceSpeechPlaybackResult) = buildJsonObject {
     nullable("prewarmElapsedMs", r.prewarmElapsedMs)
     nullable("recoveryAfter", r.recoveryAfter?.name)
     nullable("prewarmStartToFirstPresentedMs", r.prewarmElapsedMs?.let { elapsed -> r.firstPresentedAudioMs?.plus(elapsed) })
+    // Retain legacy names for old readers; these callbacks now follow the app tempo processor.
     nullable("firstSdkPcmAfterStreamStartMs", r.firstSdkPcmAfterStreamStartMs)
+    nullable("firstEnginePcmAfterStreamStartMs", r.firstSdkPcmAfterStreamStartMs)
+    put("enginePcmObservationScope", configuration.enginePcmObservationScope)
+    nullable("pcmProcessingId", configuration.pcmProcessingId)
     nullable("cacheDirectoryPresentAtEntry", r.cacheDirectoryPresent)
     nullable("cacheDirectoriesEvictedOnAcquire", r.cacheDirectoriesEvicted)
-    put(
-        "sdkPcmSignal",
-        r.sdkPcm?.let { signal ->
-            buildJsonObject {
-                put("samples", signal.samples)
-                put("rms", signal.rms)
-                put("peak", signal.peak)
-                put("clipped", signal.clipped)
-                put("nonSilent", signal.nonSilent)
-                put("scope", "RAW_SDK_CALLBACKS_BEFORE_PLAYBACK_TRIMMING")
-            }
-        } ?: JsonNull
-    )
+    val enginePcmSignal = r.sdkPcm?.let { signal ->
+        buildJsonObject {
+            put("samples", signal.samples)
+            put("rms", signal.rms)
+            put("peak", signal.peak)
+            put("clipped", signal.clipped)
+            put("nonSilent", signal.nonSilent)
+            put("scope", configuration.enginePcmObservationScope)
+        }
+    } ?: JsonNull
+    put("sdkPcmSignal", enginePcmSignal)
+    put("enginePcmSignal", enginePcmSignal)
     nullable("warmFirstPcmTargetMet", r.firstPcmMs?.takeIf { r.expectedResident && r.engineReused == true }?.let { it < VoiceSpeechBenchmarkTargets.WARM_FIRST_PCM_MS })
     nullable("prepareToFirstPcmTargetMet", r.firstPcmMs?.takeIf { r.engineReused == false }?.let { it < VoiceSpeechBenchmarkTargets.PREPARE_TO_FIRST_PCM_MS })
     nullable("firstPresentedTargetMet", r.firstPresentedAudioMs?.let { it <= VoiceSpeechPlaybackProtocol.FIRST_AUDIO_TARGET_MS })
     nullable("zeroClippingTargetMet", r.sdkPcm?.let { it.clipped <= VoiceSpeechBenchmarkTargets.CLIPPED_SAMPLES })
     nullable("renderedManifestWords", r.renderedManifestWords)
+    nullable("captionNativeTimingWords", r.captionNativeTimingWords)
+    nullable("captionEstimatedTimingWords", r.captionEstimatedTimingWords)
+    nullable("captionAsrAlignmentTimingWords", r.captionAsrAlignmentTimingWords)
+    nullable("captionForcedAlignmentTimingWords", r.captionForcedAlignmentTimingWords)
+    nullable("captionSynthesisSegmentCues", r.captionSynthesisSegmentCues)
+    put("captionAlignmentStatuses", buildJsonArray { r.captionAlignmentStatuses.sorted().forEach { add(JsonPrimitive(it)) } })
+    put(
+        "captionAlignmentEvidence",
+        buildJsonArray {
+            r.captionAlignmentEvidence.forEach { evidence ->
+                add(
+                    buildJsonObject {
+                        put("attemptId", evidence.attemptId)
+                        put("implementationId", evidence.implementationId)
+                        put("modelSha256", evidence.modelSha256)
+                        nullable("languageTag", evidence.languageTag)
+                        put("status", evidence.status)
+                        put("alignedWords", evidence.alignedWords)
+                        put("fallbackSegments", evidence.fallbackSegments)
+                        put("elapsedMs", evidence.elapsedMs)
+                    }
+                )
+            }
+        }
+    )
+    put("captionAlignmentEvidenceTruncated", r.captionAlignmentEvidenceTruncated)
+    put("captionAlignmentEvidenceScope", "LATEST_CUMULATIVE_SNAPSHOT_PER_ATTEMPT_CONFIGURED_MODEL_IDENTITY_IS_NOT_ALIGNMENT_SUCCESS_OR_KERNEL_ATTRIBUTION")
+    nullable("captionTimingRevisions", r.captionTimingRevisions)
+    put("captionTimingSourceScope", "SOURCE_RANGE_PROVENANCE_REVISIONS_COUNTED_SEPARATELY_NOT_ACOUSTIC_VALIDATION")
+    put("captionWordCountScope", "ANY_SYNTHESIS_SEGMENT_OVERLAP_EXCLUDED_FROM_WORD_COUNTS")
+    put("asrAlignmentScope", "ASR_DERIVED_AUDIO_TIMING_EXACT_SOURCE_MATCH_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
+    put("forcedAlignmentScope", "KNOWN_TEXT_ACOUSTIC_MODEL_ALIGNMENT_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
+    put("synthesisSegmentScope", "SYNTHESIZED_PHRASE_PCM_INTERVAL_NOT_WORD_ALIGNMENT")
     put("captionObservations", r.captionObservations)
     put("captionClockRegressions", r.captionClockRegressions)
     put("captionTimingViolations", r.captionTimingViolations)
     nullable("clockBasis", r.clockBasis?.takeIf { it in CLOCKS })
     nullable("route", r.route?.takeIf { it in ROUTES })
+    nullable("outputRouteIdentity", r.outputRouteIdentity?.takeIf(::isVoiceOutputRouteIdentity))
+    nullable("outputRouteIdentityChanges", r.outputRouteIdentityChanges)
     put("effectiveProvider", provider(r.effectiveProvider))
     put("acceleratorExecutionObserved", r.acceleratorExecutionObserved)
     nullable("streamedAudioValidated", r.streamedAudioValidated)
@@ -935,6 +1018,7 @@ internal fun speechBenchmarkReportFromJson(value: JsonObject): VoiceSpeechBenchm
         captionOffsetMs = c.optionalSignedInt("captionOffsetMs")?.also { require(it in -500..500) } ?: 0,
         engine = c.optionalString("engine")?.let(VoiceSpeechBenchmarkEngine::valueOf) ?: VoiceSpeechBenchmarkEngine.NATIVE_KOKORO,
         engineVoiceId = c.optionalString("engineVoiceId")?.also { require(it.matches(IDENTITY)) },
+        pcmProcessingId = c.optionalString("pcmProcessingId"),
         deepDiagnostics = c.optionalBoolean("deepDiagnostics") ?: false,
         kokoroBucket = c.optionalString("kokoroBucket")?.let(MediaPipeKokoroBucket::valueOf) ?: MediaPipeKokoroBucket.AUTO,
         incrementalInput = c.optionalBoolean("incrementalInput") ?: (c.optionalString("engine") in setOf(null, VoiceSpeechBenchmarkEngine.NATIVE_KOKORO.name)),
@@ -1061,7 +1145,8 @@ internal fun speechBenchmarkReportFromJson(value: JsonObject): VoiceSpeechBenchm
         playbackResults = playback,
         engineResults = engines,
         energyObservations = energy,
-        stopOrigin = value.optionalString("runStopOrigin")?.let(VoiceSpeechStopOrigin::valueOf)
+        stopOrigin = value.optionalString("runStopOrigin")?.let(VoiceSpeechStopOrigin::valueOf),
+        independentSpeechQuality = readIndependentSpeechQuality(value["independentSpeechQuality"], configuration)
     )
 }.getOrNull()
 
@@ -1135,6 +1220,32 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
         VoicePcmSignal(samples, rms, peak, pcm.boundedLong("clipped", samples), pcm.boundedLong("nonSilent", samples))
     },
     nativeRetirementMs = r.optionalBoundedLong("nativeRetirementMs"), renderedManifestWords = r.optionalBoundedLong("renderedManifestWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionNativeTimingWords = r.optionalBoundedLong("captionNativeTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionEstimatedTimingWords = r.optionalBoundedLong("captionEstimatedTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionAsrAlignmentTimingWords = r.optionalBoundedLong("captionAsrAlignmentTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionForcedAlignmentTimingWords = r.optionalBoundedLong("captionForcedAlignmentTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionSynthesisSegmentCues = r.optionalBoundedLong("captionSynthesisSegmentCues", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionAlignmentStatuses = r["captionAlignmentStatuses"]?.jsonArray.orEmpty().also { require(it.size <= VOICE_CAPTION_ALIGNMENT_STATUSES.size) }
+        .map { it.jsonPrimitive.content.also { status -> require(status in VOICE_CAPTION_ALIGNMENT_STATUSES) } }
+        .also { require(it.distinct().size == it.size) }.toSet(),
+    captionAlignmentEvidence = r["captionAlignmentEvidence"]?.jsonArray.orEmpty().also { require(it.size <= MAX_CAPTION_ALIGNMENT_ATTEMPTS) }
+        .map { raw ->
+            val evidence = raw.jsonObject
+            VoiceCaptionAlignmentEvidence(
+                attemptId = evidence.boundedLong("attemptId", Long.MAX_VALUE),
+                implementationId = evidence.string("implementationId"),
+                modelSha256 = evidence.string("modelSha256"),
+                languageTag = evidence.optionalString("languageTag"),
+                status = evidence.string("status"),
+                alignedWords = evidence.boundedLong("alignedWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
+                fallbackSegments = evidence.boundedLong("fallbackSegments", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
+                elapsedMs = evidence.boundedLong("elapsedMs", 3_600_000)
+            ).also { require(isValidVoiceCaptionAlignmentEvidence(it)) }
+        }.also { require(it.map { evidence -> evidence.attemptId }.distinct().size == it.size) },
+    captionAlignmentEvidenceTruncated = r.optionalBoolean("captionAlignmentEvidenceTruncated") ?: false,
+    captionTimingRevisions = r.optionalBoundedLong("captionTimingRevisions", 100_000)?.toInt(),
+    outputRouteIdentity = r.optionalString("outputRouteIdentity")?.also { require(isVoiceOutputRouteIdentity(it)) },
+    outputRouteIdentityChanges = r.optionalBoundedLong("outputRouteIdentityChanges", 100_000)?.toInt(),
     captionObservations = r.boundedLong("captionObservations").toInt(), captionClockRegressions = r.boundedLong("captionClockRegressions").toInt(), captionTimingViolations = r.boundedLong("captionTimingViolations").toInt(),
     clockBasis = r.optionalString("clockBasis")?.also { require(it in CLOCKS) }, route = r.optionalString("route")?.also { require(it in ROUTES) },
     effectiveProvider = r.optionalProvider("effectiveProvider"), acceleratorExecutionObserved = r.getValue("acceleratorExecutionObserved").jsonPrimitive.boolean,
@@ -1237,6 +1348,17 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
         require(result.validatedChunks == result.chunkRecords.count { it.verifiedAudio })
         require(result.renderedManifestWords == null || result.manifestWordsObserved?.let { result.renderedManifestWords <= it } == true)
         require(result.manifestWordsObserved == null || result.manifestWordsExpected?.let { result.manifestWordsObserved <= it } == true)
+    }
+    require(result.outputRouteIdentity == null || result.outputRouteIdentityChanges != null)
+    require(result.captionAlignmentEvidence.all { it.status in result.captionAlignmentStatuses })
+    require(!result.captionAlignmentEvidenceTruncated || result.captionAlignmentEvidence.size == MAX_CAPTION_ALIGNMENT_ATTEMPTS)
+    val timingCounts = listOf(result.captionNativeTimingWords, result.captionEstimatedTimingWords, result.captionTimingRevisions)
+    require(timingCounts.all { it == null } || timingCounts.all { it != null })
+    require(result.captionAsrAlignmentTimingWords == null || timingCounts.all { it != null })
+    require(result.captionForcedAlignmentTimingWords == null || timingCounts.all { it != null })
+    require(result.captionSynthesisSegmentCues == null || timingCounts.all { it != null })
+    if (result.captionNativeTimingWords != null && result.captionEstimatedTimingWords != null) {
+        require(result.captionNativeTimingWords + result.captionEstimatedTimingWords + (result.captionAsrAlignmentTimingWords ?: 0) + (result.captionForcedAlignmentTimingWords ?: 0) + (result.captionSynthesisSegmentCues ?: 0) in 1..VoiceSpeechCaptionManifest.MAX_WORDS)
     }
 }
 

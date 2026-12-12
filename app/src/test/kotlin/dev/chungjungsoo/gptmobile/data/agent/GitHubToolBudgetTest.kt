@@ -18,6 +18,202 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubToolBudgetTest {
+    @Test fun observedLargeWorkProtectsItsProofReserveAcrossParallelReadsAndRestart() = runTest {
+        val task = (1..33).joinToString("\n") { "Run validation tests for requirement $it" }
+        var retained: JsonObject? = null
+        var dispatches = 0
+        val checkpoint = ToolCallBudgetCheckpoint("large-proof-reserve", { retained }, { retained = it })
+        checkpoint.initialize(32)
+        repeat(23) { checkpoint.acquire(32) }
+        val limits = AgentRunLimits(githubTask = true, githubTaskRequest = task, maxToolCalls = 32)
+        val raw = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "github_read",
+                "Read source",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject { put("verify_live", buildJsonObject { put("type", "boolean") }) })
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("source proof"), false)
+            }
+        }
+        suspend fun restored() = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(32), durableCalls = checkpoint).also { it.updateVerificationBudget(33, 0) }
+        val ordinary = restored().bind(raw)
+        val results = (1..3).map { index -> async { ordinary.execute("read-$index", buildJsonObject {}) } }.awaitAll()
+        assertEquals(1, results.count { !it.isError })
+        assertEquals(2, results.count { it.errorCode == "VERIFICATION_RESERVE_REACHED" && !it.dispatched })
+        val afterRestart = restored()
+        assertEquals(8, afterRestart.remainingCalls())
+        assertEquals("VERIFICATION_RESERVE_REACHED", afterRestart.bind(raw).execute("ordinary-after-restart", buildJsonObject {}).errorCode)
+        // A later verified ledger may reduce the pending count; the same budget
+        // releases the matching source allowance without resetting its counter.
+        afterRestart.updateVerificationBudget(1, 0)
+        val proof = afterRestart.bind(raw)
+        repeat(6) { index -> assertFalse(proof.execute("remaining-source-$index", buildJsonObject {}).isError) }
+        assertEquals("VERIFICATION_RESERVE_REACHED", proof.execute("source-at-final-reserve", buildJsonObject {}).errorCode)
+        repeat(2) { index -> assertFalse(proof.execute("proof-$index", buildJsonObject { put("verify_live", true) }).isError) }
+        assertEquals("BUDGET_EXHAUSTED", restored().bind(raw).execute("extra", buildJsonObject { put("verify_live", true) }).errorCode)
+        assertEquals(9, dispatches)
+        assertEquals(32, checkpoint.initialize(200))
+    }
+
+    @Test fun diagnosticReadsUseTheirFullAllowanceAndCompletedProofReleasesReservedCalls() = runTest {
+        val read = object : AgentTool {
+            override val definition = AgentToolDefinition("github_read", "Read source", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("source"), false)
+        }
+        val diagnostic = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Inspect source and report the findings", maxToolCalls = 4))
+        repeat(4) { assertFalse(diagnostic.bind(read).execute("diagnostic-$it", buildJsonObject {}).isError) }
+        assertEquals("BUDGET_EXHAUSTED", diagnostic.bind(read).execute("diagnostic-extra", buildJsonObject {}).errorCode)
+
+        val implementation = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4))
+        implementation.updateVerificationBudget(1, 0)
+        repeat(2) { assertFalse(implementation.bind(read).execute("proof-source-$it", buildJsonObject {}).isError) }
+        assertEquals("VERIFICATION_RESERVE_REACHED", implementation.bind(read).execute("blocked-source", buildJsonObject {}).errorCode)
+        implementation.updateVerificationBudget(0, 0)
+        repeat(2) { assertFalse(implementation.bind(read).execute("released-source-$it", buildJsonObject {}).isError) }
+        assertEquals("BUDGET_EXHAUSTED", implementation.bind(read).execute("implementation-extra", buildJsonObject {}).errorCode)
+        assertEquals(4, implementation.usedCalls())
+    }
+
+    @Test fun implementationIntentAloneCannotWithholdTheLastSourceCalls() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Implement the fix and run validation tests", maxToolCalls = 4))
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("github_read", "Source discovery", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("read source"), false)
+        })
+        repeat(4) { assertFalse(tool.execute("unstarted-source-$it", buildJsonObject {}).isError) }
+        assertEquals("BUDGET_EXHAUSTED", tool.execute("unstarted-extra", buildJsonObject {}).errorCode)
+        assertEquals(4, budget.usedCalls())
+    }
+
+    @Test fun parallelProofReadsPreserveTheOwnedFixtureCleanupAllowance() = runTest {
+        var retained: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("proof-cleanup-boundary", { retained }, { retained = it })
+        checkpoint.initialize(12)
+        repeat(7) { checkpoint.acquire(12) }
+        val limits = AgentRunLimits(githubTask = true, maxToolCalls = 12)
+        var reads = 0
+        val read = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "github_read",
+                "Proof",
+                buildJsonObject {
+                    put("type", "object")
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("verify_live", buildJsonObject { put("type", "boolean") })
+                            put("view_cursor", buildJsonObject { put("type", "string") })
+                        }
+                    )
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                reads++
+                return AgentToolResult(callId, ToolResultContent.Text("proof"), false)
+            }
+        }
+        val budget = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(12), durableCalls = checkpoint)
+        budget.updateVerificationBudget(33, 4)
+        val proof = budget.bind(read)
+        val results = (1..3).map { index -> async { proof.execute("proof-$index", buildJsonObject { put("verify_live", true) }) } }.awaitAll()
+        assertEquals(1, reads)
+        assertEquals(2, results.count { it.errorCode == "VERIFICATION_RESERVE_REACHED" && !it.dispatched })
+        assertEquals(4, budget.remainingCalls())
+        assertEquals("VERIFICATION_RESERVE_REACHED", proof.execute("saved-proof", buildJsonObject { put("view_cursor", "saved:0:1024") }).errorCode)
+        val reopened = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(12), durableCalls = checkpoint)
+        reopened.updateVerificationBudget(1, 4)
+        assertEquals("VERIFICATION_RESERVE_REACHED", reopened.bind(read).execute("proof-after-restart", buildJsonObject { put("verify_live", true) }).errorCode)
+        val cleanup = reopened.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("github_commit", "Cleanup", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("cleanup receipt"), false)
+        })
+        repeat(4) { index -> assertFalse(cleanup.execute("cleanup-$index", buildJsonObject { put("action", "delete_fixture_branch") }).isError) }
+        assertEquals("BUDGET_EXHAUSTED", cleanup.execute("extra", buildJsonObject {}).errorCode)
+        assertEquals(12, checkpoint.initialize(200))
+    }
+
+    @Test fun retainedSearchPagesCanUseVerificationReserveWithoutRenewingTheDurableCeiling() = runTest {
+        var row: JsonObject? = null
+        var dispatches = 0
+        val checkpoint = ToolCallBudgetCheckpoint("retained-verification", { row }, { row = it })
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "github_search",
+                "read",
+                buildJsonObject {
+                    put("type", "object")
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("view_cursor", buildJsonObject { put("type", "string") })
+                            put("ref", buildJsonObject { put("type", "string") })
+                        }
+                    )
+                    put("additionalProperties", false)
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("retained bytes"), false)
+            }
+        }
+        checkpoint.initialize(4)
+        checkpoint.acquire(4)
+        checkpoint.acquire(4)
+        val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
+        suspend fun restored() = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint).also { it.updateVerificationBudget(1, 0) }
+        val reserve = restored().bind(tool)
+        assertEquals("VERIFICATION_RESERVE_REACHED", reserve.execute("source", buildJsonObject { put("ref", "main") }).errorCode)
+        assertEquals(
+            "VERIFICATION_RESERVE_REACHED",
+            reserve.execute(
+                "mixed",
+                buildJsonObject {
+                    put("view_cursor", "saved:0:1024")
+                    put("ref", "main")
+                }
+            ).errorCode
+        )
+        assertEquals("VERIFICATION_RESERVE_REACHED", reserve.execute("malformed", buildJsonObject { put("view_cursor", "not-an-issued-cursor") }).errorCode)
+        assertEquals(0, dispatches)
+        assertFalse(reserve.execute("local-first", buildJsonObject { put("view_cursor", "saved:0:1024") }).isError)
+        val continued = restored().bind(tool)
+        assertFalse(continued.execute("local-next", buildJsonObject { put("view_cursor", "saved:1:1024") }).isError)
+        val exhausted = restored().bind(tool).execute("local-extra", buildJsonObject { put("view_cursor", "saved:2:1024") })
+        assertEquals("BUDGET_EXHAUSTED", exhausted.errorCode)
+        assertFalse(exhausted.dispatched)
+        assertEquals(2, dispatches)
+        assertEquals(4, checkpoint.initialize(200))
+    }
+
+    @Test fun retainedSearchPageReserveStillRequiresCurrentAuthorizationBeforeCharging() = runTest {
+        var dispatched = false
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "github_search",
+                "read",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject { put("view_cursor", buildJsonObject { put("type", "string") }) })
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatched = true
+                return AgentToolResult(callId, ToolResultContent.Text("retained bytes"), false)
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4), initialCalls = 2)
+        val denied = budget.bind(tool, authorize = { _, _ -> false }).execute("revoked", buildJsonObject { put("view_cursor", "saved:0:1024") })
+        assertEquals("AUTH_REQUIRED", denied.errorCode)
+        assertFalse(dispatched)
+        assertEquals(2, budget.usedCalls())
+    }
+
     @Test fun privacyRejectionIsUnsentTerminalAndNeverAnUnknownWrite() = runTest {
         var attempts = 0
         val tool = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 10)).bind(object : AgentTool {
@@ -116,6 +312,20 @@ class GitHubToolBudgetTest {
         assertEquals(1, dispatched)
     }
 
+    @Test fun reported24CallLimitRetainsEvidenceAndNeverDispatchesTheNextSearch() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24), initialCalls = 24)
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("github_search", "", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("An exhausted call allowance cannot dispatch")
+        })
+        val result = tool.execute("next-search", JsonObject(emptyMap()))
+        assertFalse(result.dispatched)
+        assertTrue(result.toolCallBudgetExhausted)
+        assertTrue(result.content.toString().contains("do not repeat completed reads"))
+        assertTrue(result.content.toString().contains("continue from retained evidence"))
+        assertEquals(24, budget.usedCalls())
+    }
+
     @Test fun aZeroGitHubOutputAllowanceDoesNotDispatch() = runTest {
         val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, maxToolOutputBytes = 0))
         val tool = budget.bind(object : AgentTool {
@@ -126,6 +336,7 @@ class GitHubToolBudgetTest {
         val result = tool.execute("blocked", JsonObject(emptyMap()))
         assertTrue(result.outputBudgetExhausted)
         assertFalse(result.dispatched)
+        assertTrue(result.content.toString().contains("Keep issued saved-result cursors"))
     }
 
     @Test fun parallelGitHubPagesDoNotConsumeACumulative24KiBTurnBuffer() = runTest {

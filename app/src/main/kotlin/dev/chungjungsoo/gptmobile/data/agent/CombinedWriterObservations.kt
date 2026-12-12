@@ -4,7 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Observations expire and are scoped to actual endpoint/model/routing, never a provider-wide promise. */
 internal object CombinedWriterObservations {
-    data class Observation(val reasoningDisabled: String, val reasoningOnlyAttempts: Int, val updatedAt: Long, val completedPassages: Int = 0, val malformedAttempts: Int = 0, val emptyAttempts: Int = 0, val queueDelays: Int = 0, val reasoningControl: String = "UNVERIFIED", val servedModel: String? = null, val backend: String? = null, val minimumUsefulOutputAllowance: Int? = null, val stalledOutputAllowance: Int? = null, val reasoningTokensHighWater: Int = 0, val completeAnswers: Int = 0, val incompleteAnswers: Int = 0, val observedPassages: Int = 0, val disableRequested: Boolean? = null, val transmitsDisable: Boolean? = null, val providerControlSupport: String = "UNVERIFIED", val reasoningObserved: Boolean? = null)
+    data class Observation(val reasoningDisabled: String, val reasoningOnlyAttempts: Int, val updatedAt: Long, val completedPassages: Int = 0, val malformedAttempts: Int = 0, val emptyAttempts: Int = 0, val queueDelays: Int = 0, val reasoningControl: String = "UNVERIFIED", val servedModel: String? = null, val backend: String? = null, val minimumUsefulOutputAllowance: Int? = null, val stalledOutputAllowance: Int? = null, val reasoningTokensHighWater: Int = 0, val completeAnswers: Int = 0, val incompleteAnswers: Int = 0, val observedPassages: Int = 0, val disableRequested: Boolean? = null, val transmitsDisable: Boolean? = null, val providerControlSupport: String = "UNVERIFIED", val reasoningObserved: Boolean? = null, val deliveryUpdatedAt: Long? = null)
     private val resolved = ConcurrentHashMap<String, String>()
     private val observed = ConcurrentHashMap<String, Observation>()
     fun get(key: String): Observation? = observed[resolved[key] ?: key]?.takeIf { System.currentTimeMillis() - it.updatedAt < 24 * 60 * 60_000L }
@@ -31,7 +31,8 @@ internal object CombinedWriterObservations {
             stalledOutputAllowance = if (reasoning && visiblePassages == 0) listOfNotNull(previous?.stalledOutputAllowance, outputAllowance).maxOrNull() else previous?.stalledOutputAllowance,
             reasoningTokensHighWater = previous?.reasoningTokensHighWater ?: 0, completeAnswers = previous?.completeAnswers ?: 0, incompleteAnswers = previous?.incompleteAnswers ?: 0,
             disableRequested = previous?.disableRequested, transmitsDisable = previous?.transmitsDisable, providerControlSupport = previous?.providerControlSupport ?: "UNVERIFIED",
-            reasoningObserved = if (reasoning || (previous?.reasoningTokensHighWater ?: 0) > 0) true else false.takeIf { visiblePassages > 0 } ?: previous?.reasoningObserved
+            reasoningObserved = if (reasoning || (previous?.reasoningTokensHighWater ?: 0) > 0) true else false.takeIf { visiblePassages > 0 } ?: previous?.reasoningObserved,
+            deliveryUpdatedAt = previous?.deliveryUpdatedAt
         )
     }
     fun recordUsage(key: String, reasoningTokens: Int?, finishReason: String? = null, outputAllowance: Int? = null) {
@@ -73,6 +74,7 @@ internal object CombinedWriterObservations {
         val complete = report.complete && !report.correctionRequired && report.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") && report.lengthCompliance == "MET" && report.topicCoverage == "LOCAL_CHECKS_PASSED"
         observed[resolved[key] ?: key] = previous.copy(
             updatedAt = System.currentTimeMillis(),
+            deliveryUpdatedAt = System.currentTimeMillis(),
             completeAnswers = previous.completeAnswers + if (complete) 1 else 0,
             completedPassages = previous.completedPassages + if (complete) report.passages.size else 0,
             incompleteAnswers = previous.incompleteAnswers + if (complete) 0 else 1,

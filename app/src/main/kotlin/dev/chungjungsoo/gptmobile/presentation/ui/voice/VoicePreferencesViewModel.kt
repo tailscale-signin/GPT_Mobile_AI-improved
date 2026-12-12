@@ -11,18 +11,26 @@ import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
-import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
+import dev.chungjungsoo.gptmobile.data.voice.RecognitionModelRegistry
+import dev.chungjungsoo.gptmobile.data.voice.RecognitionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageIdentity
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePauseDuration
 import dev.chungjungsoo.gptmobile.data.voice.VoicePerformanceMode
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionDefaults
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
+import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.localStore
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -44,10 +52,14 @@ internal data class VoicePreferences(
     val rate: Float = STANDARD_SPEECH_RATE,
     val voice: String = "",
     val recognitionBackend: VoiceRecognitionBackend = SpeechLanguages.recognitionBackend(language),
+    val recognitionModel: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT,
+    val recognitionCompute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU,
+    val recognitionComputeAutomatic: Boolean = true,
+    val recognitionThreads: Int = 0,
     val kokoroVoice: KokoroVoice? = null,
     val spokenReplies: Boolean = true,
     val kokoroThreads: Int = VoiceCpuSchedulingPolicy.AUTO,
-    val buttonSounds: Boolean = false,
+    val buttonSounds: Boolean = true,
     val pause: VoicePauseDuration = VoicePauseDuration.NATURAL,
     val performance: VoicePerformanceMode = VoicePerformanceMode.AUTO,
     val speakWhileGenerating: Boolean = true,
@@ -55,76 +67,153 @@ internal data class VoicePreferences(
     val incrementalSpeech: Boolean = true,
     val nativeModelVariant: KokoroModelVariant = KokoroModelVariant.INT8,
     val tuning: VoiceTuningPreferences = VoiceTuningPreferences(),
-    val synthesis: VoiceSynthesisPreferences = VoiceSynthesisPreferences().selectLanguage(language)
-)
+    val synthesis: VoiceSynthesisPreferences = VoiceSynthesisPreferences().selectLanguage(language),
+    val translationMode: Boolean = false,
+    val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
+    val translationSetupNotice: String? = null,
+    val setupSelection: VoiceSetupSelection = VoiceSetupSelection.REQUIRED,
+    val setupOperationId: String? = null,
+    val setupForcedAlignment: Boolean = false,
+    val setupInstallPlan: String? = null,
+    val replyLanguage: String = VoiceLanguageIdentity.reply(synthesis.language) ?: "en-US",
+    val replyOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(replyLanguage),
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    val replyLanguageExplicit: Boolean = false
+) {
+    val recognitionConfiguration: VoiceRecognitionConfiguration
+        get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8), recognitionComputeAutomatic).supported()
+}
 
 internal data class VoiceModelStores(
     val moonshine: LocalVoiceModelStore,
     val kokoro: LocalVoiceModelStore,
-    val streamingKokoro: LocalVoiceModelStore,
-    val kokoroVariant: KokoroModelVariant
+    val defaultStreaming: LocalVoiceModelStore,
+    val kokoroVariant: KokoroModelVariant,
+    val recognition: RecognitionModelRegistry
 )
 
 /** No preference open/read/write may block composition or microphone startup. */
 @HiltViewModel
-internal class VoicePreferencesViewModel @Inject constructor(@ApplicationContext private val context: Context, private val store: VoicePreferenceStore) : ViewModel() {
+internal class VoicePreferencesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val store: VoicePreferenceStore,
+    backendPreferences: VoiceBackendPreferenceStore
+) : ViewModel() {
     private val _modelStores = MutableStateFlow<VoiceModelStores?>(null)
     val modelStores = _modelStores.asStateFlow()
-    private val refreshedNativeModels = CompletableDeferred<Unit>()
-    private var modelInstall: Job? = null
+    private val recognitionInstalls = mutableMapOf<String, Job>()
     private val kokoroInstalls = mutableMapOf<KokoroModelVariant, Job>()
     private var kokoroStores: Map<KokoroModelVariant, LocalVoiceModelStore> = emptyMap()
     val preferences = store.preferences
     val saveError = store.saveError
+    private val setup = VoiceSetupCoordinator(store, backendPreferences) { plan ->
+        VoicePluginInstall.startPlan(context, plan.install)
+    }
+    val setupApplying = setup.applying
+    val setupError = setup.error
+    val setupTarget = setup.target
+    val setupForcedAlignmentTarget = setup.forcedAlignmentTarget
+    val setupTargetPlan = setup.targetPlan
+    private val mutableSetupPlans = MutableStateFlow<Map<VoiceSetupPreset, VoiceSetupPlan>?>(null)
+    val setupPlans = mutableSetupPlans.asStateFlow()
 
     init {
         viewModelScope.launch {
+            val compute = defaultRecognitionCompute(VoiceRecognitionModel.DEFAULT)
+            mutableSetupPlans.value = VoiceSetupPreset.entries.associateWith { it.plan(compute) }
+        }
+        viewModelScope.launch {
             // Resolve the saved variant before exposing a runtime. No temporary INT8
             // owner is created merely because preference hydration is asynchronous.
-            val selected = preferences.filterNotNull().first().nativeModelVariant
+            preferences.filterNotNull().first()
+            setup.resumePending()
+            val saved = preferences.filterNotNull().first()
+            val selected = saved.nativeModelVariant
             val stores = withContext(Dispatchers.IO) {
                 val directory = File(context.noBackupFilesDir, "voice-models")
                 val variants = KokoroModelVariant.entries.associateWith { KokoroModelPack.store(directory, variant = it) }
                 kokoroStores = variants
-                VoiceModelStores(LocalVoiceModelStore(directory), variants.getValue(selected), MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.KOKORO).localStore(directory), selected)
+                val tiny = LocalVoiceModelStore(directory)
+                VoiceModelStores(tiny, variants.getValue(selected), MediaPipeSpeechCatalog.model(MediaPipeSpeechCatalog.DEFAULT_ENGINE).localStore(directory), selected, RecognitionModelRegistry(directory, tiny))
             }
             _modelStores.value = stores
             coroutineScope {
                 launch { stores.moonshine.refresh(forceVerification = false) }
+                if (saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY) {
+                    launch { stores.recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false) }
+                }
                 launch { stores.kokoro.refresh(forceVerification = false) }
             }
-            refreshedNativeModels.complete(Unit)
         }
     }
 
     suspend fun onVoiceLaunch() {
-        val streaming = modelStores.filterNotNull().first().streamingKokoro
-        streaming.refresh(forceVerification = false)
-        // A missing standard pack already requires setup. Its download can start while
-        // the installed native pack is still undergoing its first digest check.
-        if (streaming.isInstalled()) refreshedNativeModels.await()
-        val stores = modelStores.filterNotNull().first()
-        val installed = streaming.isInstalled() && stores.moonshine.isInstalled() && stores.kokoro.isInstalled()
-        VoicePluginInstall.onFirstVoiceLaunch(context, stores.kokoroVariant, installed)
+        val current = preferences.filterNotNull().first()
+        if (current.setupSelection == VoiceSetupSelection.REQUIRED || current.setupOperationId != null) return
+        val saved = store.refreshRecognitionDefault() ?: return
+        modelStores.filterNotNull().first().recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false)
     }
 
-    fun save(value: VoicePreferences) = store.save(value)
+    suspend fun defaultRecognitionCompute(model: VoiceRecognitionModel): VoiceRecognitionCompute = VoiceRecognitionDefaults.compute(context, model)
 
-    fun installLocalModel() {
-        if (modelInstall?.isActive == true) return
-        val localModels = _modelStores.value?.moonshine ?: return
-        modelInstall = viewModelScope.launch { localModels.install() }
+    fun refreshRecognitionDefault() {
+        viewModelScope.launch { store.refreshRecognitionDefault() }
     }
 
-    fun cancelLocalModelInstall() {
-        VoicePluginInstall.cancel(context)
-        _modelStores.value?.moonshine?.cancelInstall()
-        modelInstall?.cancel()
+    fun selectSetupPreset(preset: VoiceSetupPreset, forcedAlignment: Boolean = true) {
+        val plan = setupPlans.value?.get(preset)?.withForcedAlignment(forcedAlignment) ?: return
+        selectSetupPlan(plan)
     }
 
-    fun removeLocalModel() {
-        VoicePluginInstall.cancel(context)
-        viewModelScope.launch { _modelStores.value?.moonshine?.remove() }
+    fun selectSetupPlan(plan: VoiceSetupPlan) {
+        if (setupApplying.value) return
+        viewModelScope.launch { setup.select(plan) }
+    }
+
+    fun abandonSetup(complete: (Boolean) -> Unit = {}) {
+        if (setupApplying.value) {
+            complete(false)
+            return
+        }
+        viewModelScope.launch { complete(setup.abandon()) }
+    }
+
+    fun save(value: VoicePreferences) {
+        val before = preferences.value?.recognitionConfiguration
+        store.save(value)
+        if (before != value.recognitionConfiguration) {
+            _modelStores.value?.recognition?.store(value.recognitionConfiguration)?.let { selected ->
+                viewModelScope.launch { selected.refresh(forceVerification = false) }
+            }
+        }
+    }
+
+    private fun selectedRecognition(configuration: VoiceRecognitionConfiguration): RecognitionModelStore? =
+        _modelStores.value?.recognition?.store(configuration)
+
+    fun installLocalModel() = installRecognitionModel(preferences.value?.recognitionConfiguration ?: VoiceRecognitionConfiguration())
+
+    fun installRecognitionModel(configuration: VoiceRecognitionConfiguration) {
+        val selected = selectedRecognition(configuration) ?: return
+        if (recognitionInstalls[selected.pack.id]?.isActive == true) return
+        recognitionInstalls[selected.pack.id] = viewModelScope.launch { selected.install() }
+    }
+
+    fun cancelLocalModelInstall() = cancelRecognitionModelInstall(preferences.value?.recognitionConfiguration ?: VoiceRecognitionConfiguration())
+
+    fun cancelRecognitionModelInstall(configuration: VoiceRecognitionConfiguration) {
+        val selected = selectedRecognition(configuration) ?: return
+        if (selected.model == VoiceRecognitionModel.MOONSHINE_TINY) VoicePluginInstall.cancel(context)
+        selected.cancelInstall()
+        recognitionInstalls[selected.pack.id]?.cancel()
+    }
+
+    fun removeLocalModel() = removeRecognitionModel(preferences.value?.recognitionConfiguration ?: VoiceRecognitionConfiguration())
+
+    fun removeRecognitionModel(configuration: VoiceRecognitionConfiguration) {
+        val selected = selectedRecognition(configuration) ?: return
+        if (selected.model == VoiceRecognitionModel.MOONSHINE_TINY) VoicePluginInstall.cancel(context)
+        viewModelScope.launch { selected.remove() }
     }
 
     fun installKokoroModel() {

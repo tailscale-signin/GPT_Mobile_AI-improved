@@ -394,6 +394,122 @@ class ArticleExaminationCoordinator @Inject constructor(
             if (changed == 1) active[id]?.cancel(CancellationException("Examination paused"))
         }
     }
+
+    // The caller still owns the examination lease, phase clock and checkpoint.
+    private suspend fun retrieveExaminationArticle(
+        record: ExaminationJob,
+        request: ExaminationRequest,
+        profile: PlatformV2,
+        currentTools: () -> ChatMcpToolConfig,
+        checkpoint: ExaminationCheckpoint,
+        combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext?,
+        features: AppFeatureSettings,
+        options: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings,
+        selection: MultiSearchResearchSelection,
+        identifier: String,
+        access: AcademicAccessPolicy,
+        allowed: suspend () -> Boolean
+    ): Pair<dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper, dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence> {
+        return if (selection.gatewayConnectionUid == null) {
+            val plan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(features, profile.uid, selection)
+            val root = checkpoint.rootWorkId ?: "examination:${record.jobId}"
+            val shared = sessions.journal("academic:$root", request.chatId, true, root).goalBudget(plan)
+            val budget = dev.chungjungsoo.gptmobile.data.agent.tool.AcademicRunBudget(shared = shared, goalDriven = true)
+            withContext(dev.chungjungsoo.gptmobile.data.agent.tool.AcademicRequestBudgetContext(budget, false, root)) {
+                // Discovery identifiers are not tied to the currently enabled website provider.
+                // A provider switch may remove DOI metadata lookup while its public source remains readable.
+                val work = requireNotNull(archive.dao.work(record.workId))
+                val savedPaper = dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper("url:" + researchHash(work.canonicalUrl), work.title, work.canonicalUrl, doi = identifier.removePrefix("doi:").takeIf { identifier.startsWith("doi:") }.orEmpty(), openAccessUrl = work.canonicalUrl, sourceProviders = listOf("source-url"))
+                val paper = if (identifier.startsWith("https://")) {
+                    savedPaper
+                } else {
+                    try {
+                        academic.getPaper(identifier, allowed, access, refresh = true) ?: savedPaper
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        check(allowed()) { "Examination permission changed during metadata lookup" }
+                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "METADATA_FALLBACK · jobId=${record.jobId} · providers=${selection.enabledProviders.sorted().joinToString(",")} · detail=${examinationFailureDetail(failure)} · fallback=public_source_url", "W")
+                        savedPaper
+                    }
+                }
+                val initial = try {
+                    kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                        academic.read(paper, allowed, access, persistent = false, maxTextCharacters = 240000, targetedCrawl = features.researchFeature.targetedCrawl)
+                    } ?: dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence(paper.paperId, researchHash(""), paper.canonicalUrl, System.currentTimeMillis(), researchHash(""), "", "timeout")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    dev.chungjungsoo.gptmobile.data.research.academic.academicFailureEvidence(paper, failure) ?: throw failure
+                }
+                val evidence = if (initial.retrievalStatus !in setOf("read", "permission_denied", "waiting_capacity")) {
+                    val readers = toolResolver.get().resolve(profile.uid, currentTools(), dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(chatId = request.chatId, content = paper.canonicalUrl, platformType = null))
+                    ResearchReaderRouter.fallback(paper, initial, readers, sessions, researchDomains(options.includeDomains), researchDomains(options.excludeDomains), allowed)
+                } else {
+                    initial
+                }
+                paper to evidence
+            }
+        } else {
+            val available = toolResolver.get().resolve(profile.uid, currentTools(), dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(chatId = request.chatId, content = "", platformType = null), examinationRunKey = checkpoint.rootWorkId ?: "examination:${record.jobId}")
+            suspend fun payload(operation: String): String {
+                check(allowed())
+                val tool = available.singleOrNull { it.modelToolName == "deep_research_$operation" } ?: error("Approved gateway article reader unavailable")
+                val bound = if (combined == null) {
+                    tool.tool
+                } else {
+                    dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(
+                        dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.toolCallLimit(combined, profile.maxToolCalls, currentTools().maxToolCalls), combined = combined),
+                        combined = combined,
+                        combinedBudgets = combinedBudgets
+                    ).bind(tool.tool)
+                }
+                val result = bound.execute("${record.jobId}:$operation", kotlinx.serialization.json.buildJsonObject { put("identifier", kotlinx.serialization.json.JsonPrimitive(identifier)) })
+                check(!result.isError && allowed()) { "Gateway article retrieval failed or permission changed" }
+                return when (val value = result.content) {
+                    is dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json -> value.value.toString()
+                    is dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text -> value.text
+                    else -> error("Unsupported gateway article response")
+                }
+            }
+            val json = Json { ignoreUnknownKeys = true }
+            val paper = json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper>(payload("get_paper"))
+            paper to json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence>(payload("read_paper"))
+        }
+    }
+
+    private fun buildExaminationSource(
+        paper: dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper,
+        evidence: dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence,
+        body: String,
+        readable: Boolean,
+        preview: Boolean
+    ): ResearchSource = ResearchSource(
+        "article", paper.canonicalUrl, paper.title,
+        status = if (!readable) {
+            "Abstract"
+        } else if (evidence.retrievalStatus == "read" && !preview) {
+            "Read"
+        } else {
+            "Partially read"
+        },
+        retrievedAt = evidence.retrievedAt, passage = body, doi = paper.doi, pmid = paper.identifiers["pmid"].orEmpty(), pmcid = paper.identifiers["pmcid"].orEmpty(),
+        paperId = paper.paperId, versionId = evidence.versionId, reviewStatus = paper.reviewStatus, publicationType = paper.publicationType,
+        publicationYear = paper.year, isPreprint = paper.isPreprint, isRetracted = paper.isRetracted, accessUrl = evidence.sourceUrl,
+        structuredFullText = evidence.structuredFullText,
+        sectionNames = evidence.sectionNames,
+        captureTruncated = evidence.retrievalStatus != "read",
+        retrievalQuality = if (!readable) {
+            "ABSTRACT"
+        } else if (evidence.retrievalStatus == "partially_read" || preview) {
+            "PARTIAL_TEXT"
+        } else if (evidence.structuredFullText) {
+            "FULL_TEXT"
+        } else {
+            "PARTIAL_TEXT"
+        }
+    )
+
     private suspend fun execute(record: ExaminationJob, request: ExaminationRequest, profile: PlatformV2, currentTools: () -> ChatMcpToolConfig) {
         var checkpoint = runCatching { Json.decodeFromString<ExaminationCheckpoint>(record.checkpointJson) }.getOrDefault(ExaminationCheckpoint())
         val combined = checkpoint.combined?.let { it.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.RESEARCH, profile.uid, it.workItemId) }
@@ -579,6 +695,62 @@ class ArticleExaminationCoordinator @Inject constructor(
             check(allowed()) { "Examination permission changed after model response: $permissionChange" }
             return artifact
         }
+        suspend fun resolveSource(
+            features: AppFeatureSettings,
+            options: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings,
+            selection: MultiSearchResearchSelection
+        ): Pair<ResearchWorkVersion, String> {
+            var version = (checkpoint.versionId ?: record.requestedVersionId)?.let { archive.dao.version(it) }
+            var text = version?.let { archive.text(it, request.authority) }
+            if (version == null ||
+                text.isNullOrBlank() ||
+                version.coverage in setOf(ArticleCoverage.METADATA_ONLY, ArticleCoverage.UNAVAILABLE) ||
+                checkpoint.nextChunk == 0 &&
+                !checkpoint.sourceRecoveryAttempted &&
+                (version.coverage in setOf(ArticleCoverage.PARTIAL_TEXT, ArticleCoverage.ABSTRACT_ONLY) || !dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text).usable)
+            ) {
+                checkpoint = checkpoint.copy(sourceRecoveryAttempted = true)
+                stage(ExaminationStage.READING)
+                val aliases = archive.dao.aliases(record.workId).map { it.alias.substringAfter('|') }
+                val identifier = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }
+                    ?: requireNotNull(archive.dao.work(record.workId)).canonicalUrl.also { require(ResearchArchiveIngestor.publicUrl(it)) { "A public article URL is required" } }
+                val access = AcademicAccessPolicy(researchDomains(options.includeDomains), researchDomains(options.excludeDomains), selection.enabledProviders)
+                val retrieved = retrieveExaminationArticle(
+                    record, request, profile, currentTools, checkpoint, combined, features,
+                    options, selection, identifier, access, ::allowed
+                )
+                val (paper, freshEvidence) = retrieved
+                val savedPartial = text?.takeIf { dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(it).usable }
+                val freshBody = freshEvidence.text.takeIf { freshEvidence.retrievalStatus in setOf("read", "partially_read", "abstract_only") } ?: paper.abstract
+                val evidence = if (savedPartial != null && savedPartial.length > freshBody.length && freshEvidence.retrievalStatus !in setOf("read", "partially_read")) {
+                    freshEvidence.copy(text = savedPartial, textHash = researchHash(savedPartial), retrievalStatus = "partially_read", structuredFullText = false, sourceUrl = version?.sourceUrl ?: freshEvidence.sourceUrl)
+                } else {
+                    freshEvidence
+                }
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "SOURCE_READ · jobId=${record.jobId} · owner=${if (selection.gatewayConnectionUid == null) "native" else "selected_gateway"} · providers=${selection.enabledProviders.sorted().joinToString(",")} · status=${evidence.retrievalStatus} · textChars=${evidence.text.length} · receipts=${evidence.providerReceipts.joinToString(",")}")
+                check(evidence.text.length <= 240000 && (evidence.text.isEmpty() || evidence.textHash == researchHash(evidence.text))) { "Article text is oversized or its integrity check failed" }
+                val body = evidence.text.takeIf { evidence.retrievalStatus in setOf("read", "partially_read", "abstract_only") && it.isNotBlank() } ?: paper.abstract.ifBlank { savedPartial.orEmpty() }
+                if (body.isBlank()) throw ExaminationRetrievalException(evidence)
+
+                if (!dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(body, abstractOnly = !evidence.retrievalStatus.let { it in setOf("read", "partially_read") }, url = evidence.sourceUrl).usable) throw ExaminationRetrievalException(evidence.copy(retrievalStatus = "blocked", failureCode = "SOURCE_ACCESS_BLOCKED"))
+                check(dev.chungjungsoo.gptmobile.data.agent.tool.classifyResearchAccess(body) !in setOf(dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.CHALLENGE, dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.AUTH_REQUIRED)) { "SOURCE_CHALLENGE: Source access requires recovery; no scientific result accepted" }
+                val readable = evidence.retrievalStatus in setOf("read", "partially_read")
+                val preview = dev.chungjungsoo.gptmobile.data.agent.tool.classifyResearchAccess(body) == dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.PREVIEW
+                val source = buildExaminationSource(paper, evidence, body, readable, preview)
+                check(allowed())
+                version = archive.capture(source, body, request.authority, archive.dao.version(requireNotNull(record.requestedVersionId))?.publicSource == true, request.chatId, record.jobId, true, checkpoint.archiveEpoch, ownerKind = if (request.chatId > 0) "chat" else "job", ownerId = if (request.chatId > 0) "${request.chatId}:${record.jobId}" else record.jobId)
+                check(version!!.workId == record.workId) { "Resolved article identity changed" }
+                text = body
+                val sameCapture = checkpoint.versionId == version!!.versionId
+                checkpoint = checkpoint.copy(sourceValidation = SourceValidationReceipt(versionId = version!!.versionId, contentHash = researchHash(body), retrievedAt = evidence.retrievedAt, status = if (readable) "fresh_text_captured" else "metadata_checked_abstract_only", owner = if (selection.gatewayConnectionUid == null) "native" else "selected_gateway", providerReceiptIds = evidence.providerReceipts), versionId = version!!.versionId, nextChunk = if (sameCapture) checkpoint.nextChunk else 0, appraisalSlices = if (sameCapture) checkpoint.appraisalSlices else emptyList(), studyReviewParts = if (sameCapture) checkpoint.studyReviewParts else emptyMap(), pendingAppraisalIds = if (sameCapture) checkpoint.pendingAppraisalIds else emptyList(), independentReports = if (sameCapture) checkpoint.independentReports else emptyList(), pendingReviews = if (sameCapture) checkpoint.pendingReviews else emptyList(), coverage = verifiedStructuredCoverage(evidence), limitations = if (readable) listOf("Figures and supplementary material have not been independently verified") + if (source.retrievalQuality == "PARTIAL_TEXT") listOf("Partial article text only; unavailable sections remain unassessed") else emptyList() else listOf("Abstract only; full methods and results unavailable"))
+                archive.dao.root(BodyReference("job", record.jobId, version!!.versionId))
+            }
+            val captured = requireNotNull(version)
+            val sourceText = requireNotNull(text)
+            check(sourceText.isNotBlank()) { "SOURCE_TEXT_EMPTY: Resolve an accessible article before appraisal" }
+            return captured to sourceText
+        }
+
         try {
             withTimeout(ExaminationLifecycle.ATTEMPT_MS) {
                 coroutineScope {
@@ -614,140 +786,7 @@ class ArticleExaminationCoordinator @Inject constructor(
                         val reviewer = ResearchProfileResolver.dedicatedReviewer(features, settings.fetchPlatformV2s(), profile) ?: resolveReviewer(reviewPolicy, settings.fetchPlatformV2s(), profile)
                         val options = features.delegationFor(profile.uid).deepResearch
                         val selection = features.conversationResearch[request.chatId] ?: currentTools().research ?: MultiSearchResearchSelection()
-                        var version = (checkpoint.versionId ?: record.requestedVersionId)?.let { archive.dao.version(it) }
-                        var text = version?.let { archive.text(it, request.authority) }
-                        if (version == null ||
-                            text.isNullOrBlank() ||
-                            version.coverage in setOf(ArticleCoverage.METADATA_ONLY, ArticleCoverage.UNAVAILABLE) ||
-                            checkpoint.nextChunk == 0 &&
-                            !checkpoint.sourceRecoveryAttempted &&
-                            (version.coverage in setOf(ArticleCoverage.PARTIAL_TEXT, ArticleCoverage.ABSTRACT_ONLY) || !dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text).usable)
-                        ) {
-                            checkpoint = checkpoint.copy(sourceRecoveryAttempted = true)
-                            stage(ExaminationStage.READING)
-                            val aliases = archive.dao.aliases(record.workId).map { it.alias.substringAfter('|') }
-                            val identifier = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }
-                                ?: requireNotNull(archive.dao.work(record.workId)).canonicalUrl.also { require(ResearchArchiveIngestor.publicUrl(it)) { "A public article URL is required" } }
-                            val access = AcademicAccessPolicy(researchDomains(options.includeDomains), researchDomains(options.excludeDomains), selection.enabledProviders)
-                            val retrieved = if (selection.gatewayConnectionUid == null) {
-                                val plan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(features, profile.uid, selection)
-                                val root = checkpoint.rootWorkId ?: "examination:${record.jobId}"
-                                val shared = sessions.journal("academic:$root", request.chatId, true, root).goalBudget(plan)
-                                val budget = dev.chungjungsoo.gptmobile.data.agent.tool.AcademicRunBudget(shared = shared, goalDriven = true)
-                                withContext(dev.chungjungsoo.gptmobile.data.agent.tool.AcademicRequestBudgetContext(budget, false, root)) {
-                                    // Discovery identifiers are not tied to the currently enabled website provider.
-                                    // A provider switch may remove DOI metadata lookup while its public source remains readable.
-                                    val work = requireNotNull(archive.dao.work(record.workId))
-                                    val savedPaper = dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper("url:" + researchHash(work.canonicalUrl), work.title, work.canonicalUrl, doi = identifier.removePrefix("doi:").takeIf { identifier.startsWith("doi:") }.orEmpty(), openAccessUrl = work.canonicalUrl, sourceProviders = listOf("source-url"))
-                                    val paper = if (identifier.startsWith("https://")) {
-                                        savedPaper
-                                    } else {
-                                        try {
-                                            academic.getPaper(identifier, ::allowed, access, refresh = true) ?: savedPaper
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (failure: Exception) {
-                                            check(allowed()) { "Examination permission changed during metadata lookup" }
-                                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "METADATA_FALLBACK · jobId=${record.jobId} · providers=${selection.enabledProviders.sorted().joinToString(",")} · detail=${examinationFailureDetail(failure)} · fallback=public_source_url", "W")
-                                            savedPaper
-                                        }
-                                    }
-                                    val initial = try {
-                                        kotlinx.coroutines.withTimeoutOrNull(60_000L) {
-                                            academic.read(paper, ::allowed, access, persistent = false, maxTextCharacters = 240000, targetedCrawl = features.researchFeature.targetedCrawl)
-                                        } ?: dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence(paper.paperId, researchHash(""), paper.canonicalUrl, System.currentTimeMillis(), researchHash(""), "", "timeout")
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        dev.chungjungsoo.gptmobile.data.research.academic.academicFailureEvidence(paper, failure) ?: throw failure
-                                    }
-                                    val evidence = if (initial.retrievalStatus !in setOf("read", "permission_denied", "waiting_capacity")) {
-                                        val readers = toolResolver.get().resolve(profile.uid, currentTools(), dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(chatId = request.chatId, content = paper.canonicalUrl, platformType = null))
-                                        ResearchReaderRouter.fallback(paper, initial, readers, sessions, researchDomains(options.includeDomains), researchDomains(options.excludeDomains), ::allowed)
-                                    } else {
-                                        initial
-                                    }
-                                    paper to evidence
-                                }
-                            } else {
-                                val available = toolResolver.get().resolve(profile.uid, currentTools(), dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(chatId = request.chatId, content = "", platformType = null), examinationRunKey = checkpoint.rootWorkId ?: "examination:${record.jobId}")
-                                suspend fun payload(operation: String): String {
-                                    check(allowed())
-                                    val tool = available.singleOrNull { it.modelToolName == "deep_research_$operation" } ?: error("Approved gateway article reader unavailable")
-                                    val bound = if (combined == null) {
-                                        tool.tool
-                                    } else {
-                                        dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(
-                                            dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.toolCallLimit(combined, profile.maxToolCalls, currentTools().maxToolCalls), combined = combined),
-                                            combined = combined,
-                                            combinedBudgets = combinedBudgets
-                                        ).bind(tool.tool)
-                                    }
-                                    val result = bound.execute("${record.jobId}:$operation", kotlinx.serialization.json.buildJsonObject { put("identifier", kotlinx.serialization.json.JsonPrimitive(identifier)) })
-                                    check(!result.isError && allowed()) { "Gateway article retrieval failed or permission changed" }
-                                    return when (val value = result.content) {
-                                        is dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json -> value.value.toString()
-                                        is dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text -> value.text
-                                        else -> error("Unsupported gateway article response")
-                                    }
-                                }
-                                val json = Json { ignoreUnknownKeys = true }
-                                val paper = json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.academic.AcademicPaper>(payload("get_paper"))
-                                paper to json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence>(payload("read_paper"))
-                            }
-                            val (paper, freshEvidence) = retrieved
-                            val savedPartial = text?.takeIf { dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(it).usable }
-                            val freshBody = freshEvidence.text.takeIf { freshEvidence.retrievalStatus in setOf("read", "partially_read", "abstract_only") } ?: paper.abstract
-                            val evidence = if (savedPartial != null && savedPartial.length > freshBody.length && freshEvidence.retrievalStatus !in setOf("read", "partially_read")) {
-                                freshEvidence.copy(text = savedPartial, textHash = researchHash(savedPartial), retrievalStatus = "partially_read", structuredFullText = false, sourceUrl = version?.sourceUrl ?: freshEvidence.sourceUrl)
-                            } else {
-                                freshEvidence
-                            }
-                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "SOURCE_READ · jobId=${record.jobId} · owner=${if (selection.gatewayConnectionUid == null) "native" else "selected_gateway"} · providers=${selection.enabledProviders.sorted().joinToString(",")} · status=${evidence.retrievalStatus} · textChars=${evidence.text.length} · receipts=${evidence.providerReceipts.joinToString(",")}")
-                            check(evidence.text.length <= 240000 && (evidence.text.isEmpty() || evidence.textHash == researchHash(evidence.text))) { "Article text is oversized or its integrity check failed" }
-                            val body = evidence.text.takeIf { evidence.retrievalStatus in setOf("read", "partially_read", "abstract_only") && it.isNotBlank() } ?: paper.abstract.ifBlank { savedPartial.orEmpty() }
-                            if (body.isBlank()) throw ExaminationRetrievalException(evidence)
-
-                            if (!dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(body, abstractOnly = !evidence.retrievalStatus.let { it in setOf("read", "partially_read") }, url = evidence.sourceUrl).usable) throw ExaminationRetrievalException(evidence.copy(retrievalStatus = "blocked", failureCode = "SOURCE_ACCESS_BLOCKED"))
-                            check(dev.chungjungsoo.gptmobile.data.agent.tool.classifyResearchAccess(body) !in setOf(dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.CHALLENGE, dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.AUTH_REQUIRED)) { "SOURCE_CHALLENGE: Source access requires recovery; no scientific result accepted" }
-                            val readable = evidence.retrievalStatus in setOf("read", "partially_read")
-                            val preview = dev.chungjungsoo.gptmobile.data.agent.tool.classifyResearchAccess(body) == dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAccessDisposition.PREVIEW
-                            val source = ResearchSource(
-                                "article", paper.canonicalUrl, paper.title,
-                                status = if (!readable) {
-                                    "Abstract"
-                                } else if (evidence.retrievalStatus == "read" && !preview) {
-                                    "Read"
-                                } else {
-                                    "Partially read"
-                                },
-                                retrievedAt = evidence.retrievedAt, passage = body, doi = paper.doi, pmid = paper.identifiers["pmid"].orEmpty(), pmcid = paper.identifiers["pmcid"].orEmpty(),
-                                paperId = paper.paperId, versionId = evidence.versionId, reviewStatus = paper.reviewStatus, publicationType = paper.publicationType,
-                                publicationYear = paper.year, isPreprint = paper.isPreprint, isRetracted = paper.isRetracted, accessUrl = evidence.sourceUrl,
-                                structuredFullText = evidence.structuredFullText,
-                                sectionNames = evidence.sectionNames,
-                                captureTruncated = evidence.retrievalStatus != "read",
-                                retrievalQuality = if (!readable) {
-                                    "ABSTRACT"
-                                } else if (evidence.retrievalStatus == "partially_read" || preview) {
-                                    "PARTIAL_TEXT"
-                                } else if (evidence.structuredFullText) {
-                                    "FULL_TEXT"
-                                } else {
-                                    "PARTIAL_TEXT"
-                                }
-                            )
-                            check(allowed())
-                            version = archive.capture(source, body, request.authority, archive.dao.version(requireNotNull(record.requestedVersionId))?.publicSource == true, request.chatId, record.jobId, true, checkpoint.archiveEpoch, ownerKind = if (request.chatId > 0) "chat" else "job", ownerId = if (request.chatId > 0) "${request.chatId}:${record.jobId}" else record.jobId)
-                            check(version!!.workId == record.workId) { "Resolved article identity changed" }
-                            text = body
-                            val sameCapture = checkpoint.versionId == version!!.versionId
-                            checkpoint = checkpoint.copy(sourceValidation = SourceValidationReceipt(versionId = version!!.versionId, contentHash = researchHash(body), retrievedAt = evidence.retrievedAt, status = if (readable) "fresh_text_captured" else "metadata_checked_abstract_only", owner = if (selection.gatewayConnectionUid == null) "native" else "selected_gateway", providerReceiptIds = evidence.providerReceipts), versionId = version!!.versionId, nextChunk = if (sameCapture) checkpoint.nextChunk else 0, appraisalSlices = if (sameCapture) checkpoint.appraisalSlices else emptyList(), studyReviewParts = if (sameCapture) checkpoint.studyReviewParts else emptyMap(), pendingAppraisalIds = if (sameCapture) checkpoint.pendingAppraisalIds else emptyList(), independentReports = if (sameCapture) checkpoint.independentReports else emptyList(), pendingReviews = if (sameCapture) checkpoint.pendingReviews else emptyList(), coverage = verifiedStructuredCoverage(evidence), limitations = if (readable) listOf("Figures and supplementary material have not been independently verified") + if (source.retrievalQuality == "PARTIAL_TEXT") listOf("Partial article text only; unavailable sections remain unassessed") else emptyList() else listOf("Abstract only; full methods and results unavailable"))
-                            archive.dao.root(BodyReference("job", record.jobId, version!!.versionId))
-                        }
-                        val captured = requireNotNull(version)
-                        val sourceText = requireNotNull(text)
-                        check(sourceText.isNotBlank()) { "SOURCE_TEXT_EMPTY: Resolve an accessible article before appraisal" }
+                        val (captured, sourceText) = resolveSource(features, options, selection)
                         val examinerOutput = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.output(profile, ExaminationOutputBudget.APPRAISAL, features.tokenBudget.normalized().outputTokens)
                         ExaminationOutputBudget.examinerBlocker(examinerOutput)?.let { error(it) }
                         val compact = examinerOutput < ExaminationOutputBudget.APPRAISAL

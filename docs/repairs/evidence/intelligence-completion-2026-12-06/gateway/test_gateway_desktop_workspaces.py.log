@@ -1,0 +1,10 @@
+test_disabling_a_claimed_occurrence_preserves_its_original_receipt (test_gateway_desktop_workspaces.DesktopWorkspaces.test_disabling_a_claimed_occurrence_preserves_its_original_receipt) ... ok
+test_drafts_are_independent_across_conversations_and_principals (test_gateway_desktop_workspaces.DesktopWorkspaces.test_drafts_are_independent_across_conversations_and_principals) ... ok
+test_existing_database_can_disable_without_dispatch_and_resume_future_slots (test_gateway_desktop_workspaces.DesktopWorkspaces.test_existing_database_can_disable_without_dispatch_and_resume_future_slots) ... ok
+test_replay_is_bounded_scoped_and_idempotent (test_gateway_desktop_workspaces.DesktopWorkspaces.test_replay_is_bounded_scoped_and_idempotent) ... ok
+test_report_filters_use_exact_reviewed_bytes_and_state_missing_sources (test_gateway_desktop_workspaces.DesktopWorkspaces.test_report_filters_use_exact_reviewed_bytes_and_state_missing_sources) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.048s
+
+OK

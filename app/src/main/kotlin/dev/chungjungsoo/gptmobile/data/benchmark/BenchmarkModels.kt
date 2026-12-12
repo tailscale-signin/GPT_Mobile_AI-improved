@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class BenchmarkMode(val label: String) { QUICK("Quick"), FULL("Full"), DIAGNOSTIC("Capability diagnostics"), CPU_EXPERIMENT("CPU thread comparison"), PERFORMANCE("Performance diagnostics"), DELEGATION("Delegation"), AGENT("Legacy Agent"), APP_AUDIT("App audit"), GITHUB_INTEGRATION("GitHub tools & engineering audit") }
+enum class BenchmarkMode(val label: String) { QUICK("Quick"), FULL("Full"), DIAGNOSTIC("Capability diagnostics"), CPU_EXPERIMENT("CPU thread comparison"), PERFORMANCE("Performance diagnostics"), DELEGATION("Delegation"), AGENT("Legacy Agent"), APP_AUDIT("App audit"), GITHUB_INTEGRATION("GitHub tools & engineering audit"), STANDARD("Standard") }
 
 @Serializable
 enum class BenchmarkOutcome { PASSED, FAILED, ERROR, TIMED_OUT, CANCELED, UNSUPPORTED, QUOTA_BLOCKED, POLICY_BLOCKED, PARTIAL, SKIPPED }
@@ -65,6 +65,36 @@ data class DelegationBenchmarkMetrics(
     val timeEfficiencyPercent: Double? = null
 )
 
+/** Transport observations do not establish UI paint, serving revision, or billing. */
+@Serializable
+data class BenchmarkProviderTimingReceipt(
+    val invocationIdHash: String?,
+    val requestIdHash: String?,
+    val generationIdHash: String?,
+    val responseHeadersMs: Long?,
+    val firstParsedEventMs: Long?,
+    val firstParsedPayloadMs: Long?,
+    val httpStatus: Int?,
+    val servingRoute: dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteEvidence? = null,
+    val physicalAttemptIdHash: String? = null
+)
+
+/** Adapter reports are not provider acknowledgements. Preserve each observed setting. */
+@Serializable
+data class BenchmarkRoundSettingsObservation(
+    val elapsedMs: Long?,
+    val fields: Map<String, String>,
+    /** The observed adapter protocol, independent of model capability or benchmark success. */
+    val toolExecutionMode: dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode? = null
+)
+
+@Serializable
+data class BenchmarkCacheObservation(
+    val invocationIdHash: String?,
+    val cachedPromptTokens: Int,
+    val phase: String
+)
+
 @Serializable
 data class BenchmarkRoundMetrics(
     val round: Int,
@@ -79,7 +109,20 @@ data class BenchmarkRoundMetrics(
     val outputTokenConfidence: String = "unknown",
     val reasoningTokens: Int? = null,
     val reasoningTokenSource: String = "unknown",
-    val reasoningTokenConfidence: String = "unknown"
+    val reasoningTokenConfidence: String = "unknown",
+    val elapsedMs: Long? = null,
+    val providerTimingObservations: List<BenchmarkProviderTimingReceipt> = emptyList(),
+    val providerTimingTruncated: Boolean = false,
+    val reportedModelIds: List<String> = emptyList(),
+    val requestSettings: List<BenchmarkRoundSettingsObservation> = emptyList(),
+    val cacheObservations: List<BenchmarkCacheObservation> = emptyList(),
+    val settingsConfirmedByProvider: Boolean? = null,
+    val settingsObservationsTruncated: Boolean = false,
+    val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
+    val reasoningControlsTruncated: Boolean = false,
+    val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null,
+    val interimOutputTokensRemaining: Int? = null,
+    val publicWorkflowPlan: BenchmarkPublicWorkflowPlan? = null
 )
 
 @Serializable
@@ -204,7 +247,25 @@ data class BenchmarkSample(
     val engineeringVerification: BenchmarkEngineeringVerification? = null,
     val engineeringAttempts: List<BenchmarkEngineeringAttemptReceipt> = emptyList(),
     val adapterRequestSettings: Map<String, String> = emptyMap(),
-    val contextReceipt: BenchmarkContextReceipt? = null
+    val contextReceipt: BenchmarkContextReceipt? = null,
+    /** An unattempted manifest disposition, not an execution or provider failure. */
+    val dispositionOnly: Boolean = false,
+    val causedByEventId: String? = null,
+    val fixtureCallReceipts: List<BenchmarkFixtureCallReceipt> = emptyList(),
+    /** Host-managed provider round fully drained; this is not a remote worker cleanup receipt. */
+    val fixtureRoundRetired: Boolean? = null,
+    val fixtureReplayReceipts: List<BenchmarkFixtureReplayReceipt> = emptyList(),
+    val assistedOutcome: BenchmarkAssistedOutcome? = null,
+    val firstPublicProgressMs: Long? = null,
+    val firstFinalAnswerMs: Long? = null,
+    val outputBudgetPolicy: String? = null,
+    val fixtureExecutionPolicy: String? = null,
+    /** Monotonic origin used only to join this attempt's intervals within the current boot. */
+    val measurementStartedMonotonicMs: Long? = null,
+    val measurementOffsetMs: Long? = null,
+    val enclosingPhaseIntervals: List<BenchmarkPhaseInterval> = emptyList(),
+    val enclosingPhaseIntervalsTruncated: Boolean = false,
+    val endToEndScope: String = "LEGACY_UNSPECIFIED"
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->
@@ -249,7 +310,9 @@ data class BenchmarkResourceSample(
     val thermalStatus: Int?,
     val workerPssBytes: Long? = null,
     val scope: String = "legacy_unspecified",
-    val elapsedRealtimeMs: Long? = null
+    val elapsedRealtimeMs: Long? = null,
+    // Client process allocator bytes, not total native PSS or the isolated worker's heap.
+    val clientNativeHeapAllocatedBytes: Long? = null
 )
 
 @Serializable
@@ -324,7 +387,23 @@ data class BenchmarkRun(
     val pricingSnapshot: BenchmarkPricingSnapshot? = null,
     val engineeringPlan: BenchmarkEngineeringPlan? = null,
     val engineeringRepeatIndex: Int? = null,
-    val engineeringContextVariant: String? = null
+    val engineeringContextVariant: String? = null,
+    val preparation: BenchmarkPreparationReceipt? = null,
+    val fixtureExecutionPolicy: String? = null,
+    val resumedFromCheckpoint: Boolean = false,
+    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
+    /** Opaque current authority/configuration identity; cleared on backup import. */
+    val readinessBinding: String? = null,
+    val firstCaseStartedAt: Long? = null,
+    val outputBudgetPolicy: String? = null,
+    val bookkeeping: BenchmarkBookkeepingSummary? = null,
+    /** Original full run remains immutable; these cases are diagnostic only. */
+    val targetedRetestOfRunId: String? = null,
+    val installedApkSetSha256: String? = null,
+    /** Shared input identity before either benchmark policy changes request settings. */
+    val matchedProfileKey: String? = null,
+    val reasoningComparisonKey: String? = null,
+    val savedReasoningSetting: Boolean? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)
@@ -355,12 +434,19 @@ data class BenchmarkRating(
 fun benchmarkConfigKey(profile: PlatformV2, localEnvironment: String = "", executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1): String {
     val effective = benchmarkProfile(profile, allowTools = true, category = "speed", executionPolicy = executionPolicy)
     val values = listOf(
-        if (executionPolicy == BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) "benchmark-effective-v4" else "benchmark-profile-settings-v1", effective.compatibleType.name, effective.model, effective.apiUrl,
+        when (executionPolicy) {
+            BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 -> "benchmark-effective-v4"
+            BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "benchmark-profile-settings-v1"
+            BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 -> "benchmark-intelligent-execution-v1"
+        },
+        effective.compatibleType.name, effective.model, effective.apiUrl,
         effective.accelerator.orEmpty(), effective.temperature.toString(), effective.maxTokens.toString(),
         effective.timeout.toString(), effective.stream.toString(), effective.topP.toString(), effective.topK.toString(),
         effective.openRouterRouting.orEmpty(), effective.ollamaOptions.orEmpty(), effective.providerConnectionUid.orEmpty(),
         effective.systemPrompt.orEmpty(), profile.reasoning.toString(), profile.disableAllTools.toString(),
-        profile.disableLocalTools.toString(), if (profile.compatibleType == ClientType.LITERT_LM) localEnvironment else ""
+        profile.disableLocalTools.toString(), if (profile.compatibleType == ClientType.LITERT_LM) localEnvironment else "",
+        // Fingerprint format only; the actual output policy is bound to each run and request.
+        "benchmark-config-v5"
     )
     val requestIdentity = if (profile.compatibleType == ClientType.LLAMA) values + "llama-benchmark-request-v2" else values
     val identity = if (executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) requestIdentity + kotlinx.serialization.json.Json.encodeToString(PlatformV2.serializer(), effective.copy(id = 0, uid = "", name = "", token = null, secretRef = null)) else requestIdentity

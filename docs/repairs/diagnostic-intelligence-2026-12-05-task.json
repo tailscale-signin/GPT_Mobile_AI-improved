@@ -1,0 +1,169 @@
+{
+  "task_id": "diagnostic-intelligence-2026-12-05",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "parent_pr": 2651,
+  "parent_head": "e49a10dde828bc3e1d52522df3dc716c364abb4e",
+  "intent": "Implement every agreed diagnostic-audit improvement, qualify the exact shared-branch head, merge after required checks, and verify publication of that source. Preserve concurrent commits and existing authorization boundaries.",
+  "authorization": "User explicitly requested implementation, draft PR, green checks, merge to main, green main and publication.",
+  "status": "LOCAL_VALIDATION_COMPLETE_PENDING_CI",
+  "items": [
+    {
+      "id": 1,
+      "scope": "Durable typed memory wait and safe resume",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 2,
+      "scope": "Shared memory-pressure coordination",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 3,
+      "scope": "Incremental evidence and planner projection",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 4,
+      "scope": "Bounded incident envelope and pressure parking",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 5,
+      "scope": "Measured schema headroom and phased tools",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 6,
+      "scope": "Complete request/result/replay/answer budgeting",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 7,
+      "scope": "Smaller-page recovery and model-delivery receipts",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 8,
+      "scope": "Conformance feasibility and dependency preflight",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 9,
+      "scope": "Useful-progress invariant and atomic next-action admission",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 10,
+      "scope": "Pagination expiry and stable versus mutable reads",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 11,
+      "scope": "Executed workflow and full fixture lifecycle prerequisites",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 12,
+      "scope": "Latest PR intent and persisted choices",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 13,
+      "scope": "Independent endpoint readiness",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 14,
+      "scope": "Foreground reads independent of background indexing",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 15,
+      "scope": "Causal reporting and consistent visible states",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    },
+    {
+      "id": 16,
+      "scope": "Exact source qualification and 256 MiB workload regressions",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_VALIDATION"
+    }
+  ],
+  "validation": [
+    {
+      "kind": "conformance_host",
+      "result": "PASS",
+      "tests": 45,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/conformance-host-validation.md"
+    },
+    {
+      "kind": "task_progress_host",
+      "result": "PASS",
+      "tests": 6,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/task-presentation-host.json"
+    },
+    {
+      "kind": "bounded_admission_host",
+      "result": "PASS",
+      "tests": 5,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/host-root.json"
+    },
+    {
+      "kind": "diagnostic_host",
+      "result": "PASS",
+      "tests": 49,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/diagnostic-host-tests.json"
+    },
+    {
+      "kind": "constrained_heap_host",
+      "result": "PASS",
+      "tests": 1,
+      "maximum_heap_mib": 256,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/diagnostic-host-tests.json"
+    },
+    {
+      "kind": "memory_host",
+      "result": "PASS",
+      "tests": 12,
+      "receipt": "evidence/diagnostic-intelligence-2026-12-05/memory-host/receipt.json"
+    },
+    {
+      "kind": "android_local_compile",
+      "result": "NOT_STARTED",
+      "reason": "Verified memory preflight UNKNOWN: host RAM below required 8960 MiB; integrated Android qualification assigned to CI without weakening the gate."
+    },
+    {
+      "kind": "canonical_fast",
+      "command": "bash scripts/validate-local.sh fast",
+      "result": "PASS",
+      "python_tests": 1239,
+      "python_tests_skipped": 7,
+      "android_regex_errors": 0,
+      "resource_xml_files": 38,
+      "full_android_compilation": false
+    },
+    {
+      "kind": "changed_kotlin_format",
+      "result": "PASS",
+      "files": 101,
+      "ktlint_version": "1.3.1"
+    }
+  ],
+  "publication": {
+    "status": "NOT_PUBLISHED",
+    "qualified_sha": null,
+    "published_sha": null,
+    "planned_android_version": "0.9.66.19",
+    "planned_android_version_code": 153,
+    "planned_gateway_version": "18.1.6",
+    "verification": "Required verification and Analyze (java-kotlin) on actual PR head; required main workflows; release identity, signature, attestation, uploaded assets and public release checks."
+  },
+  "record_kind": "Pre-push implementation checkpoint; live CI and publication state are authoritative in GitHub workflows and release provenance.",
+  "integrated_parent_head": "78b7e31fa9432dc619fbebbf15c5c585f931ae02",
+  "concurrent_commits_preserved": [
+    "8bc25770a3519d72f3a5e3bfec44611e2faefc8a",
+    "78b7e31fa9432dc619fbebbf15c5c585f931ae02"
+  ]
+}

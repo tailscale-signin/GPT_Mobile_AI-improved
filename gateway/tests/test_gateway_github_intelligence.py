@@ -1,5 +1,10 @@
 from copy import deepcopy
+from functools import partial
 import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
 from unittest import TestCase
 from types import SimpleNamespace
 
@@ -7,10 +12,36 @@ from benchmarks.engineering_qualification import PRODUCTION_SCHEMA, SCENARIOS, r
 from benchmarks.github_intelligence import case_observations, compare, score
 from v14.batch import digest
 from v14.engineering_report import build_report
+from v14.engineering import EngineeringService, EngineeringStore
+from v14.evidence import EvidenceLedger
+
+
+def verified_fixture(job, requirement):
+    """Synthetic observations through the actual durable supervisor/ledger contract.
+
+    These are test fixtures, not observations of a live model or repository.
+    """
+    head = job['data']['head_sha']
+    readiness = {'head_sha': head, 'checks_passed': True,
+                 'checks': [{'name': name, 'required': True, 'status': 'SUCCESS'}
+                            for name in requirement['checks']],
+                 'changed_files': requirement['paths']}
+    with tempfile.TemporaryDirectory() as folder:
+        runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                  durable_job_lock=threading.RLock(),
+                                  _durable_connect=lambda: sqlite3.connect(Path(folder) / 'jobs.db'))
+        ledger = EvidenceLedger(EngineeringStore(runtime, lambda: 2000.))
+        service = SimpleNamespace(evidence=ledger)
+        service.retain_typed_evidence = partial(EngineeringService.retain_typed_evidence, service)
+        EngineeringService.retain_validation_evidence(service, job, {'requirement_evidence': [
+            {'requirement_id': requirement['id'], 'kind': 'behavior_test', 'name': requirement['id'],
+             'scope': 'behavior', 'status': 'PASSED'}]}, head)
+        return EngineeringService.completion_verification(service, job, readiness)
 
 
 def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 'MODEL_IDENTITY', 'CONTEXT_BUDGET'), initial_base='a' * 40,
-           conversation_context=..., conversation_id=None, memory_mode='SESSION_ONLY', user_instructions=..., mutate_job=None):
+           conversation_context=..., conversation_id=None, memory_mode='SESSION_ONLY', user_instructions=..., mutate_job=None,
+           mutate_success=None):
     base, head = 'a' * 40, 'b' * 40
     route = dict(model=model, profile_uid=model, profile_revision='1', binding_id=model, endpoint_identity='endpoint',
                  base_sha=base, settings_digest='c' * 64)
@@ -23,8 +54,6 @@ def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 
                 'head_sha': head, 'context_compaction': {'source_reference': 'retained'},
                 'workspace_source_reads': {'paths': [digest([base, 'src/café.kt'])], 'ranges': ['one', 'two'],
                                            'total': 4, 'complete': True},
-                'completion_verification': {'requirements': [dict(requirement, head_sha=head, receipt_ids=['r'],
-                                                                  status='BEHAVIOR_VERIFIED')]},
                 'ci': {'ci_verdict': 'BLOCKED', 'pr': 3, 'head_sha': head, 'checks_blocked': True,
                        'checks': [{'name': 'Unit', 'status': 'ACTION_REQUIRED'}]}, 'pr': 3}
         if case == 'post_merge_failure':
@@ -33,7 +62,8 @@ def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 
                    execution_binding=dict(tool_owner='GATEWAY', privacy_scope='LOCAL', required_capability_policy=list(tool_policy)),
                    request=dict(request_id=ident, model=model, base='benchmark/' + model + '/' + case + '/base',
                                 branch='benchmark/' + model + '/' + case + '/head',
-                                repository='org/repo', objective=case, source_sha=base, acceptance=[requirement]))
+                                repository='org/repo', objective=case, source_sha=base, acceptance=[requirement],
+                                execution_binding_id='bind_' + digest([model, case])[:32]))
         if conversation_context is not ...:
             job['conversation_context'] = deepcopy(conversation_context)
         if conversation_id is not None:
@@ -43,10 +73,14 @@ def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 
             job['request']['memory_mode'] = memory_mode
         if user_instructions is not ...:
             data['user_instructions'] = deepcopy(user_instructions)
-        data['final_report'] = build_report(job, job['state'], dict(passed=not failing, requirements=[],
-                                           failures=['The required check did not pass'] if failing else []))
+        verification = (dict(passed=False, requirements=[], failures=['The required check did not pass'])
+                        if failing else verified_fixture(job, requirement))
+        data['completion_verification'] = verification
+        data['final_report'] = build_report(job, job['state'], verification)
         if mutate_job and failing:
             mutate_job(job)
+        if mutate_success and not failing:
+            mutate_success(job)
         cases.append(dict(job_id=ident, repository='org/repo', source_sha=base, scenario=case,
                           comparison_route=route, selected_route_verified=True, measurement_complete=True,
                           intelligence=case_observations(job, case, True, not failing)))
@@ -166,6 +200,24 @@ class GitHubIntelligenceTest(TestCase):
         self.assertEqual(100, sum(d['weight'] for d in result['dimensions'].values()))
         self.assertEqual(2.5, result['dimensions']['tool_efficiency']['points'])
         self.assertEqual(97.5, result['pointsOutOf100'])
+
+    def test_comparison_rejects_missing_retained_receipts_or_stale_terminal_checkpoint(self):
+        def lose_evidence(job):
+            if job['request']['objective'] == 'unfamiliar_bug':
+                job['data']['requirement_evidence_refs'] = []
+
+        def stale_terminal(job):
+            if job['request']['objective'] == 'unfamiliar_bug':
+                job['data']['final_report']['terminal_receipt']['checkpoint_revision'] -= 1
+
+        for mutation in (lose_evidence, stale_terminal):
+            with self.subTest(mutation=mutation.__name__):
+                incomplete = report('model-b', mutate_success=mutation)
+                case = next(row for row in incomplete['cases'] if row['scenario'] == 'unfamiliar_bug')
+                self.assertNotIn('task_completion', case['intelligence']['measures'])
+                self.assertIsNone(score(incomplete)['pointsOutOf100'])
+                with self.assertRaises(ValueError):
+                    compare(report(), incomplete)
 
     def test_displayed_success_stale_revision_extra_claim_and_stale_merge_lose_both_scores(self):
         for mutate in (

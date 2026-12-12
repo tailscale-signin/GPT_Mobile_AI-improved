@@ -34,12 +34,92 @@ class GitHubActivityLinesTest {
         assertEquals(null, gitHubPublicSummary(hidden))
     }
 
+    @Test fun retainedPresentationLabelsNeverBecomePublicFindingsOrRetireAnActivePreview() {
+        val read = line("Reading the workflow").copy(progressSequence = 1)
+        val labels = listOf(
+            "Show activity",
+            "  Execution details  ",
+            "Client execution · Gateway unsupported for this profile\n\nExecution details",
+            "Hide diagnostics"
+        ).mapIndexed { index, text -> line(text, true).copy(progressSequence = (index + 2).toLong()) }
+        val authoredLabel = line("Show activity", true).copy(modelAuthored = true, progressSequence = 10)
+        val projection = gitHubActivityProjection(listOf(read) + labels + authoredLabel, "Inspect the workflow", active = true)
+        assertEquals(listOf(read.content), projection.lines.filterNot { it.statusSummary }.map { it.content })
+        assertTrue(projection.hasActivePreview)
+        assertEquals(null, gitHubPublicSummary(labels + authoredLabel))
+        val finding = line("The Gateway route is blocked before dispatch. Review Execution details in diagnostics.", true).copy(modelAuthored = true)
+        assertEquals(finding, gitHubPublicSummary(labels + finding))
+    }
+
     @Test fun compactHistoryPinsNewestFindingAlongsideTheLatestPreviews() {
         val latest = line("Build failed at the signing step", true)
         val lines = listOf(line("Preparing to inspect the build", true)) +
             (1..22).map { line("Reading file $it") } + latest + line("Checking signing inputs") + line("Reading the build log")
         val visible = gitHubVisibleActivityLines(lines, compact = true, entryLimit = 3)
         assertEquals(lines.takeLast(3), visible)
+    }
+
+    @Test fun compactDescriptionKeepsLatestFindingAndCurrentActionWithoutChangingHistory() {
+        val first = line("The workflow file is available.", true)
+        val finding = line("The signing step failed; the build is incomplete.", true).copy(progressId = "finding")
+        val current = line("Reading the signing error").copy(progressSequence = 5)
+        val history = listOf(first, line("Reading the workflow"), finding, line("Checking build status"), current)
+        assertEquals(listOf(finding, current), gitHubVisibleActivityLines(history, compact = true, entryLimit = 2))
+        assertEquals(history, gitHubVisibleActivityLines(history, compact = false, entryLimit = 2))
+        assertEquals(history, gitHubVisibleActivityLines(history, compact = true, entryLimit = 20))
+    }
+
+    @Test fun summaryOnlyCompactDescriptionDoesNotPlaceAnOlderFindingBelowTheNewest() {
+        val first = line("The workflow is queued.", true)
+        val second = line("The workflow is running.", true)
+        val latest = line("The workflow failed.", true)
+        assertEquals(listOf(latest), gitHubVisibleActivityLines(listOf(first, second, latest), compact = true, entryLimit = 2))
+        assertEquals(listOf(second), gitHubVisibleActivityLines(listOf(first, second), compact = true, entryLimit = 2))
+        assertEquals(listOf(first, second, latest), gitHubVisibleActivityLines(listOf(first, second, latest), compact = false, entryLimit = 2))
+    }
+
+    @Test fun adjacentMechanicalActivitiesPreserveCaseSensitiveSourceTargets() {
+        val upper = line("Repository operation result received · src/Reader.kt").copy(progressSequence = 1)
+        val lower = line("Repository operation result received · src/reader.kt").copy(progressSequence = 2)
+        val activities = gitHubActivityLines(listOf(upper, lower), "Inspect source", active = true).filterNot { it.statusSummary }
+        assertEquals(listOf(1L, 2L), activities.map { it.progressSequence })
+        assertTrue(activities.first().content.endsWith("src/Reader.kt"))
+        assertTrue(activities.last().content.endsWith("src/reader.kt"))
+    }
+
+    @Test fun savedApplicationOpeningIsRepairedAndRetiresAfterARealFinding() {
+        val original = line("I’ll work through Show recent workflow runs in the current branch and check the result against what you requested.", true)
+            .copy(progressId = "saved-opening", progressSequence = 1)
+        val request = "Show recent workflow runs"
+        val expected = dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.introduction(request)
+        val opening = gitHubActivityLines(listOf(original), request).single()
+        assertEquals(expected, opening.content)
+        assertEquals(original.progressId, opening.progressId)
+        assertFalse(opening.modelAuthored)
+        val finding = line("The latest workflow is still running.", true).copy(progressId = "workflow", progressSequence = 2)
+        assertEquals(listOf(finding), gitHubActivityLines(listOf(original, finding), request))
+        assertTrue(original.content.contains("work through Show"))
+        val authored = original.copy(modelAuthored = true)
+        assertEquals(listOf(authored, finding), gitHubActivityLines(listOf(authored, finding), request))
+    }
+
+    @Test fun repeatedReviewReadLoopKeepsLatestActivityAndDistinctFindings() {
+        val loop = (1..12).flatMap { index ->
+            listOf(
+                line("Resolving exact review comparison revisions").copy(progressSequence = (index * 2 - 1).toLong()),
+                line("Pull request inspection result received · PR #2651").copy(progressSequence = (index * 2).toLong())
+            )
+        }
+        val finding = line("PR #2651 is open; its checks are still running.", true).copy(progressSequence = 25)
+        val other = line("Pull request inspection result received · PR #2652").copy(progressSequence = 26)
+        val failure = line("The pull request inspection for PR #2651 failed.").copy(progressSequence = 27)
+        val projection = gitHubActivityLines(loop + finding + other + failure, "Review PR #2651", active = true)
+        val activities = projection.filterNot { it.statusSummary }
+        assertEquals(4, activities.size)
+        assertEquals(listOf(23L, 24L, 26L, 27L), activities.map { it.progressSequence })
+        assertTrue(projection.contains(finding))
+        assertEquals(failure.content, activities.last().content)
+        assertEquals(24, loop.size)
     }
 
     @Test fun identifiedSummaryStateCyclesRetainTheirEventOrder() {

@@ -50,8 +50,22 @@ internal object GitHubSelfTestGraph {
                 metadata.text("commit_sha").equals(sha, ignoreCase = true) &&
                 (metadata["branch"] == null || selected["branch"] == null || metadata["branch"] == selected["branch"])
         }
-        val owner = graphOwner ?: graph.lastOrNull { it.action() in setOf("status", "index") }
+        val owner = graphOwner ?: graph.lastOrNull { it.action() in setOf("status", "index") } ?: graph.lastOrNull()
         return Evidence(sha, observations, graph.filter { it["tool"] == owner?.get("tool") && it.mapSource() == owner?.mapSource() })
+    }
+
+    /** Only the current map's exact, trusted, pre-dispatch rejection can block its planned reads. */
+    fun sourceSharingBlocked(receipts: List<JsonObject>): Boolean = evidence(receipts)?.let(::sharingBlocked) == true
+
+    private fun sharingBlocked(evidence: Evidence): Boolean {
+        val receipt = evidence.graph.lastOrNull() ?: return false
+        val execution = receipt["execution"] as? JsonObject ?: return false
+        return receipt.mapSource() == "gateway" &&
+            receipt["success"] == JsonPrimitive(false) &&
+            receipt["dispatched"] == JsonPrimitive(false) &&
+            receipt.text("error_code") == GatewayGraphSharing.BLOCKER_CODE &&
+            execution.text("phase") == "PRECHECK_REJECTED" &&
+            execution.text("target_revision").equals(evidence.sha, ignoreCase = true)
     }
 
     /** A fresh Continue can observe the same attempt again. A single request cannot poll indefinitely. */
@@ -74,6 +88,7 @@ internal object GitHubSelfTestGraph {
     /** Acknowledged jobs keep running on the host. Each request observes them once without re-indexing. */
     fun statusForSavedIndex(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, requestKey: String): ProviderEvent.ToolCall? {
         val evidence = evidence(receipts) ?: return null
+        if (sharingBlocked(evidence)) return null
         val observed = evidence.graph.lastOrNull { it["success"] == JsonPrimitive(true) && it.action() in setOf("status", "index") } ?: return null
         val job = GitHubInventoryObservation.planningRoot(observed)?.get("index_job") as? JsonObject ?: return null
         val needsSnapshot = observed.action() == "index" && job.text("state") == "COMPLETED" && evidence.state?.get("has_more") != JsonPrimitive(false)
@@ -90,6 +105,7 @@ internal object GitHubSelfTestGraph {
 
     fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
         val evidence = evidence(receipts) ?: return emptyList()
+        if (sharingBlocked(evidence)) return emptyList()
         // A failed index can have changed remote state. Only an independently
         // successful status reconciliation may unlock a subsequent preparation.
         // Read status once; never turn a missing mutation response into a replay.
@@ -169,6 +185,19 @@ internal object GitHubSelfTestGraph {
             // Paged architecture returns file nodes; their immutable revision is
             // carried by the validated graph envelope, with optional node checks.
             val paths = (legacyPaths + nodes.map { it.getValue("path") }).distinct()
+            val lastInspection = evidence.graph.lastOrNull { it.action() == "unreachable" }
+            val sourcePage = lastInspection?.let { reachabilityPage(it) }
+            if (lastInspection != null && sourcePage != null && sourcePage["has_more"] == JsonPrimitive(true)) {
+                val next = sourcePage.pageCursor("next_cursor")
+                if (next != null && hasPageStart(lastInspection, sourcePage, evidence.graph)) {
+                    val options = (lastInspection["arguments"] as JsonObject).getValue("options") as JsonObject
+                    recipe("unreachable", "options" to JsonObject(options + ("result_cursor" to next)))
+                }
+            } else {
+                paths.filterIsInstance<JsonPrimitive>().firstOrNull { it.isString && it.content.endsWith(".py") }?.let { path ->
+                    recipe("unreachable", "options" to buildJsonObject { put("paths", JsonArray(listOf(path))) })
+                }
+            }
             paths.firstOrNull()?.let { path ->
                 recipe(
                     "query",
@@ -234,7 +263,12 @@ internal object GitHubSelfTestGraph {
                 it.modelVisible && it.name == evidence.preparation.text("tool") && ToolArgumentValidator.errors(args, it.inputSchema).isEmpty()
             } ?: return@mapNotNull null
             val prior = evidence.graph.filter { it.text("tool") == tool.name && it.action() == args.text("action") }
-            val continuation = args.text("action") == "index" && (args["options"] as? JsonObject)?.get("index_cursor") != null
+            val options = args["options"] as? JsonObject
+            val continuation = when (args.text("action")) {
+                "index" -> options?.get("index_cursor") != null
+                "unreachable" -> options?.pageCursor("result_cursor") != null
+                else -> false
+            }
             if (prior.any { (it["arguments"] as? JsonObject)?.minus("map_source") == args - "map_source" } || !continuation && prior.isNotEmpty()) return@mapNotNull null
             ProviderEvent.ToolCall("graph-preparation-" + GitHubEvidenceBook.digest("${evidence.sha}:${tool.name}:$args").take(24), tool.name, args)
         }
@@ -244,7 +278,11 @@ internal object GitHubSelfTestGraph {
 
     fun incomplete(action: String, receipt: JsonObject, receipts: List<JsonObject>): Boolean {
         if (action == "status" || receipt["success"] != JsonPrimitive(true)) return false
-        val root = GitHubInventoryObservation.planningRoot(receipt) ?: return false
+        val root = GitHubInventoryObservation.planningRoot(receipt) ?: return action == "unreachable"
+        if (action == "unreachable") {
+            val page = reachabilityPage(receipt) ?: return true
+            return page["has_more"] != JsonPrimitive(false) || !hasPageStart(receipt, page, receipts)
+        }
         val job = root["index_job"] as? JsonObject
         val bounded = root["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         val incomplete = root.text("status") == "NOT_INDEXED" ||
@@ -274,11 +312,12 @@ internal object GitHubSelfTestGraph {
             return if (evidence.graph.any { it.action() == "index" }) GitHubCriterionBlocker.GRAPH_INDEX_UNCONFIRMED else GitHubCriterionBlocker.GRAPH_INDEX_REQUIRED
         }
         if (!evidence.indexed) return GitHubCriterionBlocker.CONTINUATION_REQUIRED
-        return if (action in setOf("query", "node", "callers", "callees", "path", "impact", "contracts", "diff", "diagnose")) GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED else null
+        return if (action in setOf("query", "node", "callers", "callees", "path", "impact", "contracts", "diff", "diagnose", "unreachable")) GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED else null
     }
 
     fun requiredInputs(action: String, receipts: List<JsonObject>): List<String> {
         val evidence = evidence(receipts) ?: return listOf("Trusted selected repository status with the exact immutable commit SHA and task binding")
+        if (sharingBlocked(evidence)) return listOf(GatewayGraphSharing.GUIDANCE)
         if (action == "status") return listOf("Authorized graph status for the selected repository, branch and immutable revision")
         if (evidence.preparation == null) return listOf("Successful repository_graph status for the selected revision before preparing its index")
         if (evidence.preparation["success"] != JsonPrimitive(true)) return listOf("Resolve the recorded graph admission or transport failure; reconcile an uncertain index with status on the same gateway before continuing")
@@ -299,6 +338,7 @@ internal object GitHubSelfTestGraph {
         return when (action) {
             "diff" -> listOf("A distinct exact base_sha whose graph is already indexed under the same repository, branch and gateway principal; selecting a different revision is not an automatic smoke-test action")
             "diagnose" -> listOf("A non-empty bounded log excerpt from the selected revision's observed job; synthetic failure text cannot establish diagnostic coverage")
+            "unreachable" -> listOf("An indexed Python source path on the selected Gateway revision")
             "contracts" -> listOf("Two indexed source paths with an observed dependency to inspect as the producer and consumer")
             "query" -> listOf("An indexed source path observed in graph architecture")
             "node", "callers", "callees", "impact" -> listOf("An exact node ID observed in a successful query of this repository revision")
@@ -309,6 +349,48 @@ internal object GitHubSelfTestGraph {
     }
 
     /** Missing source keeps the phone default; only a bound native uncertainty receipt proves a legacy Gateway attempt. */
+    private fun JsonObject.pageCursor(key: String): JsonPrimitive? =
+        (get(key) as? JsonPrimitive)?.takeIf { it.isString && it.content.length in 1..512 && it.content.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
+
+    private fun reachabilityPage(receipt: JsonObject): JsonObject? {
+        if (receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["success"] != JsonPrimitive(true) ||
+            receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt.action() != "unreachable" ||
+            receipt.mapSource() != "gateway"
+        ) {
+            return null
+        }
+        val options = (receipt["arguments"] as? JsonObject)?.get("options") as? JsonObject ?: return null
+        val path = (options["paths"] as? JsonArray)?.singleOrNull() as? JsonPrimitive ?: return null
+        if (!path.isString || ("result_cursor" in options && options.pageCursor("result_cursor") == null)) return null
+        val page = GitHubInventoryObservation.planningRoot(receipt) ?: return null
+        return page.takeIf {
+            it.text("status") == "ANALYZED" &&
+                it["path"] == path &&
+                it["stale"] == JsonPrimitive(false) &&
+                it.text("commit_sha").matches(Regex("[0-9a-f]{40}")) &&
+                it.text("blob_sha").matches(Regex("[0-9a-f]{40}"))
+        }
+    }
+
+    private fun hasPageStart(receipt: JsonObject, page: JsonObject, history: List<JsonObject>): Boolean {
+        fun input(row: JsonObject) = ((row["arguments"] as? JsonObject)?.get("options") as? JsonObject)?.pageCursor("result_cursor")
+        val target = input(receipt) ?: return true
+        val reachable = mutableSetOf<JsonPrimitive?>(null)
+        for (row in history) {
+            if (row["binding"] != receipt["binding"] || row["repository"] != receipt["repository"] || row["tool"] != receipt["tool"]) continue
+            val prior = reachabilityPage(row) ?: continue
+            if (prior["has_more"] != JsonPrimitive(true) || input(row) !in reachable) continue
+            if (listOf("path", "commit_sha", "blob_sha", "repository", "branch").any { prior[it] != page[it] }) continue
+            val cursor = prior.pageCursor("next_cursor") ?: continue
+            if (cursor == target) return true
+            reachable += cursor
+        }
+        return false
+    }
+
     private fun JsonObject.mapSource(): String? {
         val arguments = get("arguments") as? JsonObject ?: return null
         return when (arguments["map_source"]) {
@@ -358,7 +440,7 @@ internal object GitHubSelfTestGraph {
             execution["call_id"] == get("call_id") &&
             execution["map_source"] in setOf(null, JsonPrimitive("gateway")) &&
             execution["action"] == arguments["action"] &&
-            arguments.text("action") in setOf("index", "status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "note", "notes", "requirements", "wiki", "metrics", "federated", "provider") &&
+            arguments.text("action") in setOf("index", "status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "note", "notes", "requirements", "wiki", "metrics", "federated", "provider", "unreachable") &&
             execution["index_outcome_unknown"] == JsonPrimitive(true) &&
             execution.text("graph_index_attempt_hash").matches(Regex("[a-f0-9]{64}"))
     }

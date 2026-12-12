@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+........................github_context_inspect full=482 compact=505
+github_pr_inspect full=794 compact=777
+github_context full=734 compact=614
+github_search full=834 compact=834
+github_read full=753 compact=753
+github_pr full=3491 compact=2131
+github_ci full=1581 compact=930
+github_watch_checks full=533 compact=533
+github_stage_patch full=615 compact=615
+github_commit full=1179 compact=1179
+github_write full=622 compact=622
+github_release full=606 compact=606
+github_issue full=1410 compact=1410
+github_repository full=967 compact=967
+.
+Time: 0.862
+
+OK (25 tests)

@@ -69,7 +69,10 @@ class SelectedExecutionTests(unittest.TestCase):
                     return self.reply({'data': [{'id': 'A', 'context_length': 1048576}]})
                 if self.path.startswith('/props'):
                     return self.reply({'model_alias': 'A', 'model_sha256': 'weights-A', 'chat_template': 'template-A',
-                                       'default_generation_settings': {'n_ctx': 32768}})
+                                       'default_generation_settings': {'n_ctx': 32768}, **getattr(fixture, 'props_overrides', {})})
+                if self.path.startswith('/slots') and hasattr(fixture, 'slot_task'):
+                    return self.reply([{'id': 0, 'id_task': fixture.slot_task, 'n_ctx': 32768,
+                                        'is_processing': getattr(fixture, 'slot_busy', False)}])
                 return self.reply({}, 404)
 
             def do_POST(self):
@@ -79,13 +82,26 @@ class SelectedExecutionTests(unittest.TestCase):
                 if self.path != '/v1/chat/completions':
                     return self.reply({}, 404)
                 fixture.calls.append({'path': self.path, 'body': body, 'headers': dict(self.headers)})
+                if hasattr(fixture, 'slot_task'):
+                    fixture.slot_task += 1
+                if getattr(fixture, 'disconnect_once', False):
+                    fixture.disconnect_once = False
+                    self.close_connection = True
+                    return
+                if getattr(fixture, 'rate_limit', False):
+                    return self.reply({'error': {'message': 'Too many requests'}}, 429)
                 if fixture.template_failure:
                     return self.reply({'error': {'code': 500, 'type': 'server_error',
                                                 'message': 'Jinja Exception: System message must be at the beginning.'}}, 500)
                 content = '' if fixture.empty_once else '{"plan":"checked","paths":[],"approved":true,"issues":[]}'
                 fixture.empty_once = False
-                return self.reply({'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
-                                   'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}})
+                result = {'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
+                          'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}}
+                if getattr(fixture, 'cache_metrics', False):
+                    cached = getattr(fixture, 'cache_metric_override', 128 if body.get('cache_prompt') is True else 0)
+                    result['usage']['prompt_tokens_details'] = {'cached_tokens': cached}
+                    result['timings'] = {'cache_n': cached, 'prompt_n': 172 if cached else 300, 'prompt_ms': 12.5 if cached else 30.0}
+                return self.reply(result)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -276,6 +292,133 @@ class SelectedExecutionTests(unittest.TestCase):
             self.store.save_adaptive_planning(changed, {'binding': 'wrong-owner'})
         self.assertEqual(value, self.store.get(self.job['id'], 'owner')['data']['adaptive_planning'])
 
+    def test_job_usage_matches_physical_bytes_and_reported_counts_after_restart(self):
+        self.backend.model(self.job, 'planner', {'query': 'ação ☂'})
+        received = self.calls[0]
+        receipt = self.store.model_attempts(self.job['id'])[0]
+        size = int(received['headers']['Content-Length'])
+        self.assertEqual(size, receipt['request_body']['forecast_bytes'])
+        self.assertEqual(size, receipt['request_body']['observed_bytes'])
+        self.assertTrue(receipt['request_body']['matches_forecast'])
+        controls = receipt['generation_settings']
+        self.assertEqual(controls['requested']['temperature'], 0.1)
+        self.assertEqual(received['body']['max_tokens'], controls['transmitted']['max_tokens'])
+        self.assertIsNone(controls['provider_reported'])
+        self.store.complete(self.job, self.job['_execution_lease'], 'READ', {})
+        store, _, service = self.service_for(self.runtime_for('boot-two'))
+        actual = service.job_response(store.get(self.job['id'], 'owner'))['model_usage']
+        self.assertEqual({'A': 1}, actual['verified_models'])
+        self.assertEqual({'planner': 1}, actual['verified_roles'])
+        self.assertEqual((300, 10, 310), tuple(actual[k] for k in
+                         ('measured_input_tokens', 'measured_output_tokens', 'total_tokens')))
+        self.assertEqual(receipt['reserved_tokens'], actual['reserved_tokens'])
+        self.assertNotIn('query', json.dumps(actual))
+
+    def test_job_usage_migrates_retained_attempts_and_rejects_a_future_store(self):
+        self.backend.model(self.job, 'planner', {})
+        def downgrade(db):
+            db.execute("UPDATE gateway_installation SET value='1' WHERE key='engineering_store_schema'")
+            db.execute('DROP INDEX engineering_attempts_by_job')
+        self.store.tx(downgrade)
+        store, _, _ = self.service_for(self.runtime_for('boot-two'))
+        self.assertEqual(310, store.model_usage(self.job)['total_tokens'])
+        self.assertTrue(store.read(lambda db: db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name='engineering_attempts_by_job'").fetchone()))
+        self.assertEqual(0, store.model_usage(dict(self.job, principal='different'))['dispatches'])
+        store.tx(lambda db: db.execute("UPDATE gateway_installation SET value='999' WHERE key='engineering_store_schema'"))
+        with self.assertRaisesRegex(sqlite3.DatabaseError, 'Unsupported'):
+            store.model_usage(self.job)
+
+    def test_rate_rejection_releases_only_the_generation_reservation(self):
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError):
+            self.backend.model(self.job, 'planner', {})
+        receipt, = self.store.model_attempts(self.job['id'])
+        self.assertEqual('PROVIDER_RATE_LIMITED', receipt['error_code'])
+        self.assertEqual('FAILED', receipt['state'])
+        usage = self.store.model_usage(self.job)
+        self.assertEqual(1, usage['dispatches'])
+        self.assertEqual(0, usage['reserved_tokens'])
+        self.assertIsNone(usage['total_tokens'])
+
+    def source_checkpoint(self):
+        from v14.engineering_backend import blob_sha
+        request = dict(self.request, request_id='read-checkpoint', branch='inspection', task_scope='read')
+        job, lease, _ = self.store.claim(self.store.create('owner', request)['id'])
+        text, path, head = 'confidential excerpt', 'private.py', 'a' * 40
+        job['data'].update(head_sha=head, tree={path: {'sha': blob_sha(text), 'mode': '100644'}},
+                           files={path: {'content': text, 'sha': blob_sha(text), 'read_head_sha': head}},
+                           source_read_progress={'schema': 'gateway.source-read-progress.v1', 'head_sha': head,
+                               'completed_paths': [path], 'completed_count': 1, 'remaining_count': 1,
+                               'requested_count': 2, 'state': 'PARTIAL', 'writes_authorized_by_progress': False})
+        self.assertTrue(self.store.complete(job, lease, 'READ', {}))
+        claimed, _, _ = self.store.claim(job['id'])
+        self.service.artifacts.restore_stage(claimed)
+        return claimed
+
+    def test_throttled_answer_persists_verified_progress_before_outer_stage_commit(self):
+        job = self.source_checkpoint()
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError) as caught:
+            self.backend.model(job, 'repository answerer', {})
+        self.assertEqual(429, caught.exception.response.status_code)
+        store, _, service = self.service_for(self.runtime_for('reopen'))
+        store.recover()
+        restored = store.get(job['id'], 'owner')
+        response = service.job_response(restored)
+        partial = response['partial_read']
+        self.assertEqual(('PARTIAL', 'PROVIDER_RATE_LIMITED', 1, 2, False),
+            tuple(partial[k] for k in ('status', 'reason', 'verified_files', 'requested_files', 'analysis_complete')))
+        self.assertEqual('READ', restored['state'])
+        self.assertEqual(['private.py'], restored['data']['read_report']['paths'])
+        self.assertNotIn('private.py', json.dumps(response))
+        self.assertNotIn('confidential excerpt', json.dumps(response))
+        self.assertIsNone(response['model_usage']['total_tokens'])
+        self.assertEqual(1, len(self.calls))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.checkpoint_read(job, {k: restored['data'][k] for k in
+                ('answer', 'partial_read', 'scope_verification', 'read_report')})
+
+    def test_read_report_rejects_stale_or_unverified_sources_and_identity_failures(self):
+        from v14.engineering_report import interrupted_read
+        job = self.source_checkpoint()
+        role = 'repository answerer'
+        timeout = requests.Timeout('not public')
+        self.assertIsNotNone(interrupted_read(job, role, timeout))
+        self.assertIsNone(interrupted_read(job, 'coding agent', timeout))
+        self.assertIsNone(interrupted_read(job, role, ExecutionBindingError('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', '')))
+        self.assertIsNone(interrupted_read(job, role, requests.exceptions.SSLError('certificate')))
+        for group, key, value in [('source_read_progress', 'head_sha', 'b' * 40),
+                                  ('source_read_progress', 'writes_authorized_by_progress', True),
+                                  ('source_read_progress', 'completed_paths', []),
+                                  ('files', 'content', 'changed'), ('files', 'read_head_sha', 'b' * 40),
+                                  ('tree', 'sha', 'b' * 40)]:
+            altered = copy.deepcopy(job)
+            target = altered['data'][group]
+            if group != 'source_read_progress':
+                target = target['private.py']
+            target[key] = value
+            self.assertIsNone(interrupted_read(altered, role, timeout), key)
+
+    def test_job_usage_keeps_unknown_responses_out_of_measured_totals(self):
+        self.backend.model(self.job, 'planner', {})
+        record = dict(attempt_id='timeout', binding_id=self.binding['binding_id'], state='DISPATCHED',
+                      dispatched=True, reserved_tokens=300, role='planner')
+        self.store.record_model_attempt(self.job, record)
+        self.store.record_model_attempt(self.job, dict(record, state='FAILED'))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.record_model_attempt(self.job, dict(record, state='FAILED', reserved_tokens=0))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported'))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported', state='COMPLETED',
+            identity_status='VERIFIED', observed_model_id='A', usage_origin='PROVIDER_REPORTED',
+            usage={'prompt_tokens': 87, 'completion_tokens': 22, 'total_tokens': 9}))
+        usage = self.service.job_response(self.job)['model_usage']
+        self.assertEqual(3, usage['dispatches'])
+        self.assertEqual(2, usage['verified_responses'])
+        self.assertEqual(2, usage['unmeasured_dispatches'])
+        self.assertEqual(300, usage['measured_input_tokens'])
+        self.assertIsNone(usage['total_tokens'])
+
     def test_actual_outbound_requests_keep_A_for_all_roles_repair_and_restart(self):
         with patch.dict(os.environ, {'GATEWAY_ENGINEERING_REVIEW_MODEL': 'B'}):
             for role in ('planner', 'coding agent', 'independent reviewer', 'repair planner', 'final summary'):
@@ -449,6 +592,27 @@ class BudgetAndSchedulerTests(unittest.TestCase):
         self.assertEqual(2200, result['remaining_tokens'])
         with self.assertRaises(ExecutionBindingError):
             plan_tokens({'max_tokens': 4096}, caps, lambda _: (1, 'SELECTED_TOKENIZER'))
+
+    def test_prior_assistant_text_yields_to_intervening_user_constraints(self):
+        history = {'bounded_history': True, 'messages': [
+            {'role': 'user', 'content': 'inspect main only', 'revision': 1},
+            {'role': 'assistant', 'content': 'old response ' * 2500, 'revision': 2},
+            {'role': 'user', 'content': 'also keep the last successful check', 'revision': 3},
+            {'role': 'assistant', 'content': 'recent € ' * 2000, 'revision': 4}]}
+        body = {'objective': 'continue the saved review', 'conversation_context': history, 'evidence': {}}
+        request = {'messages': [{'role': 'user', 'content': json.dumps(body)}], 'max_tokens': 512}
+        caps = {'context_tokens': 8192, 'max_output_tokens': 4096, 'limits_verified': True}
+        fitted, _, receipt = fit_engineering_payload(request, caps, lambda p: (len(json.dumps(p).encode()), 'CONSERVATIVE_UTF8_BOUND'))
+        observed = json.loads(fitted['messages'][-1]['content'])
+        messages = observed['conversation_context']['messages']
+        self.assertEqual([1, 2, 3, 4], [row['revision'] for row in messages])
+        self.assertEqual(history['messages'][::2], messages[::2])
+        self.assertEqual(body['objective'], observed['objective'])
+        self.assertEqual('', messages[1]['content'])
+        self.assertFalse(messages[3]['content_complete'])
+        self.assertTrue(history['messages'][3]['content'].startswith(messages[3]['content']))
+        self.assertEqual(body, json.loads(request['messages'][-1]['content']))
+        self.assertTrue(any(row['reason'] == 'PRIOR_ASSISTANT_TEXT' for row in receipt['omissions']))
 
     def test_projection_preserves_objective_and_marks_retained_evidence(self):
         caps = {'context_tokens': 8192, 'max_output_tokens': 8192, 'limits_verified': True}

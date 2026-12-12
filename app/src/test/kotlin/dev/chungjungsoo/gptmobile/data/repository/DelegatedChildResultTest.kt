@@ -19,7 +19,7 @@ class DelegatedChildResultTest {
     }
 
     @Test fun `structured roles require transport completion even with visible output`() {
-        for (role in listOf("reviewer", "assist", "research-extraction", "combined-verifier")) {
+        for (role in listOf("reviewer", "assist", "research-extraction", "combined-verifier", "github-incident-worker", "github-source-worker", "github-evidence-verifier")) {
             assertTrue(requiresCompleteDelegatedResponse(role))
             assertEquals(DelegatedChildStatus.FAILED, resolveDelegatedChildResult("{}", emptyList(), false, null, requiresCompleteDelegatedResponse(role), false).status)
             assertEquals(DelegatedChildStatus.COMPLETED, resolveDelegatedChildResult("{}", emptyList(), false, null, requiresCompleteDelegatedResponse(role), true).status)

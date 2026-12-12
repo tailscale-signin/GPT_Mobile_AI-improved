@@ -27,11 +27,23 @@ internal object KokoroPcmBatches {
         deadlineReached: () -> Boolean,
         nativeReserveExit: () -> VoicePcmReserveExit? = { null },
         poll: () -> Unit
+    ): VoicePcmReserveExit = awaitReserve(queue, { targetFrames }, acceptedFrames, canWait, producerPending, deadlineReached, nativeReserveExit, poll)
+
+    /** Re-evaluate measured delivery while waiting; a new slow packet can increase the reserve. */
+    fun awaitReserve(
+        queue: BlockingQueue<VoicePcmSlice>,
+        targetFrames: () -> Long,
+        acceptedFrames: () -> Long,
+        canWait: () -> Boolean,
+        producerPending: () -> Boolean,
+        deadlineReached: () -> Boolean,
+        nativeReserveExit: () -> VoicePcmReserveExit? = { null },
+        poll: () -> Unit
     ): VoicePcmReserveExit {
         while (canWait()) {
             // Short phrase tails can fill every slot before the duration target.
             // Playback must consume a slot before the producer can make progress.
-            if (acceptedFrames() >= targetFrames) return VoicePcmReserveExit.TARGET
+            if (acceptedFrames() >= targetFrames()) return VoicePcmReserveExit.TARGET
             if (queue.remainingCapacity() == 0) return VoicePcmReserveExit.QUEUE_FULL
             if (deadlineReached()) return VoicePcmReserveExit.DEADLINE
             nativeReserveExit()?.let { return it }

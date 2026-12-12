@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Bridges a physical serializer to its existing invocation owner without retaining prompt bytes. */
-internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null) : AbstractCoroutineContextElement(Key) {
+internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
@@ -23,8 +23,21 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     val diagnosticInvocationId: String? get() = invocationId
     private val physicalOrdinal = java.util.concurrent.atomic.AtomicLong()
     val receipts = CopyOnWriteArrayList<RequestAdmissionReceipt>()
+    private val rejectedCandidates = CopyOnWriteArrayList<RequestRejectionReceipt>()
+    val rejectedRequestReceipts: List<RequestRejectionReceipt> get() = rejectedCandidates.toList()
+
+    @Volatile var latestRejectedRequestReceipt: RequestRejectionReceipt? = null
+        private set
+
+    @Volatile private var rejectedCandidateObservedEarlierDispatch = false
+    private val omittedRejections = java.util.concurrent.atomic.AtomicLong()
+    val omittedRejectedRequestReceipts: Long get() = omittedRejections.get()
     private val serializedSettings = CopyOnWriteArrayList<JsonObject>()
     val serializedRequestSettings: List<JsonObject> get() = serializedSettings.toList()
+    private val reasoningControls = CopyOnWriteArrayList<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt>()
+
+    /** Typed, content-free admitted controls, available even when no response reaches the adapter. */
+    val serializedReasoningControls: List<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt> get() = reasoningControls.toList()
 
     @Volatile var latestSerializedRequestSettings: JsonObject? = null
         private set
@@ -81,7 +94,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     /** A later rejected retry never erases a previous transmitted or uncertain attempt. */
     fun provenEntirelyUnsent(): Boolean =
         if (receipts.isEmpty()) {
-            preflightRejection != null || privacyRejected
+            !rejectedCandidateObservedEarlierDispatch && (preflightRejection != null || privacyRejected || rejectedCandidates.isNotEmpty())
         } else {
             receipts.all { receipt ->
                 receipt.physicalAttemptId?.let { attemptTraces[it]?.provenUnsent } == true
@@ -128,10 +141,13 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         val invocation = invocationId
         val attempt = receipt.physicalAttemptId ?: return
         val role = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(receipt.role)
+        val captureEpoch = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.operationCaptureEpoch()
         val trace = dev.chungjungsoo.gptmobile.data.network.HttpAttemptTrace { kind, elapsed ->
             if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) researchTrace?.transmitted(attempt, elapsed)
-            if (kind == dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END || kind == dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS) {
-                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Agent", "PROVIDER_TRANSPORT_RECEIPT · runId=${owner ?: "unavailable"} · invocationId=${invocation ?: "unavailable"} · physicalAttemptId=$attempt · stage=${kind.name} · elapsedMs=$elapsed · inferenceSuccess=unverified")
+            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.HTTP_CALL_START, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) {
+                captureEpoch?.let { epoch ->
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCaptured(epoch, "Agent", "PROVIDER_TRANSPORT_RECEIPT · runId=${owner ?: "unavailable"} · invocationId=${invocation ?: "unavailable"} · physicalAttemptId=$attempt · stage=${kind.name} · elapsedMs=$elapsed · inferenceSuccess=unverified")
+                }
             }
             owner?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, kind, role, invocationId = invocation, physicalAttemptId = attempt, elapsedMillis = elapsed) }
         }
@@ -168,6 +184,49 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
 
     fun sourceDeliveryEvidence(): JsonObject? = sourceTrace?.evidence(attemptTraces::get)
 
+    /** Rejection is an unsent candidate, never a successful serialization or a physical dispatch. */
+    fun rejected(candidate: RequestRejectionReceipt, role: String) {
+        require(candidate.valid())
+        val receipt = candidate.frozen()
+        synchronized(rejectedCandidates) {
+            latestRejectedRequestReceipt = receipt
+            rejectedCandidateObservedEarlierDispatch = rejectedCandidateObservedEarlierDispatch || receipt.earlierRoundDispatched
+            if (rejectedCandidates.size < MAX_RETAINED_REQUEST_SETTINGS) rejectedCandidates += receipt else omittedRejections.incrementAndGet()
+        }
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
+            "Admission",
+            "REQUEST_ADMISSION_REJECTED",
+            mapOf(
+                "runId" to runId,
+                "invocationId" to invocationId,
+                "physicalRound" to receipt.physicalRound,
+                "candidateOrdinal" to receipt.candidateOrdinal,
+                "requestSha256" to receipt.requestSha256,
+                "runtimeSha256" to receipt.runtimeSha256,
+                "authoritySha256" to receipt.authoritySha256,
+                "earlierRoundDispatched" to receipt.earlierRoundDispatched,
+                "reason" to receipt.reason,
+                "dispatched" to false
+            ) + dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields(receipt.promptBudget).mapValues { it.value }
+        )
+        runId?.let { owner ->
+            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(
+                owner,
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_ADMISSION_REJECTED,
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(role),
+                invocationId = invocationId,
+                physicalAttempt = receipt.physicalRound,
+                inputTokens = receipt.promptBudget.promptTokens,
+                outputTokens = receipt.promptBudget.outputAllowanceTokens,
+                safetyTokens = receipt.promptBudget.safetyTokens + receipt.promptBudget.toolResultReserveTokens,
+                contextTokens = receipt.promptBudget.contextTokens,
+                successful = false,
+                measured = receipt.promptBudget.measurement == TokenMeasurementKind.SERVING_TOKENIZER,
+                rejectedRequest = receipt
+            )
+        }
+    }
+
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
         val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }
         if (inspectGitHubSource && sourceTrace != null && receipt.physicalAttemptId != null) {
@@ -183,10 +242,22 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
                     dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields(budget).mapValues { it.value }
             )
         }
+        val reasoningControl = config?.let {
+            dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, it, includeSourceRanges = false).copy(physicalAttemptId = receipt.physicalAttemptId)
+        }
+        if (reasoningControl != null) {
+            synchronized(reasoningControls) {
+                if (reasoningControls.size < MAX_RETAINED_REQUEST_SETTINGS) reasoningControls += reasoningControl
+            }
+        }
         if (config?.profileRevision?.matches(Regex("[a-f0-9]{64}")) == true) {
             // Capture immutable, redacted intent from this admitted request. The profile may
             // change before a later attempt; never reconstruct history from current settings.
-            val settings = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, config, includeSourceRanges = inspectGitHubSource).evidence()
+            val settings = if (inspectGitHubSource) {
+                dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, config, includeSourceRanges = true).copy(physicalAttemptId = receipt.physicalAttemptId).evidence()
+            } else {
+                requireNotNull(reasoningControl).evidence()
+            }
             val snapshot = kotlinx.serialization.json.buildJsonObject {
                 put("physical_attempt_id", receipt.physicalAttemptId?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
                 put("evidence_scope", JsonPrimitive("ADMITTED_REQUEST"))

@@ -21,7 +21,11 @@ data class BenchmarkValidationResult(
     val observedValue: String? = null,
     val reasons: List<String> = emptyList(),
     val timingExclusions: List<String> = emptyList(),
-    val outputPolicy: String = "STRICT_RAW_ANSWER_V1"
+    val outputPolicy: String = "STRICT_RAW_ANSWER_V1",
+    val conceptEvidenceVersion: String? = null,
+    val conceptWordFormsObserved: Map<String, Boolean> = emptyMap(),
+    val conceptEvidenceScope: String? = null,
+    val contradictionReasons: List<String> = emptyList()
 )
 
 @Serializable
@@ -65,6 +69,9 @@ internal fun benchmarkJsonMatchesSchema(answer: String, schema: String?): Boolea
     dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(value, contract).isEmpty()
 }.getOrDefault(false)
 
+internal fun benchmarkSpeedHeadingValid(test: BenchmarkCase, answer: String): Boolean =
+    !test.prompt.contains("No heading", true) || !Regex("(?m)^\\s*#{1,6}\\s+").containsMatchIn(answer)
+
 internal fun benchmarkWordCount(answer: String): Int = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
 
 internal fun benchmarkValidation(
@@ -83,12 +90,14 @@ internal fun benchmarkValidation(
         "about 120 words" in test.prompt -> 90..150
         else -> null
     }
-    val concepts = if (test.category == "speed" && "180 to 220" in test.prompt) listOf("evaporation", "condensation", "cloud", "precipitation").associateWith { answer.contains(it, true) } else emptyMap()
+    val concepts = benchmarkRainGradeConcepts(test, answer)
+    val contradictions = benchmarkRainContradictions(test, answer)
     val mass = expected?.takeIf { test.workload == "extraction" }?.let { Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?) kg$").matchEntire(it) }
     val number = if (mass != null) Regex("(?<![\\p{L}\\p{N}])[+-]?[0-9]+(?:\\.[0-9]+)?(?![\\p{L}\\p{N}])").find(answer)?.value else null
     val factual = when {
         mass != null -> number?.toBigDecimalOrNull()?.compareTo(mass.groupValues[1].toBigDecimal()) == 0
         test.category == "tools" && expected != null -> Regex("(?<![\\p{L}\\p{N}])${Regex.escape(expected)}(?![\\p{L}\\p{N}])").containsMatchIn(answer)
+        concepts.isNotEmpty() && test.validatorVersion == BENCHMARK_RAIN_ASSERTION_VALIDATOR -> false.takeIf { contradictions.isNotEmpty() }
         concepts.isNotEmpty() -> concepts.values.all { it }
         expected != null && test.category == "task" -> answer == expected
         else -> null
@@ -97,7 +106,7 @@ internal fun benchmarkValidation(
     val format = when {
         mass != null || test.category == "tools" || test.category == "task" -> expected?.let { answer == it }
         test.category == "json" -> benchmarkJsonMatchesSchema(answer, test.responseSchemaJson)
-        test.category == "speed" -> !invalidBenchmarkEnvelope(answer) && (!test.prompt.contains("No heading", true) || !Regex("(?m)^\\s*#{1,6}\\s+").containsMatchIn(answer))
+        test.category == "speed" -> !invalidBenchmarkEnvelope(answer) && benchmarkSpeedHeadingValid(test, answer)
         else -> null
     }
     val protocol = output.protocolComplete && !invalidBenchmarkEnvelope(answer) && (!output.containsProgress || test.outputPolicy == "TYPED_PROGRESS_V1")
@@ -109,6 +118,7 @@ internal fun benchmarkValidation(
         reasons = buildList {
             if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
             concepts.filterValues { !it }.keys.forEach { add("MISSING_CONCEPT:$it") }
+            contradictions.forEach { add("RAIN_CONTRADICTION:$it") }
             if (factual == false) add("FACTUAL_VALUE_MISMATCH")
             if (units == false) add("UNIT_MISSING_OR_WRONG")
             if (format == false) add("OUTPUT_FORMAT_MISMATCH")
@@ -116,7 +126,11 @@ internal fun benchmarkValidation(
             if (!protocol) add("OUTPUT_PROTOCOL_MISMATCH")
         },
         timingExclusions = timingExclusions,
-        outputPolicy = test.outputPolicy
+        outputPolicy = test.outputPolicy,
+        conceptEvidenceVersion = BENCHMARK_RAIN_CONCEPT_VERSION.takeIf { concepts.isNotEmpty() },
+        conceptWordFormsObserved = if (concepts.isNotEmpty()) benchmarkRainConceptWordForms(answer) else emptyMap(),
+        conceptEvidenceScope = "MENTION_COVERAGE_AND_CLOSED_CONTRADICTION_CONTROLS".takeIf { test.validatorVersion == BENCHMARK_RAIN_ASSERTION_VALIDATOR },
+        contradictionReasons = contradictions
     )
 }
 
@@ -125,4 +139,22 @@ internal fun benchmarkRepetitionDiagnostic(answer: String): String? {
     val sentences = Regex("[^.!?\\n]+[.!?]?").findAll(answer.take(16_384)).map { it.value.trim().lowercase() }.filter { it.length >= 12 }.toList()
     val repeat = sentences.groupingBy { it }.eachCount().maxByOrNull { it.value } ?: return null
     return if (repeat.value >= 4 && repeat.value * repeat.key.length >= answer.length / 3) "REPEATED_PASSAGE:${repeat.value}:${benchmarkHash(repeat.key)}" else null
+}
+
+/** Chunk offsets refer to received text, not separators synthesized by the harness. */
+internal data class BenchmarkTextArrival(val start: Int, val end: Int, val elapsedMs: Long)
+
+internal fun benchmarkChannelArrival(
+    raw: String,
+    parts: List<BenchmarkOutputPart>,
+    arrivals: List<BenchmarkTextArrival>,
+    channel: BenchmarkOutputChannel,
+    minimumOffset: Int = 0
+): Long? {
+    val offset = parts.asSequence().filter { it.channel == channel }.mapNotNull { part ->
+        val start = maxOf(part.startUtf16, minimumOffset)
+        val end = minOf(part.endUtf16, raw.length)
+        (start until end).firstOrNull { !raw[it].isWhitespace() }
+    }.firstOrNull() ?: return null
+    return arrivals.firstOrNull { offset in it.start until it.end }?.elapsedMs
 }

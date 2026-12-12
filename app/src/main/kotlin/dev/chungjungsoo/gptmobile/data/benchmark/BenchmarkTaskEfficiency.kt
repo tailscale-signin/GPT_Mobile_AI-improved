@@ -92,38 +92,55 @@ data class BenchmarkTaskEfficiency(
     val allInOutputTokens: Long? = null,
     val allInApiCostEstimateMicros: Long? = null,
     val allInCostExclusions: Map<String, Int> = emptyMap(),
-    val allInScope: String = "one profile run including preparation, readiness, warmups, failures, retries and cleanup; shared experiment preparation is reported once separately"
+    val allInScope: String = "one profile run including preparation, readiness, warmups, failures, retries and cleanup; shared experiment preparation is reported once separately",
+    val excludedPreparation: Int = 0,
+    val assistedRepairAttempts: Int = 0,
+    val assistedRepairInputTokens: Long? = null,
+    val assistedRepairOutputTokens: Long? = null,
+    val assistedRepairElapsedMs: Long? = null,
+    val observations: BenchmarkEfficiencyObservations? = null,
+    val evidenceScopes: BenchmarkEvidenceScopes? = null
 )
 
 fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
-    val measured = run.samples.filterNot { it.warmup }
+    val measured = benchmarkDistinctEffortSamples(run.samples.filterNot { it.warmup })
+    val preparationSamples = measured.filter { it.isRunPreparationSample() }
     val samples = measured.filterNot {
-        it.outcome in setOf(BenchmarkOutcome.SKIPPED, BenchmarkOutcome.UNSUPPORTED) &&
+        it.isRunPreparationSample() ||
+            (it.dispositionOnly || it.outcome in setOf(BenchmarkOutcome.SKIPPED, BenchmarkOutcome.UNSUPPORTED)) &&
             it.requestDispatched == false &&
             it.requestAdmitted != true &&
             !it.hasTaskDispatchEvidence()
     }
+    // An ambiguous receipt cannot establish aggregate effort or its per-success denominator.
+    val ambiguousTasks = benchmarkAmbiguousEffortIdentity(samples)
     val passed = samples.count { it.outcome == BenchmarkOutcome.PASSED }
-    val durations = samples.map { (it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 })?.takeIf { duration -> duration >= 0 } }
-    val elapsed = if (samples.isEmpty()) null else exactNonnegativeSum(durations)
-    val retries = if (samples.isEmpty()) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
+    val durations = samples.map(::benchmarkMeasuredTaskDuration)
+    val elapsed = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(durations)
+    val retries = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
     val costs = samples.map { benchmarkSampleApiCost(run, it) }
-    val cost = if (samples.isEmpty()) null else exactNonnegativeSum(costs.map { it.first })
+    val cost = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(costs.map { it.first })
     val setup = benchmarkReadinessSamples(run)
-    val allIn = (setup + run.samples).distinctBy { it.attemptId ?: it.logicalRequestId ?: "${it.testId}:${it.physicalRequestIds}" }
+    val allIn = benchmarkDistinctEffortSamples(setup + run.samples)
+    val ambiguousAllIn = benchmarkAmbiguousEffortIdentity(allIn)
     val allInCosts = allIn.map { benchmarkSampleApiCost(run, it) }
-    val allInElapsed = run.endedAt?.takeIf { run.finished && it >= run.startedAt }?.minus(run.startedAt)
-    val readinessDuration = run.readiness?.let { it.finishedAt?.takeIf { end -> end >= it.startedAt }?.minus(it.startedAt) }
+    val allInElapsed = if (run.finished) benchmarkElapsedBetween(run.startedAt, run.endedAt) else null
+    val readinessDuration = run.readiness?.let { benchmarkElapsedBetween(it.startedAt, it.finishedAt) }
+    // Older resumed receipts described only the latest setup; the compatibility total retained both.
+    val preflightDuration = run.preflightDurationMs ?: run.preparation?.elapsedMs
+        ?: run.samples.filter { it.isRunPreparationSample() }.mapNotNull { it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 } }.maxOrNull()
     val setupElapsed = when {
-        run.preflightDurationMs == null && readinessDuration == null -> null
-        else -> exactNonnegativeSum(listOf(run.preflightDurationMs ?: 0L, readinessDuration ?: 0L))
+        run.preparation != null && preflightDuration == null -> null
+        run.readiness != null && readinessDuration == null -> null
+        preflightDuration == null && readinessDuration == null -> null
+        else -> exactNonnegativeSum(listOf(preflightDuration ?: 0L, readinessDuration ?: 0L))
     }
     return BenchmarkTaskEfficiency(
         recordedTasks = samples.size,
         successfulTasks = passed,
         unsuccessfulTasks = samples.size - passed,
-        excludedWarmups = run.samples.count { it.warmup },
-        excludedUnattempted = measured.size - samples.size,
+        excludedWarmups = benchmarkDistinctEffortSamples(run.samples.filter { it.warmup }).size,
+        excludedUnattempted = measured.size - samples.size - preparationSamples.size,
         elapsedMs = elapsed,
         elapsedMsPerSuccessfulTask = elapsed?.takeIf { passed > 0 }?.toDouble()?.div(passed),
         retryMs = retries,
@@ -132,19 +149,29 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         currency = run.pricingSnapshot?.currency?.let(::benchmarkCurrency),
         pricedTasks = costs.count { it.first != null },
         missingTimingTasks = durations.count { it == null },
-        costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount(),
-        provisional = !run.finished || run.canceled || run.stoppedReason != null,
+        costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount() +
+            (if (ambiguousTasks) mapOf("conflicting_effort_identity" to 1) else emptyMap()),
+        provisional = ambiguousTasks || ambiguousAllIn || !run.finished || run.canceled || run.stoppedReason != null || run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null,
+        policyVersion = "benchmark-task-efficiency-v2",
         setupElapsedMs = setupElapsed,
         setupPhysicalRequests = setup.flatMap { it.physicalRequestIds }.distinct().size,
         setupInputTokens = benchmarkMeasuredTokenTotal(setup, input = true),
         setupOutputTokens = benchmarkMeasuredTokenTotal(setup, input = false),
         allInElapsedMs = allInElapsed,
-        allInElapsedMsPerSuccessfulTask = allInElapsed?.takeIf { passed > 0 }?.toDouble()?.div(passed),
+        allInElapsedMsPerSuccessfulTask = allInElapsed?.takeIf { passed > 0 && !ambiguousTasks && !ambiguousAllIn }?.toDouble()?.div(passed),
         allInPhysicalRequests = allIn.flatMap { it.physicalRequestIds }.distinct().size,
         allInInputTokens = benchmarkMeasuredTokenTotal(allIn, input = true),
         allInOutputTokens = benchmarkMeasuredTokenTotal(allIn, input = false),
-        allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
-        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount()
+        allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() && !ambiguousAllIn }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
+        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount() +
+            (if (ambiguousAllIn) mapOf("conflicting_effort_identity" to 1) else emptyMap()),
+        excludedPreparation = preparationSamples.size,
+        assistedRepairAttempts = allIn.count { it.assistedOutcome?.repair != null },
+        assistedRepairInputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.inputTokens?.toLong()?.takeIf { _ -> it.inputTokenConfidence == "final_reported" } }) },
+        assistedRepairOutputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
+        assistedRepairElapsedMs = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) },
+        observations = samples.takeUnless { ambiguousTasks }?.let(::benchmarkEfficiencyObservations),
+        evidenceScopes = benchmarkEvidenceScopes(run)
     )
 }
 
@@ -164,17 +191,20 @@ private fun benchmarkSampleApiCost(run: BenchmarkRun, sample: BenchmarkSample): 
     if (price.routingReference || price.conditionalPricing) return null to "route_or_conditional_price_unconfirmed"
     if (sample.reconnectAttempts > 0) return null to "reconnect_usage_incomplete"
     if (sample.estimatedTokens || sample.inputTokenConfidence != "final_reported" || sample.outputTokenConfidence != "final_reported" || sample.inputTokens < 0 || sample.outputTokens < 0) return null to "final_usage_missing"
+    val repair = sample.assistedOutcome?.repair
+    if (repair != null && (repair.inputTokenConfidence != "final_reported" || repair.outputTokenConfidence != "final_reported" || repair.inputTokens == null || repair.outputTokens == null || repair.inputTokens < 0 || repair.outputTokens < 0)) return null to "assisted_repair_usage_incomplete"
     // Currency per million tokens × tokens is already micro-currency. Round only
     // once after both token lanes; preserve decimal precision until the final bound.
     val cost = runCatching {
-        requireNotNull(decimalRate(price.inputPerMillion)).multiply(sample.inputTokens.toBigDecimal())
-            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply(sample.outputTokens.toBigDecimal()))
+        requireNotNull(decimalRate(price.inputPerMillion)).multiply((sample.inputTokens.toLong() + (repair?.inputTokens ?: 0)).toBigDecimal())
+            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply((sample.outputTokens.toLong() + (repair?.outputTokens ?: 0)).toBigDecimal()))
             .setScale(0, RoundingMode.CEILING).longValueExact()
     }.getOrNull()?.takeIf { it >= 0 }
     return if (cost != null) cost to null else null to "cost_out_of_range"
 }
 
 private fun BenchmarkSample.hasTaskDispatchEvidence(): Boolean = knownExecuted() ||
+    assistedOutcome?.repair?.requestDispatched == true ||
     requestDispatched == true ||
     physicalRequestIds.isNotEmpty() ||
     providerHttpStatus != null ||
@@ -183,6 +213,18 @@ private fun BenchmarkSample.hasTaskDispatchEvidence(): Boolean = knownExecuted()
     inputTokenConfidence == "final_reported" ||
     outputTokens > 0 &&
     outputTokenConfidence == "final_reported"
+
+/** Legacy primary and repair timing must both be valid before reconstructing elapsed effort. */
+internal fun benchmarkMeasuredTaskDuration(sample: BenchmarkSample): Long? {
+    sample.endToEndDurationMs?.let { return it.takeIf { duration -> duration >= 0 } }
+    val primary = sample.durationMs.takeIf { it > 0 } ?: return null
+    val repair = sample.assistedOutcome?.repair
+    return if (repair == null) primary else exactNonnegativeSum(listOf(primary, repair.durationMs))
+}
+
+/** Imported or malformed wall-clock bounds must not create a negative or overflowing duration. */
+internal fun benchmarkElapsedBetween(start: Long, end: Long?): Long? =
+    end?.takeIf { start >= 0 && it >= start }?.minus(start)
 
 private fun exactNonnegativeSum(values: List<Long?>): Long? {
     var total = 0L
@@ -194,16 +236,55 @@ private fun exactNonnegativeSum(values: List<Long?>): Long? {
 }
 
 internal fun benchmarkReadinessSamples(run: BenchmarkRun): List<BenchmarkSample> =
-    (run.readiness?.checks.orEmpty().mapNotNull { it.sample } + run.readiness?.probes.orEmpty().mapNotNull { it.sample })
-        .distinctBy { it.attemptId ?: it.logicalRequestId ?: "${it.testId}:${it.physicalRequestIds}" }
+    benchmarkDistinctEffortSamples(run.readiness?.checks.orEmpty().mapNotNull { it.sample } + run.readiness?.probes.orEmpty().mapNotNull { it.sample })
 
-internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: Boolean): Long? = exactNonnegativeSum(
-    samples.map { sample ->
-        val count = if (input) sample.inputTokens else sample.outputTokens
-        val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
-        if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) 0L else count.toLong().takeIf { count >= 0 && confidence == "final_reported" }
+// A fixture ID is not a physical execution ID: legacy repetitions can share it.
+private fun benchmarkEffortIdentity(sample: BenchmarkSample): Pair<String, List<String>>? =
+    sample.attemptId?.takeIf { it.isNotBlank() }?.let { "attempt" to listOf(it) }
+        ?: sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { "logical" to listOf(it) }
+        ?: sample.physicalRequestIds.takeIf { it.isNotEmpty() && it.none(String::isBlank) }?.let { "physical" to it.distinct().sorted() }
+
+private fun benchmarkDistinctEffortSamples(samples: List<BenchmarkSample>): List<BenchmarkSample> {
+    val seen = HashSet<Pair<Pair<String, List<String>>, BenchmarkSample>>()
+    return samples.filter { sample ->
+        val identity = benchmarkEffortIdentity(sample)
+        identity == null || seen.add(identity to sample)
     }
-)
+}
+
+internal fun benchmarkAmbiguousEffortIdentity(samples: List<BenchmarkSample>): Boolean {
+    val attempts = HashSet<String>()
+    val logicalRequests = HashSet<String>()
+    val physical = HashSet<String>()
+    return samples.any { sample ->
+        // Deduplication uses the strongest identity, but ambiguity must consider every
+        // retained identity. Two different attempts can describe the same logical request.
+        (sample.attemptId?.takeIf { it.isNotBlank() }?.let { !attempts.add(it) } == true) ||
+            (sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { !logicalRequests.add(it) } == true) ||
+            sample.physicalRequestIds.distinct().any { it.isNotBlank() && !physical.add(it) }
+    }
+}
+
+internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: Boolean): Long? {
+    val unique = benchmarkDistinctEffortSamples(samples)
+    if (benchmarkAmbiguousEffortIdentity(unique)) return null
+    return exactNonnegativeSum(
+        unique.map { sample ->
+            val count = if (input) sample.inputTokens else sample.outputTokens
+            val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
+            val repair = sample.assistedOutcome?.repair
+            val repairCount = if (input) repair?.inputTokens else repair?.outputTokens
+            val repairConfidence = if (input) repair?.inputTokenConfidence else repair?.outputTokenConfidence
+            if (repair != null && (repairCount == null || repairCount < 0 || repairConfidence != "final_reported")) {
+                null
+            } else if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) {
+                repairCount?.toLong() ?: 0L
+            } else {
+                count.toLong().takeIf { count >= 0 && confidence == "final_reported" }?.plus(repairCount ?: 0)
+            }
+        }
+    )
+}
 
 @Serializable
 data class BenchmarkEngineeringExperimentEffort(
@@ -223,12 +304,23 @@ data class BenchmarkEngineeringExperimentEffort(
 fun benchmarkEngineeringExperimentEffort(batch: BenchmarkBatch, runs: List<BenchmarkRun>): BenchmarkEngineeringExperimentEffort? {
     val plan = batch.engineeringPlan ?: return null
     val selected = runs.filter { it.batchId == batch.id }
-    val complete = batch.items.all { it.terminal } && batch.endedAt != null && selected.map { it.id }.toSet() == batch.items.map { it.runId }.toSet()
+    val plannedIds = batch.items.map { it.runId }
+    val observedIds = selected.map { it.id }
+    val uniqueMembership = plannedIds.distinct().size == plannedIds.size &&
+        observedIds.distinct().size == observedIds.size
+    // A set comparison alone hides duplicate runs and unfinished imported receipts.
+    val complete = uniqueMembership &&
+        plannedIds.isNotEmpty() &&
+        batch.items.all { it.terminal } &&
+        batch.endedAt != null &&
+        selected.all { it.finished && it.endedAt != null } &&
+        observedIds.toSet() == plannedIds.toSet()
     val samples = selected.flatMap { benchmarkReadinessSamples(it) + it.samples }
     return BenchmarkEngineeringExperimentEffort(
         plan.id, plan.cohortId, plan.externalSetupMs, plan.externalSetupRequestCount,
-        batch.endedAt?.takeIf { complete && it >= batch.createdAt }?.minus(batch.createdAt),
-        benchmarkMeasuredTokenTotal(samples, input = true), benchmarkMeasuredTokenTotal(samples, input = false),
+        if (complete) benchmarkElapsedBetween(batch.createdAt, batch.endedAt) else null,
+        if (uniqueMembership) benchmarkMeasuredTokenTotal(samples, input = true) else null,
+        if (uniqueMembership) benchmarkMeasuredTokenTotal(samples, input = false) else null,
         samples.flatMap { it.physicalRequestIds }.distinct().size, selected.map { it.id }, complete
     )
 }

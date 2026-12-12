@@ -15,7 +15,7 @@ internal object ToolResultEnvelope {
 
     fun isAuthorizationRejection(code: String?): Boolean = code?.startsWith("PERSONAL_DATA_") == true || code in setOf("AUTH_REQUIRED", "AUTH_FAILED", "UNAUTHORIZED", "FORBIDDEN", "PERMISSION_DENIED", "PERMISSION_REVOKED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "GITHUB_ENDPOINT_PERMISSION_REQUIRED", "GITHUB_SSO_REQUIRED", "GITHUB_FORBIDDEN_UNKNOWN")
 
-    fun isPrecheckRejection(code: String?): Boolean = isAuthorizationRejection(code) || code in setOf("INVALID_ARGUMENTS", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "DUPLICATE_ACTION", "NOT_DISPATCHED")
+    fun isPrecheckRejection(code: String?): Boolean = isAuthorizationRejection(code) || code in setOf("INVALID_ARGUMENTS", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_TOOL_SCHEMA", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "DUPLICATE_ACTION", "NOT_DISPATCHED", "TASK_EXCLUSION_BLOCKED")
 
     fun executionState(result: AgentToolResult): String = when {
         result.errorCode in unknownOutcomeCodes -> "UNKNOWN_OUTCOME"
@@ -54,10 +54,10 @@ internal object ToolResultEnvelope {
 
     private fun category(code: String): String = when {
         code in unknownOutcomeCodes -> "OUTCOME_UNKNOWN"
-        code in setOf("INVALID_ARGUMENTS", "TOOL_BATCH_OVERSIZE", "UNSUPPORTED_TOOL_CONTRACT", "TOOL_EXCHANGE_INVALID", "STALE_INVENTORY") -> "CONTRACT"
+        code in setOf("INVALID_ARGUMENTS", "TOOL_BATCH_OVERSIZE", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_TOOL_SCHEMA", "TOOL_EXCHANGE_INVALID", "STALE_INVENTORY") -> "CONTRACT"
         code in setOf("DISPATCH_POLICY_CHANGED", "POLICY_STALE") -> "AUTHORIZATION"
         code.startsWith("PERSONAL_DATA_") || code in setOf("PERMISSION_DENIED", "PERMISSION_REVOKED", "AUTH_REQUIRED", "AUTH_FAILED", "UNAUTHORIZED", "FORBIDDEN", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN") -> "AUTHORIZATION"
-        code in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED") -> "BUDGET"
+        code in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT") -> "BUDGET"
         code in setOf("PARSING_ERROR", "SERIALIZATION_ERROR") -> "PARSING"
         code in setOf("DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE", "DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT") -> "TRANSPORT"
         code in setOf("READ_DEADLINE", "READ_FAILED", "PROVIDER_UNAVAILABLE", "SERVICE_UNAVAILABLE", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE", "RATE_LIMITED") -> "AVAILABILITY"
@@ -81,9 +81,10 @@ internal object ToolResultEnvelope {
                 put("dispatched", result.dispatched)
                 put("state", executionState(result))
                 put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
-                // Exact GitHub continuation recipes are durable verifier evidence,
-                // not part of the bounded model-visible display page.
-                result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
+                // Exact GitHub continuation recipes and the content-free audit chain
+                // stay on the original receipt. Repeating their diagnostic hashes
+                // inside a model reply must not consume its source-result allowance.
+                result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - "tool_contract_chain" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
                 put(
                     "outcome",
                     when {
@@ -129,40 +130,56 @@ internal object ToolResultEnvelope {
         )
     }
 
-    /** Keep complete records, metadata and qualifications. Never slice serialized JSON. */
+    /** Prefer useful fields and structural source outlines; never slice serialized JSON. */
     fun compact(content: ToolResultContent, maxBytes: Int): ToolResultContent {
-        if (element(content).toString().toByteArray(Charsets.UTF_8).size <= maxBytes) return content
-        if (content is ToolResultContent.Text) {
-            val parsed = runCatching { Json.parseToJsonElement(content.text) }.getOrNull()
-            if (parsed != null && (parsed is JsonObject || parsed is JsonArray)) return compact(ToolResultContent.Json(parsed), maxBytes)
+        // Reuse the parsed result and measure without rendering a body-sized JSON string.
+        val data = element(content)
+        if (ReplayJsonBytes.countUpTo(data, maxBytes) <= maxBytes) return content
+        if (content is ToolResultContent.Text && data !is JsonObject && data !is JsonArray) {
             val marker = if (maxBytes >= 128) "\n[Compacted evidence; full result retained.]" else ""
-            return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.toByteArray().size).coerceAtLeast(0)) + marker)
+            return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.length).coerceAtLeast(0)) + marker)
         }
-        var value = element(content)
-        fun size(element: JsonElement) = element.toString().toByteArray(Charsets.UTF_8).size
+        return ToolResultProjection.compact(data, maxBytes)
+    }
 
-        // Shrink the largest result array first, preserving each surviving record in full.
-        fun reduce(element: JsonElement): JsonElement? = when (element) {
-            is JsonArray -> if (element.isNotEmpty()) JsonArray(element.dropLast(1)) else null
-            is JsonObject -> element.entries.mapNotNull { (key, child) ->
-                reduce(child)?.let { key to it }
-            }.maxByOrNull { (key, reduced) -> size(element.getValue(key)) - size(reduced) }?.let { (key, reduced) ->
-                JsonObject(element + (key to reduced))
+    /** Keep periodic public-progress guidance outside source records and inside the byte allowance. */
+    fun withProgressCheckpoint(content: ToolResultContent, checkpoint: String, maxBytes: Int): ToolResultContent {
+        if (checkpoint.isBlank()) return content
+        fun appendIfFits(value: ToolResultContent): ToolResultContent? {
+            if (value is ToolResultContent.Text) {
+                // UTF-16 length is a lower bound for the UTF-8 representation.
+                // Refuse a large concatenation before allocating or scanning it.
+                if (value.text.length.toLong() + checkpoint.length > maxBytes) return null
+                val bytes = ReplayUtf8.joinedByteCount(value.text, checkpoint)
+                return if (bytes <= maxBytes) ToolResultContent.Text(value.text + checkpoint) else null
             }
-            else -> null
-        }
-        var steps = 0
-        while (size(value) > maxBytes && steps++ < 512) value = reduce(value) ?: break
-        if (size(value) > maxBytes) {
-            value = buildJsonObject {
-                put("evidenceOmitted", true)
-                put("reason", "Complete record exceeds local evidence allowance; do not infer its contents.")
-                if (value is JsonObject) {
-                    (value as JsonObject)["notice"]?.takeIf { size(it) < maxBytes / 2 }?.let { put("notice", it) }
-                    (value as JsonObject)["indexedFallback"]?.let { put("indexedFallback", it) }
-                }
+            val data = element(value)
+            val key = "progress_checkpoint"
+            val guidance = JsonPrimitive(checkpoint.trim())
+            val guidanceBytes = ReplayJsonBytes.countUpTo(guidance, maxBytes)
+            val baseBytes: Long
+            val hasOtherFields: Boolean
+            if (data is JsonObject) {
+                baseBytes = ReplayJsonBytes.countWithoutRootFieldUpTo(data, key, maxBytes)
+                hasOtherFields = data.size > if (key in data) 1 else 0
+            } else {
+                // The {"data":...} wrapper contributes nine ASCII bytes.
+                baseBytes = ReplayJsonBytes.countUpTo(data, maxBytes) + 9
+                hasOtherFields = true
             }
+            // Quoted ASCII key, colon and (when needed) a comma.
+            val candidateBytes = baseBytes + key.length + 3 + guidanceBytes + if (hasOtherFields) 1 else 0
+            if (candidateBytes > maxBytes) return null
+            val combined = JsonObject(
+                (if (data is JsonObject) data else mapOf("data" to data)) + (key to guidance)
+            )
+            // Wrapping a non-object can add a nesting level; keep the depth guard.
+            return if (ReplayJsonBytes.countUpTo(combined, maxBytes) <= maxBytes) ToolResultContent.Json(combined) else null
         }
-        return ToolResultContent.Json(value)
+        appendIfFits(content)?.let { return it }
+        val overhead = ReplayUtf8.byteCount(checkpoint) + 64
+        val remaining = maxBytes.toLong() - overhead
+        if (remaining < 128) return content
+        return appendIfFits(compact(content, remaining.toInt())) ?: content
     }
 }

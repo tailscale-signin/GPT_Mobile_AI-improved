@@ -3,8 +3,10 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from unittest import TestCase
+from unittest.mock import patch
 
 from desktop import development_profiles as profiles
 from desktop import repository_validation as setup
@@ -30,6 +32,131 @@ class PreparedProfileTests(TestCase):
             with self.subTest(name=name):
                 self.assertIn('/opt/gateway-kokoro-deps/' + name, profiles.ANDROID_TOOLS)
                 self.assertIn(digest, profiles.ANDROID_TOOLS)
+
+    def test_image_preparation_allows_android_export_and_returns_the_received_image_id(self):
+        head = 'a' * 40
+        def checkout(job, mirror, changes, root, cancel):
+            (root/'source.tar.gz').touch()
+            (root/'gradlew').touch()
+            return root
+        with patch('v14.engineering_validation.materialize_checkout', side_effect=checkout):
+            for profile, minutes in ((profiles.ANDROID, 90), (profiles.PYTHON, 60), (profiles.NODE, 60)):
+                with self.subTest(profile=profile):
+                    digest = 'sha256:' + 'b' * 64
+                    def build(args, *, cancel, timeout, label):
+                        self.assertEqual(minutes * 60, timeout)
+                        Path(args[args.index('--iidfile') + 1]).write_text(digest)
+                    image = profiles.prepare_image(profile, 'fixture@sha256:' + 'c' * 64, None, head, None, run_build=build)
+                    self.assertEqual((digest, head), (image['image_id'], image['source_sha']))
+
+    def test_image_preparation_stages_all_verified_compressed_source_for_each_profile(self):
+        files = {
+            'src/answer.py': b'print(42)\n', 'empty.txt': b'',
+            'gradlew': b'#!/bin/sh\nexit 0\n',
+            'Dockerfile': b'FROM untrusted-repository-recipe\n',
+            '.dockerignore': b'*\n',
+        }
+        environment = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory) / 'repository'
+            repository.mkdir()
+            for name, content in files.items():
+                path = repository / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(repository), *args],
+                                               env=environment, stderr=subprocess.PIPE)
+            git('init', '-q')
+            git('add', '.')
+            git('-c', 'user.name=Profile Fixture', '-c', 'user.email=fixture@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Approved profile source')
+            head = git('rev-parse', 'HEAD').decode().strip()
+            # The Windows Git client may normalize fixture line endings while staging.
+            # Compare the archived build context with the committed Git blobs, which are
+            # the authoritative byte-for-byte approved source for this profile.
+            approved_files = {name: git(f'show', f'HEAD:{name}') for name in files}
+            # Host/mirror EOL defaults cannot change the admitted source in any profile.
+            git('config', 'core.autocrlf', 'true')
+            git('config', 'core.eol', 'crlf')
+            # Mutable working-tree files cannot replace or enlarge the approved source.
+            (repository / 'src/answer.py').write_bytes(b'uncommitted replacement')
+            (repository / 'untracked.txt').write_bytes(b'not approved')
+            base = 'fixture@sha256:' + 'c' * 64
+            for profile in (profiles.ANDROID, profiles.PYTHON, profiles.NODE):
+                with self.subTest(profile=profile):
+                    builds = []
+                    def build(args, *, cancel, timeout, label):
+                        context = Path(args[-1])
+                        recipe = (context / 'Dockerfile').read_text()
+                        self.assertTrue(recipe.startswith('FROM ' + base + '\n'))
+                        self.assertIn('ADD source.tar.gz /seed/\n', recipe)
+                        self.assertNotIn('untrusted-repository-recipe', recipe)
+                        self.assertFalse((context / '.dockerignore').exists())
+                        with tarfile.open(context / 'source.tar.gz', mode='r:gz') as archive:
+                            observed = {member.name: archive.extractfile(member).read()
+                                        for member in archive.getmembers() if member.isfile()}
+                        self.assertEqual(set(approved_files), set(observed))
+                        for name, content in approved_files.items():
+                            self.assertTrue(content == observed[name],
+                                            f'{name}: pinned bytes differ (expected {len(content)}, observed {len(observed[name])})')
+                        builds.append(context)
+                        Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'b' * 64)
+                    image = profiles.prepare_image(profile, base, repository / '.git', head, None,
+                                                   run_build=build)
+                    self.assertEqual(1, len(builds))
+                    self.assertEqual(head, image['source_sha'])
+
+    def test_warmed_android_runtime_files_share_storage_and_preseeded_maven_remains_readable(self):
+        if not shutil.which('sh'):
+            self.skipTest('requires a POSIX shell')
+        prepare, finish = [line[4:] for line in profiles.ANDROID_WARM.splitlines()
+                           if line.startswith('RUN ') and '/opt/robolectric' in line]
+        for preseeded in (False, True):
+            with self.subTest(preseeded=preseeded), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                maven = root/'maven'/'repository'
+                public = root/'public'
+                if preseeded:
+                    maven.mkdir(parents=True, mode=0o700)
+                    (maven/'existing').write_text('base')
+                def execute(command):
+                    command = command.replace('/opt/robolectric', '"$PUBLIC"').replace('/root/.m2', '"$MAVEN_HOME"')
+                    subprocess.run(['sh', '-eu', '-c', command], check=True,
+                                   env=dict(os.environ, PUBLIC=str(public), MAVEN_HOME=str(maven.parent)))
+                execute(prepare)
+                coordinate = Path('org/robolectric/android-all-instrumented/test')
+                runtime = maven/coordinate/'android-all-instrumented-test.jar'
+                runtime.parent.mkdir(parents=True)
+                runtime.write_bytes(b'verified')
+                runtime.chmod(0o600)
+                (maven/'org').chmod(0o700)
+                (maven/'org/robolectric').chmod(0o700)
+                secret = runtime.parent/'unrelated'
+                secret.write_bytes(b'private base artifact')
+                secret.chmod(0o600)
+                self.assertIn('python3 scripts/provision_robolectric_sdks.py && ' + profiles.ANDROID_RUNTIME_ACCESS,
+                              profiles.ANDROID_WARM)
+                execute(profiles.ANDROID_RUNTIME_ACCESS)
+                execute(finish)
+                exported = public/coordinate/runtime.name
+                self.assertEqual(b'verified', exported.read_bytes())
+                unrelated = exported.parent/'unrelated'
+                self.assertEqual(b'private base artifact', unrelated.read_bytes())
+                # Windows stat exposes the read-only attribute, not Unix group and other permission bits.
+                if os.name == 'posix':
+                    self.assertTrue(exported.stat().st_mode & 0o004)
+                    self.assertFalse(exported.stat().st_mode & 0o002)
+                    for parent in (public, public/'org', public/'org/robolectric', exported.parent.parent, exported.parent):
+                        self.assertTrue(parent.stat().st_mode & 0o001)
+                    self.assertEqual(0, unrelated.stat().st_mode & 0o077)
+                if preseeded:
+                    self.assertEqual('base', (maven/'existing').read_text())
+                    self.assertEqual('base', (public/'existing').read_text())
+                elif os.name == 'posix' or maven.samefile(public):
+                    # MSYS can emulate ln -s by copying when native symlinks are disabled.
+                    self.assertTrue(exported.samefile(runtime))
 
     def test_each_profile_has_readable_commands_and_frozen_execution_image(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -77,7 +204,7 @@ class PreparedProfileTests(TestCase):
                 validate_policy_entry(entry)
 
 
-    def launch(self, *, mode='offline', repository=True, memory_exit=0, fail_phase=''):
+    def launch(self, *, mode='offline', repository=True, memory_exit=0, memory_fail_at=1, fail_phase='', original=None):
         if not shutil.which('sh'):
             self.skipTest('requires a POSIX shell')
         with tempfile.TemporaryDirectory() as folder:
@@ -93,12 +220,14 @@ class PreparedProfileTests(TestCase):
             binary = root/'bin'
             binary.mkdir()
             probe = binary/'python3'
-            probe.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > probe-arguments\n'
-                             'cat > observed-memory-check.py\nexit ' + str(memory_exit) + '\n', newline='\n')
+            probe.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> probe-arguments\n'
+                             'cat > observed-memory-check.py\n'
+                             'if [ "$(wc -l < probe-arguments)" -eq ' + str(memory_fail_at) + ' ]; then exit ' +
+                             str(memory_exit) + '; fi\nexit 0\n', newline='\n')
             probe.chmod(0o755)
             (root/'launcher').write_text(profiles.GRADLE_BUILD, newline='\n')
-            target = ':app:testDebugUnitTest'
-            original = [target, '--tests', 'example.Test.case', '-Pmessage=value with spaces']
+            if original is None:
+                original = [':app:testDebugUnitTest', '--tests', 'example.Test.case', '-Pmessage=value with spaces']
             result = subprocess.run([shutil.which('sh'), 'launcher', mode, *original], cwd=root, check=False,
                                     env=dict(os.environ, PATH=str(binary) + os.pathsep + os.environ.get('PATH', '')),
                                     capture_output=True, text=True, timeout=30)
@@ -111,39 +240,88 @@ class PreparedProfileTests(TestCase):
     def test_android_gradle_releases_each_compiler_before_the_next_offline_phase(self):
         result, calls, original, observed, probe_arguments = self.launch()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(4, len(calls))
+        self.assertEqual(5, len(calls))
         self.assertTrue(all('--offline' in row and '--max-workers=1' in row and '--no-daemon' in row for row in calls))
         self.assertIn(':app:kspDebugKotlin', calls[0])
         self.assertIn(':app:kaptDebugKotlin', calls[1])
         self.assertIn(':app:compileDebugKotlin', calls[2])
-        self.assertEqual(original, calls[3][3:7])
+        self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
+        self.assertEqual(original, calls[4][3:-1])
         self.assertFalse(any('org.gradle.jvmargs' in arg for arg in calls[0]))
-        self.assertTrue(any('-Xmx4096m' in arg for arg in calls[1]))
+        self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[1]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
-        self.assertTrue(any('-Xmx4096m' in arg for arg in calls[3]))
+        self.assertEqual(calls[2][-1], calls[3][-1],
+                         'The isolated unit compiler needs the admitted 6144/768 MiB compiler budget')
+        self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[4]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-        self.assertEqual('-I -', probe_arguments)
+        self.assertEqual(['-I - --wait-seconds 30', '-I - --wait-seconds 30', '-I - --wait-seconds 30'], probe_arguments.splitlines())
 
     def test_preparation_retains_its_mode_and_generic_repositories_do_not_run_the_probe(self):
-        prepared, calls, original, observed, _ = self.launch(mode='prepare')
+        seed_arguments = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest',
+                          '--init-script', '/opt/gateway-prepare-android.gradle', '--no-configuration-cache']
+        self.assertIn('gateway-gradle-build prepare ' + ' '.join(seed_arguments), profiles.ANDROID_WARM)
+        prepared, calls, original, observed, probe_arguments = self.launch(mode='prepare', original=seed_arguments)
         self.assertEqual(0, prepared.returncode, prepared.stderr)
-        self.assertEqual(4, len(calls))
+        self.assertEqual(5, len(calls))
         self.assertTrue(all('--offline' not in row for row in calls))
-        self.assertEqual(original, calls[-1][2:6])
+        self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][2:-1])
+        self.assertEqual(original, calls[-1][2:-1])
+        self.assertTrue(all(':app:assembleDebug' not in row and ':app:gatewayPrepareAndroidDependencies' not in row and
+                            ':app:testDebugUnitTest' not in row for row in calls[:-1]))
         self.assertIsNotNone(observed)
+        self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
         generic, calls, original, observed, _ = self.launch(repository=False)
         self.assertEqual(0, generic.returncode, generic.stderr)
         self.assertEqual([['--no-daemon', '--max-workers=1', '--offline', *original]], calls)
         self.assertIsNone(observed)
 
+    def test_direct_unit_compiler_requests_use_the_same_isolated_phase(self):
+        for task in (':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'):
+            with self.subTest(task=task):
+                result, calls, original, _, probe_arguments = self.launch(original=[task, '--no-configuration-cache'])
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(5, len(calls))
+                self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
+                self.assertEqual(original, calls[-1][3:-1])
+                self.assertTrue(all(':app:testDebugUnitTest' not in row for row in calls))
+                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
+
+    def test_assemble_and_lint_do_not_compile_unrequested_unit_tests(self):
+        for task in (':app:assembleDebug', ':app:lintDebug'):
+            with self.subTest(task=task):
+                result, calls, original, _, probe_arguments = self.launch(original=[task, '-Pmessage=value with spaces'])
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(4, len(calls))
+                self.assertEqual(original, calls[-1][3:-1])
+                self.assertFalse(any('UnitTest' in arg for row in calls for arg in row))
+                self.assertEqual(['-I - --wait-seconds 30'] * 2, probe_arguments.splitlines())
+
     def test_resource_or_prior_stage_failure_never_starts_production_or_final_phase(self):
-        for options in ({'memory_exit': 1}, {'fail_phase': ':app:kaptDebugKotlin'}):
+        cases = [({'memory_exit': 1}, 1, 1),
+                 ({'memory_exit': 1, 'memory_fail_at': 2}, 2, 2),
+                 ({'fail_phase': ':app:kaptDebugKotlin'}, 2, 1)]
+        for options, expected_calls, expected_probes in cases:
             with self.subTest(options=options):
-                result, calls, _, observed, _ = self.launch(**options)
+                result, calls, _, observed, probe_arguments = self.launch(**options)
                 self.assertNotEqual(0, result.returncode)
-                self.assertEqual(2, len(calls))
+                self.assertEqual(expected_calls, len(calls))
                 self.assertTrue(all(':app:compileDebugKotlin' not in row and ':app:testDebugUnitTest' not in row for row in calls))
-                self.assertEqual('memory_exit' in options, observed is not None)
+                self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
+                self.assertEqual(['-I - --wait-seconds 30'] * expected_probes, probe_arguments.splitlines())
+
+    def test_unit_compiler_admission_or_failure_never_starts_packaging_or_tests(self):
+        cases = [({'memory_exit': 1, 'memory_fail_at': 3}, 3),
+                 ({'fail_phase': ':app:compileDebugUnitTestKotlin'}, 4)]
+        original = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest']
+        for options, expected_calls in cases:
+            with self.subTest(options=options):
+                result, calls, _, observed, probe_arguments = self.launch(mode='prepare', original=original, **options)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual(expected_calls, len(calls))
+                self.assertIn(':app:compileDebugKotlin', calls[2])
+                self.assertTrue(all(not set(original).intersection(row) for row in calls))
+                self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
+                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
 
     def test_embedded_memory_probe_matches_reviewed_source_and_keeps_resource_policy(self):
         source = Path(__file__).resolve().parents[2]/'scripts/check_android_compile_memory.py'

@@ -109,6 +109,57 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun earlyInFlightPressureStreamsOtherLargeRowsAndKeepsSourcePagesSmallAfterGc() = temporary { directory ->
+        runBlocking {
+            val mib = 1024L * 1024
+            var headroom = 128 * mib
+            val sizes = mutableListOf<Int>()
+            val row = JsonObject(
+                mapOf(
+                    "table" to JsonPrimitive("messages"),
+                    "rowId" to JsonPrimitive(1),
+                    "fields" to JsonObject(mapOf("content" to JsonPrimitive("🌱\n".repeat(5000))))
+                )
+            )
+            val result = StagedDiagnosticCapture.capture(
+                directory,
+                "adaptive-source-reads",
+                listOf(
+                    stage("messages") { sink ->
+                        sizes += sink.sourcePageSize
+                        headroom = 48 * mib
+                        sink.sourceRecord(DiagnosticSourceRecord("messages", 1L, 64 * 1024L, 64 * 1024))
+                        // No intervening budget call: the sink must sample before serializing.
+                        sink.redactedRecord(row, 2048)
+                        sizes += sink.sourcePageSize
+                        sink.sourceRecord(null)
+                        headroom = 128 * mib
+                        sink.checkBudget()
+                        sizes += sink.sourcePageSize
+                    }
+                ),
+                available.copy(
+                    minimumHeadroomBytes = 4 * mib,
+                    memorySampler = { DiagnosticExportMemory(1, 256 * mib, 256 * mib, 256 * mib - headroom, headroom) }
+                )
+            )
+            assertTrue(result.manifest.toString(), result.complete)
+            assertEquals(listOf(16, 1, 1), sizes)
+            val guard = receipt(result, "messages").getValue("memoryGuard").jsonObject
+            assertEquals(JsonPrimitive(1), guard["sourceReadPageSize"])
+            assertEquals(JsonPrimitive(1L), guard["streamingRedactedWritesCompleted"])
+            assertEquals(JsonPrimitive(48 * mib), guard["minimumObservedHeadroomBytes"])
+            ZipFile(result.file).use { zip ->
+                val chunks = zip.getInputStream(zip.getEntry("messages.jsonl")).bufferedReader().useLines { lines ->
+                    lines.map { Json.parseToJsonElement(it).jsonObject }.toList()
+                }
+                assertEquals(row.toString(), chunks.joinToString("") { it.getValue("content").jsonPrimitive.content })
+                assertEquals(JsonPrimitive(DiagnosticRecordChunks.sha256(row.toString())), chunks.first()["recordSha256"])
+            }
+            assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
+        }
+    }
+
     @Test fun skippedHeapRetryRetainsItsOwnAdmissionSampleWithoutAnotherSourceAttempt() = temporary { directory ->
         runBlocking {
             val mib = 1024L * 1024
@@ -402,6 +453,34 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun repeatedHeapPressureUsesOneMoreTurnOnlyAfterDurableProgress() = temporary { directory ->
+        runBlocking {
+            suspend fun capture(key: String, progress: Boolean, rows: Int): Pair<List<Int>, List<String>> {
+                val starts = mutableListOf<Int>()
+                val stage = DiagnosticCaptureStage("workspace", "workspace.jsonl", resumableRecords = true) { sink ->
+                    val after = sink.resumeCursor?.get("row")?.jsonPrimitive?.content?.toInt() ?: 0
+                    starts += after
+                    if (progress || starts.size == 1) {
+                        val row = after + 1
+                        sink.record("row-$row")
+                        sink.checkpoint(JsonObject(mapOf("row" to JsonPrimitive(row))))
+                        if (row == rows) return@DiagnosticCaptureStage
+                    }
+                    throw JavaHeapWorkDeferred()
+                }
+                val capture = StagedDiagnosticCapture.capture(directory, key, listOf(stage), available)
+                assertEquals(progress && rows == 3, capture.complete)
+                assertEquals(capture.manifest, StagedDiagnosticCapture.verify(capture.file))
+                return starts to ZipFile(capture.file).use { zip ->
+                    zip.getInputStream(zip.getEntry("workspace.jsonl")).bufferedReader().use { it.readLines() }
+                }
+            }
+            assertEquals(listOf(0, 1, 2) to listOf("row-1", "row-2", "row-3"), capture("recovered", true, 3))
+            assertEquals(listOf(0, 1) to listOf("row-1"), capture("stalled", false, 3))
+            assertEquals(listOf(0, 1, 2) to listOf("row-1", "row-2", "row-3"), capture("bounded", true, 4))
+        }
+    }
+
     @Test fun heapDeferredSectionIsRetriedOnceAfterMeasuredHeadroomReturns() = temporary { directory ->
         runBlocking {
             var attempts = 0
@@ -431,6 +510,17 @@ class StagedDiagnosticCaptureTest {
             assertEquals(JsonPrimitive(false), result.manifest["resumable"])
             assertEquals(JsonPrimitive("NEW_CAPTURE_REQUIRED"), result.manifest["recoveryAction"])
             assertTrue(result.manifest["recovery"].toString().contains("reproduce"))
+        }
+    }
+
+    @Test fun metadataOnlyInvocationSectionExplainsMissingHistoryWithoutInflatingCallCounts() = temporary { directory ->
+        runBlocking {
+            val result = StagedDiagnosticCapture.capture(directory, "empty-invocations", listOf(stage("invocations") { it.note("retained table has no rows") }), available)
+            val coverage = result.manifest.getValue("invocationCoverage").jsonObject
+            assertEquals(JsonPrimitive("NO_RETAINED_EVIDENCE"), coverage["availability"])
+            assertEquals(JsonPrimitive(0L), coverage["exportEvidenceRecords"])
+            assertEquals(kotlinx.serialization.json.JsonNull, coverage["totalModelCalls"])
+            assertEquals(JsonPrimitive(0L), result.manifest["usefulRecords"])
         }
     }
 

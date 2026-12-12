@@ -81,7 +81,15 @@ data class GenerationConfig(
 
     @SerialName("responseModalities")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val responseModalities: List<String>? = null
+    val responseModalities: List<String>? = null,
+
+    @SerialName("responseMimeType")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val responseMimeType: String? = null,
+
+    @SerialName("responseJsonSchema")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val responseJsonSchema: JsonObject? = null
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -105,7 +113,11 @@ data class ThinkingConfig(
 
     @SerialName("includeThoughts")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val includeThoughts: Boolean = false
+    val includeThoughts: Boolean = false,
+
+    @SerialName("thinkingLevel")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val thinkingLevel: String? = null
 )
 
 @Serializable

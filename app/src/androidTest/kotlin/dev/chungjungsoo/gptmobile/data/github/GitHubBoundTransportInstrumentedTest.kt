@@ -180,7 +180,7 @@ class GitHubBoundTransportInstrumentedTest {
                     path == root -> """{"default_branch":"main"}"""
                     path == "$root/branches/$encoded" -> """{"protected":false}"""
                     path.startsWith("$root/rules/") || path == "$root/pulls" -> "[]"
-                    path == "$root/actions/runs" -> """{"total_count":0}"""
+                    path == "$root/actions/runs" -> """{"total_count":0,"workflow_runs":[]}"""
                     path == "$root/git/commits/$head" -> """{"sha":"$head"}"""
                     path == "$root/git/ref/heads/$encoded" -> """{"ref":"refs/heads/$branch","object":{"sha":"$head"}}"""
                     else -> error("Unexpected synthetic endpoint $path")

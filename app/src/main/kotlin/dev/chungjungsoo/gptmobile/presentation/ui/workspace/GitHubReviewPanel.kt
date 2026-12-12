@@ -768,6 +768,9 @@ fun GitHubReviewPanel(model: GitHubReviewViewModel = hiltViewModel(), programmer
                     }
                 }
             }
+            programmerContext?.let { scope ->
+                item("change-impact-preview") { GitHubChangeImpactPreview(scope, value) }
+            }
             items(value.files, key = { it.path }) { file ->
                 WorkspaceCard(file.path) {
                     Text(if (file.delete) "Delete file" else "Replacement diff", style = MaterialTheme.typography.labelLarge)

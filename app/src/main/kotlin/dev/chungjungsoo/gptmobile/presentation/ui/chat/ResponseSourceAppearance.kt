@@ -8,10 +8,14 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource
 import dev.chungjungsoo.gptmobile.data.database.entity.ResponseTransport
 
 internal val LocalAnswerSource = staticCompositionLocalOf<ResponseSource?> { null }
+internal val LocalAnswerOrigin = staticCompositionLocalOf<dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin?> { null }
 internal val LocalAnswerSurface = staticCompositionLocalOf { Color.White }
 
 internal object ResponseSourceAppearance {
     fun isGateway(source: ResponseSource?): Boolean = source?.transport == ResponseTransport.GATEWAY && source.gatewayVerified
+
+    fun isGatewayModel(source: ResponseSource?, origin: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin?): Boolean =
+        isGateway(source) && origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT
 
     /** Preserve the theme's accent as far as normal-text contrast permits. */
     fun gatewayForeground(accent: Color, surface: Color): Color {

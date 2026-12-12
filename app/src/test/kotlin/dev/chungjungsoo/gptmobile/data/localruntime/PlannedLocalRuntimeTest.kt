@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStore
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.SpeculativeDecodingMode
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -43,7 +44,7 @@ class PlannedLocalRuntimeTest {
 
     private fun modelPath(name: String): String = temporaryFolder.newFile(name).apply { writeText("test artifact") }.path
 
-    private fun planned(delegate: LocalRuntime): PlannedLocalRuntime {
+    private fun planned(delegate: LocalRuntime, availableMemory: (() -> Long?)? = null, javaReservedBytes: () -> Long = { JavaHeapWorkGate.reservedBytes }): PlannedLocalRuntime {
         val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun getSystemService(name: String): Any? = if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
         }
@@ -51,7 +52,39 @@ class PlannedLocalRuntimeTest {
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(localSpeculativeDecoding = SpeculativeDecodingMode.ON)
         val evidence = mockk<BenchmarkStore>(relaxed = true)
         every { evidence.runtimeQualifications } returns MutableStateFlow(emptyList())
-        return PlannedLocalRuntime(context, delegate, settings, evidence)
+        return PlannedLocalRuntime(context, delegate, settings, evidence, availableMemory = availableMemory ?: { LocalWorkloadAdmission.availableMemory(context) }, javaReservedBytes = javaReservedBytes)
+    }
+
+    @Test fun reservationDeficitAndBackoffUseTheAdmissionSnapshotBeforeNativeLoading() = runTest {
+        val mib = 1024L * 1024
+        val native = FakeLocalRuntime().apply { capabilities = LocalModelCapabilities(backends = setOf("cpu"), speculative = false) }
+        val spec = LocalEngineSpec(modelPath("memory-reserved.litertlm"), "cpu", 1_024)
+        val required = java.io.File(spec.modelPath).length() + spec.maxTokens * 256L * 1024 + 128 * mib
+        val reserve = AppFeatureSettings().localMemoryReserveMb.coerceIn(256, 4096) * mib
+        val observed = required + reserve + 2 * mib
+        var available = observed
+        var javaReserved = 4 * mib
+        val runtime = planned(native, availableMemory = { available }, javaReservedBytes = { javaReserved })
+        val failure = runCatching { runtime.loadEngine(spec) }.exceptionOrNull() as LocalMemoryAdmissionException
+        assertEquals(observed, failure.receipt?.availableBytes)
+        assertEquals(4 * mib, failure.receipt?.javaReservedBytes)
+        assertEquals(observed - 4 * mib, failure.receipt?.effectiveAvailableBytes)
+        assertEquals(2 * mib, failure.receipt?.shortfallBytes)
+        assertEquals(failure.receipt?.shortfallBytes, runtime.state.value.admissionReceipt?.shortfallBytes)
+        val inspectionCount = native.inspectModelCalls.size
+        available--
+        val retry = runCatching { runtime.loadEngine(spec) }.exceptionOrNull() as LocalMemoryAdmissionException
+        assertTrue(retry.message.orEmpty().contains("paused for"))
+        assertEquals(2 * mib + 1, retry.receipt?.shortfallBytes)
+        assertEquals(retry.receipt, runtime.state.value.admissionReceipt)
+        assertEquals(inspectionCount, native.inspectModelCalls.size)
+        assertTrue(native.loadEngineCalls.isEmpty())
+        javaReserved = 0
+        runtime.loadEngine(spec)
+        assertEquals(1, native.loadEngineCalls.size)
+        assertEquals(true, runtime.state.value.admissionReceipt?.accepted)
+        assertEquals(0L, runtime.state.value.admissionReceipt?.javaReservedBytes)
+        assertEquals(available, runtime.state.value.admissionReceipt?.effectiveAvailableBytes)
     }
 
     @Test fun globalOnUsesOrdinaryDecodingAndReusesTheSameNpuPackage() = runTest {

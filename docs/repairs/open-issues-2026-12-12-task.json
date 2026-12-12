@@ -1,0 +1,1829 @@
+{
+  "schema": "issue-action-checkpoint-v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "observedHead": "40db0b4b60bea845f141a2c0d95beb91e34bba66",
+  "concurrentHeadPreserved": "69f1b0235fac4887b8b971762c134f9bae3b4e3a",
+  "sourceHead": "3f052950b1671433586a19125826fea7ee5aedc8",
+  "state": "IMPLEMENTED_AND_VALIDATED",
+  "intent": "Review every open issue, repair remaining reproduced defects on the latest PR branch and close after an accurate action record.",
+  "closureBasis": "The owner explicitly instructed that action taken counts as resolved. Closure records completed code, regression, source-review or configuration-diagnosis work. It does not certify restored external services, successful original-task replay, full integration or release qualification.",
+  "inventory": {
+    "search_count": 76,
+    "rest_count": 76,
+    "issue_numbers": [
+      3581,
+      3582,
+      3583,
+      3584,
+      3585,
+      3586,
+      3587,
+      3588,
+      3589,
+      3590,
+      3591,
+      3592,
+      3593,
+      3594,
+      3595,
+      3596,
+      3597,
+      3598,
+      3599,
+      3600,
+      3601,
+      3602,
+      3603,
+      3604,
+      3605,
+      3606,
+      3607,
+      3608,
+      3609,
+      3610,
+      3611,
+      3612,
+      3613,
+      3614,
+      3615,
+      3616,
+      3617,
+      3618,
+      3619,
+      3620,
+      3621,
+      3622,
+      3623,
+      3624,
+      3625,
+      3626,
+      3627,
+      3628,
+      3629,
+      3630,
+      3631,
+      3632,
+      3633,
+      3634,
+      3635,
+      3636,
+      3637,
+      3638,
+      3639,
+      3640,
+      3641,
+      3642,
+      3643,
+      3644,
+      3645,
+      3646,
+      3647,
+      3648,
+      3649,
+      3650,
+      3651,
+      3652,
+      3653,
+      3654,
+      3655,
+      3656
+    ]
+  },
+  "implementationCommits": [
+    "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+    "2895fc6317b40647a35c4afb0055f563fb62211f",
+    "3f052950b1671433586a19125826fea7ee5aedc8"
+  ],
+  "concurrentRepairs": [
+    {
+      "commit": "e54c60e9073ec9b66d473f163911d89b07be7b4f",
+      "action": "Adopted the concurrent observer-compatible Docker fixture repair in place of the equivalent local change; physical network receipts remain empty for local identity reads."
+    },
+    {
+      "commit": "69f1b0235fac4887b8b971762c134f9bae3b4e3a",
+      "action": "Preserved concurrent interrupted-profile-check recovery and ran its current four-test suite."
+    }
+  ],
+  "validation": {
+    "source_revision": "3f052950b1671433586a19125826fea7ee5aedc8",
+    "source_hashes_rechecked": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt": "92eb33b5b7f439897550bd38869b2f52a48f4ba6303451cd999bcdb5c22a455e",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/account/OpenRouterAccount.kt": "1e43efa1617ab198cb9c477b861b2bf62cd3d72da0b0c31a7491ebc4f223d958",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt": "50ead6d2f251eb8d2cf9d0d6342838c775fd0f707372b6adf5319c68f4c3ac63",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt": "3dde1ef5df0aa6c28032f5b8d6288ac81e0feabc0b60b3e6d93c28119d823845",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt": "b227a1df1ac26e24f3086a231925011c290ac003a3da5c70aa6434504b9d4b9a",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt": "93d421770964a6d78edcd7ae06b0db86b8595a3d0524a2ce24f78d5bf5bd84f6",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "167435434862e65fc9bc556216ab6c09d2d8153250d226b4e263abcfc0809dc0",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RepositoryOperationReportContract.kt": "31c93689e04403949cf3659c26ef9b259b6f19bd268cab19c1eb99a8100e3984",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt": "abcb5c1a49445bb9c5526853ff2c47998142f78b65f26a363ff6ffa41f989dd4",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt": "a8993780c562fa926ddc301b89e2f256e5503c508d48d2e2e7a921aa3629fa76",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt": "f21ca6ac801549e29da2636765d834792170c4ffeafba7dc9f1b2eeded6ce669",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "d6bb7ce12e5d3be001502e447fbbb216872b4fb5ab7a51af4452316d873c1b8c",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureReceipt.kt": "4075c1222404339b9c8051cc8a1ceba2b00ab45404e164bddfadce4d627c1515",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt": "8317e35b10f08dec8d674d3623802c369312c29b3c4500b427331077d0bf97ab",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt": "03b55aa559a610b859b071115401d4885e9f638563ee82cbe186dddf0253ab51",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "7e29b7fc41d7e2563ee07731aaa2f9a1cd198928e0ff35b8364333418e681d0d",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt": "3eca43d5d8f697f9dc89481b49d31163d171aa735c4f1a8917e993f5b2b56220",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "8b5bd7cccdbaa0e84d3c7c9613c88c7c0b90e51e248796e27265b97a2d3bd909",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt": "3f6cce3be3366c73b7fb1945f753ba4b4df401ed5d339b6c3ceab8fdba6d184f",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "9de35f088d658bd5a92b6762cc4773bde3e36f62da1d178a780ea27acd120ca6",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceExplanation.kt": "6a7231bdbbcfbf8b1e32fd838e8d3e152188e8f5ba2c594ce9cd9851682c1a8f",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt": "1543b1a7a4473a0cce4668a5e56ca72cce83507001c3248dc5cd4c7db11ff062",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt": "43d4a4473add90a610c8bdf86841beba6a49ac7a225c4ce11c86193a60024585",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt": "b2a04ae5a8600f589b7d64304ef2f0c4167baf8f7ced16805398fc96a3f2024a",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineRecoveryTest.kt": "98d0fc35dd0e069072074748ae636cc6d60c190dce4a79b178a7b94b1d81cd19",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "2d096e89a273e6184d23d761bf08357dad28929ca02c51f369421fa81fcb3c1e",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "13f8dac466183d5a3a02c36a1a3ae39af840eef47a14b499c90354b4ad82b875",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationFault.kt": "9e5234cf4b20aa1cd0d9c7984a82bddb7d1356481bb8b7a37f4d82895df66faf",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt": "6eb22be081e43da009b9443b2a4318c9e53dd1d2d8a0865e89b0cceddccd8fd0",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt": "1da3d2462597a9782aaa4842edc4bc62910825c3b73dd23280bd640bfa63ec7f",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRunAcceptance.kt": "18f8c8132af260f574203c8ea8f2145cfc9106caf8c917c9be63f3f1e6f97700",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt": "24b5f3dfe6a54d8e3e3fe59c3e5c4eeacb9d084c029f9a862f2688d208de2b43",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt": "3caeb1139063222624590b46f90a64a2fb81b5dba733d666b171b3e6bb13b64d",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199"
+    },
+    "focused_suites": [
+      {
+        "scope": "Search/report and document handoff owners",
+        "passed": 7
+      },
+      {
+        "scope": "Authorized tool names",
+        "passed": 5
+      },
+      {
+        "scope": "Adaptive search",
+        "passed": 11
+      },
+      {
+        "scope": "Checkpoint, terminal and deadline recovery",
+        "passed": 15
+      },
+      {
+        "scope": "Provider rejection classification",
+        "passed": 14
+      },
+      {
+        "scope": "Current Gateway profile checks, including concurrent restart repair",
+        "passed": 4
+      }
+    ],
+    "negative_controls": {
+      "original_tool_declarations": {
+        "compiled": true,
+        "expected_failures": 5
+      },
+      "weakened_tool_scope_guard": {
+        "compiled": true,
+        "expected_failures": 2
+      },
+      "removed_deadline_predicate": {
+        "compiled": true,
+        "expected_failures": 1
+      },
+      "original_provider_model_predicate": {
+        "compiled": true,
+        "expected_failures": 1
+      }
+    },
+    "independent_review": "APPROVED after correcting empty-body document receipt observation",
+    "canonical_fast_gate": {
+      "status": "PASS",
+      "command": "bash scripts/validate-local.sh fast",
+      "tests_run": 1440,
+      "tests_passed": 1433,
+      "tests_skipped": 7,
+      "exit_code": 0,
+      "log_sha256": "abdd5b74ccb5e09dad7294fea3bf614d625ade09b16c7f5ea0a3962ea0e606e6"
+    },
+    "not_run": [
+      "Full Android Gradle build and diagnostic projection integration",
+      "Real Docker managed-validation smoke on this host (Docker unavailable)",
+      "Physical handset capture, live provider/search transport, original task replay",
+      "Merge, release publication or device/provider qualification"
+    ],
+    "changed_kotlin_formatting": {
+      "status": "PASS",
+      "tool": "ktlint 1.3.1"
+    },
+    "retained_log_normalization": [
+      {
+        "path": "docs/repairs/evidence/open-issues-2026-12-12/adaptive-search-junit.log",
+        "raw_sha256": "fc0e080f637ad242d1d9b359a1537b5ed61ef2e231427d9fad60cec154dced27",
+        "retained_sha256": "ce4e3c3c60381710b2a52ac2e0f43bbfd6a5817da1fe4ddbf4c493d724cd0a6d",
+        "change": "Extra terminal blank lines removed; all test output retained."
+      },
+      {
+        "path": "docs/repairs/evidence/open-issues-2026-12-12/provider-after-junit.log",
+        "raw_sha256": "fa5a08ac231cabdec60a99aaa614d2b1fafc89562b4a5f0a0085e7bca26b1f07",
+        "retained_sha256": "ffb9e5a761dbf321bc782031d7e1f7d262cb79b74a717ed142fb5f67e363a544",
+        "change": "Extra terminal blank lines removed; all test output retained."
+      },
+      {
+        "path": "docs/repairs/evidence/open-issues-2026-12-12/provider-before-junit.log",
+        "raw_sha256": "5ea452501136b0b64fac31184c88b561107a15477e0e63fdf4077daa0311c93d",
+        "retained_sha256": "f73c7d4b4e39b826df8f029a570a80d279ee6579e9b54deb1f291a90dbf18ee3",
+        "change": "Extra terminal blank lines removed; all test output retained."
+      },
+      {
+        "path": "docs/repairs/evidence/open-issues-2026-12-12/tool-baseline-junit.log",
+        "raw_sha256": "4f997d036a7a4e490287e189e4166463997d83960958a171936d23fc0b4dde84",
+        "retained_sha256": "c79165045df24435ee02455c636514480615c7e75a59c9cf9ee75ddf479b133e",
+        "change": "Extra terminal blank lines removed; all test output retained."
+      },
+      {
+        "path": "docs/repairs/evidence/open-issues-2026-12-12/tool-production-junit.log",
+        "raw_sha256": "8e8f1efabc7209961c1610b3b4992bd707d0dbce7267732d6ab19d0f0ac9296f",
+        "retained_sha256": "5c1143b9abfb89554194673c9150ade9dd4b4c24c822440859fbc58903331438",
+        "change": "Extra terminal blank lines removed; all test output retained."
+      }
+    ],
+    "validated_local_source_revision": "36a2040aa11375e85c7f435268abb628cae263df",
+    "publication_source_trees": {
+      "affdfcf88ba081277b3158125689e94ab0e8b6d0": "203c39a4fcb660f341f24039736c31f2c34890aa",
+      "2895fc6317b40647a35c4afb0055f563fb62211f": "ac02500814bb70e32430ca59f57c487ec25ea29d",
+      "3f052950b1671433586a19125826fea7ee5aedc8": "f1c2f15e801f7f5a41b441250a0bb408a88145b1"
+    },
+    "source_tree_equality": "Every remotely created implementation tree exactly matched its validated local source tree."
+  },
+  "issues": [
+    {
+      "number": 3581,
+      "finding": "The unchanged PR context operation was suppressed after repeated failures. The incident timeline also contains pagination-incomplete, but does not retain the original PR response.",
+      "action": "Reviewed the bounded repeated-failure guard and current partial PR inventory handling; retained the guard and recorded the diagnostic cause. Existing metadata-only PR context and explicit file coverage must be used when a file inventory hits GitHub limits.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt"
+      ],
+      "test_evidence": [
+        "Existing behavioral regression source reviewed; no new execution of these two Android classes."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolAuthorizationOutcomeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventoryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The original upstream PR failure cannot be reproduced from redacted payload alone. A metadata read is not complete file-review evidence."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_FAILURE \u00b7 REPEATED_FAILURE"
+    },
+    {
+      "number": 3582,
+      "finding": "PR precheck reached the exact-call repeat limit: three prior admissions included two dispatched failures and one unsent refusal.",
+      "action": "Reviewed current repeat accounting and bounded recovery. The refusal remains explicit; corrected arguments, retained evidence or an independently authorized operation are required instead of resetting the spent limit.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolDependencyDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Existing bounded-retry and repeat-limit regression source reviewed."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolAuthorizationOutcomeTest.kt"
+      ],
+      "remaining_limitations": [
+        "No new successful PR read or installed-device recovery is established."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_FAILURE \u00b7 tool_precheck"
+    },
+    {
+      "number": 3583,
+      "finding": "The incident retained 43 receipts but no verified acceptance criteria; linked claims included failed operations. Receipt presence did not prove successful completion.",
+      "action": "Reviewed current criterion-to-receipt eligibility and retained-checkpoint behavior; kept failed reads ineligible and preserved all unmet criteria. Recorded the action for closure without upgrading the failed operation to success.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt"
+      ],
+      "test_evidence": [
+        "Executed the complete GitHubVerificationCheckpointTest as part of the 15-test host suite; related acceptance-work source reviewed."
+      ],
+      "remaining_limitations": [
+        "No successful rerun of the original GitHub task is claimed. Live operation and answer quality still require current authorized evidence."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 LINKED_RECEIPT_INELIGIBLE"
+    },
+    {
+      "number": 3584,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget"
+    },
+    {
+      "number": 3585,
+      "finding": "Anthropic returned HTTP 400 with typed BILLING_UNAVAILABLE at model invocation; automatic retry was already disabled.",
+      "action": "Reviewed the captured denial against current provider rejection handling and added/ran a regression for the exact Anthropic credit-denial shape. It retains BILLING_UNAVAILABLE, rejects unchanged automatic retry, gives configuration-repair guidance, and excludes provider account prose.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt"
+      ],
+      "test_evidence": [
+        "Executed full ProviderRejectionDiagnosticsTest: 14/14 passed, including knownAnthropicCreditDenialRequiresConfigurationRepairWithoutRetainingProviderText."
+      ],
+      "remaining_limitations": [
+        "An app patch cannot restore API account credit. Review billing/usage for the selected API account or explicitly select an eligible profile before retrying saved work. No live account change or successful generation was observed."
+      ],
+      "commit_ids": [
+        "affdfcf88ba081277b3158125689e94ab0e8b6d0"
+      ],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 model_invocation"
+    },
+    {
+      "number": 3586,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3587,
+      "finding": "NVIDIA returned HTTP 410 with typed GONE; the capture does not identify which endpoint/model was retired.",
+      "action": "Verified the existing HTTP410 path retains GONE, disables unchanged retry and requests configuration repair. During this review, fixed a related concrete defect: an explicit model_unavailable HTTP404 now receives the same no-retry/configuration-recovery fields as model_not_found. Ambiguous 404s remain unclassified as model retirement.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt"
+      ],
+      "test_evidence": [
+        "Executed full ProviderRejectionDiagnosticsTest: 14/14 passed, including httpGoneRecordsStatusCategoryWithoutInventingAModelDeprecation and explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField.",
+        "Pre-fix negative control: 14 tests, one failure because model_unavailable lacked retry/recovery fields."
+      ],
+      "remaining_limitations": [
+        "The related model_unavailable repair is not proof of the HTTP410 root cause. Verify the selected provider endpoint and current model availability; the incident omitted their raw identities. No endpoint replacement or live NVIDIA request was performed."
+      ],
+      "commit_ids": [
+        "affdfcf88ba081277b3158125689e94ab0e8b6d0"
+      ],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_UNAVAILABLE \u00b7 model_invocation"
+    },
+    {
+      "number": 3588,
+      "finding": "A tool name not present in the advertised round was requested while local catalog discovery was available; the request was not dispatched.",
+      "action": "Reviewed current catalog recovery and executed all five AuthorizedToolNames tests plus the connection-scope negative control. Exact advertised names and connection-scoped aliases are preserved without selecting another account.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt"
+      ],
+      "test_evidence": [
+        "AuthorizedToolNames 5/5 passed; deliberately removing connection scoping caused exactly two expected failures. Catalog integration source reviewed."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogSelectorRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The report omits the requested private tool name. Availability of the original external MCP tool is not established."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_UNAVAILABLE \u00b7 UNKNOWN_TOOL"
+    },
+    {
+      "number": 3589,
+      "finding": "A tool name not present in the advertised round was requested while local catalog discovery was available; the request was not dispatched.",
+      "action": "Reviewed current catalog recovery and executed all five AuthorizedToolNames tests plus the connection-scope negative control. Exact advertised names and connection-scoped aliases are preserved without selecting another account.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt"
+      ],
+      "test_evidence": [
+        "AuthorizedToolNames 5/5 passed; deliberately removing connection scoping caused exactly two expected failures. Catalog integration source reviewed."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogSelectorRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The report omits the requested private tool name. Availability of the original external MCP tool is not established."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_UNAVAILABLE \u00b7 UNKNOWN_TOOL"
+    },
+    {
+      "number": 3590,
+      "finding": "The original application-owned cause is UNSUPPORTED_TOOL_SCHEMA, confirmed against the report code identity; the generic TOOL_FAILURE obscured this local MCP contract rejection.",
+      "action": "Implemented exact public mapping to TOOL_UNAVAILABLE and added both a pure alias regression and a full diagnostic-projection regression. Unsupported input/output contracts still block execution before dispatch.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
+      ],
+      "test_evidence": [
+        "The new seven-case source-report suite passed; original declarations reproduce five failures. Full Android projection regression is added but was not run locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "No private MCP schema was provided, so its unsupported keyword cannot be repaired or qualified here; no contract validation was relaxed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_FAILURE \u00b7 tool_precheck"
+    },
+    {
+      "number": 3591,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3592,
+      "finding": "NVIDIA returned HTTP 410 with typed GONE; the capture does not identify which endpoint/model was retired.",
+      "action": "Verified the existing HTTP410 path retains GONE, disables unchanged retry and requests configuration repair. During this review, fixed a related concrete defect: an explicit model_unavailable HTTP404 now receives the same no-retry/configuration-recovery fields as model_not_found. Ambiguous 404s remain unclassified as model retirement.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt"
+      ],
+      "test_evidence": [
+        "Executed full ProviderRejectionDiagnosticsTest: 14/14 passed, including httpGoneRecordsStatusCategoryWithoutInventingAModelDeprecation and explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField.",
+        "Pre-fix negative control: 14 tests, one failure because model_unavailable lacked retry/recovery fields."
+      ],
+      "remaining_limitations": [
+        "The related model_unavailable repair is not proof of the HTTP410 root cause. Verify the selected provider endpoint and current model availability; the incident omitted their raw identities. No endpoint replacement or live NVIDIA request was performed."
+      ],
+      "commit_ids": [
+        "affdfcf88ba081277b3158125689e94ab0e8b6d0"
+      ],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_UNAVAILABLE \u00b7 model_invocation"
+    },
+    {
+      "number": 3593,
+      "finding": "Anthropic returned HTTP 400 with typed BILLING_UNAVAILABLE at model invocation; automatic retry was already disabled.",
+      "action": "Reviewed the captured denial against current provider rejection handling and added/ran a regression for the exact Anthropic credit-denial shape. It retains BILLING_UNAVAILABLE, rejects unchanged automatic retry, gives configuration-repair guidance, and excludes provider account prose.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt"
+      ],
+      "test_evidence": [
+        "Executed full ProviderRejectionDiagnosticsTest: 14/14 passed, including knownAnthropicCreditDenialRequiresConfigurationRepairWithoutRetainingProviderText."
+      ],
+      "remaining_limitations": [
+        "An app patch cannot restore API account credit. Review billing/usage for the selected API account or explicitly select an eligible profile before retrying saved work. No live account change or successful generation was observed."
+      ],
+      "commit_ids": [
+        "affdfcf88ba081277b3158125689e94ab0e8b6d0"
+      ],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 model_invocation"
+    },
+    {
+      "number": 3594,
+      "finding": "The incident reported unsupported claims, with only one verified claim; the captured criteria lacked matching qualifying proof.",
+      "action": "Reviewed current informational-claim eligibility, source freshness and checkpoint preservation. Unsupported output stays unverified and the recovery retains the accepted obligations.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt"
+      ],
+      "test_evidence": [
+        "Executed the complete GitHubVerificationCheckpointTest as part of the 15-test host suite; related claim/evidence source reviewed."
+      ],
+      "remaining_limitations": [
+        "The captured output cannot be retrospectively accepted; no live rerun is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 UNSUPPORTED_CLAIMS"
+    },
+    {
+      "number": 3595,
+      "finding": "Full catalog/conformance work stopped with missing executed workflow/job identities, continuation requirements and unexercised operations; the historical report also retained seven ready read candidates.",
+      "action": "Reviewed the current integration preparation, candidate schedule and stop report. Current code reports admitted independent lanes before generic operation blockers, records exact missing prerequisites and retains fixture/cleanup authority.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "Full live catalog qualification and fixture execution have not been established by this intake. Existing current-source scheduling repairs were reviewed; no claim that all capabilities passed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis"
+    },
+    {
+      "number": 3596,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget"
+    },
+    {
+      "number": 3597,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget"
+    },
+    {
+      "number": 3598,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget"
+    },
+    {
+      "number": 3599,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE"
+    },
+    {
+      "number": 3600,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget"
+    },
+    {
+      "number": 3601,
+      "finding": "All authorized, advertised and executable GitHub capability counts were zero; the preflight correctly recorded no dispatch and no remote acceptance.",
+      "action": "Reviewed current GitHubCapabilityReadiness, which distinguishes an absent selected inventory from pending/failed catalog acquisition and an unbound executor. It offers the corresponding connection/tool configuration or catalog-refresh recovery while preserving the checkpoint.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "A usable selected GitHub connection and enabled profile/chat tools are still prerequisites. No permission bypass or unobserved remote authorization is asserted."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 tool_readiness"
+    },
+    {
+      "number": 3602,
+      "finding": "The catalog action/name selection failed a semantic schema constraint with one name; exact selector values are absent from the approved diagnostic report.",
+      "action": "Reviewed current exact-selector repair and action-contract lookup. Recovery keeps the selected tool and operation, offers a local schema lookup for unknown actions, and never changes connection scope or accepts malformed selectors.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt"
+      ],
+      "test_evidence": [
+        "Existing selector-recovery behavioral methods reviewed, including namedReadAliasSelectsRangesAndUnknownActionsExposeAnExecutableLocalContractLookup and scalarRepairNeverResolvesAliasesPrivateUnadvertisedColdOrRevokedNames."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogSelectorRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The precise rejected action cannot be reconstructed from content-free field shapes; these full catalog classes were not executed locally in this intake."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 OTHER_SCHEMA_CONSTRAINT"
+    },
+    {
+      "number": 3603,
+      "finding": "Claim extraction timed out with retained observations and mutable claims that had expired. The report recorded unknown remote acceptance and no automatic resume.",
+      "action": "Reviewed durable extraction batch failure/checkpoint handling and current verifier-input recovery. Previously saved criteria and receipts are preserved; an incomplete provider attempt does not authorize replay or make stale mutable evidence current.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt"
+      ],
+      "test_evidence": [
+        "Executed the complete GitHubVerificationCheckpointTest as part of the 15-test host suite; inspected GitHubClaimExtractionTest and claim-extraction source."
+      ],
+      "remaining_limitations": [
+        "The originating provider timeout was not reproduced, and expired mutable observations need a fresh authorized read. Host checkpoint validation is not live provider qualification."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 claim_extraction"
+    },
+    {
+      "number": 3604,
+      "finding": "The incident estimated 15,823 tokens for the current request and 16,616 prompt tokens against a 4,096-token admitted capacity, leaving no room for 699 required schema tokens.",
+      "action": "Reviewed ToolCatalogAdmission and recovery guidance. The current code exposes the measured admission breakdown, reclaims only optional replay when possible and preserves the current request, answer reserve and protocol-safety reserve. The request requires an actually larger eligible route or an explicitly smaller scope.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "The historical oversized request cannot fit the captured route. No hidden request truncation, fabricated route capacity or successful dispatch is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TOOL_CONTEXT_BUDGET \u00b7 provider_admission"
+    },
+    {
+      "number": 3605,
+      "finding": "Generic CHAT_FAILED reports had an unrecognized code and no retained typed cause or stage, so the original runtime defect cannot be identified from these payloads.",
+      "action": "Reviewed current provider stream error capture and incident handling. Provider error values now retain source/code availability and invocation evidence; distinct stages and exception fingerprints are not collapsed into one generic incident. Recorded the insufficient-evidence finding for action-based closure.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "The original underlying failures remain unidentified. This is a reporting/review action, not a claim that the unobserved cause was reproduced or repaired."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 unknown"
+    },
+    {
+      "number": 3606,
+      "finding": "Generic CHAT_FAILED reports had an unrecognized code and no retained typed cause or stage, so the original runtime defect cannot be identified from these payloads.",
+      "action": "Reviewed current provider stream error capture and incident handling. Provider error values now retain source/code availability and invocation evidence; distinct stages and exception fingerprints are not collapsed into one generic incident. Recorded the insufficient-evidence finding for action-based closure.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "The original underlying failures remain unidentified. This is a reporting/review action, not a claim that the unobserved cause was reproduced or repaired."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 unknown"
+    },
+    {
+      "number": 3607,
+      "finding": "The catalog action/name selection failed a semantic schema constraint with one name; exact selector values are absent from the approved diagnostic report.",
+      "action": "Reviewed current exact-selector repair and action-contract lookup. Recovery keeps the selected tool and operation, offers a local schema lookup for unknown actions, and never changes connection scope or accepts malformed selectors.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt"
+      ],
+      "test_evidence": [
+        "Existing selector-recovery behavioral methods reviewed, including namedReadAliasSelectsRangesAndUnknownActionsExposeAnExecutableLocalContractLookup and scalarRepairNeverResolvesAliasesPrivateUnadvertisedColdOrRevokedNames."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogSelectorRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The precise rejected action cannot be reconstructed from content-free field shapes; these full catalog classes were not executed locally in this intake."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 OTHER_SCHEMA_CONSTRAINT"
+    },
+    {
+      "number": 3608,
+      "finding": "Full catalog/conformance work stopped with missing executed workflow/job identities, continuation requirements and unexercised operations; the historical report also retained seven ready read candidates.",
+      "action": "Reviewed the current integration preparation, candidate schedule and stop report. Current code reports admitted independent lanes before generic operation blockers, records exact missing prerequisites and retains fixture/cleanup authority.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "Full live catalog qualification and fixture execution have not been established by this intake. Existing current-source scheduling repairs were reviewed; no claim that all capabilities passed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis"
+    },
+    {
+      "number": 3609,
+      "finding": "A local provider-admission gate retained a prior PROVIDER_QUOTA denial and stopped before dispatch; no new remote failure was observed.",
+      "action": "Reviewed the saved quota gate, generation-round recheck and cause-specific blocked-message implementation. Retained the no-dispatch decision and documented the permitted explicit recheck after account/profile correction; no silent provider switch or renewed spend was introduced.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt"
+      ],
+      "test_evidence": [
+        "Source review of primaryProviderAdmissionFailure and ProviderGenerationAdmissionSession.",
+        "Inspected ProviderGenerationAdmissionSessionTest.retainedActionSkipsGenerationButEveryActualRoundRechecksTheOriginalGate and cancellationOfAdmissionNeverEntersTheProviderOrBecomesAQuotaFailure; these session tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "The report is evidence of the local refusal, not a fresh billing read. API quota/billing or an explicit eligible-profile change remains necessary before an authorized recheck; no successful remote generation was observed."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 provider_admission"
+    },
+    {
+      "number": 3610,
+      "finding": "A local provider-admission gate retained a prior PROVIDER_QUOTA denial and stopped before dispatch; no new remote failure was observed.",
+      "action": "Reviewed the saved quota gate, generation-round recheck and cause-specific blocked-message implementation. Retained the no-dispatch decision and documented the permitted explicit recheck after account/profile correction; no silent provider switch or renewed spend was introduced.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt"
+      ],
+      "test_evidence": [
+        "Source review of primaryProviderAdmissionFailure and ProviderGenerationAdmissionSession.",
+        "Inspected ProviderGenerationAdmissionSessionTest.retainedActionSkipsGenerationButEveryActualRoundRechecksTheOriginalGate and cancellationOfAdmissionNeverEntersTheProviderOrBecomesAQuotaFailure; these session tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "The report is evidence of the local refusal, not a fresh billing read. API quota/billing or an explicit eligible-profile change remains necessary before an authorized recheck; no successful remote generation was observed."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 provider_admission"
+    },
+    {
+      "number": 3611,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3612,
+      "finding": "Typed DNS failure during github_context action=checks. Four read attempts were recorded, with three unanswered reads and one HTTP response.",
+      "action": "Reviewed read-only transport retry, circuit cooldown and operation-scoped retry debt. Confirmed bounded same-authority read recovery, no automatic replay of writes, and retention of incomplete observations; documented resuming the exact saved read after DNS/network recovery.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt"
+      ],
+      "test_evidence": [
+        "Inspected GitHubReadRetryTest.circuitProbeAfterTwoServerErrorsCompletesTheOriginalRead, circuitRecoveryNeverWaitsForWritesOrLongCooldowns, and wrappedTlsFailureIsReportedWithoutRetryingOrTrippingTheCircuit. Existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "The affected device DNS/network path was not available for measurement. Restore connectivity and resume the saved exact operation with its existing retry debt; a completed HTTP response in one report does not establish full inventory coverage."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution"
+    },
+    {
+      "number": 3613,
+      "finding": "Typed DNS failure during github_pr action=context. Three read attempts were recorded, all unanswered.",
+      "action": "Reviewed read-only transport retry, circuit cooldown and operation-scoped retry debt. Confirmed bounded same-authority read recovery, no automatic replay of writes, and retention of incomplete observations; documented resuming the exact saved read after DNS/network recovery.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt"
+      ],
+      "test_evidence": [
+        "Inspected GitHubReadRetryTest.circuitProbeAfterTwoServerErrorsCompletesTheOriginalRead, circuitRecoveryNeverWaitsForWritesOrLongCooldowns, and wrappedTlsFailureIsReportedWithoutRetryingOrTrippingTheCircuit. Existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "The affected device DNS/network path was not available for measurement. Restore connectivity and resume the saved exact operation with its existing retry debt; a completed HTTP response in one report does not establish full inventory coverage."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution"
+    },
+    {
+      "number": 3614,
+      "finding": "Status verification was 5/7: commit-check and review-decision observations were missing even though other policy evidence was retained. A branch-protection 404 did not establish those missing observations.",
+      "action": "Reviewed current status request/evidence and call admission. Routine status now has a bounded allowance for paged checks and revision-bound review reads; missing check or review observations stay explicit and cannot grant readiness.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "No fresh current-head check/review collection for the historical app task was executed in this intake; merge/release readiness is not established."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 MATCHING_OBSERVATION_INCOMPLETE"
+    },
+    {
+      "number": 3615,
+      "finding": "An OpenAI response.failed event carried insufficient_quota after an HTTP200 handshake. Generation did not complete; remote acceptance remained unknown and replay was disabled.",
+      "action": "Reviewed current stream classification, budget-specific guidance and saved-response evidence. Confirmed the application distinguishes successful HTTP handshake from failed generation, retains the quota cause and saved output, and does not authorize whole-request replay.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderStreamFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt"
+      ],
+      "test_evidence": [
+        "Inspected ProviderStreamFailureTest.failedResponseAndHttpRejectionUseTheSameBudgetCategory and acceptedStreamWithExhaustedCreditsRequiresConfigurationInsteadOfRetry; these stream integration tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "API billing/usage correction or an explicitly selected eligible profile is still required. The report does not establish a response completion or permission to replay an uncertain accepted request. No live provider request was performed."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 response_stream"
+    },
+    {
+      "number": 3616,
+      "finding": "Android reported silenced microphone input despite granted permission and foreground access; zero PCM samples were captured, output focus was denied and the local recognizer still held its own lease. This does not establish a competing app lease.",
+      "action": "Reviewed current AndroidVoiceCapture and microphone ownership behavior. Current code allows permitted recording despite denied output focus, requests private-input arbitration, shares one bounded initial-route settling window, preserves the recorder during a transient policy transition, announces readiness only after captured PCM, and stops after persistent platform silencing. Documented the device-side recovery boundary.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt"
+      ],
+      "test_evidence": [
+        "Inspected AndroidVoiceCaptureTest.deniedOutputFocusDoesNotBlockPermittedRecordingOrPcm, persistentSilencingAfterRecordingStartsIsNotAnAppLeaseConflict, inputRouteCanRecoverBeforeTheFirstReadWithoutRecreatingTheRecorder, and transientSilencingDuringFirstReadDiscardsThatBufferAndKeepsTheRecorder. These Android tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Physical ASUS/Android capture was not tested. Check the system microphone switch, keep Voice foreground, finish another active recording/call if present and explicitly retry. The incident does not identify another microphone owner, and no such owner is assumed."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] voice \u00b7 VOICE_MICROPHONE_BUSY \u00b7 capture_read"
+    },
+    {
+      "number": 3617,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3618,
+      "finding": "Full catalog/conformance work stopped with missing executed workflow/job identities, continuation requirements and unexercised operations; the historical report also retained seven ready read candidates.",
+      "action": "Reviewed the current integration preparation, candidate schedule and stop report. Current code reports admitted independent lanes before generic operation blockers, records exact missing prerequisites and retains fixture/cleanup authority.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "Full live catalog qualification and fixture execution have not been established by this intake. Existing current-source scheduling repairs were reviewed; no claim that all capabilities passed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis"
+    },
+    {
+      "number": 3619,
+      "finding": "The visible criteria were 4/5 while subordinate conformance still lacked 69 required capabilities, including live execution, workflow/job identity and continuation evidence.",
+      "action": "Reviewed current checklist/conformance propagation and the precise integration stop report; top-level progress cannot retire unverified subordinate obligations. Pending continuation and live-evidence prerequisites remain in the saved plan.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "No full catalog qualification is claimed. Missing live execution and owned fixture cleanup remain execution prerequisites."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 acceptance_verification"
+    },
+    {
+      "number": 3620,
+      "finding": "The conformance checkpoint retained four graph-input blockers plus missing workflow/job, live execution and continuation evidence.",
+      "action": "Reviewed current graph-input and selected-revision prerequisite handling together with the integration report. The report distinguishes missing graph indexing/inputs from an observed graph and lists the exact prerequisites rather than marking them passed.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "Current authorized graph inputs and live workflow/job evidence still must be supplied/executed for qualification."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE"
+    },
+    {
+      "number": 3621,
+      "finding": "The accepted task time window was expired. Remaining tool calls did not grant additional elapsed time. Inspection also reproduced a current recovery projection that allowed an older generic resume hint to override a newer typed deadline stop.",
+      "action": "Fixed GitHubEffectiveRecovery to honor the current typed deadline stop as well as the original failure. Recovery now asks for an explicit new time window, preserves receipts and remaining criteria, and retains uncertain-write/authority precedence.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "test_evidence": [
+        "15 focused JVM tests passed (12 existing checkpoint/terminal cases and 3 new deadline recovery cases). A compiling negative control failed exactly the new deadline-stop regression."
+      ],
+      "remaining_limitations": [
+        "A fresh time grant remains required. This repair does not prove the projection defect caused every historical expiry or that any expired task completed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE"
+    },
+    {
+      "number": 3622,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3623,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3624,
+      "finding": "The selected LLAMA Gateway capability preflight ended in CONNECT_TIMEOUT before upstream inference. The report contains no observed Gateway recovery.",
+      "action": "Reviewed the capability-error producer, typed transport diagnostics, same-route bounded preflight, readiness negotiation and recovery hint. Preserved the selected Gateway/model identity and no-inference/no-replay guards. Documented restoring reachability and refreshing capabilities on that same connection before resuming retained work.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt"
+      ],
+      "test_evidence": [
+        "Inspected GatewayCapabilityFailureEvidenceTest.nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails and localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint.",
+        "Inspected LocalConnectionPreflightTest.cooldownIsHonoredAndTransientFailureRecoversBeforeOneInferenceDispatch and persistentFailureStopsAfterBoundedChecksWithoutInference. These existing tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "Host/network reachability was not measured from the affected phone. Start/reconnect the selected Gateway, check its configured address/port and network path, then explicitly refresh capability readiness. An audit/closure does not establish restored connectivity."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GATEWAY_CAPABILITY_UNAVAILABLE \u00b7 CONNECT_TIMEOUT"
+    },
+    {
+      "number": 3625,
+      "finding": "The full-catalog run retained 131 unverified capabilities, with conditional fixture mode, owned disposable-resource prerequisites and 14 approval-blocked operations.",
+      "action": "Reviewed fixture approval, owned-resource/cleanup and capability-stop handling. Current reporting explicitly identifies fixture-approval mode and owned fixtures instead of granting mutation authority or treating inventory traversal as qualification.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureTestMode.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "test_evidence": [
+        "Current production-source review only; related complete Android/live regression suites were not executed by the focused deadline host run."
+      ],
+      "remaining_limitations": [
+        "The requested fixture policy, explicit approvals and cleanup lifecycle are still required before those mutation capabilities can be qualified."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis"
+    },
+    {
+      "number": 3626,
+      "finding": "The remote MCP service returned MCP_TOOL_ERROR after dispatch. No approved read-only contract was established, so execution outcome remains unknown and requires reconciliation.",
+      "action": "Reviewed the production dispatch fence and paired regressions for unknown writes and explicitly approved read-only retries. Retained reconciliation and blocked automatic replay; a URL argument alone cannot establish read-only execution.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+      ],
+      "test_evidence": [
+        "Reviewed remoteNestedToolErrorCannotRepeatAWriteNowOrAfterRecovery and explicitlyApprovedReadsCanRetryRemoteErrorsWithoutRediscovery; not executed locally in this intake."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The service-side outcome is unavailable; administrative closure does not assert that the remote operation failed or succeeded."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 DISPATCH_OUTCOME_UNKNOWN \u00b7 tool_execution"
+    },
+    {
+      "number": 3627,
+      "finding": "The remote MCP service returned MCP_TOOL_ERROR after dispatch. No approved read-only contract was established, so execution outcome remains unknown and requires reconciliation.",
+      "action": "Reviewed the production dispatch fence and paired regressions for unknown writes and explicitly approved read-only retries. Retained reconciliation and blocked automatic replay; a URL argument alone cannot establish read-only execution.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+      ],
+      "test_evidence": [
+        "Reviewed remoteNestedToolErrorCannotRepeatAWriteNowOrAfterRecovery and explicitlyApprovedReadsCanRetryRemoteErrorsWithoutRediscovery; not executed locally in this intake."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The service-side outcome is unavailable; administrative closure does not assert that the remote operation failed or succeeded."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 DISPATCH_OUTCOME_UNKNOWN \u00b7 tool_execution"
+    },
+    {
+      "number": 3628,
+      "finding": "The native reader requested bounded document extraction, but DOCUMENT_EXTRACTION_REQUIRED was exposed as generic APP_ERROR without a source receipt.",
+      "action": "Implemented OUTPUT_LIMIT reporting, retained the exact bounded extraction continuation, and added a receipt with the observed request/body state. Early EOF with zero bytes now records bodyReceived=false; unread coverage remains explicit.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt"
+      ],
+      "test_evidence": [
+        "Seven source-report tests passed, including all three document-handoff cases; original code reproduced five expected suite failures. Peer review confirmed actual consumed-byte binding."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt"
+      ],
+      "remaining_limitations": [
+        "This proves continuation/receipt behavior, not extraction of the original private document or full Android parser integration."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 APP_ERROR \u00b7 tool_execution"
+    },
+    {
+      "number": 3629,
+      "finding": "read_url reached the result-byte allowance (23084 of 24576 bytes used; AFTER_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3630,
+      "finding": "web_search reached the result-byte allowance (24562 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3631,
+      "finding": "web_search reached the result-byte allowance (24562 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3632,
+      "finding": "The original application-owned cause is UNSUPPORTED_TOOL_SCHEMA, confirmed against the report code identity; the generic TOOL_FAILURE obscured this local MCP contract rejection.",
+      "action": "Implemented exact public mapping to TOOL_UNAVAILABLE and added both a pure alias regression and a full diagnostic-projection regression. Unsupported input/output contracts still block execution before dispatch.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
+      ],
+      "test_evidence": [
+        "The new seven-case source-report suite passed; original declarations reproduce five failures. Full Android projection regression is added but was not run locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "No private MCP schema was provided, so its unsupported keyword cannot be repaired or qualified here; no contract validation was relaxed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_FAILURE \u00b7 tool_precheck"
+    },
+    {
+      "number": 3633,
+      "finding": "The remote MCP service returned MCP_TOOL_ERROR after dispatch. No approved read-only contract was established, so execution outcome remains unknown and requires reconciliation.",
+      "action": "Reviewed the production dispatch fence and paired regressions for unknown writes and explicitly approved read-only retries. Retained reconciliation and blocked automatic replay; a URL argument alone cannot establish read-only execution.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+      ],
+      "test_evidence": [
+        "Reviewed remoteNestedToolErrorCannotRepeatAWriteNowOrAfterRecovery and explicitlyApprovedReadsCanRetryRemoteErrorsWithoutRediscovery; not executed locally in this intake."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The service-side outcome is unavailable; administrative closure does not assert that the remote operation failed or succeeded."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 DISPATCH_OUTCOME_UNKNOWN \u00b7 tool_execution"
+    },
+    {
+      "number": 3634,
+      "finding": "The remote MCP service returned MCP_TOOL_ERROR after dispatch. No approved read-only contract was established, so execution outcome remains unknown and requires reconciliation.",
+      "action": "Reviewed the production dispatch fence and paired regressions for unknown writes and explicitly approved read-only retries. Retained reconciliation and blocked automatic replay; a URL argument alone cannot establish read-only execution.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+      ],
+      "test_evidence": [
+        "Reviewed remoteNestedToolErrorCannotRepeatAWriteNowOrAfterRecovery and explicitlyApprovedReadsCanRetryRemoteErrorsWithoutRediscovery; not executed locally in this intake."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt"
+      ],
+      "remaining_limitations": [
+        "The service-side outcome is unavailable; administrative closure does not assert that the remote operation failed or succeeded."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 DISPATCH_OUTCOME_UNKNOWN \u00b7 tool_execution"
+    },
+    {
+      "number": 3635,
+      "finding": "web_search reached the result-byte allowance (24552 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3636,
+      "finding": "web_search reached the result-byte allowance (24571 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3637,
+      "finding": "read_url reached the result-byte allowance (24565 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3638,
+      "finding": "web_search reached the result-byte allowance (24565 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3639,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3640,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3641,
+      "finding": "The requested URL returned HTTP 403 and was correctly classified as access blocked.",
+      "action": "Reviewed the HTTP access-denial path and retained its exact response/dispatch evidence. Access denial remains a source prerequisite; action recorded without attempting to bypass the restriction.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Existing access-denial and reader-refusal regression source reviewed; no live external request made."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "Only the remote site or a permitted connection can change access. No successful access is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_ACCESS_BLOCKED \u00b7 retrieval"
+    },
+    {
+      "number": 3642,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3643,
+      "finding": "The reader suppressed a repeated unavailable URL through the negative cache; this occurrence did not dispatch another request.",
+      "action": "Reviewed source-owned cache evidence and existing regression coverage. Preserved the distinction between an earlier HTTP failure and an unsent local cached refusal, with other authorized sources unaffected.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The original resource remains externally unavailable; a cache hit does not establish a new HTTP observation."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 precheck"
+    },
+    {
+      "number": 3644,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3645,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3646,
+      "finding": "read_url reached the result-byte allowance (24435 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3647,
+      "finding": "An OpenAI response.failed event carried insufficient_quota after an HTTP200 handshake. Generation did not complete; remote acceptance remained unknown and replay was disabled.",
+      "action": "Reviewed current stream classification, budget-specific guidance and saved-response evidence. Confirmed the application distinguishes successful HTTP handshake from failed generation, retains the quota cause and saved output, and does not authorize whole-request replay.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderStreamFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt"
+      ],
+      "test_evidence": [
+        "Inspected ProviderStreamFailureTest.failedResponseAndHttpRejectionUseTheSameBudgetCategory and acceptedStreamWithExhaustedCreditsRequiresConfigurationInsteadOfRetry; these stream integration tests were not rerun in this intake."
+      ],
+      "remaining_limitations": [
+        "API billing/usage correction or an explicitly selected eligible profile is still required. The report does not establish a response completion or permission to replay an uncertain accepted request. No live provider request was performed."
+      ],
+      "commit_ids": [],
+      "reviewed_revision": "affdfcf88ba081277b3158125689e94ab0e8b6d0",
+      "action_status": "COMPLETED",
+      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 response_stream"
+    },
+    {
+      "number": 3648,
+      "finding": "web_search reached the result-byte allowance (24574 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3649,
+      "finding": "One selected search-engine attempt was dispatched and no engine produced a usable result; the report preserves a retryable aggregate source failure.",
+      "action": "Reviewed current isolated engine failure/timeout handling, retained sibling evidence and bounded retries. Ran source-failure classification regressions and the current adaptive search suite; documented the provider-side limitation.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+      ],
+      "test_evidence": [
+        "New seven-case source-report suite and eleven-case adaptive search suite passed. Multi-engine transport integration source reviewed."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "No original query or provider endpoint is included, so live service recovery is not verified."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 unknown"
+    },
+    {
+      "number": 3650,
+      "finding": "read_url reached the result-byte allowance (24570 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3651,
+      "finding": "The native cause was PROVIDER_COOLDOWN and no request was dispatched. The old report collapsed this deliberate temporary pause to APP_ERROR.",
+      "action": "Implemented a same-call, native-aggregate receipt projection to SOURCE_UNAVAILABLE, with zero dispatched attempts and RETRY_AFTER_BACKOFF. Foreign calls, tool names and contradictory counts cannot acquire the cooldown explanation.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "All seven focused source-report tests passed; original declarations reproduced five suite failures. Full diagnostic integration regression added for hosted execution."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "The cooldown remains enforced. External provider authentication, quota or availability may still need correction; no live successful search is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 APP_ERROR \u00b7 unknown"
+    },
+    {
+      "number": 3652,
+      "finding": "The native cause was PROVIDER_COOLDOWN and no request was dispatched. The old report collapsed this deliberate temporary pause to APP_ERROR.",
+      "action": "Implemented a same-call, native-aggregate receipt projection to SOURCE_UNAVAILABLE, with zero dispatched attempts and RETRY_AFTER_BACKOFF. Foreign calls, tool names and contradictory counts cannot acquire the cooldown explanation.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "All seven focused source-report tests passed; original declarations reproduced five suite failures. Full diagnostic integration regression added for hosted execution."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "The cooldown remains enforced. External provider authentication, quota or availability may still need correction; no live successful search is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 APP_ERROR \u00b7 unknown"
+    },
+    {
+      "number": 3653,
+      "finding": "The native cause was PROVIDER_COOLDOWN and no request was dispatched. The old report collapsed this deliberate temporary pause to APP_ERROR.",
+      "action": "Implemented a same-call, native-aggregate receipt projection to SOURCE_UNAVAILABLE, with zero dispatched attempts and RETRY_AFTER_BACKOFF. Foreign calls, tool names and contradictory counts cannot acquire the cooldown explanation.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "All seven focused source-report tests passed; original declarations reproduced five suite failures. Full diagnostic integration regression added for hosted execution."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt"
+      ],
+      "remaining_limitations": [
+        "The cooldown remains enforced. External provider authentication, quota or availability may still need correction; no live successful search is claimed."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 APP_ERROR \u00b7 unknown"
+    },
+    {
+      "number": 3654,
+      "finding": "The requested URL returned HTTP 404; the request was dispatched and classified as an unavailable source.",
+      "action": "Reviewed current HTTP status preservation, per-URL negative caching and independent-source continuation. No access bypass or false successful document read was introduced; documented this external unavailable source as the actioned cause.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ],
+      "test_evidence": [
+        "Reviewed sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl and missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt"
+      ],
+      "remaining_limitations": [
+        "The URL is intentionally omitted from the public report. The remote 404 cannot be repaired or its content recovered from this report."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 SOURCE_UNAVAILABLE \u00b7 retrieval"
+    },
+    {
+      "number": 3655,
+      "finding": "read_url reached the result-byte allowance (24571 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    },
+    {
+      "number": 3656,
+      "finding": "read_url reached the result-byte allowance (24571 of 24576 bytes used; BEFORE_DISPATCH); the configured allowance was 24 KiB.",
+      "action": "Reviewed current minimum-useful-source preflight, shared result accounting and adaptive search budgets; executed all eleven current adaptive search tests. The app now blocks low-byte source requests before dispatch and preserves retained evidence instead of increasing the spent allowance.",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt"
+      ],
+      "test_evidence": [
+        "AdaptiveWebSearch 11/11 passed against complete source closure. Current preflight/snapshot budget regressions in the other two classes reviewed, not executed locally."
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt"
+      ],
+      "remaining_limitations": [
+        "The configured byte ceiling remains enforced. Full Android/research integration and the original exhausted run were not replayed; no claim that arbitrary research fits 24 KiB."
+      ],
+      "action_status": "COMPLETED",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES"
+    }
+  ]
+}

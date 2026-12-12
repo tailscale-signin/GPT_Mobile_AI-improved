@@ -1,5 +1,6 @@
 """Exact catalog-bound dispatch; display labels and alias prefixes are not owners."""
 import collections
+from contextlib import contextmanager
 import copy
 import hashlib
 import json
@@ -8,7 +9,7 @@ import uuid
 import threading
 from gateway_security import current_device
 from v14.actions import ActionLedger, ActionReplay, ExternalOutcomeUnknown, current_gateway_job_id, current_gateway_tool_call_id, logical_action_id
-from v14.contracts import SchemaValidationError, validate_arguments, compile_schema, model_schema
+from v14.contracts import SchemaValidationError, validate_arguments, CompiledContract, model_schema
 from v14.github import ImmutableGitHubReads
 from v14.operations import IMMUTABLE_READ, MUTATION, MUTABLE_READ, operation_class, select_equivalent
 
@@ -37,6 +38,50 @@ def install_exact_routing(runtime):
         if callable(check):
             check()
 
+    @contextmanager
+    def contract_batch():
+        # Delay admission of new entries until the entire scan has had a
+        # chance to reuse retained schemas, even when the catalog exceeds capacity.
+        with state_lock:
+            pending = collections.OrderedDict()
+            def lookup(schema):
+                key = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(',', ':')).encode()).digest()
+                if key in compiled:
+                    result = compiled[key]
+                    compiled.move_to_end(key)
+                    runtime.gateway_schema_metrics['cacheHits'] += 1
+                elif key in pending:
+                    result = pending[key]
+                    pending.move_to_end(key)
+                    runtime.gateway_schema_metrics['cacheHits'] += 1
+                else:
+                    try:
+                        execution = CompiledContract(schema)
+                        result = (execution, model_schema(execution), None)
+                        runtime.gateway_schema_metrics['compiled'] += 1
+                    except SchemaValidationError as exc:
+                        result = (None, None, str(exc))
+                        runtime.gateway_schema_metrics['rejected'] += 1
+                    if len(pending) == _COMPILED_SCHEMA_LIMIT:
+                        pending.popitem(last=False)
+                    pending[key] = result
+                return result
+            try:
+                yield lookup
+            finally:
+                for key, result in pending.items():
+                    if len(compiled) == _COMPILED_SCHEMA_LIMIT:
+                        compiled.popitem(last=False)
+                    compiled[key] = result
+
+    def validate_discovered(schemas):
+        with contract_batch() as lookup:
+            for schema in schemas:
+                _, _, rejection = lookup(schema)
+                if rejection:
+                    raise SchemaValidationError(rejection)
+    runtime.gateway_validate_discovered_schemas = validate_discovered
+
     def compile_catalog(force_refresh=False):
         definitions = original_catalog(force_refresh)
         check_scope()
@@ -48,10 +93,7 @@ def install_exact_routing(runtime):
         servers = runtime.load_mcp_config()
         config_revision = revision(servers)
         next_admitted = {}
-        with state_lock:
-            # Finish reading the old cache before rotating entries. A full scan of
-            # a catalog just over capacity still hits its previously retained schemas.
-            pending = collections.OrderedDict()
+        with contract_batch() as lookup:
             for item in definitions:
                 if not isinstance(item, dict) or not isinstance(item.get('function'), dict):
                     continue
@@ -65,28 +107,7 @@ def install_exact_routing(runtime):
                 schema = meta.get('inputSchema', fn.get('parameters', {}))
                 if not isinstance(schema, dict):
                     continue
-                # Compilation depends only on the schema. Bind each admitted alias
-                # to its live source, metadata and configuration revision below.
-                key = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(',', ':')).encode()).digest()
-                if key in compiled:
-                    result = compiled[key]
-                    compiled.move_to_end(key)
-                    runtime.gateway_schema_metrics['cacheHits'] += 1
-                elif key in pending:
-                    result = pending[key]
-                    pending.move_to_end(key)
-                    runtime.gateway_schema_metrics['cacheHits'] += 1
-                else:
-                    try:
-                        result = (compile_schema(schema), model_schema(schema), None)
-                        runtime.gateway_schema_metrics['compiled'] += 1
-                    except SchemaValidationError as exc:
-                        result = (None, None, str(exc))
-                        runtime.gateway_schema_metrics['rejected'] += 1
-                    if len(pending) == _COMPILED_SCHEMA_LIMIT:
-                        pending.popitem(last=False)
-                    pending[key] = result
-                execution, presentation, rejection = result
+                execution, presentation, rejection = lookup(schema)
                 if rejection:
                     runtime.gateway_schema_rejections[name] = {'revision':config_revision,'reason':rejection}
                     continue
@@ -96,10 +117,6 @@ def install_exact_routing(runtime):
             valid = select_equivalent(valid,runtime.mcp_tool_metadata)
             if revision(runtime.load_mcp_config()) != config_revision:
                 raise CatalogBindingError('Connection revision changed during catalogue compilation')
-            for key, result in pending.items():
-                if len(compiled) == _COMPILED_SCHEMA_LIMIT:
-                    compiled.popitem(last=False)
-                compiled[key] = result
         with runtime.mcp_cache_lock:
             scoped = getattr(getattr(runtime, 'gateway_catalogue', None), 'has_discovery_scope', None)
             if not callable(scoped) or not scoped():
@@ -110,6 +127,8 @@ def install_exact_routing(runtime):
         return compile_catalog(force_refresh)[0]
 
     def dispatch(name, arguments, progress_callback=None, cancel_event=None, call_id=None):
+        from v14.github_credential_use import (GitHubCredentialAdmissionRejected,
+            require_mcp_github_credential_use, require_mcp_github_dispatch_admission)
         definitions, bindings = compile_catalog()
         definitions = {item['function']['name']: item for item in definitions}
         if name not in definitions:
@@ -118,17 +137,19 @@ def install_exact_routing(runtime):
         if snapshot is None:
             raise CatalogBindingError("Binding changed during dispatch admission")
         schema, config_revision, meta = snapshot
-        if meta['server'] not in runtime.load_mcp_config():
+        current_configs = runtime.load_mcp_config()
+        if meta['server'] not in current_configs:
             raise CatalogBindingError('Connection no longer enabled')
-        if revision(runtime.load_mcp_config()) != config_revision:
+        if revision(current_configs) != config_revision:
             raise CatalogBindingError('Connection revision changed before dispatch')
+        require_mcp_github_credential_use(meta['server'], current_configs[meta['server']])
         try:
             validate_arguments(schema, arguments)
         except SchemaValidationError as exc:
             raise CatalogBindingError('Tool arguments did not satisfy the admitted schema') from exc
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError('Tool canceled before dispatch')
-        schema_digest = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+        schema_digest = schema.digest
         binding = {'server': meta['server'], 'tool': meta['tool'], 'schemaDigest': schema_digest,
                    'bindingRevision': 'gptmobile.tool-binding.v2', 'connectionRevision': config_revision}
         model_call_id = str(call_id or current_gateway_tool_call_id.get() or "") or None
@@ -141,26 +162,42 @@ def install_exact_routing(runtime):
         action_id = logical_action_id(job_id, identity_binding, arguments)
         decision = ledger.begin(principal_id, job_id, action_id, binding, arguments, model_call_id=model_call_id, operation_kind=kind)
         if isinstance(decision, ActionReplay):
+            current_configs = runtime.load_mcp_config()
+            if revision(current_configs) != config_revision:
+                raise CatalogBindingError('Connection revision changed while reading its receipt')
+            require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             return decision.result
         if decision is not None:
             raise ExternalOutcomeUnknown('Prior gateway action state is not replayable')
+        locally_rejected = False
         try:
             def invoke():
+                nonlocal locally_rejected
                 # Recheck connection revision after queueing, immediately before I/O.
                 check_scope()
-                if revision(runtime.load_mcp_config()) != config_revision:
+                current_configs = runtime.load_mcp_config()
+                if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed before tool I/O')
+                try:
+                    require_mcp_github_dispatch_admission(meta['server'], current_configs.get(meta['server']))
+                except GitHubCredentialAdmissionRejected as error:
+                    ledger.reject_before_dispatch(principal_id, job_id, action_id, str(error))
+                    locally_rejected = True
+                    raise
                 return runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
                                         progress_callback=progress_callback, cancel_event=cancel_event)
             if kind == IMMUTABLE_READ and principal_id != 'unowned':
                 cache_key = immutable_reads.key(principal_id, binding, arguments)
                 result = immutable_reads.execute(cache_key, invoke, cancel_event)
-                if revision(runtime.load_mcp_config()) != config_revision:
+                current_configs = runtime.load_mcp_config()
+                if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed while reading')
+                require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             else:
                 result = invoke()
         except BaseException:
-            ledger.uncertain(principal_id, job_id, action_id)
+            if not locally_rejected:
+                ledger.uncertain(principal_id, job_id, action_id)
             raise
         return ledger.finish(principal_id, job_id, action_id, result)
     runtime.get_all_mcp_tools = catalog

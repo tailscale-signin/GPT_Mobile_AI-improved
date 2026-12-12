@@ -15,12 +15,35 @@ import org.junit.Test
 class GitHubApprovalBindingTest {
     private val workspace = GitHubConversationContext("account", "owner", "repo", "main", "a".repeat(40), "selected-profile")
 
+    @Test fun newCardRetainsReadOnlyModeAcrossRestartAndCannotBorrowAutomaticFixtureApproval() = runBlocking {
+        val directory = Files.createTempDirectory("github-approval-mode").toFile()
+        try {
+            val raw = "Test all GitHub tools"
+            val branch = "codex-self-test/" + "b".repeat(20)
+            val store = GitHubRepositoryStateStore(directory)
+            GitHubApprovalBinding.bind(store, "new-card", workspace, branch, 31, 42, integrationTestMode = GitHubIntegrationTestMode.newlyAccepted(raw))
+            val restored = GitHubRepositoryStateStore(directory)
+            GitHubApprovalBinding.bind(restored, "new-card", workspace, branch, 31, 42, integrationTestMode = GitHubIntegrationTestMode.FIXTURE)
+            assertFalse(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "new-card", raw)))
+            GitHubApprovalBinding.bind(restored, "old-card", workspace, branch, 31, 42)
+            assertTrue(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "old-card", raw)))
+            for (mode in listOf(GitHubIntegrationTestMode.MUTATION, GitHubIntegrationTestMode.PROTECTED_RESOURCE)) {
+                assertFalse(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "old-card", "$raw\n${mode.marker}")))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun automaticCommitApprovalIsRestrictedToOwnedSelfTestFixturePaths() {
         val fixtureBranch = "codex-self-test/${"b".repeat(20)}"
         val fixture = listOf(EngineeringFilePatch("docs/codex-self-test/${"b".repeat(20)}/fixture.txt", "phase: created", "phase: staged"))
         assertTrue(eligibleAutomaticEngineeringPatch(fixtureBranch, "main", fixture))
         assertFalse(eligibleAutomaticEngineeringPatch("fix/normal-change", "main", fixture))
         assertFalse(eligibleAutomaticEngineeringPatch(fixtureBranch, "main", listOf(fixture.single().copy(path = "app/src/Main.kt"))))
+        for (mode in GitHubIntegrationTestMode.entries) {
+            assertEquals(mode == GitHubIntegrationTestMode.FIXTURE, automaticEngineeringApprovalAllowed("Test all GitHub tools\n${mode.marker}", fixtureBranch, "main", fixture))
+        }
     }
 
     @Test fun exactFixtureCardSurvivesRestartOnlyWithinItsOriginalWorkspace() = runBlocking {
@@ -99,6 +122,35 @@ class GitHubApprovalBindingTest {
             assertEquals(42, receipt.sourceMessageId)
             assertEquals(sha, receipt.sha)
             assertEquals("Repair CI", receipt.summary)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun pinnedPublicationRequiresItsFrozenParentAndPatchAfterRestart() = runBlocking {
+        val directory = Files.createTempDirectory("github-pinned-publication").toFile()
+        try {
+            val branch = "fix/exact-publication"
+            val expected = "d".repeat(40)
+            val patch = "e".repeat(64)
+            val sha = "f".repeat(40)
+            GitHubApprovalBinding.bind(GitHubRepositoryStateStore(directory), "pinned", workspace, branch, 31, 42, expectedHeadSha = expected, patchDigest = patch)
+            val restored = GitHubRepositoryStateStore(directory)
+            fun publication(parent: String = expected, digest: String? = patch, commit: String = sha) = buildJsonObject {
+                put("engineering_task_id", "pinned")
+                put("branch", branch)
+                put("sha", commit)
+                put("parent_sha", parent)
+                digest?.let { put("patch_digest", it) }
+                put("approval_state", "PUBLISHED")
+                put("remote_state_verified", true)
+            }
+            for (invalid in listOf(publication(parent = workspace.commitSha), publication(digest = "a".repeat(64)), publication(digest = null), publication(commit = expected))) {
+                assertNull(GitHubApprovalBinding.continuation(restored, "pinned", workspace, branch, invalid))
+                assertNull(GitHubApprovalBinding.receipt(restored, "pinned", workspace, branch, "Repair CI", invalid, false))
+            }
+            assertEquals(sha, GitHubApprovalBinding.continuation(restored, "pinned", workspace, branch, publication())?.sha)
+            assertEquals(sha, GitHubApprovalBinding.receipt(restored, "pinned", workspace, branch, "Repair CI", publication(), false)?.sha)
         } finally {
             directory.deleteRecursively()
         }

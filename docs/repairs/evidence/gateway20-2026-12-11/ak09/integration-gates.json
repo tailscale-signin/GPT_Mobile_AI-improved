@@ -1,0 +1,49 @@
+{
+  "scope": "AK09 integration prerequisites; no full validation pass is implied.",
+  "canonical_fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exit_code": 1,
+    "passed": [
+      "CI policy",
+      "Authority boundaries",
+      "Intelligence inventory",
+      "Gateway generation inventory"
+    ],
+    "stopped_at": "Architecture index stale: run python3 scripts/generate_architecture_index.py",
+    "remaining_checks": "NOT_RUN",
+    "generated_metadata_owner": "Root integration"
+  },
+  "android_unit_memory_gate": {
+    "command": "python3 scripts/check_android_unit_compile_memory.py",
+    "exit_code": 1,
+    "compilation_started": false,
+    "observation": {
+      "availableBytes": null,
+      "cgroups": null,
+      "heapMiB": 6144,
+      "metaspaceMiB": 768,
+      "ram": {
+        "MemAvailable": 1668308992,
+        "MemTotal": 10451402752,
+        "SwapFree": 0,
+        "SwapTotal": 0
+      },
+      "requiredBytes": 9395240960,
+      "reserveMiB": 2048,
+      "schemaVersion": 1,
+      "status": "UNKNOWN",
+      "swapCountsAsHeadroom": false
+    }
+  },
+  "pull_request_observed_before_local_commit": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "number": 2651,
+    "state": "open",
+    "draft": true,
+    "head": "eeaee1ca7ee6deb9e40b5ce5495e1edc27a913eb",
+    "head_ref": "feature/windows-native-benchmark-kit",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "base_ref": "main"
+  },
+  "full_android": "NOT_RUN"
+}

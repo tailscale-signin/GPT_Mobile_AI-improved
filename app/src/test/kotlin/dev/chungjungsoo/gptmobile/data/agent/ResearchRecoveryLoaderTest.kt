@@ -37,7 +37,8 @@ class ResearchRecoveryLoaderTest {
         coEvery { dao.getMessages(1) } returns listOf(user, answer)
         coEvery { dao.getChatRoom(1) } returns ChatRoomV2(id = 1, title = "Research", enabledPlatform = listOf(profile.uid), isTemporary = temporary)
         coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
-        coEvery { sessions.exportTurn(1, any(), any()) } returns emptyList()
+        val scope = dev.chungjungsoo.gptmobile.data.research.researchHash(ModelDelegationSettings().deepResearch.collectionPolicyKey())
+        coEvery { sessions.recoveryTurn(1, setOf("1:1"), setOf(scope)) } returns emptyList()
     }
 
     private suspend fun load(onBlocked: (RecoveryBlock) -> Unit = {}): ResponseRecoveryContext? = ResearchRecoveryLoader(dao, settings, sessions).load(
@@ -57,6 +58,7 @@ class ResearchRecoveryLoaderTest {
         val temporaryPage = (temporary.tool().execute("read", buildJsonObject {}).content as ToolResultContent.Json).value.jsonObject
         assertTrue("corpus_reference" !in temporaryPage)
         coVerify(exactly = 1) { sessions.retainRecoveryCorpus(1, any(), any(), any()) }
+        coVerify(exactly = 0) { sessions.exportTurn(any(), any(), any()) }
     }
 
     @Test fun profileRevokedWhilePersistingNeverReturnsSavedEvidenceToTheWriter() = runTest {

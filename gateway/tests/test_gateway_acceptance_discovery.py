@@ -68,8 +68,9 @@ class AcceptanceDiscoveryTests(unittest.TestCase):
             result = add_discovered(options, candidate, objective='Fix the answer', requirement_id='answer',
                                     source_path='gateway/answer.py', ci_check='Required verification')
             self.assertEqual(before, json.dumps(options, sort_keys=True))
-            self.assertEqual(4, len(result['commands']))
-            self.assertEqual(3, result['acceptance_map'][0]['command_index'])
+            command, _ = preset(candidate)
+            self.assertEqual([*options['commands'], command], result['commands'])
+            self.assertEqual(len(options['commands']), result['acceptance_map'][0]['command_index'])
             self.assertEqual(candidate['case_id'], result['acceptance_templates'][0]['requirements'][0]['evidence'][0]['name'])
             with self.assertRaises(ValueError):
                 add_discovered(result, candidate, objective='Fix the answer', requirement_id='answer',

@@ -419,6 +419,66 @@ class GitHubCiObservationReportTest {
         assertNull(GitHubCiObservationReport.render(task, receipts, now, 3))
     }
 
+    @Test fun completeFailureQuerySurvivesSkippedFirstCheckPageButCannotHideContradictoryChecks() {
+        val receipts = evidence(emptyList())
+        val failureArgs = buildJsonObject {
+            put("action", "runs")
+            put("head_sha", head)
+            put("status", "failure")
+        }
+        val empty = buildJsonObject {
+            put("workflow_runs", JsonArray(emptyList()))
+            put("total_count", 0)
+            put("returned", 0)
+            put("page", 1)
+            put("has_more", false)
+            put("complete", true)
+        }
+        receipts["runs"] = JsonObject(receipt("runs", "runs", empty) + ("arguments" to failureArgs))
+        fun report(status: String, conclusion: String, hasMore: Boolean = true, page: Int = 1): Pair<String, JsonObject>? {
+            val data = buildJsonObject {
+                put("state", "UNKNOWN")
+                put("commit_sha", head)
+                put("page", page)
+                put("has_more", hasMore)
+                put("checks", 1000)
+                put("statuses", 0)
+                put(
+                    "check_details",
+                    buildJsonObject {
+                        put("total_count", 1000)
+                        put("check_runs", JsonArray((1..100).map { run((page - 1) * 100 + it, conclusion, status) }))
+                    }
+                )
+                put(
+                    "status_details",
+                    buildJsonObject {
+                        put("total_count", 0)
+                        put("state", "pending")
+                        put("statuses", JsonArray(emptyList()))
+                    }
+                )
+            }
+            receipts["checks-$page"] = JsonObject(receipt("checks", "checks", data, head) + ("tool" to JsonPrimitive("github_context_inspect__selected")))
+            return GitHubCiObservationReport.render(task, receipts, now, 2)
+        }
+        val (text, result) = requireNotNull(report("completed", "skipped"))
+        assertTrue(text.contains("check-run inventory is partial"))
+        assertEquals(JsonPrimitive(true), result["failure_query_complete"])
+        assertEquals(JsonPrimitive(false), result["build_health_verified"])
+        assertEquals(JsonPrimitive(false), result["new_test_execution_verified"])
+        assertNull(report("completed", "failure"))
+        assertNull(report("in_progress", ""))
+        assertNull(report("completed", "skipped", hasMore = false))
+        assertNotNull(report("completed", "skipped"))
+        for (page in 2..10) {
+            val next = requireNotNull(report("completed", "skipped", hasMore = page < 10, page = page))
+            assertEquals(JsonPrimitive(page == 10), (next.second["check_inventory"] as JsonObject)["complete"])
+        }
+        receipts.remove("runs")
+        assertNull(report("completed", "skipped"))
+    }
+
     @Test fun aReturnedPageCanBeReportedWithoutClaimingUnreturnedHistory() {
         val (text, report) = requireNotNull(GitHubCiObservationReport.render(task, evidence(listOf(run(1)), more = true), now, 2))
         assertEquals(JsonPrimitive(false), report["full_history_verified"])

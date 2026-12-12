@@ -165,18 +165,61 @@ internal class GitHubRepositorySession(
         return cachedSource(sourceScope, treeKey)?.takeIf { it.s("tree_sha") == context.treeSha }
     }
 
-    private suspend fun tree(context: GitHubTaskSnapshot): JsonObject {
+    private suspend fun tree(context: GitHubTaskSnapshot, continueDiscovery: Boolean = false, retryDiscovery: Boolean = false): JsonObject {
         val scope = blobScope(context)
-        retainedTree(context)?.let { return it }
-        val response = GitHubRepositoryIndex.checkedTree(request("${root(context.owner, context.repo)}/git/trees/${context.treeSha}?recursive=1").jsonObject, context.treeSha)
-        val entries = response.getValue("tree").jsonArray
-        val bounded = buildJsonObject {
-            put("tree", JsonArray(entries.take(20000).map { row -> JsonObject(row.jsonObject.filterKeys { it in setOf("path", "sha", "size", "type", "mode") }) }))
-            put("truncated", entries.size > 20000 || response["truncated"]?.jsonPrimitive?.booleanOrNull == true)
-            put("tree_sha", context.treeSha)
+        val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
+        val bounded = retainedTree(context) ?: run {
+            val response = GitHubRepositoryIndex.checkedTree(request("${root(context.owner, context.repo)}/git/trees/${context.treeSha}?recursive=1").jsonObject, context.treeSha)
+            PhoneRepositoryTreeDiscovery.initial(response, context.treeSha).also { store.write(scope, key, it) }
         }
-        store.write(scope, "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}", bounded)
-        return bounded
+        if (!continueDiscovery) return bounded
+        return PhoneRepositoryTreeDiscovery.advance(
+            bounded,
+            fetch = { sha ->
+                val directoryKey = "phone-graph:directory-v$GITHUB_TREE_CACHE_VERSION:$sha"
+                cachedSource(scope, directoryKey)?.takeUnless { retryDiscovery } ?: GitHubRepositoryIndex.checkedPinnedTree(
+                    request("${root(context.owner, context.repo)}/git/trees/$sha"),
+                    sha
+                ).also { if (it["truncated"] == JsonPrimitive(false)) store.write(scope, directoryKey, it) }
+            },
+            retryFailed = retryDiscovery,
+            checkpoint = { store.write(scope, key, it) }
+        )
+    }
+
+    private suspend fun directoryTree(context: GitHubTaskSnapshot, sha: String, allowMissingIdentity: Boolean): JsonObject? = try {
+        GitHubRepositoryIndex.checkedPinnedTree(request("${root(context.owner, context.repo)}/git/trees/$sha"), sha)
+    } catch (failure: GitHubReadValidation) {
+        if (!allowMissingIdentity || failure.code != "EVIDENCE_REVISION_MISMATCH" || failure.details["reason"] != JsonPrimitive(GitHubRepositoryIndex.MISSING_TREE_IDENTITY)) throw failure
+        null
+    }
+
+    private suspend fun withRequestedPaths(context: GitHubTaskSnapshot, retained: JsonObject, requested: List<String>): JsonObject {
+        if (retained["truncated"] != JsonPrimitive(true) || requested.isEmpty()) return retained
+        val rows = retained.getValue("tree").jsonArray
+        val known = rows.mapTo(mutableSetOf()) { it.jsonObject.s("path") }
+        val directories = mutableMapOf<String, List<JsonObject>>()
+        val found = mutableListOf<JsonObject>()
+        for (path in requested.distinct().take(8)) {
+            val parts = path.split('/')
+            if (path in known || path.length > 2048 || parts.size > 32 || parts.any { it.isBlank() || it in setOf(".", "..", ".git") || '\\' in it || it.any(Char::isISOControl) }) continue
+            var sha = context.treeSha
+            for ((index, component) in parts.withIndex()) {
+                val entries = directories[sha] ?: run {
+                    if (directories.size >= 32) return@run emptyList()
+                    val tree = directoryTree(context, sha, allowMissingIdentity = true)
+                    val children = tree?.getValue("tree")?.jsonArray.orEmpty().map { it.jsonObject }
+                    children.also { directories[sha] = it }
+                }
+                val entry = entries.singleOrNull { it.s("path") == component } ?: break
+                if (index == parts.lastIndex && entry.s("type") == "blob" && entry.s("mode") in setOf("100644", "100755") && entry.s("sha").sha()) {
+                    found += JsonObject(entry + ("path" to JsonPrimitive(path)))
+                }
+                if (entry.s("type") != "tree" || entry.s("mode") != "040000" || !entry.s("sha").sha()) break
+                sha = entry.s("sha")
+            }
+        }
+        return if (found.isEmpty()) retained else JsonObject(retained + ("tree" to JsonArray(found + rows)))
     }
 
     private data class BlobRead(val content: JsonObject, val cacheHit: Boolean)
@@ -187,9 +230,12 @@ internal class GitHubRepositorySession(
         val sha = item.s("sha")
         require(sha.sha()) { "Blob identity is unavailable." }
         cachedSource(blobScope(context), "blob:$sha")?.let {
+            kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.check()
             retainSymbols(context, sha, it)
+            retainLiteralIndex(context, sha, it)
             return BlobRead(it, cacheHit = true)
         }
+        if (kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.cachedOnly == true) throw PhoneRepositoryCachedSourceUnavailable()
         GitHubBlobContent.checkSize(item["size"]?.jsonPrimitive?.longOrNull ?: 0)
         val response = request("${root(context.owner, context.repo)}/git/blobs/$sha").jsonObject
         if (response.s("sha").isNotBlank() && response.s("sha") != sha) {
@@ -209,26 +255,36 @@ internal class GitHubRepositorySession(
                 put("index", GitHubLocalIndex.build(text) { active.ensureActive() })
             }
         }
+        kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.check()
         store.write(blobScope(context), "blob:$sha", result)
         retainSymbols(context, sha, result)
+        retainLiteralIndex(context, sha, result)
         return BlobRead(result, cacheHit = false)
+    }
+
+    private suspend fun retainLiteralIndex(context: GitHubTaskSnapshot, sha: String, blob: JsonObject) {
+        val key = GitHubLiteralCandidateIndex.key(sha)
+        val retained = store.read(blobScope(context), key)
+        if (retained?.get("source_sha256") == blob["content_hash"] &&
+            GitHubLiteralCandidateIndex.mayMatch(retained, sha, "probe", "literal", GitHubSearchOptions()) != null
+        ) {
+            return
+        }
+        val result = withContext(Dispatchers.Default) {
+            val active = kotlinx.coroutines.currentCoroutineContext()
+            GitHubLiteralCandidateIndex.build(sha, blob.s("content"), blob["index"] as? JsonObject) { active.ensureActive() }
+        }
+        kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.check()
+        store.write(blobScope(context), key, result)
     }
 
     private suspend fun retainSymbols(context: GitHubTaskSnapshot, sha: String, blob: JsonObject, fillOnly: Boolean = false) {
         val index = blob["index"] as? JsonObject ?: return
-        val names = (index["definitions"] as? JsonArray).orEmpty().take(2000).mapNotNull { (it as? JsonObject)?.s("name") }
-        val text = GitHubTaskContextBundle.terms(names.joinToString(" "), 2048).joinToString(" ").take(8192)
-        val references = (index["references"] as? JsonArray).orEmpty().take(6000).mapNotNull { (it as? JsonObject)?.s("name") }
-            .filter { it.length > 2 }.distinct().take(2048).joinToString("\n").take(16_384)
-        val record = buildJsonObject {
-            put("definitions", text)
-            put("references", references)
-            put("compiler_resolution", false)
-        }
         val sourceScope = blobScope(context)
         val catalogKey = "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v2:${sha.take(2)}"
-        val existing = store.read(sourceScope, catalogKey)?.get(sha)
-        if (existing == record || fillOnly && existing != null) return
+        val existing = store.read(sourceScope, catalogKey)?.get(sha) as? JsonObject
+        val record = GitHubContextSymbols.retain(index, existing, fillOnly)
+        if (existing == record) return
         var changed = false
         store.update(sourceScope, catalogKey) { prior ->
             changed = prior?.get(sha) != record
@@ -328,7 +384,11 @@ internal class GitHubRepositorySession(
             return read(current.copy(commitSha = retained.s("commit_sha"), treeSha = retained.s("tree_sha")), requested)
         }
         val requested = if (action == "changed_since" && args.s("head").isNotBlank()) {
-            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(args.s("head"))}").jsonObject.s("sha")
+            val headRef = args.s("head")
+            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(headRef)}").jsonObject.s("sha")
+            if (!head.sha() || headRef.sha() && !headRef.equals(head, true) || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) }) {
+                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head does not match its requested revision.") })
+            }
             JsonObject(args + ("commit_sha" to JsonPrimitive(head)))
         } else {
             args
@@ -513,7 +573,20 @@ internal class GitHubRepositorySession(
             "Phone indexing runs in bounded foreground batches."
         }
         val budget = GitHubReadWorkBudget(readOperationTimeoutMs)
-        val context = budget.run { resolve(owner, repo, args) }
+        val cachedOnly = kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.cachedOnly == true
+        require(!cachedOnly || action == "index") { "Cached preparation only produces bounded index progress." }
+        val context = budget.run {
+            if (cachedOnly) {
+                val revision = args.s("commit_sha")
+                val retained = store.read("$accountId:${owner.lowercase()}/${repo.lowercase()}", "phone-graph:revision:$revision")
+                val treeSha = retained?.s("tree_sha").orEmpty().takeIf { it.sha() } ?: throw PhoneRepositoryCachedSourceUnavailable()
+                GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, args.s("ref"), revision, treeSha)
+            } else {
+                resolve(owner, repo, args).also { resolved ->
+                    store.write(blobScope(resolved), "phone-graph:revision:${resolved.commitSha}", buildJsonObject { put("tree_sha", resolved.treeSha) })
+                }
+            }
+        }
             ?: throw GatewayGraphResultException("READ_DEADLINE", "The pinned repository could not be resolved within the read budget.", "REFRESH_PHONE_MAP")
         if (action == "cached_path_hints") {
             return@withContext GitHubCompactTaskContext.prepare(context, retainedTree(context), args.s("query")) { sha ->
@@ -521,11 +594,22 @@ internal class GitHubRepositorySession(
             }
         }
         val tree = budget.run {
-            if (action == "task_context_bundle") taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) { tree(context) } else tree(context)
+            if (action == "task_context_bundle") {
+                taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) {
+                    val named = Regex("""[\w.-]+(?:/[\w.-]+)+""").findAll(args.s("query").take(6000)).map { it.value.removePrefix("./") }.take(8).toList()
+                    withRequestedPaths(context, tree(context), named)
+                }
+            } else if (cachedOnly) {
+                retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable()
+            } else {
+                tree(context, continueDiscovery = action == "index", retryDiscovery = args["retry_failed"] == JsonPrimitive(true))
+            }
         } ?: throw readBudgetExpired(context, "phone_index_tree")
         if (action == "task_context_bundle") return@withContext taskContextBundle(context, tree, args)
         val entries = tree.getValue("tree").jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.sortedBy { it.s("path") }
-        val allEligible = RepositorySourcePriority.ordered(indexableSourceEntries(entries))
+        val focusSelection = RepositorySourcePriority.selection(store, accountId, owner, repo, context.commitSha)
+        val focusedPaths = RepositorySourcePriority.resolve(entries.map { it.s("path") }, focusSelection.paths, tree["truncated"] != JsonPrimitive(true)).toSet()
+        val allEligible = RepositorySourcePriority.ordered(indexableSourceEntries(entries), focusedPaths)
         val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         require(args["qualification_scope"] == null || requestedSample) { "Unknown phone graph qualification scope." }
         val samplePaths = if (requestedSample) {
@@ -539,23 +623,30 @@ internal class GitHubRepositorySession(
         }
         val eligible = if (requestedSample) allEligible.filter { it.s("path") in samplePaths } else allEligible
         val selection = if (requestedSample) GitHubRepositoryStateStore.digest(samplePaths.joinToString("\n")) else "repository"
-        val orderIdentity = "${RepositorySourcePriority.VERSION}:$selection"
+        val priorityIdentity = if (focusedPaths.isNotEmpty()) ":${focusSelection.identity}" else ""
+        val orderIdentity = "${RepositorySourcePriority.VERSION}:$selection$priorityIdentity" + if (cachedOnly) ":cached" else ""
         val sourceScope = blobScope(context)
         val checkpointKey = "phone-map-progress:v$GITHUB_TREE_CACHE_VERSION:${context.commitSha}:${PhoneRepositoryGraph.PARSER_VERSION}:order:$orderIdentity"
         val cursorPrefix = "phone-index:${GitHubRepositoryStateStore.digest("$GITHUB_TREE_CACHE_VERSION|$accountId|$connectionUid|${context.owner.lowercase()}/${context.repo.lowercase()}|${context.commitSha}|${context.treeSha}|${PhoneRepositoryGraph.PARSER_VERSION}|$orderIdentity").take(32)}:"
         val saved = store.read(sourceScope, checkpointKey)
-        val savedPosition = (saved?.get("prepared_through") as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..eligible.size } ?: 0
+        val inventoryDigest = GitHubRepositoryStateStore.digest(eligible.joinToString("\n") { it.s("path") + ":" + it.s("sha") })
+        val priorPosition = (saved?.get("prepared_through") as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 } ?: 0
+        val inventoryChanged = saved != null && saved["inventory_digest"] != JsonPrimitive(inventoryDigest)
+        val savedPosition = if (inventoryChanged) 0 else priorPosition.coerceAtMost(eligible.size)
         val suppliedCursor = args.s("index_cursor")
+        val literalMigration = action == "index" && kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget] != null && saved?.get("literal_index_version") != JsonPrimitive(GitHubLiteralCandidateIndex.VERSION)
         val start = when {
             args["retry_failed"] == JsonPrimitive(true) -> 0
+            literalMigration -> 0
+            cachedOnly && savedPosition == eligible.size -> 0
             suppliedCursor.isNotBlank() -> {
                 if (!suppliedCursor.startsWith(cursorPrefix)) throw GatewayGraphResultException("PHONE_GRAPH_CURSOR_STALE", "Refresh this repository map before continuing its index.", "REFRESH_PHONE_MAP")
-                val position = suppliedCursor.removePrefix(cursorPrefix).toIntOrNull()?.takeIf { it in 0..eligible.size }
+                val position = suppliedCursor.removePrefix(cursorPrefix).toIntOrNull()?.takeIf { it >= 0 && it <= maxOf(priorPosition, eligible.size) }
                     ?: throw GatewayGraphResultException("PHONE_GRAPH_CURSOR_INVALID", "Refresh this repository map before continuing its index.", "REFRESH_PHONE_MAP")
                 // Older checkpoints may replay already traversed immutable source.
                 // A synthesized future suffix must never skip unread candidates.
-                if (position > savedPosition) throw GatewayGraphResultException("PHONE_GRAPH_CURSOR_UNISSUED", "This index cursor is ahead of the retained progress. Read the current phone map status before continuing.", "REFRESH_PHONE_MAP")
-                position
+                if (position > priorPosition) throw GatewayGraphResultException("PHONE_GRAPH_CURSOR_UNISSUED", "This index cursor is ahead of the retained progress. Read the current phone map status before continuing.", "REFRESH_PHONE_MAP")
+                if (inventoryChanged) 0 else position
             }
             else -> savedPosition
         }
@@ -572,7 +663,9 @@ internal class GitHubRepositorySession(
                 put("parser_version", PhoneRepositoryGraph.PARSER_VERSION)
                 put("phone_graph", parsed)
             }
+            kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.check()
             store.write(sourceScope, shardKey(entry), retained)
+            retainSymbols(context, entry.s("sha"), buildJsonObject { put("index", parsed) }, fillOnly = true)
             return retained
         }
 
@@ -583,9 +676,11 @@ internal class GitHubRepositorySession(
                 alreadyPrepared = { entry ->
                     shard(entry)?.also { retained ->
                         (retained["phone_graph"] as? JsonObject)?.let { parsed -> retainSymbols(context, entry.s("sha"), buildJsonObject { put("index", parsed) }, fillOnly = true) }
-                    } != null
+                    } != null &&
+                        store.contains(sourceScope, GitHubLiteralCandidateIndex.key(entry.s("sha"))) &&
+                        (entry.s("path") !in focusedPaths || store.contains(sourceScope, "blob:${entry.s("sha")}"))
                 },
-                onBlob = { entry, blob -> retainShard(entry, blob) },
+                onBlob = { entry, blob -> if (shard(entry) == null) retainShard(entry, blob) },
                 budget = budget,
                 orderedEntries = eligible,
                 onCheckpoint = { progress ->
@@ -593,7 +688,12 @@ internal class GitHubRepositorySession(
                         val previousPosition = (previous?.get("prepared_through") as? JsonPrimitive)?.intOrNull ?: 0
                         val currentPosition = requireNotNull((progress["prepared_through"] as? JsonPrimitive)?.intOrNull)
                         // Replaying an older issued cursor cannot erase a later durable frontier.
-                        if (args["retry_failed"] != JsonPrimitive(true) && previousPosition > currentPosition) requireNotNull(previous) else progress
+                        val sameInventory = previous?.get("inventory_digest") == JsonPrimitive(inventoryDigest) && (!literalMigration || previous["literal_index_version"] == JsonPrimitive(GitHubLiteralCandidateIndex.VERSION))
+                        if (sameInventory && args["retry_failed"] != JsonPrimitive(true) && previousPosition > currentPosition) {
+                            requireNotNull(previous)
+                        } else {
+                            JsonObject(progress + ("inventory_digest" to JsonPrimitive(inventoryDigest)))
+                        }
                     }
                 }
             )
@@ -605,10 +705,12 @@ internal class GitHubRepositorySession(
         val cached = linkedMapOf<String, JsonObject>()
         var indexed = 0
         var indexedSupported = 0
+        val indexedTiers = IntArray(6)
         var partialSupported = 0
         var shardBytes = 0
         var sourceBytes = 0
         var unparsedCached = 0
+        var missingFocusedSources = 0
         var retryableFiles = 0
         var shardsTruncated = false
         val focus = (args["paths"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.toSet()
@@ -624,10 +726,24 @@ internal class GitHubRepositorySession(
         val present = budget.run { store.presentKeys(sourceScope, eligible.flatMap { listOf(shardKey(it), "blob:${it.s("sha")}") }) }
         if (present == null) inventoryComplete = false
         val observedInventory = present.orEmpty()
+        val queryIndexKey = if (inspect && present != null && !forceLiveReads()) {
+            // Raw blobs can arrive before their compact shard. Progress also owns
+            // retry/processing metadata even when no new source was downloaded.
+            PhoneGraphQueryIndex.key(context, tree, observedInventory, args, position, orderIdentity)
+        } else {
+            null
+        }
+        if (queryIndexKey != null) {
+            budget.run { PhoneGraphQueryIndex.query(store, sourceScope, queryIndexKey, args) to Unit }?.first?.let { return@withContext it }
+        }
         val inspected = budget.run {
             for ((index, entry) in prioritized.withIndex()) {
-                if (index % 64 == 0) budget.yieldIfActive()
+                if (index % 64 == 0) {
+                    budget.yieldIfActive()
+                    kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]?.check()
+                }
                 var parsed = if (shardKey(entry) in observedInventory) shard(entry) else null
+                if (entry.s("path") in focusedPaths && "blob:${entry.s("sha")}" !in observedInventory) missingFocusedSources++
                 val hasBlob = parsed != null || "blob:${entry.s("sha")}" in observedInventory
                 if (!hasBlob) {
                     if (position == eligible.size &&
@@ -653,6 +769,7 @@ internal class GitHubRepositorySession(
                 val prepared = parsed
                 if (prepared != null) {
                     indexed++
+                    indexedTiers[RepositorySourcePriority.tier(entry.s("path"), focusedPaths)]++
                     val sourceIndex = prepared["phone_graph"] as? JsonObject
                     if (sourceIndex?.get("supported") == JsonPrimitive(true)) {
                         indexedSupported++
@@ -678,14 +795,34 @@ internal class GitHubRepositorySession(
         val treeComplete = tree["truncated"] != JsonPrimitive(true)
         val selectionComplete = inventoryComplete && indexed == eligible.size && treeComplete
         val coverageComplete = selectionComplete && !requestedSample
-        val more = !selectionComplete && position < eligible.size
+        val treeCanContinue = !treeComplete && tree["tree_capacity_reached"] != JsonPrimitive(true) && tree["tree_discovery_blocked"] != JsonPrimitive(true)
+        val more = !selectionComplete && (position < eligible.size || !cachedOnly && treeCanContinue)
         val status = buildJsonObject {
-            batch?.filterKeys { it in setOf("prepared_through", "fetched_this_batch", "attempted_this_batch", "skipped_this_batch", "prepared_bytes_this_batch", "read_deadline_reached", "deferred_files", "stop_reason") }?.forEach { (name, value) -> put(name, value) }
+            batch?.filterKeys { it in setOf("prepared_through", "fetched_this_batch", "parsed_cached_this_batch", "reused_this_batch", "missing_cached_this_batch", "attempted_this_batch", "skipped_this_batch", "prepared_bytes_this_batch", "read_deadline_reached", "deferred_files", "stop_reason") }?.forEach { (name, value) -> put(name, value) }
             put("commit_sha", context.commitSha)
             put("tree_sha", context.treeSha)
             put("total_paths", entries.size)
             put("eligible_paths", allEligible.size)
             put("index_order_version", RepositorySourcePriority.VERSION)
+            put("focused_paths", focusedPaths.count { path -> allEligible.any { it.s("path") == path } })
+            put("focused_source_missing", missingFocusedSources)
+            put(
+                "priority_tiers",
+                JsonArray(
+                    (1..5).map { tier ->
+                        buildJsonObject {
+                            put("tier", tier)
+                            put("eligible_files", eligible.count { RepositorySourcePriority.tier(it.s("path"), focusedPaths) == tier })
+                            put("indexed_files", indexedTiers[tier])
+                        }
+                    }
+                )
+            )
+            if (cachedOnly) {
+                put("cached_only", true)
+                put("cached_preparation_complete", position == eligible.size)
+                put("network_pending", !coverageComplete || missingFocusedSources > 0)
+            }
             put("bounded_qualification_supported", true)
             put("qualification_candidate_paths", JsonArray(RepositorySourcePriority.sample(allEligible).map(::JsonPrimitive)))
             if (requestedSample) {
@@ -707,6 +844,10 @@ internal class GitHubRepositorySession(
             put("expected_files", allEligible.size)
             put("excluded_nonindexable_paths", entries.size - allEligible.size)
             put("tree_complete", treeComplete)
+            put("tree_discovery_pending", treeCanContinue)
+            tree["pending_directories"]?.let { put("pending_directories", it) }
+            tree["tree_capacity_reached"]?.let { put("tree_capacity_reached", it) }
+            tree["tree_discovery_blocked"]?.let { put("tree_discovery_blocked", it) }
             put("complete", coverageComplete)
             put("coverage_complete", coverageComplete)
             put("processing_complete", coverageComplete || position == eligible.size)
@@ -720,11 +861,36 @@ internal class GitHubRepositorySession(
             put("index_coverage_scope", if (requestedSample) RepositorySourcePriority.BOUNDED_SAMPLE else "ELIGIBLE_TEXT_SOURCE_ONLY")
             put("compiler_resolution", false)
         }
-        val topologyKey = if (inspect && !forceLiveReads()) PhoneMapTopology.key(context, cached, args["paths"] as? JsonArray) else null
+        val topologyKey = if (inspect && !forceLiveReads()) PhoneMapTopology.key(context, cached, args["paths"] as? JsonArray, tree) else null
         val retained = topologyKey?.let { PhoneMapTopology.load(store, sourceScope, it) }
         var built: PhoneMapTopology? = null
-        val result = PhoneRepositoryGraph.execute(context, tree, cached, status, args, retained) { built = it }
+        var querySnapshot: String? = null
+        val result = PhoneRepositoryGraph.execute(context, tree, cached, status, args, retained, snapshotOutput = { querySnapshot = it }) { built = it }
         if (topologyKey != null) built?.save(store, sourceScope, topologyKey)
+        // Path/impact completeness includes their own traversal limits, which must
+        // never become the shared topology metadata for a later indexed lookup.
+        val publishQueryIndex = action in setOf("architecture", "metrics", "query", "node", "callers", "callees")
+        if (publishQueryIndex && queryIndexKey != null && inventoryComplete && !shardsTruncated && unparsedCached == 0) {
+            val topology = built ?: retained
+            if (topology != null && querySnapshot != null) {
+                // Cache publication shares the original read budget. Partial writes are
+                // invisible; a missed/corrupt index always uses the existing map path.
+                budget.run {
+                    try {
+                        dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run(
+                            "phone_graph_query_index",
+                            estimatedAllocationBytes = shardBytes.toLong() * 6 + topology.edges.size * 256L + 2 * 1024 * 1024
+                        ) {
+                            PhoneGraphQueryIndex.save(store, sourceScope, queryIndexKey, topology, result, requireNotNull(querySnapshot))
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+        }
         if (action == "status") {
             val summary = store.read(scope, "phone-context-summary:v$GITHUB_TREE_CACHE_VERSION:${context.commitSha}")?.takeIf { it.s("source_sha") == context.commitSha }
             JsonObject(result + mapOf("source_storage" to store.sourceStorageStatus()) + summary?.let { mapOf("task_context" to it) }.orEmpty())
@@ -733,131 +899,313 @@ internal class GitHubRepositorySession(
         }
     }
 
-    private suspend fun taskContextBundle(context: GitHubTaskSnapshot, tree: JsonObject, args: JsonObject): JsonObject {
+    private suspend fun taskContextBundle(
+        context: GitHubTaskSnapshot,
+        tree: JsonObject,
+        args: JsonObject
+    ): JsonObject {
         val started = System.nanoTime()
-        val preparationBudgetMs = ((args["preparation_budget_ms"] as? JsonPrimitive)?.longOrNull ?: 6000).coerceIn(500, 20_000)
-        val variant = runCatching { GitHubContextVariant.valueOf(args.s("variant").ifBlank { "TASK" }.uppercase(java.util.Locale.ROOT)) }
-            .getOrElse { throw IllegalArgumentException("Choose CURRENT, REFERENCE, TASK or SEMANTIC context.") }
+        val variant =
+            runCatching { GitHubContextVariant.valueOf(args.s("variant").ifBlank { "TASK" }.uppercase(java.util.Locale.ROOT)) }
+                .getOrElse { throw IllegalArgumentException("Choose CURRENT, REFERENCE, TASK or SEMANTIC context.") }
         val query = args.s("query").take(6000)
-        val budget = ((args["budget_bytes"] as? JsonPrimitive)?.intOrNull ?: 12_000).coerceIn(4096, 64_000)
-        return taskContextPhase(PhoneTaskContextPhase.PACKET_ASSEMBLY) {
-            val sourceScope = blobScope(context)
-            val entries = taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) {
-                indexableSourceEntries(tree.getValue("tree").jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" && it.s("mode") !in setOf("120000", "160000") }).associateBy { it.s("path") }
-            }
-            suspend fun generation() = store.read(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:generation-v1")?.s("generation").orEmpty()
-            val requestKey = GitHubRepositoryStateStore.digest(
-                buildJsonObject {
-                    put("bundle_version", GitHubTaskContextBundle.VERSION)
-                    put("tree_cache_version", GITHUB_TREE_CACHE_VERSION)
-                    put("parser_version", PhoneRepositoryGraph.PARSER_VERSION)
-                    put("repository", "${context.owner}/${context.repo}")
-                    put("ref", context.ref)
-                    put("commit_sha", context.commitSha)
-                    put("tree_sha", context.treeSha)
-                    put("query", query)
-                    put("variant", variant.name)
-                    put("budget_bytes", budget)
-                    put("preparation_budget_ms", preparationBudgetMs)
-                }.toString()
+        val allowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]
+        val budget =
+            minOf(
+                (args["budget_bytes"] as? JsonPrimitive)?.intOrNull ?: 12_000,
+                allowance?.bytes ?: 64_000,
+                allowance?.remainingToolBytes ?: 64_000,
+                64_000
             )
-            val cacheKey = "task-context:$requestKey:${generation()}"
-            if (variant != GitHubContextVariant.SEMANTIC && !forceLiveReads()) {
-                taskContextPhase(PhoneTaskContextPhase.PACKET_CACHE_READ) { store.read(sourceScope, cacheKey) }?.takeIf {
-                    it.s("repository") == "${context.owner}/${context.repo}" &&
-                        it.s("branch") == context.ref &&
-                        it.s("source_sha") == context.commitSha &&
-                        it.s("variant") == variant.name
-                }?.let {
-                    val reused = GitHubTaskContextBundle.measure(JsonObject(it + mapOf("cache_hit" to JsonPrimitive(true), "cache" to JsonObject((it["cache"] as? JsonObject).orEmpty() + ("cache_hit" to JsonPrimitive(true))), "cache_status" to JsonPrimitive("PINNED_PACKET_REUSED"), "preparation_ms" to JsonPrimitive(0))))
-                    retainTaskContextSummary(context, reused)
-                    return@taskContextPhase reused
-                }
-            }
-            val catalogs = if (variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)) {
-                taskContextPhase(PhoneTaskContextPhase.SYMBOL_CATALOG) {
-                    entries.values.map { it.s("sha").take(2) }.distinct().associateWith { prefix ->
-                        val previous = cachedSource(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v1:$prefix")
-                        val current = cachedSource(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v2:$prefix")
-                        JsonObject(previous.orEmpty() + current.orEmpty())
-                    }
-                }
-            } else {
-                emptyMap()
-            }
-            val files = entries.values.map { entry ->
-                val blobSha = entry.s("sha")
-                val catalog = catalogs[blobSha.take(2)]?.get(blobSha)
-                GitHubContextFile(
-                    entry.s("path"),
-                    blobSha,
-                    (entry["size"] as? JsonPrimitive)?.longOrNull ?: 0,
-                    (catalog as? JsonObject)?.s("definitions") ?: (catalog as? JsonPrimitive)?.content.orEmpty(),
-                    (catalog as? JsonObject)?.s("references").orEmpty()
+        if (budget <
+            GitHubTaskContextPacket.MIN_BYTES
+        ) {
+            throw GitHubReadValidation("OUTPUT_LIMIT", buildJsonObject { put("remaining_tool_bytes", budget.coerceAtLeast(0)) })
+        }
+        val requestedDetail = args.s("response_detail").ifBlank { "compact" }
+        require(requestedDetail in setOf("compact", "full")) { "Choose compact or full task context detail." }
+        if ("verbose" in
+            args
+        ) {
+            require((args["verbose"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull != null) { "verbose must be a boolean." }
+        }
+        val verbose = requestedDetail == "full" || args["verbose"] == JsonPrimitive(true)
+        val detail = if (verbose) "full" else "compact"
+        if ("hydrate" in
+            args
+        ) {
+            require((args["hydrate"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull != null) { "hydrate must be a boolean." }
+        }
+        val hydrate = verbose || args["hydrate"] == JsonPrimitive(true)
+        val preparationBudgetMs =
+            if (hydrate) {
+                ((args["preparation_budget_ms"] as? JsonPrimitive)?.longOrNull ?: 6000).coerceIn(
+                    500,
+                    20_000
                 )
+            } else {
+                500L
             }
-            val keys = mutableListOf<String>()
-            val progressKey = "task-context-progress:$requestKey"
-            val progress = GitHubTaskContextReadProgress(store.read(scope, progressKey))
-            val result = taskContextPhase(PhoneTaskContextPhase.PACKET_ASSEMBLY) {
-                GitHubTaskContextBundle.build(
-                    "${context.owner}/${context.repo}", context.commitSha, context.ref, files, query, variant, budget,
-                    treeComplete = tree["truncated"] != JsonPrimitive(true),
-                    load = { path ->
-                        val entry = entries[path]
-                        if (entry == null) {
-                            null
-                        } else {
-                            val blob = entry.s("sha")
-                            val key = "blob:$blob"
-                            val remaining = preparationBudgetMs - (System.nanoTime() - started) / 1_000_000
-                            val read = when {
-                                remaining <= 0 -> {
-                                    progress.record(path, blob, GitHubContextReadState.PREPARATION_DEADLINE)
-                                    null
-                                }
-                                progress.exhausted(blob) -> {
-                                    // A separately authorized source read can recover this immutable
-                                    // blob. Never retry its stalled transport merely by repeating a bundle.
-                                    cachedSource(sourceScope, key)?.let { BlobRead(it, cacheHit = true) }
-                                        ?: run {
-                                            progress.record(path, blob, GitHubContextReadState.NO_PROGRESS_LIMIT_REACHED)
-                                            null
-                                        }
-                                }
-                                else -> kotlinx.coroutines.withTimeoutOrNull(minOf(remaining, taskContextBlobTimeoutMs.coerceIn(1, 2500))) { readBlob(context, entry) }
-                                    ?: run {
-                                        val reason = if (remaining <= taskContextBlobTimeoutMs.coerceIn(1, 2500)) GitHubContextReadState.PREPARATION_DEADLINE else GitHubContextReadState.BLOB_READ_DEADLINE
-                                        progress.record(path, blob, reason, attempted = true)
-                                        null
-                                    }
+        if (!hydrate &&
+            budget < 3072
+        ) {
+            return GitHubTaskContextBundle.lexicalPlan(
+                "${context.owner}/${context.repo}",
+                context.ref,
+                context.commitSha,
+                tree,
+                query,
+                budget,
+                variant
+            )
+        }
+        val prepare: suspend () -> JsonObject = {
+            taskContextPhase(PhoneTaskContextPhase.PACKET_ASSEMBLY) {
+                val sourceScope = blobScope(context)
+                val entries =
+                    taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) {
+                        indexableSourceEntries(
+                            tree.getValue("tree").jsonArray.map { it.jsonObject }.filter {
+                                it.s("type") == "blob" &&
+                                    it.s("mode") !in setOf("120000", "160000")
                             }
-                            if (read != null) progress.record(path, blob, if (read.cacheHit) GitHubContextReadState.SOURCE_REUSED else GitHubContextReadState.SOURCE_FETCHED)
-                            // Retain each completed/deferred blob before another read can time out.
-                            store.write(scope, progressKey, progress.checkpoint())
-                            read?.let {
-                                keys += key
-                                GitHubContextSource(path, entry.s("sha"), it.content.s("content"), it.cacheHit)
+                        ).associateBy { it.s("path") }
+                    }
+
+                suspend fun generation() =
+                    store.read(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:generation-v1")?.s("generation").orEmpty()
+                val requestKey =
+                    GitHubRepositoryStateStore.digest(
+                        buildJsonObject {
+                            put("bundle_version", GitHubTaskContextBundle.VERSION)
+                            put("tree_cache_version", GITHUB_TREE_CACHE_VERSION)
+                            put("parser_version", PhoneRepositoryGraph.PARSER_VERSION)
+                            put("repository", "${context.owner}/${context.repo}")
+                            put("ref", context.ref)
+                            put("commit_sha", context.commitSha)
+                            put("tree_sha", context.treeSha)
+                            put("query", query)
+                            put("variant", variant.name)
+                            put("budget_bytes", budget)
+                            put("response_detail", detail)
+                            put("hydrate", hydrate)
+                            put("preparation_budget_ms", preparationBudgetMs)
+                        }.toString()
+                    )
+                val cacheKey = "task-context:$requestKey:${generation()}"
+                if (variant != GitHubContextVariant.SEMANTIC && !forceLiveReads()) {
+                    taskContextPhase(PhoneTaskContextPhase.PACKET_CACHE_READ) { store.read(sourceScope, cacheKey) }
+                        ?.takeIf {
+                            it.s("repository") == "${context.owner}/${context.repo}" &&
+                                it.s("branch") == context.ref &&
+                                it.s("source_sha") == context.commitSha &&
+                                it.s("variant") == variant.name
+                        }?.let {
+                            val reused =
+                                GitHubTaskContextPacket.fit(
+                                    JsonObject(
+                                        it +
+                                            mapOf(
+                                                "cache_hit" to JsonPrimitive(true),
+                                                "cache_status" to JsonPrimitive("PINNED_PACKET_REUSED"),
+                                                "preparation_ms" to JsonPrimitive(0)
+                                            )
+                                    ),
+                                    budget,
+                                    verbose
+                                )
+                            retainTaskContextSummary(context, reused)
+                            return@taskContextPhase reused
+                        }
+                }
+                val catalogs =
+                    if (variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)) {
+                        taskContextPhase(PhoneTaskContextPhase.SYMBOL_CATALOG) {
+                            entries.values.map { it.s("sha").take(2) }.distinct().associateWith { prefix ->
+                                val previous =
+                                    cachedSource(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v1:$prefix")
+                                val current =
+                                    cachedSource(sourceScope, "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v2:$prefix")
+                                JsonObject(previous.orEmpty() + current.orEmpty())
                             }
                         }
-                    },
-                    localRanker = kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.let { ranker ->
-                        { query, records -> ranker.rank(query, records, context.accountId) }
-                    },
-                    indexedFiles = files.count { catalogs[it.blobSha.take(2)]?.containsKey(it.blobSha) == true }.takeIf { variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC) },
-                    localRankingFallback = kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.fallbackReason,
-                    readState = progress::state
+                    } else {
+                        emptyMap()
+                    }
+                val files =
+                    entries.values.map { entry ->
+                        val blobSha = entry.s("sha")
+                        val catalog = catalogs[blobSha.take(2)]?.get(blobSha)
+                        GitHubContextSymbols.file(
+                            entry.s("path"),
+                            blobSha,
+                            (entry["size"] as? JsonPrimitive)?.longOrNull ?: 0,
+                            catalog
+                        )
+                    }
+                val keys = mutableListOf<String>()
+                val progressKey = "task-context-progress:$requestKey"
+                val progress = GitHubTaskContextReadProgress(store.read(scope, progressKey))
+                val result =
+                    taskContextPhase(PhoneTaskContextPhase.PACKET_ASSEMBLY) {
+                        GitHubTaskContextBundle.build(
+                            "${context.owner}/${context.repo}",
+                            context.commitSha,
+                            context.ref,
+                            files,
+                            query,
+                            variant,
+                            budget,
+                            treeComplete = tree["truncated"] != JsonPrimitive(true),
+                            load = { path ->
+                                val entry = entries[path]
+                                if (entry == null) {
+                                    null
+                                } else {
+                                    val blob = entry.s("sha")
+                                    val key = "blob:$blob"
+                                    val remaining = preparationBudgetMs - (System.nanoTime() - started) / 1_000_000
+                                    val cached = cachedSource(sourceScope, key)?.takeIf { it.s("sha").equals(blob, true) }
+                                    val read =
+                                        when {
+                                            cached != null -> BlobRead(cached, cacheHit = true)
+                                            !hydrate -> {
+                                                progress.record(path, blob, GitHubContextReadState.BACKGROUND_HYDRATION_REQUIRED)
+                                                null
+                                            }
+                                            remaining <= 0 -> {
+                                                progress.record(path, blob, GitHubContextReadState.PREPARATION_DEADLINE)
+                                                null
+                                            }
+                                            progress.exhausted(blob) -> {
+                                                // A separately authorized source read can recover this immutable
+                                                // blob. Never retry its stalled transport merely by repeating a bundle.
+                                                cachedSource(sourceScope, key)?.let { BlobRead(it, cacheHit = true) }
+                                                    ?: run {
+                                                        progress.record(path, blob, GitHubContextReadState.NO_PROGRESS_LIMIT_REACHED)
+                                                        null
+                                                    }
+                                            }
+                                            else ->
+                                                kotlinx.coroutines.withTimeoutOrNull(
+                                                    minOf(remaining, taskContextBlobTimeoutMs.coerceIn(1, 2500))
+                                                ) { readBlob(context, entry) }
+                                                    ?: run {
+                                                        val reason =
+                                                            if (remaining <=
+                                                                taskContextBlobTimeoutMs.coerceIn(1, 2500)
+                                                            ) {
+                                                                GitHubContextReadState.PREPARATION_DEADLINE
+                                                            } else {
+                                                                GitHubContextReadState.BLOB_READ_DEADLINE
+                                                            }
+                                                        progress.record(path, blob, reason, attempted = true)
+                                                        null
+                                                    }
+                                        }
+                                    if (read !=
+                                        null
+                                    ) {
+                                        progress.record(
+                                            path,
+                                            blob,
+                                            if (read.cacheHit) GitHubContextReadState.SOURCE_REUSED else GitHubContextReadState.SOURCE_FETCHED
+                                        )
+                                    }
+                                    // Retain each completed/deferred blob before another read can time out.
+                                    store.write(scope, progressKey, progress.checkpoint())
+                                    read?.let {
+                                        keys += key
+                                        GitHubContextSource(path, entry.s("sha"), it.content.s("content"), it.cacheHit)
+                                    }
+                                }
+                            },
+                            localRanker =
+                            kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.let { ranker ->
+                                { query, records -> ranker.rank(query, records, context.accountId) }
+                            },
+                            indexedFiles =
+                            files.count { catalogs[it.blobSha.take(2)]?.containsKey(it.blobSha) == true }.takeIf {
+                                variant in
+                                    setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)
+                            },
+                            localRankingFallback = kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.fallbackReason,
+                            readState = progress::state,
+                            verbose = verbose,
+                            lexicalRanker = { query, candidates, featurePaths, featureEntries, featureTests ->
+                                GitHubPersistedRanking.score(store, sourceScope, context.commitSha, generation(), query, candidates, featurePaths, featureEntries, featureTests)
+                            },
+                            candidateRanker =
+                            kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.let { ranker ->
+                                { query, candidates, lexical -> ranker.rankHybrid(query, candidates, lexical, context.accountId) }
+                            }
+                        )
+                    }
+                store.retainSourceWorkingSet(sourceScope, keys)
+                val indexedNow = files.count { catalogs[it.blobSha.take(2)]?.containsKey(it.blobSha) == true || "blob:${it.blobSha}" in keys }
+                val coverage =
+                    JsonObject(
+                        (result["coverage"] as? JsonObject).orEmpty() +
+                            (
+                                "indexed_files" to
+                                    if (variant in
+                                        setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)
+                                    ) {
+                                        JsonPrimitive(indexedNow)
+                                    } else {
+                                        JsonNull
+                                    }
+                                )
+                    )
+                val enriched =
+                    GitHubTaskContextPacket.fit(
+                        JsonObject(
+                            result +
+                                mapOf(
+                                    "coverage" to coverage,
+                                    "cache_status" to
+                                        JsonPrimitive(
+                                            if (result["cache_hit"] ==
+                                                JsonPrimitive(true)
+                                            ) {
+                                                "SOURCE_REUSED"
+                                            } else if (hydrate) {
+                                                "SOURCE_FETCHED"
+                                            } else {
+                                                "CACHED_SELECTION_PREPARED"
+                                            }
+                                        ),
+                                    "source_hydration_mode" to JsonPrimitive(if (hydrate) "FOREGROUND" else "CACHED_FIRST_BACKGROUND"),
+                                    "preparation_target_ms" to JsonPrimitive(preparationBudgetMs)
+                                )
+                        ),
+                        budget,
+                        verbose
+                    )
+                taskContextPhase(PhoneTaskContextPhase.PACKET_CACHE_WRITE) {
+                    if (variant != GitHubContextVariant.SEMANTIC &&
+                        result["source_complete"] == JsonPrimitive(true)
+                    ) {
+                        store.write(sourceScope, "task-context:$requestKey:${generation()}", enriched)
+                    }
+                    retainTaskContextSummary(context, enriched)
+                }
+                enriched
+            }
+        }
+        return if (hydrate) {
+            prepare()
+        } else {
+            kotlinx.coroutines.withTimeoutOrNull(preparationBudgetMs) { prepare() }
+                ?: GitHubTaskContextBundle.lexicalPlan(
+                    "${context.owner}/${context.repo}",
+                    context.ref,
+                    context.commitSha,
+                    tree,
+                    query,
+                    budget,
+                    variant
                 )
-            }
-            store.retainSourceWorkingSet(sourceScope, keys)
-            val indexedNow = files.count { catalogs[it.blobSha.take(2)]?.containsKey(it.blobSha) == true || "blob:${it.blobSha}" in keys }
-            val coverage = JsonObject((result["coverage"] as? JsonObject).orEmpty() + ("indexed_files" to if (variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)) JsonPrimitive(indexedNow) else JsonNull))
-            val enriched = GitHubTaskContextBundle.measure(JsonObject(result + mapOf("coverage" to coverage, "cache_status" to JsonPrimitive(if (result["cache_hit"] == JsonPrimitive(true)) "SOURCE_REUSED" else "SOURCE_FETCHED"))))
-            taskContextPhase(PhoneTaskContextPhase.PACKET_CACHE_WRITE) {
-                if (variant != GitHubContextVariant.SEMANTIC && result["source_complete"] == JsonPrimitive(true)) store.write(sourceScope, "task-context:$requestKey:${generation()}", enriched)
-                retainTaskContextSummary(context, enriched)
-            }
-            enriched
         }
     }
 
@@ -876,7 +1224,9 @@ internal class GitHubRepositorySession(
         store.write(scope, "phone-context-summary:v$GITHUB_TREE_CACHE_VERSION:${context.commitSha}", summary)
     }
 
-    /** Explicit foreground preparation. Every batch is bounded and pinned to one SHA. */
+    /** Foreground and background preparation share bounded, immutable source checkpoints. */
+    private enum class IndexPreparationResult { PREPARED, MISSING_CACHED, BATCH_LIMIT }
+
     private suspend fun buildIndex(
         context: GitHubTaskSnapshot,
         args: JsonObject,
@@ -886,7 +1236,11 @@ internal class GitHubRepositorySession(
         orderedEntries: List<JsonObject>? = null,
         onCheckpoint: (suspend (JsonObject) -> Unit)? = null
     ): JsonObject {
-        val pinnedTree = budget.run { tree(context) } ?: throw readBudgetExpired(context, "index_tree")
+        val warmup = kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]
+        warmup?.check()
+        val pinnedTree = budget.run {
+            if (warmup?.cachedOnly == true) retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable() else tree(context)
+        } ?: throw readBudgetExpired(context, "index_tree")
         val entries = pinnedTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.sortedBy { it.s("path") }
         // The public lexical operation retains its existing numeric cursor order.
         // Phone map cursors bind the versioned priority and selected paths above.
@@ -896,6 +1250,9 @@ internal class GitHubRepositorySession(
         var next = cursor
         var bytes = 0L
         var fetched = 0
+        var parsedCached = 0
+        var reused = 0
+        var missingCached = 0
         var attempted = 0
         var skipped = 0
         var deadline = false
@@ -908,9 +1265,13 @@ internal class GitHubRepositorySession(
             put("commit_sha", context.commitSha)
             put("tree_sha", context.treeSha)
             put("preparation_scope", "bounded_text_source_files")
+            put("literal_index_version", GitHubLiteralCandidateIndex.VERSION)
             put("eligible_paths", eligible.size)
             put("prepared_through", next)
             put("fetched_this_batch", fetched)
+            put("parsed_cached_this_batch", parsedCached)
+            put("reused_this_batch", reused)
+            put("missing_cached_this_batch", missingCached)
             put("attempted_this_batch", attempted)
             put("skipped_this_batch", skipped)
             put("prepared_bytes_this_batch", bytes)
@@ -934,64 +1295,93 @@ internal class GitHubRepositorySession(
             store.write(scope, "index-preparation:${context.commitSha}", progress)
             onCheckpoint?.invoke(progress)
         }
+        suspend fun prepareSource(item: JsonObject, size: Long, byteLimit: Long): IndexPreparationResult {
+            val prepared = alreadyPrepared?.invoke(item) ?: (
+                store.contains(blobScope(context), "blob:${item.s("sha")}") &&
+                    store.contains(blobScope(context), GitHubLiteralCandidateIndex.key(item.s("sha")))
+                )
+            if (forceLiveReads() || !prepared) {
+                if (warmup?.cachedOnly == true && !store.contains(blobScope(context), "blob:${item.s("sha")}")) {
+                    missingCached++
+                    return IndexPreparationResult.MISSING_CACHED
+                }
+                if (bytes + size > byteLimit) return IndexPreparationResult.BATCH_LIMIT
+                attempted++
+                val retained = readBlob(context, item)
+                onBlob?.invoke(item, retained.content)
+                bytes += retained.content.s("content").toByteArray(Charsets.UTF_8).size
+                if (retained.cacheHit) parsedCached++ else fetched++
+            } else {
+                reused++
+            }
+            return IndexPreparationResult.PREPARED
+        }
+
+        suspend fun prepareEntry(item: JsonObject, byteLimit: Long): Boolean {
+            val size = item["size"]?.jsonPrimitive?.longOrNull ?: MAX_BLOB_BYTES.toLong()
+            if (size > MAX_BLOB_BYTES || size < 0 || item.s("mode") in setOf("120000", "160000")) {
+                next++
+                skipped++
+                retainProgress()
+                return true
+            }
+            var readInFlight = false
+            try {
+                val blobBudgetMs = minOf(indexBlobTimeoutMs, (budget.remainingMs - 250).coerceAtLeast(1))
+                val completed = budget.run(blobBudgetMs) {
+                    readInFlight = true
+                    prepareSource(item, size, byteLimit)
+                }
+                if (completed == IndexPreparationResult.BATCH_LIMIT) {
+                    readInFlight = false
+                    return false
+                }
+                if (completed == null) {
+                    deadline = true
+                    deadlineItem = item.takeIf { readInFlight }
+                    deadlineScope = if (blobBudgetMs < indexBlobTimeoutMs) "OPERATION" else "BLOB"
+                    return false
+                }
+                readInFlight = false
+                val identity = GitHubSearchFileFailures.identity(context, item.s("path"), item.s("sha"))
+                if (completed == IndexPreparationResult.PREPARED && failedIdentities.remove(identity)) store.update(blobScope(context), failureKey) { GitHubSearchFileFailures.update(it, setOf(identity), null) }
+                next++
+                retainProgress()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                if (readInFlight && cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                    deadline = true
+                    deadlineItem = item
+                    deadlineScope = "OPERATION"
+                }
+                throw cancelled
+            } catch (_: GitHubBlobContentFailure) {
+                skipped++
+                next++
+                retainProgress()
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                skipped++
+                next++
+                retainProgress()
+            } catch (_: PhoneRepositoryCachedSourceUnavailable) {
+                missingCached++
+                next++
+                retainProgress()
+            }
+            return true
+        }
+
         suspend fun prepareEntries() {
-            while (next < eligible.size && next - cursor < 100 && attempted < 24 && bytes < 4L * 1024 * 1024) {
+            val attemptLimit = if (warmup != null) PhoneRepositoryWarmupBudget.MAX_ATTEMPTS else 24
+            val byteLimit = if (warmup != null) PhoneRepositoryWarmupBudget.MAX_BYTES else 4L * 1024 * 1024
+            while (next < eligible.size && next - cursor < 100 && attempted < attemptLimit && bytes < byteLimit) {
                 budget.yieldIfActive()
+                warmup?.check()
                 // Reserve time to publish progress and bounded coverage metadata.
                 if (budget.remainingMs <= 250) {
                     deadline = true
                     break
                 }
-                val item = eligible[next]
-                val size = item["size"]?.jsonPrimitive?.longOrNull ?: MAX_BLOB_BYTES.toLong()
-                if (size > MAX_BLOB_BYTES || size < 0 || item.s("mode") in setOf("120000", "160000")) {
-                    next++
-                    skipped++
-                    retainProgress()
-                    continue
-                }
-                if (bytes + size > 4L * 1024 * 1024) break
-                var readInFlight = false
-                try {
-                    val blobBudgetMs = minOf(indexBlobTimeoutMs, (budget.remainingMs - 250).coerceAtLeast(1))
-                    val completed = budget.run(blobBudgetMs) {
-                        readInFlight = true
-                        if (forceLiveReads() || !(alreadyPrepared?.invoke(item) ?: store.contains(blobScope(context), "blob:${item.s("sha")}"))) {
-                            attempted++
-                            val retained = blob(context, item)
-                            onBlob?.invoke(item, retained)
-                            bytes += retained.s("content").toByteArray(Charsets.UTF_8).size
-                            fetched++
-                        }
-                        true
-                    }
-                    if (completed == null) {
-                        deadline = true
-                        deadlineItem = item.takeIf { readInFlight }
-                        deadlineScope = if (blobBudgetMs < indexBlobTimeoutMs) "OPERATION" else "BLOB"
-                        break
-                    }
-                    readInFlight = false
-                    val identity = GitHubSearchFileFailures.identity(context, item.s("path"), item.s("sha"))
-                    if (failedIdentities.remove(identity)) store.update(blobScope(context), failureKey) { GitHubSearchFileFailures.update(it, setOf(identity), null) }
-                    next++
-                    retainProgress()
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    if (readInFlight && cancelled is kotlinx.coroutines.TimeoutCancellationException) {
-                        deadline = true
-                        deadlineItem = item
-                        deadlineScope = "OPERATION"
-                    }
-                    throw cancelled
-                } catch (_: GitHubBlobContentFailure) {
-                    skipped++
-                    next++
-                    retainProgress()
-                } catch (_: java.nio.charset.CharacterCodingException) {
-                    skipped++
-                    next++
-                    retainProgress()
-                }
+                if (!prepareEntry(eligible[next], byteLimit)) break
             }
         }
         try {
@@ -1140,9 +1530,10 @@ internal class GitHubRepositorySession(
         val cursor: Int,
         val treeComplete: Boolean,
         val priorCoverage: JsonObject?,
-        val recovery: JsonObject? = null
+        val recovery: JsonObject? = null,
+        val outsideScopePathHints: List<String> = emptyList()
     ) {
-        val cacheKey get() = "search-page-v6:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
+        val cacheKey get() = "search-page-v7:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
         val fromStart get() = priorCoverage?.get("from_start")?.jsonPrimitive?.booleanOrNull == true
     }
 
@@ -1154,6 +1545,9 @@ internal class GitHubRepositorySession(
         var readDeadline = false
         var incompleteSymbols = false
         var truncatedMatches = false
+        var indexedCandidates = 0
+        var indexExcluded = 0
+        var sourceScanned = 0
         var noProgressAttempts = 0
         val completedFailures = mutableSetOf<String>()
         val deferred = mutableListOf<JsonObject>()
@@ -1167,7 +1561,7 @@ internal class GitHubRepositorySession(
     private suspend fun search(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget = GitHubReadWorkBudget(readOperationTimeoutMs)): JsonObject {
         val request = budget.run { prepareSearch(context, args, tree(context)) } ?: throw readBudgetExpired(context, "search_prepare")
         cachedSource(scope, request.cacheKey)?.let { cached ->
-            return withSearchRecovery(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request.recovery)
+            return withSearchRecovery(withSearchScopeHints(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request), request.recovery)
         }
         val knownFailures = if (request.mode == "paths") emptySet() else GitHubSearchFileFailures.entries(store.read(scope, GitHubSearchFileFailures.STORE_KEY)).keys
         val progress = SearchProgress(request, knownFailures, budget)
@@ -1191,7 +1585,28 @@ internal class GitHubRepositorySession(
         advanceRepeatedSearchDeadline(context, request, progress)
         val result = searchResult(context, request, progress)
         retainSearchPage(request, progress, result)
-        return withSearchRecovery(result, request.recovery)
+        return withSearchRecovery(withSearchScopeHints(result, request), request.recovery)
+    }
+
+    /** A zero inside a prefix is not repository-wide absence. These hints are
+     * names from the same pinned tree, not matches in the accepted query scope. */
+    private fun withSearchScopeHints(result: JsonObject, request: SearchRequest): JsonObject {
+        if (request.mode != "paths" ||
+            request.pathPrefix.isBlank() ||
+            request.cursor != 0 ||
+            result["complete"] != JsonPrimitive(true) ||
+            result["returned"] != JsonPrimitive(0)
+        ) {
+            return result
+        }
+        return JsonObject(
+            result + buildJsonObject {
+                put("path_scope_note", "No matching path within the requested prefix and filters. This does not establish absence elsewhere in the repository. Outside-scope hints are observed tree paths only; inspect an exact path or explicitly start a new search to change scope.")
+                if (request.outsideScopePathHints.isNotEmpty()) {
+                    put("outside_scope_path_hints", JsonArray(request.outsideScopePathHints.map(::JsonPrimitive)))
+                }
+            }
+        )
     }
 
     private fun withSearchRecovery(result: JsonObject, recovery: JsonObject?): JsonObject =
@@ -1218,13 +1633,19 @@ internal class GitHubRepositorySession(
             put("max_new_blobs", maxNewBlobs)
             options.json().forEach { (key, value) -> put(key, value) }
         }
-        val searchId = GitHubRepositoryStateStore.digest("$GITHUB_TREE_CACHE_VERSION:$definition")
         val requestedSearchId = args.s("search_id")
+        // Version 2 separates query/coverage identity from the next call's work
+        // allowance. Old retained definitions and issued cursors remain usable.
+        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs"))
+        val canonicalId = GitHubRepositoryStateStore.digest("search-v2:$GITHUB_TREE_CACHE_VERSION:$semanticDefinition")
+        val requestedDefinition = requestedSearchId.takeIf(String::isNotBlank)?.let { store.read(scope, "search-definition:$it") }
+        val sameQuery = requestedDefinition != null && JsonObject(requestedDefinition - setOf("batch_size", "max_new_blobs")) == semanticDefinition
+        val searchId = if (sameQuery) requestedSearchId else canonicalId
         val cursorText = args.s("index_cursor").ifBlank { "0" }
         val requestedCursor = cursorText.toIntOrNull()?.takeIf { it >= 0 }
             ?: throw searchValidation("GITHUB_SEARCH_CURSOR_INVALID", context, definition, "index_cursor must be a nonnegative integer. Start a new read-only search with index_cursor=0 and no search_id.")
         val changed = requestedSearchId.isNotBlank() && requestedSearchId != searchId
-        val previous = if (changed) store.read(scope, "search-definition:$requestedSearchId") else null
+        val previous = if (changed) requestedDefinition else null
         if (changed && previous == null) {
             throw searchValidation(
                 "GITHUB_SEARCH_CURSOR_UNAVAILABLE",
@@ -1237,7 +1658,7 @@ internal class GitHubRepositorySession(
         if (requestedCursor > 0 && requestedSearchId.isBlank()) {
             val retainedDefinition = store.read(scope, "search-definition:$searchId")
             val issuedBoundary = store.read(scope, "search-coverage:$searchId:$requestedCursor")
-            val correction = if (retainedDefinition == definition && issuedBoundary != null) {
+            val correction = if (retainedDefinition != null && JsonObject(retainedDefinition - setOf("batch_size", "max_new_blobs")) == semanticDefinition && issuedBoundary != null) {
                 JsonObject(args + mapOf("owner" to JsonPrimitive(context.owner), "repo" to JsonPrimitive(context.repo), "commit_sha" to JsonPrimitive(context.commitSha), "search_id" to JsonPrimitive(searchId)))
             } else {
                 null
@@ -1278,7 +1699,7 @@ internal class GitHubRepositorySession(
                 cursorDiagnostics = GitHubSearchCursorDiagnostics.observation(GitHubSearchCursorDiagnostics.State.PAGE_BOUNDARY_UNOBSERVED, searchId, cursorText)
             )
         }
-        store.write(scope, "search-definition:$searchId", definition)
+        store.write(scope, "search-definition:$searchId", if (sameQuery) requireNotNull(requestedDefinition) else semanticDefinition)
         val evicted = mutableListOf<String>()
         store.update(scope, "search-definition-keys") { old ->
             val ids = old?.get("keys")?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.filter { it != searchId } + searchId
@@ -1289,7 +1710,33 @@ internal class GitHubRepositorySession(
             store.remove(scope, "search-definition:$it")
             store.remove(scope, "search-no-progress:$it")
         }
-        return SearchRequest(query, mode, options, extension, pathPrefix, batchSize, maxNewBlobs, searchId, all, cursor, data["truncated"]?.jsonPrimitive?.booleanOrNull != true, priorCoverage, recovery)
+        // No additional GitHub request or source download is necessary to offer
+        // bounded alternate path hints. Never merge them into scoped hits or
+        // silently relax the explicit extension/suffix filters.
+        val outsideScopePathHints = if (mode == "paths" &&
+            pathPrefix.isNotBlank() &&
+            query != "*" &&
+            cursor == 0 &&
+            all.size <= batchSize &&
+            all.none { options.score(it.s("path"), query) > 0 }
+        ) {
+            withContext(Dispatchers.Default) {
+                data["tree"]!!.jsonArray.asSequence().map { it.jsonObject }
+                    .filter { it.s("type") == "blob" }
+                    .map { it.s("path") }
+                    .filter { path ->
+                        path.isNotBlank() &&
+                            !path.startsWith(pathPrefix) &&
+                            (options.suffix.isEmpty() || path.endsWith(options.suffix)) &&
+                            (extension.isEmpty() || path.substringAfterLast('.', "").equals(extension, true)) &&
+                            options.score(path, query) > 0
+                    }
+                    .distinct().take(8).toList()
+            }
+        } else {
+            emptyList()
+        }
+        return SearchRequest(query, mode, options, extension, pathPrefix, batchSize, maxNewBlobs, searchId, all, cursor, data["truncated"]?.jsonPrimitive?.booleanOrNull != true, priorCoverage, recovery, outsideScopePathHints)
     }
 
     private fun searchValidation(code: String, context: GitHubTaskSnapshot, definition: JsonObject, message: String, correction: JsonObject? = null, cursorDiagnostics: JsonObject = JsonObject(emptyMap())) = GitHubReadValidation(
@@ -1349,6 +1796,14 @@ internal class GitHubRepositorySession(
                 continue
             }
             progress.inFlight = progress.next
+            val candidate = searchCandidate(context, request, item)
+            if (candidate != null) progress.indexedCandidates++
+            if (candidate == false) {
+                progress.indexExcluded++
+                progress.next++
+                progress.inFlight = null
+                continue
+            }
             val cached = cachedSource(blobScope(context), "blob:${item.s("sha")}")
             if (cached == null && item.s("sha") !in progress.prefetched && progress.fetched >= request.maxNewBlobs) break
             progress.next++
@@ -1358,6 +1813,8 @@ internal class GitHubRepositorySession(
                 progress.inFlight = null
                 continue
             }
+            retainLiteralIndex(context, item.s("sha"), content)
+            progress.sourceScanned++
             val match = matchSearchFile(context, item, content, request.options, request.mode, request.query, progress.budget, progress.contextBudget)
             progress.incompleteSymbols = progress.incompleteSymbols || match.incompleteSymbols
             if (match.deadlineReached) {
@@ -1384,6 +1841,17 @@ internal class GitHubRepositorySession(
         }
     }
 
+    private suspend fun searchCandidate(context: GitHubTaskSnapshot, request: SearchRequest, item: JsonObject): Boolean? {
+        if (!GitHubLiteralCandidateIndex.supports(request.query, request.mode, request.options)) return null
+        return GitHubLiteralCandidateIndex.mayMatch(
+            cachedSource(blobScope(context), GitHubLiteralCandidateIndex.key(item.s("sha"))),
+            item.s("sha"),
+            request.query,
+            request.mode,
+            request.options
+        )
+    }
+
     private suspend fun searchContent(context: GitHubTaskSnapshot, request: SearchRequest, progress: SearchProgress, item: JsonObject, cached: JsonObject?): JsonObject? {
         if ((item["size"]?.jsonPrimitive?.longOrNull ?: 0) > MAX_BLOB_BYTES) {
             progress.skipped++
@@ -1394,8 +1862,10 @@ internal class GitHubRepositorySession(
                 val candidates = request.all.subList(progress.next - 1, minOf(request.all.size, request.cursor + request.batchSize)).asSequence()
                     .take(4).filter { (it["size"]?.jsonPrimitive?.longOrNull ?: 0) <= MAX_BLOB_BYTES }
                     .distinctBy { it.s("sha") }.filter { it.s("sha") !in progress.prefetched }
-                    .take(request.maxNewBlobs - progress.fetched).toList()
+                    .toList()
+                    .filter { searchCandidate(context, request, it) != false }
                     .filter { cachedSource(blobScope(context), "blob:${it.s("sha")}") == null }
+                    .take(request.maxNewBlobs - progress.fetched)
                 progress.fetched += candidates.size
                 val remainingMs = progress.budget.remainingMs.coerceIn(1, searchBlobTimeoutMs.coerceIn(1, 8_000))
                 prefetchSearchBlobs(context, candidates, remainingMs).forEach { (sha, result) -> progress.prefetched[sha] = result }
@@ -1453,8 +1923,10 @@ internal class GitHubRepositorySession(
                 }
             )
         }
-        // Do not freeze a transport timeout into a permanent empty cached page.
-        if (!progress.readDeadline && progress.next > request.cursor) {
+        // A complete pinned tree can prove an empty path scope without visiting
+        // any candidates. A transport timeout or truncated tree cannot.
+        val completeEmptyPathScope = request.mode == "paths" && request.all.isEmpty() && result["complete"] == JsonPrimitive(true)
+        if (!progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
             store.write(scope, request.cacheKey, result)
             val evicted = mutableListOf<String>()
             store.update(scope, "search-page-keys") { old ->
@@ -1515,6 +1987,11 @@ internal class GitHubRepositorySession(
             put("items", JsonArray(hits))
             put("returned", hits.size)
             put("scanned_files", next - cursor)
+            put("source_files_scanned", progress.sourceScanned)
+            put("indexed_candidates_checked", progress.indexedCandidates)
+            put("index_excluded_files", progress.indexExcluded)
+            put("candidate_index", "IMMUTABLE_LITERAL_AND_LEXICAL_PREFILTER_V1")
+            put("match_verification", "PINNED_SOURCE_TEXT")
             put("new_blobs", fetched)
             put("max_new_blobs", maxNewBlobs)
             put("batch_size", batchSize)
@@ -1537,7 +2014,7 @@ internal class GitHubRepositorySession(
             put("read_deadline_reached", readDeadline)
             put("has_more", next < all.size)
             put("complete", next == all.size && fromStart && totalSkipped == 0 && !anyIncompleteSymbols && treeComplete)
-            put("coverage", "complete describes file coverage across this continuation chain. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
+            put("coverage", "complete describes this pinned query's candidate coverage through source matching or a validated immutable index exclusion. Positive index candidates are always verified against source text. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
             if (next < all.size) {
                 put(
                     "continuation",
@@ -1648,7 +2125,7 @@ internal class GitHubRepositorySession(
         return SearchMatches(matches, incompleteSymbols)
     }
 
-    private suspend fun applicableGuidance(context: GitHubTaskSnapshot, paths: Collection<String>, pinned: JsonObject): JsonObject {
+    private suspend fun applicableGuidance(context: GitHubTaskSnapshot, paths: Collection<String>, pinned: JsonObject, allowIncomplete: Boolean = false): JsonObject {
         val directories = linkedSetOf("")
         paths.forEach { path ->
             val parts = path.split('/').dropLast(1)
@@ -1657,6 +2134,7 @@ internal class GitHubRepositorySession(
         val entries = pinned["tree"]!!.jsonArray.map { it.jsonObject }.associateBy { it.s("path") }
         val complete = pinned["truncated"]?.jsonPrimitive?.booleanOrNull != true
         val directoryTrees = mutableMapOf("" to context.treeSha)
+        var guidanceComplete = true
         var budget = 8192
         val rules = mutableListOf<JsonObject>()
         for (dir in directories.sortedWith(compareBy<String> { it.count { c -> c == '/' } + if (it.isEmpty()) 0 else 1 }.thenBy { it })) {
@@ -1665,11 +2143,17 @@ internal class GitHubRepositorySession(
                 null
             } else {
                 val treeSha = directoryTrees[dir] ?: continue
-                val response = cachedSource(blobScope(context), "guidance-tree:v$GITHUB_TREE_CACHE_VERSION:$treeSha")
-                    ?: GitHubRepositoryIndex.checkedTree(request("${root(context.owner, context.repo)}/git/trees/$treeSha").jsonObject, treeSha).also {
-                        store.write(blobScope(context), "guidance-tree:v$GITHUB_TREE_CACHE_VERSION:$treeSha", it)
-                    }
-                require(response["truncated"]?.jsonPrimitive?.booleanOrNull != true) { "The instruction directory listing is incomplete." }
+                val key = "guidance-tree:v$GITHUB_TREE_CACHE_VERSION:$treeSha"
+                val response = cachedSource(blobScope(context), key)?.takeIf { it.s("sha").equals(treeSha, ignoreCase = true) }
+                    ?: directoryTree(context, treeSha, allowMissingIdentity = allowIncomplete)?.also { store.write(blobScope(context), key, it) }
+                if (response == null) {
+                    guidanceComplete = false
+                    continue
+                }
+                if (response["truncated"]?.jsonPrimitive?.booleanOrNull == true) {
+                    require(allowIncomplete) { "The instruction directory listing is incomplete." }
+                    guidanceComplete = false
+                }
                 response["tree"]!!.jsonArray.map { it.jsonObject }.associateBy { row ->
                     val full = listOf(dir, row.s("path")).filter(String::isNotEmpty).joinToString("/")
                     if (row.s("type") == "tree" && full in directories) directoryTrees[full] = row.s("sha")
@@ -1695,6 +2179,7 @@ internal class GitHubRepositorySession(
         return buildJsonObject {
             put("commit_sha", context.commitSha)
             put("files", JsonArray(rules))
+            if (!guidanceComplete) put("complete", false)
             put("precedence", "Apply instructions to files in their directory tree. Nearer directories take precedence. AGENTS.md takes precedence over CLAUDE.md in one directory. User instructions and tool permissions remain authoritative.")
         }
     }
@@ -1704,7 +2189,7 @@ internal class GitHubRepositorySession(
     private suspend fun read(context: GitHubTaskSnapshot, args: JsonObject): JsonObject {
         val ranges = args["ranges"] as? JsonArray ?: JsonArray(listOf(args))
         require(ranges.size in 1..8) { "Read between one and eight ranges." }
-        val pinnedTree = tree(context)
+        val pinnedTree = withRequestedPaths(context, tree(context), ranges.mapNotNull { (it as? JsonObject)?.s("path") })
         val entries = pinnedTree["tree"]!!.jsonArray.map { it.jsonObject }.associateBy { it.s("path") }
         val treeComplete = pinnedTree["truncated"]?.jsonPrimitive?.booleanOrNull != true
         val resolvedRanges = mutableListOf<JsonObject>()
@@ -1841,8 +2326,10 @@ internal class GitHubRepositorySession(
                 }
             }
         }
-        val guidance = applicableGuidance(context, selected.keys, pinnedTree)
-        if (guidance.getValue("files").jsonArray.isNotEmpty()) store.write(scope, guidanceKey(context), guidance)
+        val guidance = applicableGuidance(context, selected.keys, pinnedTree, allowIncomplete = true)
+        val hasInstructions = guidance.getValue("files").jsonArray.isNotEmpty()
+        val incompleteGuidance = guidance["complete"] == JsonPrimitive(false)
+        if (hasInstructions && !incompleteGuidance) store.write(scope, guidanceKey(context), guidance)
         val contextGraph = withContext(Dispatchers.Default) { GitHubCodeContext.build(sources, entries.keys.toList(), context.commitSha) }
         val evidenceId = GitHubRepositoryStateStore.digest(scope + context.commitSha + results.toString() + if (failedRanges.isEmpty() && corrections.isEmpty()) "" else ranges.toString())
         val evidence = buildJsonObject {
@@ -1855,7 +2342,7 @@ internal class GitHubRepositorySession(
             if (failedRanges.isNotEmpty()) put("failed_ranges", JsonArray(failedRanges))
             if (corrections.isNotEmpty()) put("path_corrections", JsonArray(corrections))
             put("context_graph", contextGraph)
-            if (guidance["files"]?.jsonArray?.isNotEmpty() == true) put("active_instructions", guidance)
+            if (hasInstructions || incompleteGuidance) put("active_instructions", guidance)
         }
         store.write(scope, "evidence:$evidenceId", evidence)
         retainSourceDescriptor(evidenceId, evidence)
@@ -1887,7 +2374,7 @@ internal class GitHubRepositorySession(
             if (failedRanges.isNotEmpty()) put("failed_ranges", JsonArray(failedRanges))
             if (corrections.isNotEmpty()) put("path_corrections", JsonArray(corrections))
             put("context_graph", contextGraph)
-            if (guidance["files"]?.jsonArray?.isNotEmpty() == true) put("active_instructions", guidance)
+            if (hasInstructions || incompleteGuidance) put("active_instructions", guidance)
             put("concurrent_blob_limit", 2)
             put("excerpt_bytes", MAX_EXCERPT_BYTES - remaining)
         }
@@ -2156,10 +2643,13 @@ internal class GitHubRepositorySession(
         val response = request("${root(context.owner, context.repo)}/commits/${GitHubWorkspaceClient.segment(baseRef)}").jsonObject
         val base = context.copy(commitSha = response.s("sha"), treeSha = response["commit"]!!.jsonObject["tree"]!!.jsonObject.s("sha"))
         require(base.commitSha.sha() && base.treeSha.sha())
-        val oldTree = tree(base)
-        val newTree = tree(context)
-        val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.associateBy { it.s("path") }
-        val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.associateBy { it.s("path") }
+        if (baseRef.sha() && !baseRef.equals(base.commitSha, true)) {
+            throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The base commit returned for the tree comparison differs from the requested SHA.") })
+        }
+        val oldTree = tree(base, continueDiscovery = true)
+        val newTree = tree(context, continueDiscovery = true)
+        val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
+        val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
         val changes = (before.keys + after.keys).sorted().filter { before[it]?.s("sha") != after[it]?.s("sha") || before[it]?.s("mode") != after[it]?.s("mode") }
         val window = GitHubComparisonPage.window(args, changes.size)
         val page = window.page
@@ -2199,12 +2689,11 @@ internal class GitHubRepositorySession(
                             put("sha", after[path]?.get("sha") ?: JsonNull)
                             put("previous_sha", before[path]?.get("sha") ?: JsonNull)
                             if (includePatches) {
-                                val patch = patches[path]?.get("patch") as? JsonPrimitive
-                                put("patch_available", patch != null)
-                                patch?.content?.let {
-                                    put("patch", utf8Prefix(it, MAX_EXCERPT_BYTES))
-                                    put("patch_truncated", it.encodeToByteArray().size > MAX_EXCERPT_BYTES)
-                                } ?: put("patch_unavailable_reason", "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file.")
+                                GitHubPatchEvidence.present(
+                                    patches[path]?.get("patch"),
+                                    MAX_EXCERPT_BYTES,
+                                    "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file."
+                                ).forEach { (key, value) -> put(key, value) }
                             }
                         }
                     }
@@ -2213,7 +2702,7 @@ internal class GitHubRepositorySession(
             put("page", page)
             put("has_more", window.hasMore)
             put("files_truncated", window.hasMore)
-            put("tree_complete", oldTree["truncated"]?.jsonPrimitive?.booleanOrNull != true && newTree["truncated"]?.jsonPrimitive?.booleanOrNull != true)
+            put("tree_complete", oldTree["truncated"] == JsonPrimitive(false) && newTree["truncated"] == JsonPrimitive(false))
             if (window.hasMore) {
                 put(
                     "continuation",
@@ -2235,17 +2724,6 @@ internal class GitHubRepositorySession(
 
         const val MAX_BLOB_BYTES = 2 * 1024 * 1024
         const val MAX_EXCERPT_BYTES = 32 * 1024
-        internal fun utf8Prefix(value: String, bytes: Int): String {
-            if (bytes <= 0) return ""
-            if (value.length <= bytes / 4 || value.encodeToByteArray().size <= bytes) return value
-            var low = 0
-            var high = minOf(value.length, bytes)
-            while (low < high) {
-                val middle = (low + high + 1) / 2
-                if (value.substring(0, middle).encodeToByteArray().size <= bytes) low = middle else high = middle - 1
-            }
-            if (low > 0 && Character.isHighSurrogate(value[low - 1])) low--
-            return value.substring(0, low)
-        }
+        internal fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes)
     }
 }

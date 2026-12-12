@@ -1,6 +1,8 @@
 """GitHub setup and connection checks for the Windows Settings window."""
+from contextlib import nullcontext
 import queue
 import re
+import sqlite3
 import threading
 import tkinter as tk
 import webbrowser
@@ -13,12 +15,37 @@ import requests
 from desktop.addons import load_addons
 from desktop.github_credentials import read_token, remove_token, save_token, token_bytes
 from v14.engineering_backend import GitHubEngineeringBackend
+from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait
 
 CREATE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
 GITHUB_ADDONS = {'github-official', 'github-codefirst'}
 
 
+def durable_github_governor(root):
+    """Use the Gateway job journal for desktop and worker GitHub pacing."""
+    path = Path(root) / 'data' / 'jobs.sqlite3'
+
+    def transaction(action):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(path, timeout=10)
+        try:
+            db.execute('PRAGMA busy_timeout=10000')
+            db.execute('BEGIN IMMEDIATE')
+            result = action(db)
+            db.commit()
+            return result
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    return GitHubApiGovernor(cooldowns=DurableGitHubCooldowns(transaction))
+
+
 def configured_connection(root, config):
+    from desktop.control_store import require_github_credential_use
+    require_github_credential_use(root)
     saved = read_token(root)
     if saved is not None:
         return 'Windows Credential Manager', saved
@@ -36,7 +63,15 @@ def configured_connection(root, config):
     return GitHubEngineeringBackend.configured_credential(addons, read_only=True)
 
 
-def test_connection(token, repository):
+def test_connection(token, repository, *, governor=None, root=None):
+    from desktop.control_store import require_github_credential_use
+    from v14.github_credential_use import require_managed_github_credential_use
+    def require_current():
+        if root is None:
+            require_managed_github_credential_use()
+        else:
+            require_github_credential_use(root)
+    require_current()
     if repository and (not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}', repository) or
                        {'.', '..'} & set(repository.split('/'))):
         raise ValueError('Enter a repository as owner/name.')
@@ -46,27 +81,42 @@ def test_connection(token, repository):
     if token is not None:
         token_bytes(token)
         headers['Authorization'] = 'Bearer ' + token
+        governor = governor or GitHubApiGovernor()
 
     def get(path):
         try:
-            with requests.get('https://api.github.com' + path, headers=headers, auth=lambda request: request,
-                              allow_redirects=False, stream=True, timeout=(5, 10)) as response:
-                status = response.status_code
-                if status == 401:
-                    raise ValueError('GitHub rejected the token. Check whether it has expired.')
-                if status == 429 or (status == 403 and (response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
-                    raise ValueError('GitHub limited these requests. Try again later.')
-                if status in {403, 404}:
-                    raise ValueError('GitHub did not grant access. Check the repository name, token access and Contents permission.')
-                if status != 200:
-                    raise ValueError(f'GitHub returned HTTP {status}.')
-                return GitHubEngineeringBackend.read_response(response, False)
+            lease = governor.lease(token) if token is not None else nullcontext()
+            with lease:
+                require_current()
+                with requests.get('https://api.github.com' + path, headers=headers, auth=lambda request: request,
+                                  allow_redirects=False, stream=True, timeout=(5, 10)) as response:
+                    status = response.status_code
+                    if token is not None:
+                        governor.observe(token, status, response.headers)
+                    if status == 401:
+                        raise ValueError('GitHub rejected the token. Check whether it has expired.')
+                    if status == 429 or (status == 403 and (response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
+                        raise ValueError('GitHub limited these requests. Try again later.')
+                    if status in {403, 404}:
+                        raise ValueError('GitHub did not grant access. Check the repository name, token access and Contents permission.')
+                    if status != 200:
+                        raise ValueError(f'GitHub returned HTTP {status}.')
+                    return GitHubEngineeringBackend.read_response(response, False)
+        except GitHubApiRateWait:
+            raise ValueError('GitHub limited these requests. Try again later.') from None
+        except PermissionError:
+            raise
         except (requests.RequestException, OSError):
             raise ValueError('Could not reach GitHub from this PC.') from None
 
-    account = get('/user').get('login') if token is not None else None
-    if token is not None and (not isinstance(account, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,100}', account)):
+    identity = get('/user') if token is not None else None
+    account = identity.get('login') if identity is not None else None
+    actor_id = identity.get('id') if identity is not None else None
+    if token is not None and (not isinstance(account, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,100}', account)
+                              or type(actor_id) is not int or actor_id <= 0):
         raise ValueError('GitHub did not confirm an account for this token.')
+    if token is not None:
+        governor.bind_account(token, actor_id)
     if not repository:
         return f'GitHub confirmed {account}.'
     path = '/repos/' + repository
@@ -81,6 +131,7 @@ def test_connection(token, repository):
 
 
 def build_github_settings(frame, root, config, public_maps, network_engineering, copilot_jobs=None, *, managed_maps=False):
+    pacing = durable_github_governor(root)
     ttk.Checkbutton(frame, text='Enable public repository maps', variable=public_maps,
                     state='disabled' if managed_maps else 'normal').grid(row=2, column=0, columnspan=3, sticky='w')
     ttk.Label(frame, text=('Edit public repository maps in Gateway → Settings. This utility displays the current applied value.' if managed_maps else
@@ -109,7 +160,7 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
     if copilot_jobs is not None:
         ttk.Checkbutton(frame, text='Allow Gateway to supervise Copilot cloud tasks',
                         variable=copilot_jobs).grid(row=12, column=0, columnspan=3, sticky='w', pady=(18, 3))
-        ttk.Label(frame, text='Off by default. Accepted tasks continue while your phone is disconnected. Each conversation must also enable Copilot and select Gateway. Requires a Copilot Business or Enterprise account and a fine-grained token or GitHub App user token with Agent tasks read/write access. Save settings and restart to apply.',
+        ttk.Label(frame, text='On by default. A GitHub conversation must allow Copilot and select this Gateway to delegate a task. Connect an eligible Copilot account with Agent tasks access. Progress distinguishes a saved request from an accepted or running cloud task. Accepted tasks continue while your phone is disconnected. Turning this off blocks new tasks; it does not cancel work already accepted by GitHub. Save settings and restart to apply.',
                   style='Muted.TLabel', wraplength=570).grid(row=13, column=0, columnspan=3, sticky='w', pady=(3, 12))
     results = queue.Queue()
     pending_token = None
@@ -117,8 +168,14 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
 
     def refresh_status():
         try:
+            from desktop.control_store import github_credentials_suspended
+            if github_credentials_suspended(root):
+                status.set('GitHub connections are suspended by this host. Resume in Gateway GitHub settings.')
+                return
             source, _ = configured_connection(root, config)
             status.set('GitHub connection configured · ' + source)
+        except PermissionError:
+            status.set('The host GitHub credential policy is unavailable. Restore it before using a connection.')
         except ValueError:
             status.set('Connect an account for private repositories or saved jobs.')
 
@@ -142,7 +199,7 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
                     _, token = configured_connection(root, config)
                 except ValueError:
                     token = None
-        except ValueError as error:
+        except (ValueError, PermissionError) as error:
             result_text.set(str(error))
             return
         pending_token = token if connecting else None
@@ -151,8 +208,8 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
 
         def work():
             try:
-                results.put((True, test_connection(token, target)))
-            except ValueError as error:
+                results.put((True, test_connection(token, target, governor=pacing, root=root)))
+            except (ValueError, PermissionError) as error:
                 results.put((False, str(error)))
             except Exception:
                 results.put((False, 'GitHub returned an unreadable response.'))

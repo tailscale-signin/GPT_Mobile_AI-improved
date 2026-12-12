@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +12,128 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTest {
+    @Test fun highlightHoldsAcrossSilentGapsAndChangesOnlyAtTheNextObservedWord() {
+        val caption = VoiceCaption("Say go now.", "AI reply", true)
+        val words = caption.wordRanges()
+        val timing = VoiceCaptionTiming("playback", 100, 200, 100, 24_000, 1, true)
+        var hold = VoiceCaptionHighlightHold()
+        hold = hold.observe(caption, words, null, timing.copy(presentedFrame = 99), true)
+        assertNull(hold.range)
+        hold = hold.observe(caption, words, 0..2, timing, true)
+        assertEquals(0..2, hold.range)
+        for (frame in listOf(200L, 300L, 499L)) {
+            hold = hold.observe(caption, words, null, timing.copy(presentedFrame = frame), true)
+            assertEquals(0..2, hold.range)
+        }
+        val next = timing.copy(wordStartFrame = 500, wordEndFrame = 700, presentedFrame = 500)
+        hold = hold.observe(caption, words, 4..5, next, true)
+        assertEquals(4..5, hold.range)
+        hold = hold.observe(caption, words, null, next.copy(playing = false), true)
+        assertEquals(4..5, hold.range)
+        assertNull(hold.observe(caption, words, null, null, false).range)
+    }
+
+    @Test fun aCoalescedShortWordCanHoldWithoutAnActiveAcousticRange() {
+        val caption = VoiceCaption("Say go.", "AI reply", true)
+        val words = caption.wordRanges()
+        val end = VoiceCaptionTiming("playback", 200, 200, 250, 24_000, 1, true, completedWordRange = 4..5)
+        assertNull(caption.playbackWord(null, words, end))
+        val hold = VoiceCaptionHighlightHold().observe(caption, words, null, end, true)
+        assertEquals(4..5, hold.range)
+        assertNull(hold.observe(caption, words, null, end.copy(playbackId = "new", completedWordRange = null), true).range)
+        assertNull(hold.observe(caption, words, null, end.copy(completedWordRange = null, retractsWord = true), true).range)
+        val revised = caption.copy(text = "Try again.")
+        assertNull(hold.observe(revised, revised.wordRanges(), null, end.copy(completedWordRange = null), true).range)
+    }
+
+    @Test fun pocketFallbackAdvancesAndRetractsWithoutErasingTheLastMeasuredWord() {
+        val caption = VoiceCaption("Say go now.", "AI reply", true)
+        val words = caption.wordRanges()
+        val measured = VoiceCaptionTiming(
+            "pocket",
+            100,
+            200,
+            150,
+            24_000,
+            1,
+            true,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
+            rawPresentedFrame = 150,
+            requireVerifiedWordTiming = true
+        )
+        var hold = VoiceCaptionHighlightHold().observe(caption, words, 0..2, measured, true)
+        val estimate = measured.copy(
+            wordStartFrame = 300,
+            wordEndFrame = 500,
+            presentedFrame = 350,
+            rawPresentedFrame = 299,
+            cueProvenance = VoiceWordCueProvenance.ESTIMATED,
+            estimatedFallback = true
+        )
+        assertEquals(0..2, hold.observe(caption, words, 4..5, estimate, true).range)
+        hold = hold.observe(caption, words, 4..5, estimate.copy(rawPresentedFrame = 350), true)
+        assertEquals(4..5, hold.range)
+        assertEquals(0..2, hold.verifiedRange)
+        val retraction = estimate.copy(
+            wordStartFrame = 350,
+            wordEndFrame = 350,
+            rawPresentedFrame = 350,
+            retractsWord = true
+        )
+        hold = hold.observe(caption, words, null, retraction, true)
+        assertEquals(0..2, hold.range)
+        assertEquals(0..2, hold.observe(caption, words, null, retraction, true).range)
+        assertNull(hold.observe(caption, words, null, retraction.copy(playbackId = "replay"), true).range)
+    }
+
+    @Test fun pocketNeverHighlightsUnverifiedEstimatesOrLosesTheLastMeasuredWord() {
+        val caption = VoiceCaption("Say go now.", "AI reply", true)
+        val words = caption.wordRanges()
+        val estimate = VoiceCaptionTiming(
+            "pocket",
+            100,
+            200,
+            150,
+            24_000,
+            1,
+            true,
+            cueProvenance = VoiceWordCueProvenance.ESTIMATED,
+            requireVerifiedWordTiming = true
+        )
+        for (packInstalled in listOf(false, true)) {
+            val hint = estimate.copy(acousticWordTimingSelected = packInstalled)
+            var hold = VoiceCaptionHighlightHold()
+            hold = hold.observe(caption, words, 4..5, hint, true)
+            assertNull(hold.range)
+            hold = hold.observe(caption, words, null, hint.copy(completedWordRange = 4..5), true)
+            assertNull(hold.range)
+            val measured = hint.copy(cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)
+            hold = hold.observe(caption, words, 0..2, measured, true)
+            assertEquals(0..2, hold.range)
+            hold = hold.observe(caption, words, 7..9, hint, true)
+            assertEquals(0..2, hold.range)
+            hold = hold.observe(caption, words, null, hint.copy(retractsWord = true), true)
+            assertEquals(0..2, hold.range)
+            hold = hold.observe(caption, words, null, hint.copy(completedWordRange = 7..9), true)
+            assertEquals(0..2, hold.range)
+            hold = hold.observe(caption, words, null, measured.copy(completedWordRange = 4..5), true)
+            assertEquals(4..5, hold.range)
+            assertNull(hold.observe(caption, words, 7..9, hint.copy(playbackId = "replay"), true).range)
+        }
+        // Native and non-Pocket estimated caption paths retain their existing behavior.
+        assertEquals(4..5, caption.playbackWord(4..5, words, estimate.copy(requireVerifiedWordTiming = false)))
+        assertEquals(4..5, caption.playbackWord(4..5, words, estimate.copy(cueProvenance = VoiceWordCueProvenance.NATIVE_DURATION)))
+    }
+
+    @Test fun untimedWordCallbacksKeepTheirLastVisualWordWhileSpeaking() {
+        val caption = VoiceCaption("One two.", "AI reply", true)
+        val words = caption.wordRanges()
+        val hold = VoiceCaptionHighlightHold().observe(caption, words, 0..2, null, true)
+        assertEquals(0..2, hold.observe(caption, words, null, null, true).range)
+        assertEquals(4..6, hold.observe(caption, words, 4..6, null, true).range)
+        assertNull(hold.observe(caption, words, null, null, false).range)
+    }
+
     @Test fun longRepliesDisplayTheBoundedSpeechAndKeepTheFullSourceAvailable() {
         val reply = "A complete phrase with punctuation. ".repeat(500) + "The important ending: 你好 👋"
         for (phase in listOf(VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING, VoicePhase.PAUSED)) {
@@ -72,6 +196,24 @@ class VoiceCaptionTest {
 
     @Test fun emptyRecognitionDoesNotResurfaceTheLastReply() {
         assertNull(VoiceCaption.from(VoiceState(phase = VoicePhase.LISTENING, reply = "An old answer")))
+    }
+
+    @Test fun playbackWordUsesTheWholePresentedIntervalAndClearsAtItsEnd() {
+        val caption = VoiceCaption("Say go go.", "AI reply", true)
+        val words = caption.wordRanges()
+        val cue = VoiceCaptionTiming("replay", 100, 200, 100, 24_000, 1, true, bufferedEndFrame = 2_000)
+        for (frame in listOf(99L, 100L, 101L, 199L, 200L, 201L)) {
+            val expected = (4..5).takeIf { frame in 100L..199L }
+            assertEquals(expected, caption.playbackWord(4..5, words, cue.copy(presentedFrame = frame)))
+        }
+        assertEquals(4..5, caption.playbackWord(4..5, words, cue.copy(playing = false)))
+        assertEquals(7..8, caption.playbackWord(7..8, words, cue.copy(wordStartFrame = 200, wordEndFrame = 220, presentedFrame = 200)))
+        assertNull(caption.playbackWord(0..8, words, cue.copy(cueProvenance = VoiceWordCueProvenance.SYNTHESIS_SEGMENT)))
+        val estimated = cue.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED, acousticWordTimingSelected = true)
+        assertEquals(7..8, caption.playbackWord(7..8, words, estimated))
+        assertEquals(4..5, caption.playbackWord(4..5, words, estimated.copy(cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)))
+        assertEquals(7..8, caption.playbackWord(7..8, words, estimated.copy(acousticWordTimingSelected = false)))
+        assertEquals(4..5, caption.playbackWord(4..5, words, null))
     }
 
     @Test fun highlightingRequiresAnObservedRangeInsideTheReply() {

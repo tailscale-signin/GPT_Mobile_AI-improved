@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -13,6 +14,62 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalContextPlannerTest {
+    @Test fun explicitConversationAnalysisKeepsEverySourceTurnUnderOptionalToolPressure() {
+        val history = (1..5).map { turn("Source turn $it " + "evidence ".repeat(80)) }
+        val tools = (1..12).map { AgentToolDefinition("tool$it", "Optional capability ".repeat(100), buildJsonObject {}) }
+        val plan = LocalContextPlanner.plan(history, "Analyze this conversation and describe available tools", "Instructions", tools, 8192, 1024)
+        assertEquals(history, plan.priorTurns)
+        assertEquals(0, plan.omittedTurns)
+        assertTrue(plan.tools.size < tools.size)
+        assertTrue(plan.estimatedPromptTokens + LocalContextPlanner.preflightSafetyReserve(plan.estimatedPromptTokens) + plan.outputReserveTokens + plan.toolResultBytes / 2 < 8192)
+    }
+
+    @Test fun oversizedConversationAnalysisRejectsWithoutSubstitutingRecentTurns() {
+        val history = listOf(turn("Required older evidence ".repeat(700)), turn("Recent response"))
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            LocalContextPlanner.plan(history, "Review the entire conversation", "", emptyList(), 1024, 128)
+        }
+        assertTrue(error.message.orEmpty().contains("LOCAL_CONTEXT_EXHAUSTED"))
+        val ordinary = LocalContextPlanner.plan(history, "Write a short greeting", "", emptyList(), 1024, 128)
+        assertTrue(ordinary.omittedTurns > 0)
+    }
+
+    @Test fun previousResponseAnalysisProtectsOnlyTheNamedTurn() {
+        val recent = turn("Relevant previous reply " + "source ".repeat(30))
+        val history = listOf(turn("Unrelated older material ".repeat(1000)), recent)
+        val plan = LocalContextPlanner.plan(history, "Summarize the previous response", "", emptyList(), 1024, 128)
+        assertEquals(listOf(recent), plan.priorTurns)
+        assertEquals(1, plan.omittedTurns)
+    }
+
+    @Test fun requiredGithubSchemaDocumentationCanYieldToAUsefulReplyWithoutDroppingItsContract() {
+        val tool = AgentToolDefinition(
+            "github_context",
+            "Read the authorized repository; no mutation permission is implied.",
+            buildJsonObject {
+                put("type", "object")
+                put("description", "Optional documentation ".repeat(500))
+                put("properties", buildJsonObject { put("description", buildJsonObject { put("type", "string") }) })
+                put("additionalProperties", false)
+            }
+        )
+        val plan = LocalContextPlanner.plan(
+            emptyList(),
+            "Inspect issue 2836 on owner/repo at sha:abc. Keep receipt-1 as evidence.",
+            "Respect accepted read-only authority.",
+            listOf(tool),
+            5632,
+            1310,
+            githubMode = true
+        )
+        assertEquals(listOf(tool.name), plan.tools.map { it.name })
+        assertEquals(tool.description, plan.tools.single().description)
+        assertEquals(ToolSchemaDocumentation.compact(tool.inputSchema), plan.tools.single().inputSchema)
+        assertTrue(plan.outputReserveTokens >= 512)
+        assertTrue(plan.toolResultBytes >= 512)
+        assertTrue(plan.estimatedPromptTokens + RequestAdmission.estimateSafety(plan.estimatedPromptTokens) + plan.outputReserveTokens + plan.toolResultBytes / 2 < 5632)
+    }
+
     @Test fun localContextPlanningReservesPhysicalAdmissionUncertaintyBeforeHistory() {
         assertEquals(256, LocalContextPlanner.preflightSafetyReserve(1024))
         assertEquals(1024, LocalContextPlanner.preflightSafetyReserve(4096))

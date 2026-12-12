@@ -1,0 +1,1198 @@
+import copy
+import hashlib
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import qualify_benchmark_exports as qualification
+
+
+class BenchmarkExportQualificationTest(unittest.TestCase):
+    sha = "a" * 40
+    apk = "b" * 64
+
+    def report(self, mode, policy, run_id):
+        fixtures = []
+        if mode == "STANDARD":
+            fixtures.extend({"id": "q" + str(i), "category": "reasoning", "fixtureSetVersion": 5,
+                             "intelligenceQuestions": [{"id": f"q{i}-{j}"} for j in range(8)]} for i in range(6))
+            for key in ("release-gate", "security-review", "pagination", "copilot-handshake", "unknown-dispatch",
+                        "agent-merge", "copilot-default-off"):
+                fixtures.append({"id": "github-engineering-v1:" + key, "category": "tools", "workload": "github_engineering_fixture_v1"})
+            fixtures.extend({"id": "tool" + str(i), "category": "tools"} for i in range(9))
+            fixtures.extend([{"id": "basic1", "category": "text"}, {"id": "basic2", "category": "text"},
+                             {"id": "warm", "category": "speed", "warmup": True}, {"id": "speed", "category": "speed"}])
+        else:
+            fixtures.extend({"id": f"q{i}", "category": "reasoning", "fixtureSetVersion": 5,
+                             "intelligenceQuestions": [{"id": f"q{i}"}]} for i in range(48))
+            fixtures.extend({"id": f"basic{i}", "category": "text"} for i in range(14))
+        for fixture in fixtures:
+            fixture.setdefault("workload", "synthetic")
+            fixture["validatorVersion"] = "benchmark-validator-v5"
+            fixture["contentHash"] = hashlib.sha256(fixture["id"].encode()).hexdigest()
+        samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
+                    "workload": f["workload"], "validatorVersion": f["validatorVersion"],
+                    "fixtureContentHash": f["contentHash"],
+                    "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]],
+                    "requestDispatched": True, "terminalReceived": True, "dispositionOnly": False,
+                    "rounds": [{"reportedModelIds": ["test-model"]}],
+                    "settingsReceipt": {"observed": {"fields": {"servingProvider": "test-route"}}}} for f in fixtures]
+        for sample, fixture in zip(samples, fixtures):
+            if "intelligenceQuestions" in fixture:
+                sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
+                    "answerObservations": {q["id"]: {"semanticValueMatch": True, "reason": None} for q in fixture["intelligenceQuestions"]}}
+            if fixture["category"] == "tools":
+                sample["toolAssessment"] = dict(firstPassWorkflowCompleted=True, workflowCompleted=True,
+                                                attemptedCalls=1, successfulCalls=1)
+            if fixture["workload"] == "github_engineering_fixture_v1":
+                sample["evidenceScope"] = "OFFLINE_ENGINEERING_SIMULATION"
+                sample["validation"] = dict(factualCorrect=True, formatCompliant=True, protocolCompliant=True)
+                sample["fixtureCallReceipts"] = [dict(
+                    callIdHash="call", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
+                    dispatched=True, schemaValid=True, relevantProgress=True,
+                )]
+        samples[-1].update(timingEligible=True, firstTextMs=10, lastTextMs=100, chunks=3,
+                           referenceDecodeTokens=140, referenceTokens=150)
+        run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
+                   profileUid="p", suiteVersion=17, finished=True, local=False, caseManifest=fixtures, samples=samples,
+                   setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64,
+                   matchedProfileKey="d" * 64, fixtureRotationSeed=5)
+        run["readiness"] = dict(startedAt=1, finishedAt=2, executionPolicy=policy,
+                                requiredCheckIds=["initialization"],
+                                checks=[dict(id="initialization", status="PASSED")],
+                                probes=[dict(id="readiness-text", state="TERMINAL", passed=True,
+                                             sample=dict(testId="readiness-text", outcome="PASSED",
+                                                         attemptId=run_id + "-readiness",
+                                                         physicalRequestIds=[run_id + "-readiness"],
+                                                         requestDispatched=True, terminalReceived=True))])
+        if mode == "STANDARD":
+            readiness = run["readiness"]
+            for key, probe_id in (("tools", "readiness-tools"),
+                                  ("workload:engineering-chain", "readiness-engineering-chain"),
+                                  ("workload:visible-answer", "readiness-visible-answer-0")):
+                sample = dict(testId=probe_id, outcome="PASSED",
+                              attemptId=run_id + probe_id, physicalRequestIds=[run_id + probe_id],
+                              requestDispatched=True, terminalReceived=True)
+                readiness["requiredCheckIds"].append(key)
+                readiness["checks"].append(dict(id=key, status="PASSED", sample=sample))
+                readiness["probes"].append(dict(id=probe_id, state="TERMINAL", passed=True, sample=sample))
+        targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
+                       evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
+        for name, limit in qualification.TARGETS.items():
+            count = {"firstPassTools": 16, "engineeringStrict": 7, "engineeringDelivered": 7, "relevantSuccessfulCalls": 7}.get(name, 1)
+            targets[name] = dict(minimumPercent=limit, count=count, plannedOrObserved=count, met=True)
+        targets["strictSuccess"] = dict(minimumPercent=98 if mode == "DIAGNOSTIC" else 95, count=62 if mode == "DIAGNOSTIC" else 25,
+                                        plannedOrObserved=62 if mode == "DIAGNOSTIC" else 25, met=True)
+        return dict(format="gptmobile.benchmarks.v3", runs=[run], perRunMetrics=[dict(runId=run_id, acceptanceTargets=targets)])
+
+    def setUp(self):
+        self.three = [self.report("DIAGNOSTIC", qualification.NATIVE, "d"), self.report("STANDARD", qualification.NATIVE, "n"),
+                      self.report("STANDARD", qualification.ASSISTED, "i")]
+
+    def qualify(self, exports):
+        return qualification.qualify(exports, self.sha, self.apk, "p")
+
+    def test_deduplicates_and_qualifies_only_matched_evidence(self):
+        result = self.qualify(self.three + self.three)
+        self.assertEqual(("MET", 3), (result["benchmarkTargetStatus"], result["uniqueRuns"]))
+        self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
+        self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
+        baseline = self.qualify(self.three)
+        self.assertEqual("MET", baseline["benchmarkTargetStatus"])
+        self.assertEqual("retained-stream-measurement-v2", baseline["speedEvidencePolicy"])
+        for field, value in (
+                ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
+                ("lastTextMs", 10), ("chunks", 1), ("referenceDecodeTokens", 0),
+                ("firstTextMs", True), ("referenceDecodeTokens", 151),
+                ("lastTextMs", 2**63), ("chunks", 2**31),
+                ("validation", {"gradePassed": False}), ("throughputExclusion", "excluded"),
+                ("terminalReceived", False), ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["samples"][-1][field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["qualifiedSpeed"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][-1]["lastTextMs"] += 1
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
+
+    def test_suite19_qualifies_its_explicit_fixture_without_regrading_legacy_runs(self):
+        current = copy.deepcopy(self.three)
+        for report in current:
+            run = report['runs'][0]
+            run['suiteVersion'] = 19
+            for fixture, sample in zip(run['caseManifest'], run['samples']):
+                fixture['validatorVersion'] = sample['validatorVersion'] = 'benchmark-validator-v6'
+                if 'fixtureSetVersion' in fixture:
+                    fixture['fixtureSetVersion'] = 6
+                    sample['intelligenceSemantics']['fixtureVersion'] = 6
+        result = qualification.qualify(self.three + current, self.sha, self.apk, 'p', suite_version=19)
+        self.assertEqual(('MET', 19, 3), (result['benchmarkTargetStatus'], result['suiteVersion'], result['uniqueRuns']))
+        self.assertEqual('MET', self.qualify(self.three)['benchmarkTargetStatus'])
+        self.assertEqual('INCOMPLETE', self.qualify(current)['benchmarkTargetStatus'])
+        with self.assertRaisesRegex(ValueError, 'supported grading cohort'):
+            qualification.qualify(current, self.sha, self.apk, 'p', suite_version=20)
+
+    def test_reliability_requires_independent_identical_rotations_and_validator_cohorts(self):
+        repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
+        repeat["runs"][0]["samples"][0]["outcome"] = "FAILED"
+        reports = self.three + [repeat, repeat]
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertEqual(["n", "repeat"], cohort["runIds"])
+        self.assertEqual((25, 24, ["q0"], 24 / 25),
+                         tuple(cohort[key] for key in ("caseCount", "alwaysPassedCount", "unstableCases", "strictRepeatPassRate")))
+        repeat["runs"][0]["fixtureRotationSeed"] += 1
+        self.assertEqual([], self.qualify(reports)["matchedRepeatReliability"])
+        repeat["runs"][0]["suiteVersion"] = 18
+        result = qualification.qualify(reports, self.sha, self.apk, "p", suite_version=18)
+        self.assertEqual(["repeat"], list(result["runs"]))
+        self.assertEqual([], result["matchedRepeatReliability"])
+
+    def test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence(self):
+        reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2"),
+                                self.report("STANDARD", qualification.NATIVE, "r3")]
+        for report, duration, wait in zip((reports[1], reports[3], reports[4]), (100, 300, 200), (0, 3, 2)):
+            samples = report["runs"][0]["samples"]
+            samples[0].update(endToEndDurationMs=duration, admissionWaitMs=wait)
+            samples[-1].update(endToEndDurationMs=duration * 10, admissionWaitMs=wait)
+        reports[2]["runs"][0]["samples"][0].update(endToEndDurationMs=99999, admissionWaitMs=999)
+        cohort, = self.qualify(reports + reports)["matchedRepeatReliability"]
+        self.assertEqual(["n", "r2", "r3"], cohort["runIds"])
+        timings = cohort["caseRepeatTimings"]
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=200, p95Ms=300),
+                         timings["q0"]["endToEndDurationMs"])
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=2, p95Ms=3),
+                         timings["q0"]["admissionWaitMs"])
+        self.assertEqual(2000, timings["speed"]["endToEndDurationMs"]["medianMs"])
+        two, = self.qualify(reports[:-1])["matchedRepeatReliability"]
+        self.assertEqual(200, two["caseRepeatTimings"]["q0"]["endToEndDurationMs"]["medianMs"])
+        self.assertIsNone(two["caseRepeatTimings"]["q0"]["endToEndDurationMs"]["p95Ms"])
+        for value in (None, True, -1):
+            reports[4]["runs"][0]["samples"][0]["admissionWaitMs"] = value
+            incomplete, = self.qualify(reports)["matchedRepeatReliability"]
+            self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                             incomplete["caseRepeatTimings"]["q0"]["admissionWaitMs"])
+        reports[4]["runs"][0]["samples"][0]["outcome"] = "FAILED"
+        reports[4]["runs"][0]["samples"][-1]["timingEligible"] = False
+        incomplete, = self.qualify(reports)["matchedRepeatReliability"]
+        for case in ("q0", "speed"):
+            self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                             incomplete["caseRepeatTimings"][case]["endToEndDurationMs"])
+
+    def test_invalid_repeat_cannot_disappear_from_its_cohort(self):
+        for defect in ("summary", "terminal", "replayed", "missing-subject"):
+            with self.subTest(defect=defect):
+                reports = copy.deepcopy(self.three) + [
+                    self.report("STANDARD", qualification.NATIVE, "r2"),
+                    self.report("STANDARD", qualification.NATIVE, "r3"),
+                    self.report("STANDARD", qualification.ASSISTED, "assisted-repeat"),
+                ]
+                for report in reports:
+                    report["runs"][0]["samples"][0]["endToEndDurationMs"] = 100
+                candidate = reports[4]["runs"][0]
+                sample = candidate["samples"][0]
+                if defect == "summary":
+                    reports[4]["perRunMetrics"][0]["acceptanceTargets"]["evidenceBound"] = False
+                elif defect == "terminal":
+                    sample["terminalReceived"] = False
+                elif defect == "replayed":
+                    sample["physicalRequestIds"] = reports[3]["runs"][0]["samples"][0]["physicalRequestIds"]
+                else:
+                    sample["settingsReceipt"]["observed"]["fields"] = {}
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                cohort, = result["matchedRepeatReliability"]
+                self.assertEqual(qualification.ASSISTED, cohort["policy"])
+                self.assertEqual(["assisted-repeat", "i"], cohort["runIds"])
+                blocked, = result["incompleteRepeatCohorts"]
+                self.assertEqual(["n", "r2", "r3"], blocked["runIds"])
+                self.assertEqual(qualification.NATIVE, blocked["policy"])
+                self.assertIn("r3", blocked["unboundSubjectRunIds"] + blocked["incompleteEvidenceRunIds"])
+
+    def test_all_unbound_repeats_report_exclusion_without_inferred_subject(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.ASSISTED, "assisted-repeat"),
+            self.report("STANDARD", qualification.NATIVE, "other"),
+        ]
+        for index in (1, 3, 5):
+            reports[index]["runs"][0]["samples"][0]["settingsReceipt"]["observed"]["fields"] = {}
+        reports[5]["runs"][0]["fixtureRotationSeed"] += 1
+        result = self.qualify(reports)
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        cohort, = result["matchedRepeatReliability"]
+        self.assertEqual(["assisted-repeat", "i"], cohort["runIds"])
+        self.assertEqual(qualification.ASSISTED, cohort["policy"])
+        blocked, = result["incompleteRepeatCohorts"]
+        self.assertEqual(dict(runIds=["n", "r2"], policy=qualification.NATIVE,
+                              unboundSubjectRunIds=["n", "r2"], incompleteEvidenceRunIds=[]), blocked)
+
+    def test_unbound_repeat_does_not_poison_different_fixture_rotation(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.NATIVE, "other"),
+        ]
+        other = reports[-1]["runs"][0]
+        other["fixtureRotationSeed"] += 1
+        other["samples"][0]["settingsReceipt"]["observed"]["fields"] = {}
+        result = self.qualify(reports)
+        cohort, = result["matchedRepeatReliability"]
+        self.assertEqual(["n", "r2"], cohort["runIds"])
+        self.assertEqual([], result["incompleteRepeatCohorts"])
+
+    def test_one_matched_pair_cannot_qualify_an_unpaired_standard_cohort(self):
+        for field, value in (("fixtureRotationSeed", 97), ("fixtureRotationSeed", None),
+                             ("matchedProfileKey", "e" * 64), ("matchedProfileKey", None),
+                             ("fixtureManifestHash", "f" * 64)):
+            with self.subTest(field=field, value=value):
+                extra = self.report("STANDARD", qualification.NATIVE, "extra")
+                extra["runs"][0][field] = value
+                result = self.qualify(self.three + [extra])
+                self.assertTrue(result["hasMatchedStandardModes"])
+                self.assertFalse(result["allStandardModesMatched"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_independent_repeats_and_separately_matched_cohorts_remain_eligible(self):
+        repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
+        self.assertEqual("MET", self.qualify(self.three + [repeat])["benchmarkTargetStatus"])
+        extra = [self.report("STANDARD", policy, suffix) for policy, suffix in
+                 ((qualification.NATIVE, "extra-native"), (qualification.ASSISTED, "extra-assisted"))]
+        for report in extra:
+            report["runs"][0]["fixtureRotationSeed"] = 97
+        result = self.qualify(self.three + extra)
+        self.assertTrue(result["allStandardModesMatched"])
+        self.assertEqual("MET", result["benchmarkTargetStatus"])
+
+    def test_unpaired_cohort_does_not_hide_a_measured_target_failure(self):
+        extra = self.report("STANDARD", qualification.ASSISTED, "extra")
+        extra["runs"][0]["fixtureRotationSeed"] = 97
+        extra["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = extra["perRunMetrics"][0]["acceptanceTargets"]
+        targets["visibleBudgetFailures"] = 1
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        result = self.qualify(self.three + [extra])
+        self.assertFalse(result["allStandardModesMatched"])
+        self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
+    def test_matched_modes_require_actual_ordered_manifest_not_just_declared_hash(self):
+        for change in ("order", "validator", "question", "tool_order"):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(self.three)
+                run = changed[2]["runs"][0]
+                manifest = run["caseManifest"]
+                if change == "order":
+                    manifest[0], manifest[1] = manifest[1], manifest[0]
+                elif change == "validator":
+                    manifest[0]["validatorVersion"] = "other"
+                    run["samples"][0]["validatorVersion"] = "other"
+                elif change == "question":
+                    manifest[0]["intelligenceQuestions"][0]["description"] = "different"
+                else:
+                    manifest[6]["toolOrder"] = ["different"]
+                result = self.qualify(changed)
+                self.assertFalse(result["hasMatchedStandardModes"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        reordered = copy.deepcopy(self.three)
+        manifest = reordered[2]["runs"][0]["caseManifest"]
+        manifest[0] = dict(reversed(list(manifest[0].items())))
+        self.assertEqual("MET", self.qualify(reordered)["benchmarkTargetStatus"])
+
+    def test_single_profile_requires_same_observed_serving_subject(self):
+        for field in ("route", "model", "unknown", "diagnostic"):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(self.three)
+                run = changed[0 if field == "diagnostic" else 2]["runs"][0]
+                for sample in run["samples"]:
+                    if field in ("route", "diagnostic"):
+                        sample["settingsReceipt"]["observed"]["fields"]["servingProvider"] = "other-route"
+                    elif field == "model":
+                        sample["rounds"][0]["reportedModelIds"] = ["other-model"]
+                    else:
+                        sample.pop("settingsReceipt")
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+                self.assertEqual(field == "diagnostic", result["hasMatchedStandardModes"])
+        self.assertTrue(self.qualify(self.three)["hasConsistentObservedSubject"])
+
+    def test_single_profile_rejects_malformed_observed_subject(self):
+        for field, value in (("reportedModelIds", [" "]), ("reportedModelIds", [123]),
+                             ("reportedModelIds", "m"), ("reportedModelIds", [True]),
+                             ("servingProvider", " "), ("servingProvider", 123),
+                             ("servingProvider", True), ("servingProvider", []), ("servingProvider", {})):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    if field == "reportedModelIds":
+                        sample["rounds"][0][field] = value
+                    else:
+                        sample["settingsReceipt"]["observed"]["fields"][field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_single_local_profile_rejects_malformed_observed_subject(self):
+        reports = self.matrix_exports()[3:]
+        for field, value in (("artifactDigest", True), ("artifactDigest", " "),
+                             ("runtimeRevision", " "), ("runtimeRevision", 1),
+                             ("actualBackend", " "), ("actualBackend", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(reports)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    sample["runtimeExecutions"][0]["engineLoad"][field] = value
+                result = qualification.qualify(changed, self.sha, self.apk, "local")
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+        self.assertEqual("MET", qualification.qualify(reports, self.sha, self.apk, "local")["benchmarkTargetStatus"])
+
+    def test_single_profile_rejects_conflicting_completed_subject(self):
+        changed = copy.deepcopy(self.three[1])
+        for sample in changed["runs"][0]["samples"]:
+            sample["settingsReceipt"]["observed"]["fields"]["servingProvider"] = "other-route"
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed])
+
+    def test_single_local_profile_requires_same_observed_runtime(self):
+        reports = self.matrix_exports()[3:]
+        def qualify(items):
+            return qualification.qualify(items, self.sha, self.apk, "local")
+        self.assertEqual("MET", qualify(reports)["benchmarkTargetStatus"])
+        for field, value in (("runtimeRevision", "other-build"), ("actualBackend", "gpu"),
+                             ("artifactDigest", "f" * 64)):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(reports)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    sample["runtimeExecutions"][0]["engineLoad"][field] = value
+                result = qualify(changed)
+                self.assertFalse(result["hasMatchedStandardModes"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_completed_export_cannot_change_per_case_semantic_observations(self):
+        changed = copy.deepcopy(self.three[1])
+        sample = changed["runs"][0]["samples"][0]
+        answer = next(iter(sample["intelligenceSemantics"]["answerObservations"].values()))
+        answer["semanticValueMatch"] = False
+        # The unchanged aggregate thresholds do not disclose this changed observation.
+        self.assertEqual("MET", self.qualify([self.three[0], changed, self.three[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
+
+    def test_completed_export_cannot_reassign_call_relevance_at_equal_totals(self):
+        reports = copy.deepcopy(self.three)
+        report = reports[1]
+        samples = [s for s in report["runs"][0]["samples"]
+                   if s["workload"] == "github_engineering_fixture_v1"]
+        samples[0]["fixtureCallReceipts"][0]["relevantProgress"] = False
+        report["perRunMetrics"][0]["acceptanceTargets"]["relevantSuccessfulCalls"].update(count=6, met=False)
+        changed = copy.deepcopy(report)
+        calls = [s["fixtureCallReceipts"][0] for s in changed["runs"][0]["samples"]
+                 if s["workload"] == "github_engineering_fixture_v1"]
+        calls[0]["relevantProgress"], calls[1]["relevantProgress"] = True, False
+        self.assertEqual("MISSED", self.qualify(reports)["benchmarkTargetStatus"])
+        self.assertEqual("MISSED", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
+    def test_completed_export_ignores_unrelated_storage_metadata(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][0]["storageReference"] = "different-local-reference"
+        self.assertEqual("MET", self.qualify(self.three + [changed])["benchmarkTargetStatus"])
+
+    def test_duplicate_completed_export_cannot_change_manifest(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["caseManifest"][0]["description"] = "changed"
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed])
+
+    def test_matrix_requires_actual_manifest_across_profiles(self):
+        reports = self.matrix_exports()
+        for report in reports[-2:]:
+            report["runs"][0]["caseManifest"][0]["description"] = "different"
+        result = qualification.qualify_matrix(reports, self.sha, self.apk, ["remote", "local"])
+        self.assertTrue(all(row["hasMatchedStandardModes"] for row in result["profiles"].values()))
+        self.assertFalse(result["hasSharedMatchedFixtures"])
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_bad_identity_inconsistent_grades_and_unknown_receipts(self):
+        self.assertEqual("INCOMPLETE", self.qualify(self.three[:1])["benchmarkTargetStatus"])
+        for key, value in (("appCommit", "0" * 40), ("installedApkSetSha256", "0" * 64)):
+            changed = copy.deepcopy(self.three)
+            changed[2]["runs"][0][key] = value
+            self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three)
+        changed[2]["runs"][0]["samples"][0]["intelligenceSemantics"] = {}
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed[2]])
+        changed = copy.deepcopy(self.three)
+        changed[2]["runs"][0]["samples"][-1]["physicalRequestIds"] = ["nspeed"]
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+
+    def test_actual_failed_generation_stays_failed(self):
+        report = self.three[-1]
+        report["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = report["perRunMetrics"][0]["acceptanceTargets"]
+        targets.update(visibleBudgetFailures=1)
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_stale_acceptance_summary_cannot_replace_readiness_or_terminal_evidence(self):
+        for field, value in (("readiness", None), ("readiness", {}), ("readiness", {"ready": False}),
+                             ("terminalReceived", None), ("terminalReceived", False), ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                run = changed[1]["runs"][0]
+                if field == "readiness":
+                    run[field] = value
+                else:
+                    run["samples"][0][field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_full_readiness_is_recomputed_from_serialized_checks_and_probe_receipts(self):
+        # Computed Kotlin properties need not be present in a serialized receipt.
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, value in (
+            ("ready", False), ("finishedAt", None), ("requiredCheckIds", []),
+            ("checks", []), ("checks", [dict(id="initialization", status="FAILED")]),
+            ("checks", [dict(id="initialization", status="PASSED")] * 2),
+            ("probes", []), ("reuse", {}), ("executionPolicy", "other"),
+            ("policy", "benchmark-readiness-quick-retest-v1"),
+        ):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"][field] = value
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        for field, value in (("state", "RUNNING"), ("passed", False), ("sample", None)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"]["probes"][0][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        for field, value in (("outcome", "FAILED"), ("terminalReceived", False),
+                             ("requestDispatched", False), ("answerTruncated", True),
+                             ("attemptId", None), ("physicalRequestIds", [])):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"]["probes"][0]["sample"][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        reports[1]["runs"][0]["readiness"] = {"ready": True}
+        self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_manifest_required_checks_cannot_be_omitted_from_receipt(self):
+        for key, probe_id in (("initialization", "readiness-text"),
+                              ("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain"),
+                              ("workload:visible-answer", "readiness-visible-answer-0")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(self.three)
+                readiness = reports[1]["runs"][0]["readiness"]
+                readiness["requiredCheckIds"].remove(key)
+                readiness["checks"] = [c for c in readiness["checks"] if c["id"] != key]
+                readiness["probes"] = [p for p in readiness["probes"] if p["id"] != probe_id]
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        run = copy.deepcopy(self.three[0]["runs"][0])
+        schema = '{"type":"object","description":"é"}'
+        run["caseManifest"][0]["responseSchemaJson"] = schema
+        key = "json:" + hashlib.sha256(schema.encode("utf-8")).hexdigest()
+        self.assertEqual({key}, qualification.manifest_readiness_checks(run))
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+        run["readiness"]["policy"] = "benchmark-readiness-scoped-v1"
+        self.assertEqual({key, "initialization"}, qualification.manifest_readiness_checks(run))
+        run["caseManifest"][0]["responseSchemaJson"] = True
+        self.assertIsNone(qualification.manifest_readiness_checks(run))
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+
+    def test_required_workload_readiness_cannot_borrow_an_unrelated_probe(self):
+        for key, probe_id in (("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain"),
+                              ("workload:visible-answer", "readiness-visible-answer-0")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                readiness = run["readiness"]
+                readiness["probes"] = [p for p in readiness["probes"] if p["id"] != probe_id]
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                probe = copy.deepcopy(readiness["probes"][0])
+                probe["id"] = probe_id
+                probe["sample"].update(testId=probe_id, attemptId=probe_id + "-attempt",
+                                       physicalRequestIds=[probe_id + "-physical"])
+                readiness["probes"].append(probe)
+                check = next(c for c in readiness["checks"] if c["id"] == key)
+                check["sample"] = copy.deepcopy(probe["sample"])
+                self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+                probe["passed"] = False
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_single_workload_readiness_binds_the_unique_terminal_probe(self):
+        for key, probe_id in (("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain")):
+            for defect in ("missing-sample", "unrelated-sample", "stale-attempt",
+                           "duplicate-pass", "duplicate-failure"):
+                with self.subTest(key=key, defect=defect):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    readiness = run["readiness"]
+                    check = next(c for c in readiness["checks"] if c["id"] == key)
+                    probe = next(p for p in readiness["probes"] if p["id"] == probe_id)
+                    self.assertTrue(qualification.readiness_terminal_evidence(run))
+                    if defect == "missing-sample":
+                        check.pop("sample")
+                    elif defect == "unrelated-sample":
+                        check["sample"] = copy.deepcopy(readiness["probes"][0]["sample"])
+                    elif defect == "stale-attempt":
+                        check["sample"] = dict(probe["sample"], attemptId="stale-attempt")
+                    else:
+                        duplicate = copy.deepcopy(probe)
+                        duplicate["sample"].update(attemptId="new-attempt",
+                                                   physicalRequestIds=["new-physical"])
+                        if defect == "duplicate-failure":
+                            duplicate["passed"] = False
+                            duplicate["sample"]["outcome"] = "FAILED"
+                        readiness["probes"].append(duplicate)
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+
+    def test_visible_readiness_requires_final_contiguous_terminal_stage(self):
+        for indices, failed, running, bound, expected in (
+            ([0], set(), set(), -1, True),
+            ([0, 1], {0}, set(), -1, True),
+            ([0, 1], set(), set(), -1, True),
+            ([0, 1], {1}, set(), -1, False),
+            ([0, 1], {1}, {1}, -1, False),
+            ([0, 2], set(), set(), -1, False),
+            ([1], set(), set(), -1, False),
+            ([0, 0], set(), set(), -1, False),
+            ([0, 1, 2, 3, 4], set(), set(), -1, False),
+            ([0, 1], set(), set(), 0, False),
+            ([0], set(), set(), None, False),
+            ([0], {0}, set(), -1, False),
+        ):
+            with self.subTest(indices=indices, failed=failed, running=running, bound=bound):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                readiness = run["readiness"]
+                key = "workload:visible-answer"
+                check = next(c for c in readiness["checks"] if c["id"] == key)
+                check.pop("sample")
+                readiness["probes"] = [p for p in readiness["probes"] if not p["id"].startswith("readiness-visible-answer-")]
+                stages = []
+                for ordinal, index in enumerate(indices):
+                    probe = copy.deepcopy(readiness["probes"][0])
+                    probe_id = f"readiness-visible-answer-{index}"
+                    probe.update(id=probe_id, passed=index not in failed,
+                                 state="RUNNING" if index in running else "TERMINAL")
+                    probe["sample"].update(testId=probe_id,
+                                           attemptId=f"visible-attempt-{ordinal}",
+                                           physicalRequestIds=[f"visible-physical-{ordinal}"],
+                                           outcome="FAILED" if index in failed else "PASSED")
+                    stages.append(probe)
+                readiness["probes"].extend(stages)
+                if bound is not None:
+                    check["sample"] = copy.deepcopy(stages[bound]["sample"])
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+                self.assertEqual("MET" if expected else "INCOMPLETE",
+                                 self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_failed_visible_calibration_requires_owned_terminal_execution(self):
+        for changes, expected in (
+            ({}, True),
+            (None, False),
+            ({"testId": "other"}, False),
+            ({"requestDispatched": False}, False),
+            ({"terminalReceived": False}, False),
+            ({"requestAdmitted": False}, False),
+            ({"dispositionOnly": True}, False),
+            ({"attemptId": None}, False),
+            ({"physicalRequestIds": []}, False),
+            ({"outcome": "PASSED"}, False),
+            ({"outcome": "CANCELED"}, False),
+            ({"outcome": "PARTIAL"}, True),
+            ({"outcome": "ERROR"}, True),
+        ):
+            with self.subTest(changes=changes):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                receipt = run["readiness"]
+                final = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                earlier = copy.deepcopy(final)
+                earlier["passed"] = False
+                earlier["sample"].update(outcome="FAILED", attemptId="failed-stage-attempt",
+                                         physicalRequestIds=["failed-stage-physical"])
+                final["id"] = "readiness-visible-answer-1"
+                final["sample"]["testId"] = final["id"]
+                next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(final["sample"])
+                receipt["probes"].insert(receipt["probes"].index(final), earlier)
+                if changes is None:
+                    earlier.pop("sample")
+                else:
+                    earlier["sample"].update(changes)
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
+    def test_declared_remote_visible_budget_rejects_conflicting_final_evidence(self):
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        readiness = run["readiness"]
+        policy = "benchmark-visible-answer-v2"
+        run["outputBudgetPolicy"] = readiness["outputBudgetPolicy"] = policy
+        readiness["outputBudgets"] = {"speed": dict(
+            policy=policy, category="speed", outputTokens=2640,
+            visibleAnswerReserveTokens=880, reasoningReserveTokens=1760, ceilingTokens=4096)}
+        probe = next(p for p in readiness["probes"] if p["id"] == "readiness-visible-answer-0")
+        check = next(c for c in readiness["checks"] if c["id"] == "workload:visible-answer")
+        probe["sample"].update(outputBudgetPolicy=policy, effectiveRequestOutputTokens=2640,
+                               outputTokens=2500, outputTokenConfidence="final_reported",
+                               reasoningTokens=1600, reasoningTokenConfidence="final_reported")
+        check["sample"] = copy.deepcopy(probe["sample"])
+        self.assertTrue(qualification.readiness_terminal_evidence(run))
+        for field, value in (("effectiveRequestOutputTokens", 4096), ("reasoningTokens", 1800),
+                             ("outputTokens", 3000), ("outputTokens", 1600),
+                             ("rounds", [dict(outputTokens=2499, outputTokenConfidence="final_reported")])):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(run)
+                receipt = changed["readiness"]
+                sample = next(p["sample"] for p in receipt["probes"] if p["id"] == probe["id"])
+                sample[field] = value
+                next(c for c in receipt["checks"] if c["id"] == check["id"])["sample"] = copy.deepcopy(sample)
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        for field, value in (("reasoningReserveTokens", True), ("ceilingTokens", 2000),
+                             ("sourceProbeId", "unrelated"), ("category", "tools")):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(run)
+                changed["readiness"]["outputBudgets"]["speed"][field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        changed = copy.deepcopy(run)
+        changed["readiness"].pop("outputBudgets")
+        self.assertFalse(qualification.readiness_terminal_evidence(changed))
+
+    def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
+        digest = "a" * 64
+        mode = "NATIVE_JSON_SAFE_V1"
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        run["local"] = False
+        readiness = run["readiness"]
+        readiness["requiredCheckIds"].append("json:" + digest)
+        readiness["checks"].append(dict(id="json:" + digest, status="PASSED"))
+        readiness["schemaModes"] = {digest: mode}
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+        for index in range(3):
+            probe_id = f"readiness-json-{digest[:12]}-{mode.lower()}-{index}"
+            probe = copy.deepcopy(readiness["probes"][0])
+            probe.update(id=probe_id, schemaDigest=digest, structuredOutputMode=mode)
+            probe["sample"].update(
+                testId=probe_id, attemptId=probe_id + "-attempt",
+                physicalRequestIds=[probe_id + "-physical"],
+                adapterRequestSettings=dict(
+                    responseSchemaDigest=digest, responseFormatMode="JSON_SCHEMA_STRICT",
+                    responseSchemaContract="CHAT_COMPLETIONS", responseFormatDigest="b" * 64))
+            readiness["probes"].append(probe)
+            self.assertEqual(index == 2, qualification.readiness_terminal_evidence(run))
+        for field, value in (("responseSchemaDigest", "c" * 64),
+                             ("responseFormatDigest", "c" * 64),
+                             ("responseFormatMode", "JSON_OBJECT"),
+                             ("responseSchemaContract", "OPENAI_RESPONSES")):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(run)
+                changed["readiness"]["probes"][-1]["sample"]["adapterRequestSettings"][field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        changed = copy.deepcopy(run)
+        changed["readiness"]["probes"][-1] = copy.deepcopy(changed["readiness"]["probes"][-2])
+        self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        run["local"] = True
+        for probe in readiness["probes"][-3:]:
+            probe["compatibilityKey"] = "loaded-configuration"
+        self.assertTrue(qualification.readiness_terminal_evidence(run))
+        readiness["probes"][-1]["compatibilityKey"] = "different-configuration"
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+
+    def test_terminal_flag_and_allocated_identity_cannot_replace_dispatch(self):
+        for field, value in (("requestDispatched", False), ("requestDispatched", None),
+                             ("requestAdmitted", False)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                sample = next(s for s in changed[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                checks = result["runs"]["n"]["checks"]
+                self.assertIsNone(checks["terminalEvidence"])
+                self.assertIsNone(checks["engineeringDelivered"])
+                self.assertIsNone(checks["visibleBudgetFailures"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_malformed_optional_dispatch_flags_cannot_qualify(self):
+        for field in ("requestAdmitted", "dispositionOnly"):
+            for value in (0, 1, "false", "true", [], {}, -1):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    sample = next(s for s in changed[1]["runs"][0]["samples"]
+                                  if s["workload"] == "github_engineering_fixture_v1")
+                    sample[field] = value
+                    self.assertFalse(qualification.terminal_dispatch_evidence(sample))
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    checks = result["runs"]["n"]["checks"]
+                    self.assertIsNone(checks["terminalEvidence"])
+                    self.assertIsNone(checks["engineeringDelivered"])
+                    self.assertIsNone(checks["visibleBudgetFailures"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_zero_budget_failures_requires_terminal_dispatch_for_entire_population(self):
+        for field, value in (("requestDispatched", False), ("terminalReceived", False),
+                             ("dispositionOnly", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                sample = next(s for s in changed[1]["runs"][0]["samples"] if s["warmup"])
+                sample.update(outcome="FAILED")
+                sample[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for fields in (
+                {"failure": {"code": "OTHER"}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"},
+                {"failure": {"code": None}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"},
+                {"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}, "failureCategory": "OTHER"},
+                {"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"}):
+            with self.subTest(fields=fields):
+                reports = copy.deepcopy(self.three)
+                report = reports[1]
+                sample = next(s for s in report["runs"][0]["samples"] if s["warmup"])
+                sample.update(fields)
+                sample["outcome"] = "FAILED"
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                report["perRunMetrics"][0]["acceptanceTargets"]["visibleBudgetFailures"] = 1
+                result = self.qualify(reports)
+                self.assertIs(result["runs"]["n"]["checks"]["visibleBudgetFailures"], False)
+                self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+        for fields in ({"answerTruncated": True}, {"answerTruncated": 0},
+                       {"failure": []}, {"failure": {"code": 1}}, {"failureCategory": 1},
+                       {"outcome": "SKIPPED"}):
+            with self.subTest(fields=fields):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
+                sample.update(fields)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
+        sample["answerTruncated"] = False
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_summary_cannot_replace_workload_or_validator_binding(self):
+        for field in ("workload", "validatorVersion"):
+            for owner in ("samples", "caseManifest"):
+                for value in (None, "", "unrelated", 5):
+                    with self.subTest(field=field, owner=owner, value=value):
+                        changed = copy.deepcopy(self.three)
+                        changed[1]["runs"][0][owner][0][field] = value
+                        result = self.qualify(changed)
+                        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                        self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_sample_requires_matching_fixture_content_identity(self):
+        for owner, field in (("caseManifest", "contentHash"), ("samples", "fixtureContentHash")):
+            for value in (None, "", " ", True, 123, "g" * 64, "a" * 63, "f" * 64):
+                with self.subTest(owner=owner, value=value):
+                    changed = copy.deepcopy(self.three)
+                    changed[1]["runs"][0][owner][0][field] = value
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+        changed = copy.deepcopy(self.three)
+        run = changed[1]["runs"][0]
+        run["caseManifest"][0].pop("contentHash")
+        run["samples"][0].pop("fixtureContentHash")
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_completed_export_cannot_change_sample_fixture_identity(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["samples"][0]["fixtureContentHash"] = "f" * 64
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [changed])
+
+    def test_engineering_targets_require_sample_evidence(self):
+        changes = (
+            ("engineeringDelivered", "validation", "factualCorrect", False),
+            ("engineeringDelivered", "toolAssessment", "workflowCompleted", False),
+            ("firstPassTools", "toolAssessment", "firstPassWorkflowCompleted", False),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "relevantProgress", False),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "ordinal", 2),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "schemaValid", None),
+        )
+        for target, group, field, value in changes:
+            with self.subTest(target=target, field=field):
+                changed = copy.deepcopy(self.three)
+                sample = next(sample for sample in changed[1]["runs"][0]["samples"]
+                              if sample["workload"] == "github_engineering_fixture_v1")
+                receipt = sample[group][0] if group == "fixtureCallReceipts" else sample[group]
+                receipt[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"][target])
+
+    def test_first_pass_requires_consistent_terminal_workflow_evidence(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for group, field, value in (
+                ("toolAssessment", "workflowCompleted", False),
+                ("toolAssessment", "workflowCompleted", None),
+                ("toolAssessment", "workflowCompleted", 1),
+                ("toolAssessment", "firstPassWorkflowCompleted", 1),
+                (None, "requestDispatched", False),
+                (None, "requestAdmitted", False),
+                (None, "terminalReceived", False),
+                (None, "dispositionOnly", True),
+                (None, "outcome", "SKIPPED")):
+            with self.subTest(group=group, field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+                (sample[group] if group else sample)[field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["firstPassTools"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        for completed in (True, False):
+            reports = copy.deepcopy(self.three)
+            sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+            sample["toolAssessment"].update(firstPassWorkflowCompleted=False, workflowCompleted=completed)
+            reports[1]["perRunMetrics"][0]["acceptanceTargets"]["firstPassTools"].update(count=15, met=False)
+            result = self.qualify(reports)
+            self.assertIs(result["runs"]["n"]["checks"]["firstPassTools"], False)
+            self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
+    def test_observed_non_progress_can_miss_the_call_relevance_target(self):
+        report = self.three[1]
+        sample = next(sample for sample in report["runs"][0]["samples"]
+                      if sample["workload"] == "github_engineering_fixture_v1")
+        call = sample["fixtureCallReceipts"][0]
+        sample["fixtureCallReceipts"].append(dict(call, callIdHash="distractor", ordinal=2, relevantProgress=False))
+        sample["toolAssessment"].update(attemptedCalls=2, successfulCalls=2)
+        report["perRunMetrics"][0]["acceptanceTargets"]["relevantSuccessfulCalls"].update(
+            count=7, plannedOrObserved=8, met=False
+        )
+        self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_dispatched_failures_and_readiness_require_execution_ownership(self):
+        for case in ("diagnostic", "warmup", "readiness"):
+            for field, value in (("attemptId", None), ("physicalRequestIds", []),
+                                 ("physicalRequestIds", [" "])):
+                with self.subTest(case=case, field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    if case == "diagnostic":
+                        report = reports[0]
+                        sample = report["runs"][0]["samples"][-1]
+                        report["perRunMetrics"][0]["acceptanceTargets"]["strictSuccess"].update(count=61, met=True)
+                    elif case == "warmup":
+                        report = reports[1]
+                        sample = next(s for s in report["runs"][0]["samples"] if s["warmup"])
+                    else:
+                        report = reports[1]
+                        sample = dict(attemptId="probe-attempt", physicalRequestIds=["probe-physical"],
+                                      requestDispatched=True, terminalReceived=True)
+                        report["runs"][0]["readiness"]["probes"].append(
+                            dict(id="failed-probe", state="TERMINAL", passed=False, sample=sample))
+                    sample["outcome"] = "FAILED"
+                    self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+                    sample[field] = value
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"][report["runs"][0]["id"]]["checks"]["independentExecution"])
+
+    def test_completed_export_cannot_redistribute_timing_or_change_probe_outcome(self):
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        for index, sample in enumerate(run["samples"]):
+            sample.update(endToEndDurationMs=100 + index, admissionWaitMs=index)
+        self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
+        for field in ("endToEndDurationMs", "admissionWaitMs"):
+            changed = copy.deepcopy(reports[1])
+            first, second = changed["runs"][0]["samples"][:2]
+            first[field], second[field] = second[field], first[field]
+            self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+            with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                self.qualify(reports + [changed])
+        changed = copy.deepcopy(reports[1])
+        changed["runs"][0]["readiness"]["probes"][0]["sample"]["outcome"] = "FAILED"
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
+    def test_completed_export_binds_readiness_qualification_inputs(self):
+        reports = copy.deepcopy(self.three)
+        changed = copy.deepcopy(reports[1])
+        run = changed["runs"][0]
+        run["readiness"]["startedAt"] = 0
+        # Both snapshots qualify in isolation; their readiness evidence differs.
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        for history in (reports + [changed], [changed] + reports):
+            with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                self.qualify(history)
+
+        run = reports[1]["runs"][0]
+        original = qualification.observed_qualification_digest(run)
+        for path, value in (
+                (("requiredCheckIds",), ["other"]),
+                (("checks", 0, "status"), "FAILED"),
+                (("probes", 0, "passed"), False),
+                (("probes", 0, "schemaDigest"), "c" * 64),
+                (("probes", 0, "compatibilityKey"), "changed-load"),
+                (("probes", 0, "sample", "answerTruncated"), True),
+                (("probes", 0, "sample", "adapterRequestSettings"), {"responseFormatDigest": "b" * 64})):
+            with self.subTest(path=path):
+                different = copy.deepcopy(run)
+                target = different["readiness"]
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(different))
+        same = copy.deepcopy(run)
+        same["readiness"]["probes"][0]["sample"]["storageRef"] = "export-local-reference"
+        self.assertEqual(original, qualification.observed_qualification_digest(same))
+
+    def test_completed_export_binds_budget_and_usage_evidence(self):
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        readiness = run["readiness"]
+        policy = "benchmark-visible-answer-v2"
+        run["outputBudgetPolicy"] = readiness["outputBudgetPolicy"] = policy
+        readiness["workloadQualificationPolicy"] = "benchmark-workload-readiness-v5"
+        readiness["outputBudgets"] = {"speed": dict(
+            policy=policy, category="speed", outputTokens=2640,
+            visibleAnswerReserveTokens=880, reasoningReserveTokens=1760,
+            ceilingTokens=4096, binding="route-A")}
+        probe = next(p for p in readiness["probes"] if p["id"] == "readiness-visible-answer-0")
+        check = next(c for c in readiness["checks"] if c["id"] == "workload:visible-answer")
+        probe["sample"].update(
+            outputBudgetPolicy=policy, requestedOutputTokens=2640,
+            effectiveRequestOutputTokens=2640, outputTokens=2500,
+            outputTokenConfidence="final_reported", reasoningTokens=1600,
+            reasoningTokenConfidence="final_reported",
+            rounds=[dict(outputTokens=2500, outputTokenConfidence="final_reported",
+                         reasoningTokens=1600, reasoningTokenConfidence="final_reported")])
+        check["sample"] = copy.deepcopy(probe["sample"])
+        original = qualification.observed_qualification_digest(run)
+        self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
+        for field, value in (("ceilingTokens", 4000), ("binding", "route-B"),
+                             ("reasoningReserveTokens", 1759)):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(reports[1])
+                changed_run = changed["runs"][0]
+                changed_run["readiness"]["outputBudgets"]["speed"][field] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(changed_run))
+                self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+                for history in (reports + [changed], [changed] + reports):
+                    with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                        self.qualify(history)
+        changed = copy.deepcopy(reports[1])
+        changed_run = changed["runs"][0]
+        changed_readiness = changed_run["readiness"]
+        sample = next(p["sample"] for p in changed_readiness["probes"] if p["id"] == probe["id"])
+        sample["reasoningTokens"] = sample["rounds"][0]["reasoningTokens"] = 1599
+        next(c for c in changed_readiness["checks"] if c["id"] == check["id"])["sample"] = copy.deepcopy(sample)
+        self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+        for path, value in (
+                (("outputBudgetPolicy",), "different-policy"),
+                (("readiness", "workloadQualificationPolicy"), "different-policy"),
+                (("readiness", "outputBudgets", "speed", "sourceProbeId"), "other-attempt")):
+            with self.subTest(path=path):
+                changed_run = copy.deepcopy(run)
+                target = changed_run
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(changed_run))
+        same = copy.deepcopy(run)
+        next(p["sample"] for p in same["readiness"]["probes"] if p["id"] == probe["id"])["rounds"][0]["storageRef"] = "local"
+        self.assertEqual(original, qualification.observed_qualification_digest(same))
+
+    def test_single_profile_requires_independent_sample_ownership(self):
+        for field in ("attemptId", "physicalRequestIds"):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(self.three)
+                samples = changed[1]["runs"][0]["samples"]
+                samples[1][field] = copy.deepcopy(samples[0][field])
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
+        for field, value in (("attemptId", ""), ("attemptId", None), ("physicalRequestIds", []),
+                             ("physicalRequestIds", [" "]), ("physicalRequestIds", [None]), ("physicalRequestIds", "x")):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                changed[1]["runs"][0]["samples"][0][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three)
+        sample = changed[1]["runs"][0]["samples"][0]
+        sample["physicalRequestIds"] *= 2
+        self.assertEqual("MET", self.qualify(changed)["benchmarkTargetStatus"])
+
+    def test_single_profile_rejects_nested_execution_aliases(self):
+        for kind in ("logical", "physical-hash", "invocation-hash", "provider-request", "generation", "readiness"):
+            with self.subTest(kind=kind):
+                changed = copy.deepcopy(self.three)
+                first = changed[1]["runs"][0]["samples"][0]
+                second = changed[2]["runs"][0]["samples"][0]
+                if kind == "logical":
+                    first["logicalRequestId"] = second["logicalRequestId"] = "shared-logical"
+                elif kind == "physical-hash":
+                    hashed = hashlib.sha256(first["physicalRequestIds"][0].encode()).hexdigest()
+                    second["rounds"] = [{"reasoningControls": [{"physicalAttemptIdHash": hashed}]}]
+                elif kind == "invocation-hash":
+                    first["invocationIds"] = ["shared-invocation"]
+                    hashed = hashlib.sha256(b"shared-invocation").hexdigest()
+                    second["rounds"] = [{"providerTimingObservations": [{"invocationIdHash": hashed}]}]
+                elif kind == "provider-request":
+                    first["providerRequestIdHash"] = "e" * 64
+                    second["rounds"] = [{"providerTimingObservations": [{"requestIdHash": "e" * 64}]}]
+                elif kind == "generation":
+                    receipt = {"generationIdHash": "f" * 64}
+                    first["rounds"] = [{"providerTimingObservations": [receipt]}]
+                    second["rounds"] = [{"reasoningControls": [receipt]}]
+                else:
+                    changed[1]["runs"][0]["readiness"] = {"probes": [{"sample": copy.deepcopy(second)}]}
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
+
+    def test_single_profile_accepts_same_sample_projections_but_not_changed_export(self):
+        changed = copy.deepcopy(self.three)
+        sample = changed[1]["runs"][0]["samples"][0]
+        hashed = hashlib.sha256(sample["physicalRequestIds"][0].encode()).hexdigest()
+        sample["rounds"][0].update(reasoningControls=[{"physicalAttemptIdHash": hashed}],
+                                   providerTimingObservations=[{"physicalAttemptIdHash": hashed}])
+        self.assertEqual("MET", self.qualify(changed + changed)["benchmarkTargetStatus"])
+        conflicting = copy.deepcopy(changed[1])
+        conflicting["runs"][0]["samples"][0]["logicalRequestId"] = "changed-logical"
+        with self.assertRaises(ValueError):
+            self.qualify(changed + [conflicting])
+
+    def matrix_exports(self):
+        matrix = []
+        for uid in ["remote","local"]:
+            for mode, policy, suffix in (("DIAGNOSTIC", qualification.NATIVE, "d"), ("STANDARD", qualification.NATIVE, "n"),
+                                         ("STANDARD", qualification.ASSISTED, "i")):
+                export = self.report(mode, policy, uid + suffix)
+                run = export["runs"][0]
+                run.update(profileUid=uid, local=uid == "local")
+                for sample in run["samples"]:
+                    sample["terminalReceived"] = True
+                    if uid == "local":
+                        sample.pop("rounds")
+                        sample.pop("settingsReceipt")
+                        sample["runtimeExecutions"] = [dict(nativeEntered=True, nativeReturned=True, physicalAttemptId=sample["attemptId"],
+                            engineLoad=dict(artifactDigest="e" * 64, actualBackend="cpu", runtimeRevision="gguf-test"))]
+                    else:
+                        sample["rounds"] = [dict(reportedModelIds=["test-model"])]
+                        sample["settingsReceipt"] = dict(observed=dict(fields=dict(servingProvider="test-route")))
+                matrix.append(export)
+        return matrix
+
+    def test_matrix_requires_independent_matched_local_and_remote_execution(self):
+        reports = self.matrix_exports()
+        def status(items):
+            return qualification.qualify_matrix(items, self.sha, self.apk, ["remote", "local"])["benchmarkTargetStatus"]
+        self.assertEqual("MET", status(reports + reports))
+        self.assertEqual("INCOMPLETE", status(reports[:3]))
+        changed = copy.deepcopy(reports)
+        for item in changed[3:]:
+            item["runs"][0]["fixtureRotationSeed"] = 97
+        self.assertEqual("INCOMPLETE", status(changed))
+        changed = copy.deepcopy(reports)
+        changed[0]["runs"][0]["samples"][0].pop("settingsReceipt")
+        self.assertEqual("INCOMPLETE", status(changed))
+        changed = copy.deepcopy(reports)
+        changed[-1]["runs"][0]["samples"][0]["runtimeExecutions"][0]["nativeReturned"] = False
+        self.assertEqual("INCOMPLETE", status(changed))
+        original_id = reports[-1]["runs"][0]["samples"][0]["runtimeExecutions"][0]["physicalAttemptId"]
+        changed = copy.deepcopy(reports)
+        changed[0]["runs"][0]["samples"][0]["rounds"][0]["reasoningControls"] = [
+            dict(physicalAttemptIdHash=hashlib.sha256(original_id.encode()).hexdigest())]
+        self.assertEqual("INCOMPLETE", status(changed))
+
+    def matrix_extra_cohort(self, profiles):
+        extra = []
+        for report in self.matrix_exports():
+            run = report["runs"][0]
+            if run["profileUid"] not in profiles or run["mode"] != "STANDARD":
+                continue
+            run["id"] += "-extra"
+            run["fixtureRotationSeed"] = 97
+            report["perRunMetrics"][0]["runId"] = run["id"]
+            for probe in run["readiness"]["probes"]:
+                sample = probe["sample"]
+                sample["attemptId"] += "-extra"
+                sample["physicalRequestIds"] = [value + "-extra" for value in sample["physicalRequestIds"]]
+            for sample in run["samples"]:
+                sample["attemptId"] += "-extra"
+                sample["physicalRequestIds"] = [value + "-extra" for value in sample["physicalRequestIds"]]
+                for receipt in sample.get("runtimeExecutions", []):
+                    receipt["physicalAttemptId"] += "-extra"
+            extra.append(report)
+        return extra
+
+    def test_matrix_requires_all_shared_matched_fixture_cohorts(self):
+        baseline = self.matrix_exports()
+        for profiles in (["remote"], ["local"]):
+            with self.subTest(profiles=profiles):
+                result = qualification.qualify_matrix(
+                    baseline + self.matrix_extra_cohort(profiles), self.sha, self.apk, ["remote", "local"])
+                self.assertTrue(result["hasSharedMatchedFixtures"])
+                self.assertFalse(result["allMatchedFixturesShared"])
+                self.assertTrue(all(row["benchmarkTargetStatus"] == "MET" for row in result["profiles"].values()))
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_matrix_accepts_multiple_fully_shared_fixture_cohorts(self):
+        baseline = self.matrix_exports()
+        for reports in (baseline, baseline + self.matrix_extra_cohort(["remote", "local"])):
+            result = qualification.qualify_matrix(reports, self.sha, self.apk, ["remote", "local"])
+            self.assertTrue(result["hasSharedMatchedFixtures"])
+            self.assertTrue(result["allMatchedFixturesShared"])
+            self.assertEqual("MET", result["benchmarkTargetStatus"])
+
+    def test_matrix_unshared_cohort_preserves_measured_target_failure(self):
+        extra = self.matrix_extra_cohort(["remote"])
+        report = next(report for report in extra if report["runs"][0]["executionPolicy"] == qualification.ASSISTED)
+        report["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = report["perRunMetrics"][0]["acceptanceTargets"]
+        targets["visibleBudgetFailures"] = 1
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        result = qualification.qualify_matrix(
+            self.matrix_exports() + extra, self.sha, self.apk, ["remote", "local"])
+        self.assertFalse(result["allMatchedFixturesShared"])
+        self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
+    def test_apk_set_hash_matches_android_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / str(i) for i in range(3)]
+            for i, path in enumerate(paths):
+                path.write_bytes(bytes([i]))
+            hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
+            expected = hashlib.sha256(("installed-apk-set-v1\nbase:" + hashes[0] + "\n" +
+                                      "\n".join("split:" + h for h in sorted(hashes[1:]))).encode()).hexdigest()
+            self.assertEqual(expected, qualification.apk_set_digest(paths[0], paths[:0:-1]))

@@ -252,7 +252,7 @@ class GitHubChatProgressTest {
         clock = 45_000
         val summary = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
         assertEquals(1, progress.summarySnapshot().completed)
-        assertTrue(summary.contains("source read", ignoreCase = true))
+        assertTrue(summary.contains("read response", ignoreCase = true))
         assertTrue(summary.contains("Reader.kt"))
         assertTrue(summary.split(Regex("\\s+")).size in 8..80)
     }
@@ -263,8 +263,8 @@ class GitHubChatProgressTest {
             "Exaine repo summaries, they are too repetitive. The first summary should reflect this prompt."
         ) { clock }
         val first = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
-        assertTrue(first.contains("repo summaries"))
-        assertTrue(first.contains("short, distinct updates"))
+        assertTrue(first.contains("summaries"))
+        assertTrue(first.contains("same wording repeats"))
         assertFalse(first.contains("Next,") || first.contains("Repository findings") || first.contains("**Observed:**"))
         clock = 3_000
         assertTrue(progress.tick().none { it is ApiState.ActivitySummary })
@@ -622,7 +622,7 @@ class GitHubChatProgressTest {
         clock = 45_000
         val summary = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
         assertTrue(summary.contains("From saved results") && summary.contains("Current state still needs verification"))
-        assertTrue(summary.contains("merge readiness cannot be established"))
+        assertTrue(summary.contains("can’t confirm merge readiness") && summary.contains("required-check rules aren’t available"))
         assertFalse(summary.contains("ready to merge") || summary.contains("all checks passed"))
     }
 

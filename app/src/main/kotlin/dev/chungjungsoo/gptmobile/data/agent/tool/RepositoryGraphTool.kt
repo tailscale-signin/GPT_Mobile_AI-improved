@@ -4,11 +4,13 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence
+import dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphAdmissionException
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphHttpFailure
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphOperationException
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphPrerequisite
+import dev.chungjungsoo.gptmobile.data.github.GatewayGraphReadRecovery
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphUnavailableException
 import dev.chungjungsoo.gptmobile.data.github.GitHubCooldownActive
 import dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting
@@ -18,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected
 import dev.chungjungsoo.gptmobile.data.github.PhoneTaskContextFailure
 import dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.classifyNetworkFailure
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
 import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
@@ -34,59 +37,136 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** Revision-bound map reads run on the phone by default; Gateway is an explicit optional source. */
+/** Revision-bound map reads prefer an admitted live Gateway and retain a standalone phone route. */
 internal class RepositoryGraphTool(
     name: String,
     private val nativeStatus: (suspend (String) -> AgentToolResult)? = null,
     private val repositoryScope: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
     private val accountIdentity: String? = null,
+    private val defaultSource: suspend () -> String = { "phone" },
+    private val nowMillis: () -> Long = System::currentTimeMillis,
     private val query: suspend (JsonObject) -> JsonObject
 ) : AgentTool {
     private val nativeContextName = "github_context" + name.removePrefix("repository_graph")
     override val definition = AgentToolDefinition(
         name = name,
-        description = "Inspect the selected repository map. Phone is the default source: status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway only for an explicitly configured and authorized Gateway. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, source, target, index_cursor or result_cursor. Verify source and required CI.",
+        description = "Inspect the selected repository map. An authorized, connected Gateway is selected automatically when source sharing is allowed; otherwise the phone is used. Explicit map_source choices remain effective. Gateway unreachable uses options.paths to inspect one Python file for unreachable statements. Phone status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway to require the configured, authorized Gateway. task_context_bundle uses the phone source. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, graph-node source/target selectors, index_cursor or result_cursor. Phone query defaults to indexed_only=true and include_dotfiles=false; matches rank by relevance, edge degree and indexing. fields=[path,kind,edges] keeps compact nodes and incident relationships. Query continuations advance both nodes and edges; an exhausted page does not imply complete source coverage. budget_bytes and remaining_tool_bytes may reduce the runtime output allowance, never increase it. For task_context_bundle, optional source/commit_sha and target are assertions of the selected immutable SHA and branch, never revision overrides; resolve the intended ref first. Verify source and required CI.",
         inputSchema = schema
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        val errors = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, definition.inputSchema)
-        if (errors.isNotEmpty()) return AgentToolResult(callId, ToolResultContent.Text(errors.joinToString("; ")), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        invalidArguments(callId, arguments)?.let { return it }
         val requestedOptions = (arguments["options"] as? JsonObject).orEmpty()
-        val requestedCommit = requestedOptions["commit_sha"] as? JsonPrimitive
-        // A copied commit on a status read is an assertion about the selected workspace.
-        // Check it locally, then leave the repository binding as the only revision sent downstream.
-        val options = if (repositoryScope != null && arguments["action"] == JsonPrimitive("status") && "commit_sha" in requestedOptions) {
-            if (requestedCommit?.isString != true || !repositoryScope.commitSha.equals(requestedCommit.content, ignoreCase = true)) {
-                return AgentToolResult(
-                    callId,
-                    ToolResultContent.Text("Select the intended repository revision before reading its map. An explicit commit in options must match the selected commit."),
-                    isError = true,
-                    errorCode = "GITHUB_VALIDATION_FAILED",
-                    dispatched = false,
-                    executionReceipt = buildJsonObject {
-                        put("call_id", callId)
-                        put("phase", "PREFLIGHT_REJECTED")
-                        put("reason_code", "EVIDENCE_REVISION_MISMATCH")
-                    }
-                )
+        val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
+        // Assertions are checked before preparation and removed before graph dispatch.
+        // source/target remain node selectors for graph actions, never silent bundle overrides.
+        val options = dev.chungjungsoo.gptmobile.data.github.RepositoryGraphRevisionAssertion.options(
+            action,
+            JsonObject(requestedOptions),
+            repositoryScope?.commitSha,
+            repositoryScope?.ref
+        ) ?: return AgentToolResult(
+            callId,
+            ToolResultContent.Text("Select the intended repository revision before reading its map. Bundle source/commit_sha and target assertions must match the selected commit and branch; resolve the intended ref first."),
+            isError = true,
+            errorCode = "GITHUB_VALIDATION_FAILED",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("call_id", callId)
+                put("phase", "PREFLIGHT_REJECTED")
+                put("reason_code", "EVIDENCE_REVISION_MISMATCH")
             }
-            requestedOptions - "commit_sha"
-        } else {
-            requestedOptions
-        }
+        )
         if (options.keys.any { it in setOf("repository", "owner", "repo", "branch", "commit_sha", "ref", "action", "map_source") }) {
             return AgentToolResult(callId, ToolResultContent.Text("Repository revision, action and map source cannot be overridden through options."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         }
-        val mapSource = arguments["map_source"] ?: JsonPrimitive("phone")
+        val allowance = currentCoroutineContext()[ToolOutputAllowance]
+        val resultBudget = minOf(
+            (options["budget_bytes"] as? JsonPrimitive)?.intOrNull ?: 16000,
+            (options["remaining_tool_bytes"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE,
+            allowance?.bytes ?: Int.MAX_VALUE,
+            allowance?.remainingToolBytes ?: Int.MAX_VALUE,
+            128000
+        ).coerceAtLeast(0)
+        if (resultBudget < 1024) {
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "OUTPUT_LIMIT")
+                        put("remaining_tool_bytes", resultBudget)
+                        put("source_read_verified", false)
+                    }
+                ),
+                isError = true,
+                errorCode = "OUTPUT_LIMIT",
+                dispatched = false
+            )
+        }
+        val mapSource = try {
+            arguments["map_source"] ?: JsonPrimitive(if (arguments["action"] == JsonPrimitive("task_context_bundle")) "phone" else defaultSource())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Source selection is local admission, not evidence of a graph query.
+            // Do not implicitly switch connections or retry a policy rejection.
+            val privacyDenied = failure.isLocalPrivacyPolicyRejection()
+            val code = if (privacyDenied) UnverifiedServiceTransport.CODE else "REPOSITORY_GRAPH_UNAVAILABLE"
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("code", code)
+                        put("operation", action)
+                        put("state", "PRECHECK_REJECTED")
+                        put("graph_available", false)
+                        put("graph_complete", false)
+                        put("selected_revision_qualification", "NOT_QUALIFIED")
+                        put("automatic_retry", false)
+                        put("recovery_kind", if (privacyDenied) "REVIEW_PRIVACY_MODE" else "RESTORE_SELECTED_CONFIGURATION_OR_GRANTS")
+                        put("message", "Repository map source selection failed before graph dispatch. Review the selected connection and its authorization, then recheck the same revision.")
+                    }
+                ),
+                isError = true,
+                errorCode = code,
+                dispatched = false,
+                executionReceipt = buildJsonObject {
+                    put("schema", RECEIPT_SCHEMA)
+                    put("call_id", callId)
+                    put("action", action)
+                    put("phase", "PREFLIGHT_REJECTED")
+                    put("reason_code", code)
+                    put("dispatched", false)
+                    put("retryable", false)
+                }
+            )
+        }
         val phone = mapSource == JsonPrimitive("phone")
+        if (phone && action == "unreachable") {
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Text("Python reachability requires the Gateway repository map. Select an authorized Gateway to inspect these paths."),
+                isError = true,
+                errorCode = "GRAPH_ACTION_REQUIRES_GATEWAY",
+                dispatched = false
+            )
+        }
         val phoneAccounting = if (phone) GitHubDispatchAccounting() else null
-        val phoneInterruption = if (phone) currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption]?.begin(callId, definition.name, arguments, repositoryScope, accountIdentity) else null
+        val phoneInterruption = if (phone) currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption]?.begin(callId, definition.name, arguments, repositoryScope, accountIdentity, resultBudget) else null
         val gatewayObservation = if (phone) null else MetadataResponseObservation(currentCoroutineContext()[MetadataResponseObservation])
         val started = System.nanoTime()
         val result = try {
-            val payload = JsonObject(options + (arguments - "options") + mapOf("budget_bytes" to JsonPrimitive(16000), "map_source" to mapSource))
+            val payload = JsonObject(options + (arguments - "options") + mapOf("budget_bytes" to JsonPrimitive(resultBudget), "remaining_tool_bytes" to JsonPrimitive(resultBudget), "map_source" to mapSource))
             val observed = if (phoneAccounting != null) withContext(phoneAccounting + (phoneInterruption ?: kotlin.coroutines.EmptyCoroutineContext)) { query(payload) } else withContext(requireNotNull(gatewayObservation)) { query(payload) }
+            if (!dev.chungjungsoo.gptmobile.data.github.RepositoryGraphRevisionAssertion.responseMatches(action, observed, repositoryScope?.commitSha, repositoryScope?.ref)) {
+                throw GitHubReadValidation(
+                    "EVIDENCE_REVISION_MISMATCH",
+                    buildJsonObject {
+                        put("reason", "Task context returned a different or missing immutable source revision. Resolve the intended ref before preparing another bundle.")
+                        put("expected_sha", repositoryScope?.commitSha.orEmpty())
+                    }
+                )
+            }
             // GatewayGraphRepository replaces this object with its typed local observation.
             // Remote graph results cannot author checkpoint join or confirmation evidence.
             val checkpoint = (observed["index_checkpoint"] as? JsonObject)?.takeUnless { phone }
@@ -134,6 +214,21 @@ internal class RepositoryGraphTool(
             val phoneRejection = (cause as? GitHubRequestRejected)?.takeIf { phone }
             val phoneValidation = (cause as? GitHubReadValidation)?.takeIf { phone }
             val phoneDeadline = phone && (phoneValidation?.code == "READ_DEADLINE" || (cause as? dev.chungjungsoo.gptmobile.data.github.GatewayGraphResultException)?.code == "READ_DEADLINE")
+            val phoneStatusRecovery = if (phoneDeadline && !privacyDenied) {
+                buildJsonObject {
+                    put("tool", definition.name)
+                    put("source_call_id", callId)
+                    put(
+                        "arguments",
+                        buildJsonObject {
+                            put("action", "status")
+                            put("map_source", "phone")
+                        }
+                    )
+                }
+            } else {
+                null
+            }
             if (phoneDeadline) {
                 phoneAccounting?.cancelled()
                 if (phoneAccounting != null) phoneInterruption?.cancelledAfterUnwind(phoneAccounting)
@@ -173,10 +268,24 @@ internal class RepositoryGraphTool(
             val locallyDeniedGateway = privacyDenied && gatewayObservation != null && gatewayObservation.observedAtEpochMs == null && !gatewayObservation.hasInterruptedRead
             val localRejection = admission != null || phoneCooldown != null || phoneRejection?.status == 0 || locallyDeniedGateway
             val readAction = arguments["action"] !in setOf(JsonPrimitive("index"), JsonPrimitive("note"))
+            val replayableRead = dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, arguments)
+            val readRecovery = if (!phone && replayableRead && !unresolved && !privacyDenied && admission == null) GatewayGraphReadRecovery.from(cause, nowMillis()) else null
+            val retryCall = readRecovery?.let {
+                buildJsonObject {
+                    put("tool", definition.name)
+                    put("source_call_id", callId)
+                    // Freeze the observed route; a changed default may not redirect
+                    // the saved read to another phone, account or Gateway.
+                    put("arguments", JsonObject(arguments + ("map_source" to mapSource)))
+                }
+            }
             // A transport/readiness failure of a status read may trigger one independent,
             // authorized native read. Typed readiness does not include graph policy,
             // identity or permission rejection. Indexing and notes are never replayed.
+            val transport = classifyNetworkFailure(cause)
             val unavailable = !privacyDenied &&
+                transport.causeChainComplete &&
+                transport.kind !in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) &&
                 (
                     cause is GatewayGraphUnavailableException ||
                         cause is java.io.IOException &&
@@ -245,7 +354,7 @@ internal class RepositoryGraphTool(
                                 "POLICY_BLOCKED"
                             } else if (phoneDeadline) {
                                 "INTERRUPTED"
-                            } else if (phoneCooldown != null) {
+                            } else if (phoneCooldown != null || readRecovery != null) {
                                 "WAITING"
                             } else if (localRejection) {
                                 "PRECHECK_REJECTED"
@@ -261,6 +370,8 @@ internal class RepositoryGraphTool(
                                 "RECONCILE_SAVED_INDEX"
                             } else if (privacyDenied) {
                                 "REVIEW_PRIVACY_MODE"
+                            } else if (readRecovery != null) {
+                                readRecovery.kind
                             } else if (rateLimitObservation != null || phoneCooldown != null || phoneRateLimit != null) {
                                 "WAIT_FOR_REPORTED_RATE_LIMIT"
                             } else if (admission != null) {
@@ -277,13 +388,15 @@ internal class RepositoryGraphTool(
                                 "INSPECT_GRAPH_REJECTION"
                             }
                         )
-                        put("automatic_retry", false)
+                        put("automatic_retry", readRecovery != null)
                         put(
                             "next_action",
                             if (unresolved) {
                                 "The earlier index request remains unconfirmed. Wait for the reported retry delay if present, then read status on this same gateway and revision to reconcile its saved checkpoint; do not repeat indexing until the checkpoint is acknowledged."
                             } else if (privacyDenied) {
                                 "Review Privacy Mode for the selected connection, then resume this repository map under the current settings. Completed reads remain recorded."
+                            } else if (readRecovery != null) {
+                                "Wait until retry_not_before_ms, then retry the saved read on this same map source and immutable revision under current authorization. Retain source_call_id and completed evidence. This read-only recovery does not authorize indexing or notes."
                             } else if (phoneDeadline) {
                                 "The bounded phone read stopped. Completed source remains local. Read status on this same phone repository under normal authorization, then continue only the exact issued index_cursor; coverage is incomplete and no index replay was authorized."
                             } else if (localContextFailure != null) {
@@ -308,29 +421,24 @@ internal class RepositoryGraphTool(
                         rateLimitObservation?.let { put("rate_limit", it) }
                         httpStatus?.takeIf { it in 100..599 }?.let { put("http_status", it) }
                         retryAfterMillis?.takeIf { it in 0..86_400_000 }?.let { put("retry_after_ms", it) }
+                        readRecovery?.let {
+                            put("retry_after_ms", it.retryAfterMillis)
+                            put("retry_at_ms", it.retryAtMillis)
+                            put("retry_not_before_ms", it.retryAtMillis)
+                            put("retry_delay_source", if (retryAfterMillis == null) "LOCAL_BOUNDED_BACKOFF" else "REPORTED_RETRY_AFTER")
+                            put("recheck_after_recovery", requireNotNull(retryCall))
+                        }
                         if (unresolved) savedIndexRecovery(mapSource).forEach { (key, value) -> put(key, value) }
                         put("graph_complete", false)
                         if (phoneDeadline) {
                             put("local_work_stopped", true)
                             put("requires_reconciliation", false)
-                            put(
-                                "recovery_call",
-                                buildJsonObject {
-                                    put("tool", definition.name)
-                                    put(
-                                        "arguments",
-                                        buildJsonObject {
-                                            put("action", "status")
-                                            put("map_source", "phone")
-                                        }
-                                    )
-                                }
-                            )
+                            phoneStatusRecovery?.let { put("recovery_call", it) }
                         }
                         put(
                             "message",
                             if (phoneDeadline) {
-                                "The foreground phone read reached its deadline. Completed immutable source and local progress remain available through an authorized status read; complete graph coverage was not observed."
+                                "The foreground phone read reached its deadline. An earlier successful HTTP response does not prove the index completed. Read authorized status on the same repository, preserve completed immutable source and local progress, and continue only with an issued cursor. Complete graph coverage was not observed."
                             } else if (unavailable && readAction) {
                                 "Repository graph evidence is unavailable. Authorized native repository reads remain independent of the graph connection. Resolve the selected revision, inspect branches, commits, source paths, PRs and checks as needed; their receipts do not establish graph coverage or executed tests."
                             } else {
@@ -361,6 +469,7 @@ internal class RepositoryGraphTool(
                                 }
                             )
                         }
+                        retryCall?.let { put("recovery_call", it) }
                     }
                 ),
                 true,
@@ -387,13 +496,33 @@ internal class RepositoryGraphTool(
                     )
                     put("failed_stage", if (localRejection) "tool_precheck" else "tool_execution")
                     put("dispatched", !localRejection)
-                    put("retryable", false)
+                    put("retryable", readRecovery != null)
+                    put("request_replay_allowed", readRecovery != null)
+                    readRecovery?.let {
+                        put("source_call_id", callId)
+                        put("replay_safe", true)
+                        put("mutation_state", "NOT_APPLICABLE_READ_ONLY")
+                        put("authorization_recheck_required", true)
+                        put("recovery_action", "WAIT_AND_RETRY")
+                        put("recovery_kind", it.kind)
+                        put("retry_after_ms", it.retryAfterMillis)
+                        put("retry_at_ms", it.retryAtMillis)
+                        put("retry_not_before_ms", it.retryAtMillis)
+                        put("retry_delay_source", if (retryAfterMillis == null) "LOCAL_BOUNDED_BACKOFF" else "REPORTED_RETRY_AFTER")
+                        put("recovery_call", requireNotNull(retryCall))
+                    }
                     if (phoneDeadline) {
                         put("local_work_stopped", true)
                         put("replay_safe", false)
                         put("request_replay_allowed", false)
                         put("authorization_recheck_required", true)
                         put("reason_code", "READ_DEADLINE")
+                        // Preserve the status-only recipe in the durable receipt, even
+                        // when the response preview is compacted. It is not replay authority.
+                        phoneStatusRecovery?.let {
+                            put("recovery_kind", "READ_SAVED_PHONE_STATUS")
+                            put("recovery_call", it)
+                        }
                     }
                     put("requires_reconciliation", unresolved)
                     put("index_outcome_unknown", unresolved)
@@ -430,7 +559,25 @@ internal class RepositoryGraphTool(
                 }
             )
         }
-        return if (phoneAccounting == null) result else phoneResult(phoneAccounting, result, arguments)
+        val accounted = if (phoneAccounting == null) result else phoneResult(phoneAccounting, result, arguments)
+        val observed = (accounted.content as? ToolResultContent.Json)?.value as? JsonObject
+        if (accounted.isError || observed == null) return accounted
+        return accounted.copy(
+            executionReceipt = buildJsonObject {
+                accounted.executionReceipt?.forEach { (key, value) -> put(key, value) }
+                put("schema", RECEIPT_SCHEMA)
+                put("call_id", callId)
+                put("action", requireNotNull(arguments["action"]))
+                put("map_source", mapSource)
+                put("phase", "COMPLETED")
+                if (repositoryScope != null && !accountIdentity.isNullOrBlank()) {
+                    put("scope_hash", dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption.scopeHash(repositoryScope, accountIdentity))
+                    put("repository_scope", "${repositoryScope.owner}/${repositoryScope.repo}")
+                    put("source_head_sha", repositoryScope.commitSha)
+                }
+                put("semantic_summary", dev.chungjungsoo.gptmobile.data.github.RepositoryGraphSummary.from(arguments, observed, System.currentTimeMillis()))
+            }
+        )
     }
 
     /** The rejected request cannot erase earlier reads or turn local indexing into a remote write. */
@@ -544,8 +691,15 @@ internal class RepositoryGraphTool(
 
     companion object {
         val schema = Json.parseToJsonElement(
-            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"],"default":"phone"},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object"}}}"""
+            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider","unreachable"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object","properties":{"base_sha":{"type":"string","minLength":40,"maxLength":40,"pattern":"^[a-f0-9]{40}$","description":"Exact observed comparison base commit. Required for diff; both revisions must be indexed by the selected Gateway."},"indexed_only":{"type":"boolean","default":true},"include_dotfiles":{"type":"boolean","default":false},"fields":{"type":"array","minItems":1,"maxItems":15,"items":{"type":"string","enum":["id","path","kind","name","qualified","line","end_line","excerpt","documentation","confidence","blob_sha","indexed","relevance_score","edge_degree","edges"]}},"budget_bytes":{"type":"integer","minimum":0,"maximum":128000},"remaining_tool_bytes":{"type":"integer","minimum":0},"response_detail":{"type":"string","enum":["compact","full"]}}}},"anyOf":[{"properties":{"action":{"enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]}}},{"properties":{"action":{"const":"diff"},"options":{"type":"object","required":["base_sha"]}},"required":["options"]},{"properties":{"action":{"const":"unreachable"},"options":{"type":"object","required":["paths"],"properties":{"paths":{"type":"array","minItems":1,"maxItems":1,"uniqueItems":true,"items":{"type":"string","maxLength":400,"pattern":"\\.py$"}}}}},"required":["options"]}]}"""
         ) as JsonObject
+
+        /** Run before current-ref refresh as well as direct graph dispatch. */
+        internal fun invalidArguments(callId: String, arguments: JsonObject): AgentToolResult? {
+            val errors = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema)
+            if (errors.isEmpty()) return null
+            return AgentToolResult(callId, ToolResultContent.Text(errors.joinToString("; ")), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        }
 
         const val RECEIPT_SCHEMA = "gptmobile.repository-graph.v1"
         private val HASH = Regex("[a-f0-9]{64}")

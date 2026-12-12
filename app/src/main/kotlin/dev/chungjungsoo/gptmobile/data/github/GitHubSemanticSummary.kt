@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +39,9 @@ internal object GitHubSemanticSummary {
                 put("action", action)
                 put("source_result_sha256", GitHubEvidenceBook.digest(source.toString()))
                 put("hash_scope", "IMMUTABLE_SOURCE_RESULT")
+                if (operation.githubOperationFamily() == "github_pr" && action in setOf("copilot_create_task", "copilot_task_status")) {
+                    copilotObservation(data, canonicalRequest)?.let { put("copilot_observation", it) }
+                }
                 if (operation.githubOperationFamily() == "github_read" && action in setOf("", "ranges", "read_ranges")) {
                     val coverage = (data["source_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
                     if (coverage.isNotEmpty()) {
@@ -55,6 +59,7 @@ internal object GitHubSemanticSummary {
                     }
                 }
                 put("scope", "Captured observations only; task completion and required-check policy are independently verified.")
+                GitHubCopilotProgress.facts(operation, canonicalRequest, data)?.let { put("copilot_task", it) }
                 data.text("base_sha").takeIf(sha::matches)?.let { put("base_sha", it) }
                 if (consistentHead) {
                     listOf("commit_sha", "head_sha").forEach { key ->
@@ -133,6 +138,14 @@ internal object GitHubSemanticSummary {
                 }
                 if (operation.githubOperationFamily() == "github_ci" && action in setOf("logs", "failure")) {
                     GitHubCiSizeGate.observation(canonicalRequest, data)?.let { put("apk_size_failure", it) }
+                    if (action == "logs" &&
+                        listOf("job_id", "run_id", "run_attempt").all { (canonicalRequest.text(it).toLongOrNull() ?: 0L) > 0 && canonicalRequest[it] == data[it] } &&
+                        sha.matches(canonicalRequest.text("expected_head_sha")) &&
+                        canonicalRequest["expected_head_sha"] == data["head_sha"]
+                    ) {
+                        ciLogObservation(canonicalRequest, data)?.let { put("ci_log_observation", it) }
+                        (data["diagnostic_excerpts"] as? JsonArray)?.let { excerpts -> put("diagnostic_excerpts", JsonArray(excerpts.take(4))) }
+                    }
                 }
                 if (operation.githubOperationFamily() == "github_ci" && action == "runs") {
                     GitHubCiFailureObservation.emptyRevision(request, data)?.let { head ->
@@ -172,6 +185,21 @@ internal object GitHubSemanticSummary {
                             put("job_id", id)
                             put("head_sha", revision)
                             put("step", name)
+                            val runId = job.text("run_id").toLongOrNull()?.takeIf { it > 0 }
+                            val attemptId = (attempt as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }
+                            runId?.let { put("run_id", it) }
+                            attemptId?.let { put("run_attempt", it) }
+                            put(
+                                "attempt_identity_verified",
+                                runId != null &&
+                                    attemptId != null &&
+                                    request.text("run_id").toLongOrNull() == runId &&
+                                    request.text("run_attempt").toIntOrNull() == attemptId &&
+                                    request.text("expected_head_sha").equals(revision, true)
+                            )
+                            job.text("name").takeIf { it.isNotBlank() && it.length <= 160 }?.let { put("job_name", it) }
+                            (failedStep["number"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }?.let { put("step_number", it) }
+                            job.text("completed_at").takeIf { it.length in 1..48 && runCatching { java.time.Instant.parse(it) }.isSuccess }?.let { put("completed_at", it) }
                         }
                     }
                     failed?.let { put("failed_job_step", it) }
@@ -198,6 +226,9 @@ internal object GitHubSemanticSummary {
                 (data["status_details"] as? JsonObject)?.let { statuses ->
                     (statuses["statuses"] as? JsonArray)?.let { put("observed_statuses", it.size) }
                     (statuses["total_count"] as? JsonPrimitive)?.intOrNull?.let { put("reported_total_statuses", it) }
+                }
+                if (operation.githubOperationFamily() == "github_issue" && GitHubIssueRemediation.completeEmptyOpenPage(canonicalRequest, source)) {
+                    put("open_issue_inventory_empty", true)
                 }
                 if (operation.githubOperationFamily() == "github_pr" && action == "list") {
                     val items = (data["items"] ?: data["pull_requests"]) as? JsonArray
@@ -334,24 +365,114 @@ internal object GitHubSemanticSummary {
         )
     }
 
-    /** Keep useful observations when an older summary exceeds the replay allowance. */
-    internal fun bounded(summary: JsonObject, maxCharacters: Int = MAX_SUMMARY_CHARACTERS): JsonObject {
-        if (summary.toString().length <= maxCharacters) return summary
-        val retained = summary.toMutableMap()
-        for (key in listOf("resource_observations", "source_excerpts", "search_observations", "path_observations", "branch_observations", "deferred_files", "pending_check_names")) {
-            val rows = (retained[key] as? JsonArray)?.toMutableList() ?: continue
-            while (rows.size > 1 && JsonObject(retained).toString().length > maxCharacters) {
-                rows.removeAt(rows.lastIndex)
-                retained[key] = JsonArray(rows)
-                retained["summary_truncated"] = JsonPrimitive(true)
-                if (key == "path_observations") retained["path_preview_complete"] = JsonPrimitive(false)
-                if (key == "branch_observations") retained["branch_preview_complete"] = JsonPrimitive(false)
-            }
+    /** Saved purpose uses the same task identity and observed phase as the live preview. */
+    private fun copilotObservation(data: JsonObject, request: JsonObject): JsonObject? {
+        val facts = GitHubCopilotProgress.facts("github_pr", request, data) ?: return null
+        val repository = request.text("owner") + "/" + request.text("repo")
+        if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) || data.text("repository").let { it.isNotEmpty() && !it.equals(repository, true) }) return null
+        val id = facts.text("task_id")
+        val phase = when (val observed = facts.text("phase")) {
+            "ACCEPTED" -> "saved by Gateway"
+            "REMOTE_ACCEPTED" -> "accepted by GitHub"
+            "RECONCILE_REQUIRED" -> "awaiting reconciliation"
+            "QUEUED", "IN_PROGRESS", "COMPLETED", "FAILED", "IDLE", "WAITING_FOR_USER", "TIMED_OUT", "CANCELLED" -> observed.lowercase(java.util.Locale.ROOT)
+            else -> return null
         }
-        if (JsonObject(retained).toString().length <= maxCharacters) return JsonObject(retained)
+        val intent = when {
+            Regex("""\b(review|audit)\b""", RegexOption.IGNORE_CASE).containsMatchIn(request.text("prompt")) -> "review the requested change"
+            Regex("""\b(test|tests|benchmark)\b""", RegexOption.IGNORE_CASE).containsMatchIn(request.text("prompt")) -> "work on the requested verification"
+            else -> "work on the submitted task"
+        }
+        return buildJsonObject {
+            put("repository", repository)
+            put("phase", phase.replace('_', ' '))
+            put("purpose", intent)
+            put("controller", facts.text("controller"))
+            if (id.isNotBlank() && id.length <= 256 && id.none(Char::isISOControl)) put("url", "https://github.com/$repository/copilot/tasks/${GitHubWorkspaceClient.segment(id)}")
+        }
+    }
+
+    /** Keep useful observations when an older summary exceeds the replay allowance. */
+    /** A compact receipt binds diagnostic locators to the exact observed log resource. */
+    private fun ciLogObservation(request: JsonObject, data: JsonObject): JsonObject? {
+        val runId = request.text("run_id").toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val attempt = request.text("run_attempt").toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val jobId = request.text("job_id").toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val head = request.text("expected_head_sha").takeIf(sha::matches) ?: return null
+        if (data.text("run_id").toLongOrNull() != runId ||
+            data.text("run_attempt").toIntOrNull() != attempt ||
+            data.text("job_id").toLongOrNull() != jobId ||
+            !data.text("head_sha").equals(head, true)
+        ) {
+            return null
+        }
+        val total = data.text("total_lines").toIntOrNull()?.takeIf { it > 0 }
+        return buildJsonObject {
+            put("run_id", runId)
+            put("run_attempt", attempt)
+            put("job_id", jobId)
+            put("head_sha", head)
+            request.text("start_line").toIntOrNull()?.takeIf { it > 0 }?.let { put("requested_start_line", it) }
+            request.text("end_line").toIntOrNull()?.takeIf { it > 0 }?.let { put("requested_end_line", it) }
+            request.text("start_offset").toIntOrNull()?.takeIf { it >= 0 }?.let { put("requested_start_offset", it) }
+            total?.let { put("captured_total_lines", it) }
+            put("captured_log_complete", data["log_complete"] == JsonPrimitive(true) && data["truncated"] == JsonPrimitive(false))
+            if (data["has_more"] in setOf(JsonPrimitive(true), JsonPrimitive(false))) put("has_more_in_window", data.getValue("has_more"))
+            if (total != null && data["failure_signal_scope"] == JsonPrimitive("CAPTURED_LOG_ONLY")) {
+                val locations = (data["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { row ->
+                    val category = row.text("category").takeIf { it in GitHubCiLogPage.signalCategories } ?: return@mapNotNull null
+                    val line = row.text("line").toIntOrNull()?.takeIf { it in 1..total } ?: return@mapNotNull null
+                    buildJsonObject {
+                        put("category", category)
+                        put("line", line)
+                    }
+                }.distinct().take(GitHubCiLogPage.signalCategories.size)
+                if (locations.isNotEmpty()) put("failure_signal_locations", JsonArray(locations))
+            }
+            put("failure_cause_verified", false)
+            put("scope", "CAPTURED_LOG_ONLY")
+        }
+    }
+
+    internal fun bounded(summary: JsonObject, maxCharacters: Int = MAX_SUMMARY_CHARACTERS): JsonObject {
+        fun fits(value: JsonObject) = ReplayJsonBytes.countCharactersUpTo(value, maxCharacters) <= maxCharacters
+        if (fits(summary)) return summary
+        val retained = summary.toMutableMap()
+        // The schema already identifies a captured observation. Drop its repeated
+        // explanatory prose before discarding any paths, symptoms or source text.
+        // All identity, coverage and source-delivery fields remain authoritative.
+        if (retained.remove("scope") != null) retained["summary_truncated"] = JsonPrimitive(true)
+        if (fits(JsonObject(retained))) return JsonObject(retained)
+        for (key in listOf("resource_observations", "source_excerpts", "search_observations", "path_observations", "branch_observations", "deferred_files", "pending_check_names")) {
+            if (fits(JsonObject(retained))) break
+            val rows = retained[key] as? JsonArray ?: continue
+            if (rows.size <= 1) continue
+            retained["summary_truncated"] = JsonPrimitive(true)
+            if (key == "path_observations") retained["path_preview_complete"] = JsonPrimitive(false)
+            if (key == "branch_observations") retained["branch_preview_complete"] = JsonPrimitive(false)
+            // Find the largest fitting prefix without copying or rendering the
+            // entire array at each removal. If other fields exceed the budget,
+            // retain its first row for the independent priority projection below.
+            var low = 1
+            var high = rows.size - 1
+            var keep = 1
+            while (low <= high) {
+                val middle = low + (high - low) / 2
+                retained[key] = JsonArray(rows.subList(0, middle))
+                if (fits(JsonObject(retained))) {
+                    keep = middle
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
+            }
+            // Copy only the selected prefix; never retain an oversized backing array.
+            retained[key] = JsonArray(rows.take(keep))
+        }
+        if (fits(JsonObject(retained))) return JsonObject(retained)
         // Legacy or malformed summaries cannot consume an unbounded replay. Keep
         // identity and the first useful observation, not an all-or-nothing placeholder.
-        val priority = listOf("schema", "operation", "action", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "apk_size_failure", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state")
+        val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state")
         val bounded = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("summary_truncated" to JsonPrimitive(true))
         for (key in priority + retained.keys) {
             if (key in bounded) continue
@@ -361,7 +482,7 @@ internal object GitHubSemanticSummary {
                 key == "branch_preview_complete" && "branch_observations" !in bounded -> JsonPrimitive(false)
                 else -> original
             }
-            if (JsonObject(bounded + (key to value)).toString().length <= maxCharacters) bounded[key] = value
+            if (fits(JsonObject(bounded + (key to value)))) bounded[key] = value
         }
         return JsonObject(bounded)
     }

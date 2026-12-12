@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "source_parent_sha": "22bb9fd2172b2d58d57b8271fc067a7d62a5b223",
+  "recorder_api_dependency": "41e29f3bca3745211ceab81fd0d9422f042cced0",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt": "718383ac1fd91bd568361410b77d258abe0b974e322635cc71c7703bb0fc6c94",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayRecoveryCaptureEpochTest.kt": "640738596ed34971df3ba28eb6a4f16d980e7d9f846ffe842a766926af2da431"
+  },
+  "change": "Capture the diagnostic epoch once when constructing GatewayRecoveryAttempt. Publish SAVED_JOB_OBSERVATION via recordCapturedEvent and RECOVERY_OUTCOME via recordCaptured using that epoch. ReportDiagnosticSnapshots behavior remains intact.",
+  "regression_cases": [
+    "Delayed recovery response after tracking off/on cannot enter the new capture issue context.",
+    "A private-session entry/exit invalidates the original recovery diagnostic epoch.",
+    "An unchanged epoch while tracking is off retains minimal issue context and its independent report snapshot."
+  ],
+  "validation": {
+    "ktlint_version": "1.3.1",
+    "ktlint_exit": 0,
+    "diff_check_exit": 0,
+    "whole_app_regression_execution": "NOT_RUN_LOCALLY; three real AgentRunCoordinator/AppLogRecorder Robolectric tests require integrated Android CI."
+  },
+  "scope": "Diagnostic ownership only; no Gateway polling, replay, authorization, acceptance or workflow changes."
+}

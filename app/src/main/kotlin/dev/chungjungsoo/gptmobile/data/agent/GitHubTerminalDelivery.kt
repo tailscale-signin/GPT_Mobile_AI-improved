@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.GitHubRunActivity
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,16 +36,61 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
         var visible = false
         var terminal = false
         var restoredResults = 0
+        val activity = GitHubRunActivity()
         val receipts = linkedSetOf<String>()
         val observations = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
         suspend fun finish(originalFailure: ProviderEvent.Failed) {
             if (terminal) return
-            var failure = originalFailure
+            var failure = if (originalFailure.errorCode == "GITHUB_RUN_INTERRUPTED") {
+                originalFailure.copy(failureDetails = JsonObject(activity.snapshot(GitHubRunActivity.Stop.FAILED_EVENT) + originalFailure.failureDetails.orEmpty()))
+            } else {
+                originalFailure
+            }
             if (!visible && retainedResponse != null && failure.mayRequestRetainedReport()) {
                 // Raw runner exits (including failed connectivity waits) still have
                 // the accepted session's authorized saved report available. Ask that
                 // receipt-only boundary before replacing it with a generic message.
-                retainedResponse(failure).collect { event ->
+                flow { emitAll(retainedResponse(failure)) }.catch { error ->
+                    // Catch only the report producer, including a synchronous
+                    // preparation failure. Collector failures and cancellations
+                    // must not be turned into another answer.
+                    if (error !is Exception || error.mustReachRecoveryCoordinator()) throw error
+                    val classified = dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification.classify(error)
+                    val detail = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = visible)
+                    val reportFailure = ProviderEvent.Failed(
+                        detail?.message ?: classified.userMessage,
+                        errorCode = detail?.code ?: classified.errorCode,
+                        providerLimit = detail?.providerLimit,
+                        failureDetails = detail?.failureDetails
+                    )
+                    // A secondary read must not weaken authority or an uncertain
+                    // outcome fence. Leave these to the existing coordinator.
+                    if (reportFailure.blocksPublication() ||
+                        reportFailure.hasUncertainOutcome() ||
+                        reportFailure.providerLimit?.mayWait == true ||
+                        classified.category.name in setOf(
+                            "POLICY_STALE",
+                            "PROVIDER_PRIVACY_RESTRICTED",
+                            "SAVED_POLICY_UNAVAILABLE",
+                            "MEMORY_STALE",
+                            "PERMISSION_REQUIRED",
+                            "AUTHENTICATION_FAILED",
+                            "ACCESS_FORBIDDEN",
+                            "REMOTE_OUTCOME_UNKNOWN"
+                        )
+                    ) {
+                        throw error
+                    }
+                    // Preserve the original task error and all delivered text.
+                    // A failed optional report is not authority to repeat tools.
+                    val reportDetails = buildJsonObject {
+                        put("code", reportFailure.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: "REPORT_UNAVAILABLE")
+                        IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT).forEach { (key, value) -> put(key, value) }
+                    }
+                    failure = failure.copy(
+                        failureDetails = JsonObject(failure.failureDetails.orEmpty() + ("retained_report_failure" to reportDetails))
+                    )
+                }.collect { event ->
                     when (event) {
                         is ProviderEvent.TextDelta -> {
                             visible = visible || event.text.isNotBlank()
@@ -83,11 +130,16 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                     val progress = established.ifEmpty { if (restoredResults > 0 || receipts.isNotEmpty()) evidence else "" }
                     rateLimitMessage + progress.takeIf(String::isNotEmpty)?.let { "\n\n$it" }.orEmpty()
                 } else {
-                    "The GitHub task stopped before a verified final result was available.\n\n" +
+                    val explanation = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePresentation.explain(
+                        reason,
+                        failure.failureDetails,
+                        authorityChanged = failure.blocksPublication(),
+                        uncertainOutcome = failure.hasUncertainOutcome()
+                    )
+                    explanation.text() + "\n\n" +
                         (if (established.isEmpty()) "$evidence\n\n" else "$established\n\n") +
-                        "Status: $executionStatus. Recorded failure: `$reason`. " +
-                        stage?.let { "Stopped during `$it`. " }.orEmpty() + nextAction?.let { "Next required step: `$it`. " }.orEmpty() +
-                        "Review the failure details before resuming. Completed actions must be reconciled, and uncertain writes must not be repeated."
+                        "Details · Status: $executionStatus. Recorded failure: `$reason`. " +
+                        stage?.let { "Stopped during `$it`. " }.orEmpty() + nextAction?.let { "Recorded next step: `$it`." }.orEmpty()
                 }
                 emit(
                     AgentRunEvent.Provider(
@@ -105,7 +157,7 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
         upstream.catch { error ->
             // Flow.catch only handles upstream errors. Never recover collector
             // cancellation or process-fatal errors by emitting another response.
-            if (error is CancellationException || error !is Exception || error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred || error is SavedEvidenceAccessDenied || error is ProviderRecoveryFailure || error is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged || error is IllegalStateException && error.message?.startsWith("DISPATCH_POLICY_CHANGED:") == true) throw error
+            if (error !is Exception || error.mustReachRecoveryCoordinator()) throw error
             val classified = dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification.classify(error)
             if (GatewayOutcomeRecovery.requiresReconciliation(error.message.orEmpty(), classified.errorCode)) {
                 emit(AgentRunEvent.Provider(ProviderEvent.Failed(classified.userMessage, errorCode = GatewayOutcomeRecovery.ERROR_CODE)))
@@ -119,7 +171,10 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                             ProviderEvent.Failed(
                                 "The GitHub workflow was interrupted. Saved receipts remain available for inspection.",
                                 errorCode = "GITHUB_RUN_INTERRUPTED",
-                                failureDetails = IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT)
+                                failureDetails = JsonObject(
+                                    IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT) +
+                                        activity.snapshot(GitHubRunActivity.Stop.UPSTREAM_EXCEPTION)
+                                )
                             )
                         }
                     )
@@ -132,10 +187,16 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
             }
             when (event) {
                 is AgentRunEvent.ToolResultsRestored -> {
+                    activity.resultsRestored(event.count)
                     restoredResults = event.count
                     emit(event)
                 }
+                is AgentRunEvent.ToolStarted -> {
+                    activity.toolStarted()
+                    emit(event)
+                }
                 is AgentRunEvent.ToolFinished -> {
+                    activity.toolFinished()
                     receipts += event.call.callId
                     dev.chungjungsoo.gptmobile.data.github.GitHubPartialReport.observe(event.call, event.result)?.let { summary ->
                         observations[event.call.callId] = summary
@@ -152,14 +213,19 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                         finish(ProviderEvent.Failed("The workflow ended without a visible verified answer.", errorCode = "FINAL_RESPONSE_REQUIRED", transportComplete = true))
                     }
                     is ProviderEvent.TextDelta -> {
+                        activity.providerEvent()
                         visible = visible || value.text.isNotBlank()
                         emit(event)
                     }
                     is ProviderEvent.CombinedAnswer -> {
+                        activity.providerEvent()
                         visible = visible || value.text.isNotBlank()
                         emit(event)
                     }
-                    else -> emit(event)
+                    else -> {
+                        activity.providerEvent()
+                        emit(event)
+                    }
                 }
                 else -> emit(event)
             }
@@ -169,12 +235,21 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                 ProviderEvent.Failed(
                     "The workflow ended before a terminal result was delivered.",
                     errorCode = "GITHUB_RUN_INTERRUPTED",
-                    failureDetails = buildJsonObject { put("failed_stage", "delivery") }
+                    failureDetails = JsonObject(buildJsonObject { put("failed_stage", "delivery") } + activity.snapshot(GitHubRunActivity.Stop.MISSING_TERMINAL))
                 )
             )
         }
     }
 }
+
+private fun Exception.mustReachRecoveryCoordinator(): Boolean =
+    dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(this) != null ||
+        this is CancellationException ||
+        this is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred ||
+        this is SavedEvidenceAccessDenied ||
+        this is ProviderRecoveryFailure ||
+        this is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
+        (this is IllegalStateException && message?.startsWith("DISPATCH_POLICY_CHANGED:") == true)
 
 private fun ProviderEvent.Failed.blocksPublication(): Boolean =
     taskOutcome == "CONFIGURATION_INVALIDATED" ||
@@ -187,10 +262,14 @@ private fun ProviderEvent.Failed.blocksPublication(): Boolean =
 private fun ProviderEvent.Failed.mayRequestRetainedReport(): Boolean =
     providerLimit?.mayWait != true &&
         !blocksPublication() &&
-        errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
-        errorCode !in setOf("OUTPUT_CONTINUATION_PENDING_TOOLS", "EXECUTION_OPERATION_UNKNOWN_OUTCOME") &&
-        !GatewayOutcomeRecovery.requiresReconciliation(message, errorCode) &&
-        listOf("requires_reconciliation", "unknown_outcome", "command_outcome_unknown", "remote_outcome_unknown").none { failureDetails?.get(it) == JsonPrimitive(true) }
+        errorCode != "OUTPUT_CONTINUATION_PENDING_TOOLS" &&
+        !hasUncertainOutcome()
+
+private fun ProviderEvent.Failed.hasUncertainOutcome(): Boolean =
+    errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+        errorCode == "EXECUTION_OPERATION_UNKNOWN_OUTCOME" ||
+        GatewayOutcomeRecovery.requiresReconciliation(message, errorCode) ||
+        listOf("requires_reconciliation", "unknown_outcome", "command_outcome_unknown", "remote_outcome_unknown").any { failureDetails?.get(it) == JsonPrimitive(true) }
 
 private fun ProviderEvent.Failed.rateLimitDeliveryMessage(): String? {
     val classified = ProfileFailureRecord.fromProvider(message, errorCode, failureDetails)

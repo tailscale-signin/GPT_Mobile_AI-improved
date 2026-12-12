@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, writeFileSync } from 'node:fs';
 import { enhanceAirbnbSource } from './airbnb-enhance.mjs';
-import { installUpstreamDependencies } from './upstream-dependencies.mjs';
+import { installUpstreamDependencies, prepareSelectorCompatibility } from './upstream-dependencies.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const revisions = [
@@ -21,6 +21,7 @@ for (const [name, url, revision] of revisions) {
   if (current !== revision) throw new Error(`Unexpected ${name} revision; move the upstream checkout aside and run preparation again.`);
   installUpstreamDependencies(name, folder, revision);
   execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--ignore-scripts'], { cwd: folder, stdio: 'inherit' });
+  prepareSelectorCompatibility(folder);
   if (name === 'airbnb') {
     const source = resolve(folder, 'index.ts');
     const original = execFileSync('git', ['show', `${revision}:index.ts`], { cwd: folder, encoding: 'utf8' });

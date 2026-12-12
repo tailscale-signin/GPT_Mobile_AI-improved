@@ -1,0 +1,29 @@
+{
+  "scope": "JUnit stdout formatting only; exact production, test, runner and dependency hashes remain in the original receipts.",
+  "artifacts": [
+    {
+      "path": "independent-junit.log",
+      "raw_stdout_sha256": "a9a5f8b53b1bd60c7e81ae35b216bbe04b27d2280a41846659fa8d6999826e41",
+      "retained_sha256": "516f16d7aa4b551523781910a2c230a9d20f3f6d918c148d6d4ee2348d309501",
+      "normalization": "Only redundant trailing blank lines removed; all test output retained."
+    },
+    {
+      "path": "negative-page-junit.log",
+      "raw_stdout_sha256": "d4ce57e0989647cf4a6585cd2699ebc015f4f2cc0550393283b53e73417d9d9c",
+      "retained_sha256": "052606a0bfb08fb0d646fbbdaafbb1b19a6b4d25f3344134fb2546215882a4a7",
+      "normalization": "Only redundant trailing blank lines removed; all test output retained."
+    },
+    {
+      "path": "negative-policy-junit.log",
+      "raw_stdout_sha256": "b9938e94b4b4dff1f941561590bf527cb265efcc1d4cad15e3f72b8d956f9864",
+      "retained_sha256": "410160c54e386e43c2ff9082145c8854b5e80b069ae86113209accdfc49d42f3",
+      "normalization": "Only redundant trailing blank lines removed; all test output retained."
+    },
+    {
+      "path": "positive-junit.log",
+      "raw_stdout_sha256": "52de494dd105288507325d61311c30bb20401d316a2eb1fcbeea71226ef724da",
+      "retained_sha256": "c6c782081b6ad5e4a13f5201c37b5a25cb3ef6b697c75bd87a159220e1c87b20",
+      "normalization": "Only redundant trailing blank lines removed; all test output retained."
+    }
+  ]
+}

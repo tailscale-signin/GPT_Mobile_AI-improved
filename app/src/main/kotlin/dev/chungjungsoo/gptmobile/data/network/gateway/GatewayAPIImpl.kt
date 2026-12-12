@@ -23,12 +23,17 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readLine
+import io.ktor.utils.io.readUTF8Line
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -164,6 +169,23 @@ class GatewayAPIImpl internal constructor(
         timeoutSeconds: Int,
         config: ProviderRequestConfig,
         expectedGeneration: String?
+    ): Flow<GatewayProgress> = replayEvents(jobId, afterSequence, timeoutSeconds, config, expectedGeneration, boundedReplay = false) {}.onCompletion { failure ->
+        val state = when (failure) {
+            null -> GatewayJobStreamState.ENDED
+            is CancellationException -> GatewayJobStreamState.CANCELLED
+            else -> GatewayJobStreamState.LOST
+        }
+        jobPolls.streamState(gatewayJobObservationIdentity(config), jobId, gatewayJobObservationEpoch(config), state)
+    }
+
+    private fun replayEvents(
+        jobId: String,
+        afterSequence: Int,
+        timeoutSeconds: Int,
+        config: ProviderRequestConfig,
+        expectedGeneration: String?,
+        boundedReplay: Boolean,
+        validateAuthority: suspend () -> Unit
     ): Flow<GatewayProgress> = flow {
         require(jobId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Invalid Gateway job identifier." }
         require(expectedGeneration == null || expectedGeneration.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
@@ -171,8 +193,11 @@ class GatewayAPIImpl internal constructor(
         }
         val generationQuery = expectedGeneration?.let { "&generation=$it" }.orEmpty()
         val endpoint = config.buildEndpoint("gateway/jobs/$jobId/events?after_sequence=${afterSequence.coerceAtLeast(0)}$generationQuery")
-        var lastSequence = afterSequence.coerceAtLeast(0)
-        var activeGeneration: String? = null
+        val cursor = GatewayReplayCursor(jobId, afterSequence, expectedGeneration, boundedReplay)
+        val identity = gatewayJobObservationIdentity(config)
+        validateAuthority()
+        jobPolls.awaitReadPermission(identity, jobId)
+        validateAuthority()
         gatewayClientExchange(config, "job", safeRead = true) { requestHeaders ->
             networkClient().prepareGet(endpoint) {
                 applyPlatformStreamingTimeout(timeoutSeconds)
@@ -180,14 +205,30 @@ class GatewayAPIImpl internal constructor(
                 config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
                 requestHeaders.forEach { (key, value) -> header(key, value) }
             }.execute { response ->
+                validateAuthority()
                 GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                jobPolls.streamResponse(identity, jobId, response.headers[HttpHeaders.RetryAfter])
                 if (!response.status.isSuccess()) {
                     throw GatewayEventReplayException("Gateway event replay failed with HTTP ${response.status.value}.")
                 }
+                jobPolls.streamState(identity, jobId, gatewayJobObservationEpoch(config), GatewayJobStreamState.ACTIVE)
 
                 val channel = response.bodyAsChannel()
+                var remainingCharacters = 1024 * 1024
+                var remainingLines = 1024
                 while (!channel.isClosedForRead) {
-                    val line = channel.readLine() ?: break
+                    @Suppress("DEPRECATION")
+                    val line = (if (boundedReplay) channel.readUTF8Line(64 * 1024) else channel.readLine()) ?: break
+                    if (boundedReplay) {
+                        remainingCharacters -= line.length + 1
+                        remainingLines--
+                        if (remainingCharacters < 0 || remainingLines < 0) throw GatewayEventReplayException("Gateway replay reached its bounded observation slice.")
+                    }
+                    validateAuthority()
+                    if (line.startsWith(":")) {
+                        jobPolls.heartbeat(identity, jobId)
+                        continue
+                    }
                     val data = SseUtils.extractSseData(line) ?: continue
                     if (data == "[DONE]") break
 
@@ -198,27 +239,83 @@ class GatewayAPIImpl internal constructor(
                     } catch (failure: Exception) {
                         throw GatewayEventReplayException("Gateway returned an unreadable replay event.", failure)
                     }
-                    val generation = progress.generation
-                    if (progress.jobId != null && progress.jobId != jobId) {
-                        throw GatewayEventReplayException("Gateway replay belongs to a different job; retained output was not replaced.")
-                    }
-                    if (activeGeneration == null && expectedGeneration != null && generation != expectedGeneration && progress.generationChanged != true) {
-                        throw GatewayEventReplayException("Gateway replay did not confirm the saved generation or declare a generation change.")
-                    }
-                    if (generation != null && activeGeneration != null && generation != activeGeneration) {
-                        throw GatewayEventReplayException("Gateway event generation changed during replay.")
-                    }
-                    if (generation != null) activeGeneration = generation
-                    val sequence = progress.sequence
-                    if (sequence != null && sequence < 0) throw GatewayEventReplayException("Gateway returned an invalid replay cursor.")
-                    if (sequence != null && sequence <= lastSequence && progress.generationChanged != true) continue
-                    if (sequence != null) lastSequence = if (progress.generationChanged == true) sequence else maxOf(lastSequence, sequence)
-                    jobPolls.observeProgress(gatewayJobObservationIdentity(config), jobId, progress)
+                    if (!cursor.accept(progress)) continue
+                    jobPolls.observeProgress(identity, jobId, progress)
                     emit(progress)
                 }
             }
         }
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun observeSavedJobResult(jobId: String, afterSequence: Int, config: ProviderRequestConfig, validateAuthority: suspend () -> Unit): GatewayJobResult? {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Invalid Gateway job identifier." }
+        val identity = gatewayJobObservationIdentity(config)
+        val authority: suspend () -> Unit = {
+            try {
+                validateAuthority()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                jobPolls.invalidate(identity, jobId)
+                throw GatewayJobObservationAuthorityException(failure)
+            }
+        }
+        authority()
+        return jobPolls.read(
+            identity,
+            jobId,
+            { gatewayJobObservationEpoch(config) },
+            beforeLoad = {
+                authority()
+                if (jobPolls.beginStream(identity, jobId, gatewayJobObservationEpoch(config))) {
+                    var state = GatewayJobStreamState.CAPABILITY_UNAVAILABLE
+                    try {
+                        val capability = getCapabilities(config)
+                        authority()
+                        if (capability?.supportsResume == true) {
+                            val (sequence, generation) = jobPolls.cursor(identity, jobId, afterSequence)
+                            state = GatewayJobStreamState.SLICE_COMPLETE
+                            val ended = withTimeoutOrNull(5_000L) {
+                                replayEvents(jobId, sequence, 5, config, generation, boundedReplay = true, validateAuthority = authority)
+                                    .takeWhile { it.resultAvailable != true && it.replayGap != true && it.generationChanged != true && it.status?.lowercase() !in GatewayProgressWire.terminalStatuses && !it.status.equals("waiting_for_client_tool", ignoreCase = true) }
+                                    .take(128)
+                                    .collect {}
+                                true
+                            }
+                            if (ended == true) state = GatewayJobStreamState.ENDED
+                        } else {
+                            state = GatewayJobStreamState.UNSUPPORTED
+                        }
+                    } catch (cancelled: CancellationException) {
+                        state = GatewayJobStreamState.CANCELLED
+                        throw cancelled
+                    } catch (changed: GatewayJobObservationAuthorityException) {
+                        state = GatewayJobStreamState.AUTHORITY_CHANGED
+                        throw changed
+                    } catch (_: Exception) {
+                        if (state != GatewayJobStreamState.CAPABILITY_UNAVAILABLE) state = GatewayJobStreamState.LOST
+                    } finally {
+                        jobPolls.streamState(identity, jobId, gatewayJobObservationEpoch(config), state)
+                    }
+                }
+                authority()
+                jobPolls.remaining(identity, jobId) == 0L
+            }
+        ) { received ->
+            authority()
+            readJobResult(jobId, config, received, authority)
+        }.also { authority() }
+    }
+
+    override fun jobObservation(jobId: String, config: ProviderRequestConfig): GatewayJobObservation {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Invalid Gateway job identifier." }
+        return jobPolls.snapshot(gatewayJobObservationIdentity(config), jobId, gatewayJobObservationEpoch(config))
+    }
+
+    override fun observeJobState(jobId: String, config: ProviderRequestConfig): Flow<GatewayJobObservation> {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Invalid Gateway job identifier." }
+        return jobPolls.observations(gatewayJobObservationIdentity(config), jobId) { gatewayJobObservationEpoch(config) }
+    }
 
     override suspend fun getJobResult(
         jobId: String,
@@ -233,12 +330,14 @@ class GatewayAPIImpl internal constructor(
     private suspend fun readJobResult(
         jobId: String,
         config: ProviderRequestConfig,
-        received: (GatewayJobPollResponse) -> Unit
+        received: (GatewayJobPollResponse) -> Unit,
+        validateAuthority: suspend () -> Unit = {}
     ): GatewayJobResult? {
         val endpoint = config.buildEndpoint("gateway/jobs/$jobId/result")
         return try {
             LocalEndpointConnectionPolicy.probe(endpoint, networkClient::evictIdleConnections) {
                 jobPolls.awaitReadPermission(gatewayJobObservationIdentity(config), jobId)
+                validateAuthority()
                 gatewayClientExchange(config, "job", safeRead = true) { requestHeaders ->
                     networkClient.gatewayReadClient().prepareGet(endpoint) {
                         config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
@@ -253,10 +352,12 @@ class GatewayAPIImpl internal constructor(
                     }.execute { response ->
                         var bodyCharacters = 0
                         try {
+                            validateAuthority()
                             GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
                             when {
                                 response.status.isSuccess() -> {
                                     val body = response.boundedMetadata(4 * 1024 * 1024)
+                                    validateAuthority()
                                     bodyCharacters = body.length
                                     val saved = try {
                                         decodeGatewayJobResult(json, body)
@@ -292,6 +393,8 @@ class GatewayAPIImpl internal constructor(
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (changed: GatewayJobObservationAuthorityException) {
+            throw changed
         } catch (failure: Exception) {
             val kind = networkFailureKind(failure)
             val category = when (kind) {
@@ -359,8 +462,6 @@ class GatewayAPIImpl internal constructor(
         const val RECOVERY_REQUEST_TIMEOUT_MS = 10_000L
     }
 }
-
-class GatewayEventReplayException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 internal class GatewayCapabilityDiscoveryException(message: String, cause: Throwable? = null, val decodeReason: String? = null, val fieldPath: String? = null, val code: String = "GATEWAY_CAPABILITY_UNAVAILABLE", val httpStatus: Int? = null) : IllegalStateException(message, cause) {
     init {

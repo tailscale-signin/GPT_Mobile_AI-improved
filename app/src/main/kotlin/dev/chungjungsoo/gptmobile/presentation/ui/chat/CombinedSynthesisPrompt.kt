@@ -7,10 +7,10 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedConflictDetector
 import dev.chungjungsoo.gptmobile.data.agent.CombinedEditorialView
 import dev.chungjungsoo.gptmobile.data.agent.CombinedEvidenceVerifier
 import dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext
-import dev.chungjungsoo.gptmobile.data.agent.CombinedSectionPlan
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.research.ResearchCorpus
+import dev.chungjungsoo.gptmobile.data.research.activeQuestionScope
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -69,6 +69,7 @@ internal fun combinedSynthesisPrompt(
     buildJsonObject {
         put("original_request", request)
         put("current_task", (answerContract.task ?: dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.from(request)).instruction())
+        sharedEvidence?.activeQuestionScope(request, combined?.chatId?.takeIf { it > 0 }, combined?.acceptedTask?.rootWorkId)?.let { put("active_research_question_scope", it) }
         put("combination_policy", "COMPREHENSIVE")
         if (fullBodyInput) {
             put("source_preservation", "INTEGRATED_RELEVANT_CLAIMS_V2")
@@ -86,7 +87,7 @@ internal fun combinedSynthesisPrompt(
         if (combined == null) sharedEvidence?.let { put("shared_evidence", it.json()) }
         val allClaims = CombinedClaimSemantics.records(sources)
         val inventory = if (combined == null || combined.requested.singlePass && !dev.chungjungsoo.gptmobile.data.agent.CombinedRequestScope.isStraightforward(request)) allClaims else dev.chungjungsoo.gptmobile.data.agent.CombinedEditorialInventory.select(allClaims, request, answerContract, inventoryExpansion)
-        val sectionPlan = if (combined?.requested?.singlePass == true) CombinedSectionPlan.create(answerContract, inventory) else emptyList()
+        val sectionPlan = if (combined?.requested?.singlePass == true) dev.chungjungsoo.gptmobile.data.agent.CombinedContentIndexes.get(sources).outline(answerContract, inventory) else emptyList()
         val supportByClaim = inventory.associate { it.id to CombinedEvidenceVerifier.assess(it.id, it.proposition, evidence) }
         val neededEvidence = supportByClaim.values.flatMap { it.edges }.mapTo(linkedSetOf()) { it.evidenceId }
         val taskTerms = dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.tokens(request)

@@ -18,7 +18,7 @@ data class BenchmarkComparisonCell(
     val reasons: List<String>,
     val runtimeVersions: Set<String>,
     val qualifiedTrialCount: Int,
-    val aggregation: String = "median_of_eligible_run_medians; distribution count is runs, qualifiedTrialCount is underlying trials"
+    val aggregation: String = "median_of_unambiguous_run_medians; distribution count is runs, qualifiedTrialCount is underlying trials; conflicting snapshots remain in source runs"
 )
 
 @Serializable
@@ -40,7 +40,11 @@ data class BenchmarkComparisonRow(
 /** Different compiled artifacts never become equivalent from a friendly profile/model name. */
 internal fun benchmarkComparisonMatrix(runs: List<BenchmarkRun>): List<BenchmarkComparisonRow> {
     data class Observed(val run: BenchmarkRun, val sample: BenchmarkSample, val metric: BenchmarkPerformanceMetric)
-    val observations = runs.flatMap { run ->
+    // Export snapshots can overlap. Equal copies are one observation; differing
+    // copies of a logical run cannot establish an independent timing population.
+    val distinctRuns = runs.distinct()
+    val conflictingRunIds = distinctRuns.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
+    val observations = distinctRuns.flatMap { run ->
         benchmarkPerformanceSummary(run).metrics.mapNotNull { metric ->
             run.samples.firstOrNull { sample -> sample.attemptId in metric.sourceAttemptIds || metric.sourceAttemptIds.isEmpty() && (sample.performanceTrial?.dimension == metric.dimension || sample.category == "speed") && (benchmarkPerformanceComparisonContext(run, sample, metric.dimension) ?: "unknown:${sample.fixtureContentHash ?: sample.testId}:${benchmarkPerformanceObservation(sample, metric.dimension).source}") == metric.comparisonContextId }?.let { Observed(run, it, metric) }
         }
@@ -56,9 +60,12 @@ internal fun benchmarkComparisonMatrix(runs: List<BenchmarkRun>): List<Benchmark
         val cells = backends.map { backend ->
             val matching = group.filter { observation -> observation.sample.runtimeExecutions.map { benchmarkBackendKind(it.engineLoad?.actualBackend) }.distinct().singleOrNull() == backend }
             val requested = group.filter { benchmarkBackendKind(it.run.requestedAccelerator) == backend }
-            val qualified = matching.flatMap { it.metric.qualified.let { statistics -> listOfNotNull(statistics.median).takeIf { statistics.count >= 3 }.orEmpty() } }
-            val raw = matching.flatMap { it.metric.raw.let { statistics -> listOfNotNull(statistics.median).takeIf { statistics.count > 0 }.orEmpty() } }
-            val nativeCount = matching.sumOf { it.metric.qualified.count }
+            val byRun = matching.groupBy { it.run.id }
+            val independent = byRun.filterKeys { it.isNotBlank() && it !in conflictingRunIds }
+                .values.mapNotNull { it.singleOrNull() }
+            val qualified = independent.flatMap { it.metric.qualified.let { statistics -> listOfNotNull(statistics.median).takeIf { statistics.count >= 3 }.orEmpty() } }
+            val raw = independent.flatMap { it.metric.raw.let { statistics -> listOfNotNull(statistics.median).takeIf { statistics.count > 0 }.orEmpty() } }
+            val nativeCount = independent.sumOf { it.metric.qualified.count }
             val status = when {
                 matching.isNotEmpty() && identityKnown -> BenchmarkComparisonStatus.MEASURED
                 matching.isNotEmpty() -> BenchmarkComparisonStatus.IDENTITY_UNKNOWN
@@ -71,6 +78,9 @@ internal fun benchmarkComparisonMatrix(runs: List<BenchmarkRun>): List<Benchmark
                 backend, status, matching.map { it.run.id }.distinct(), matching.map { it.run.profileUid }.toSet(), benchmarkDistribution(raw), benchmarkDistribution(qualified), identityKnown && qualified.isNotEmpty() && nativeCount >= 3, null,
                 buildList {
                     if (!identityKnown) add("EXACT_ARTIFACT_CONTEXT_PROMPT_AND_EFFECTIVE_SETTINGS_NOT_PROVEN")
+                    if (matching.any { it.run.id.isBlank() }) add("MISSING_LOGICAL_RUN_ID")
+                    if ((matching + requested).any { it.run.id in conflictingRunIds }) add("CONFLICTING_LOGICAL_RUN_SNAPSHOTS")
+                    if (byRun.values.any { it.size > 1 }) add("AMBIGUOUS_RUN_MEDIAN")
                     if (nativeCount < 3) add("AT_LEAST_THREE_QUALIFIED_REPEATS_REQUIRED")
                     if (status == BenchmarkComparisonStatus.UNMEASURED) add("NO_MEASUREMENT_FOR_THIS_EXACT_ARTIFACT_AND_COHORT")
                     if (status == BenchmarkComparisonStatus.FALLBACK_OBSERVED) add("REQUESTED_BACKEND_DID_NOT_EXECUTE")

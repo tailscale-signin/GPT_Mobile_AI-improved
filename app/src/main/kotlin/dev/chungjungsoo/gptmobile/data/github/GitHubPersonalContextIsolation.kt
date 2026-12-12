@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance
 
@@ -14,17 +15,25 @@ internal object GitHubPersonalContextIsolation {
         return if (fresh) RequestHistory(users.takeLast(1), emptyList(), true) else RequestHistory(users, history, false)
     }
 
-    fun requiresFreshTurn(history: List<List<MessageV2>>, connectionUid: String, chatId: Int?, privateDestination: Boolean = true): Boolean =
-        history.flatten().any { message ->
-            val items = message.timeline + message.revisions.flatMap { it.timeline }
-            message.combinedSources.any { it.localOnly } ||
-                items.any { item ->
-                    item.recalledFacts.any { it.localOnly } ||
-                        item.personalData.any { label ->
-                            label.localOnly && (!privateDestination || !repositoryMemory(label, connectionUid, chatId))
-                        }
+    fun requiresFreshTurn(history: List<List<MessageV2>>, connectionUid: String, chatId: Int?, privateDestination: Boolean = true): Boolean {
+        fun restricted(item: AssistantTimelineItem): Boolean =
+            item.recalledFacts.any { it.localOnly } ||
+                item.personalData.any { label ->
+                    label.localOnly && (!privateDestination || !repositoryMemory(label, connectionUid, chatId))
                 }
+
+        // Inspect every retained revision, not only the currently displayed answer.
+        // Stop at the first restriction without flattening the entire history.
+        return history.any { turn ->
+            turn.any { message ->
+                message.combinedSources.any { it.localOnly } ||
+                    message.timeline.any(::restricted) ||
+                    message.revisions.any { revision ->
+                        revision.combinedSources.any { it.localOnly } || revision.timeline.any(::restricted)
+                    }
+            }
         }
+    }
 
     fun repositoryMemory(label: PersonalDataProvenance, connectionUid: String, chatId: Int?): Boolean =
         label.sourceToolId == "github_engineering_memory" &&

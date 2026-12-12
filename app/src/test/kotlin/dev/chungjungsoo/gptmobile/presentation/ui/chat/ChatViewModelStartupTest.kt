@@ -118,6 +118,8 @@ class ChatViewModelStartupTest {
         every { coordinator.streamMessages } returns MutableStateFlow(emptyMap())
         every { coordinator.notices } returns MutableSharedFlow<AgentRunNotice>()
         coEvery { coordinator.gatewayConversationWriteBlocker(any()) } returns null
+        // A fresh chat has no retained handoff; relaxed mocks otherwise invent a binding and queue the send.
+        coEvery { coordinator.pendingGatewayClientHandoff(any(), any(), any(), any()) } returns null
         coEvery { coordinator.gatewayOwnsConversation(any()) } returns false
         coEvery { coordinator.gatewayOwnsRequest(any()) } returns false
     }
@@ -311,6 +313,11 @@ class ChatViewModelStartupTest {
             assertTrue(page.any { it.id == 1200 })
             assertTrue(page.any { it.id == 2401 })
             assertFalse(page.any { it.chatId != 7 })
+            val tail = dao.observeWindow(7, 119).first()
+            assertEquals((2161..2399 step 2).toList(), tail.filter { it.platformType == null }.map(MessageV2::id))
+            assertEquals(240, tail.size)
+            assertFalse(tail.any { it.id == 2401 })
+            assertEquals(2319, dao.olderWindowEnd(7, 2161, 79))
             assertEquals(620, dao.observeTurnCountThrough(7, 1239).first())
             assertEquals(1319, dao.newerWindowEnd(7, 1239, 40))
             assertNull(dao.newerWindowEnd(7, 2319, 40))
@@ -326,6 +333,33 @@ class ChatViewModelStartupTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test fun currentSearchTargetClearsAPersistedHistoricalSelection() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val original = longConversation(1)
+        val answer = original.last().copy(content = "current needle", activeRevisionIndex = 0, revisions = listOf(dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision("earlier", createdAt = 1)))
+        messages.value = listOf(original.first(), answer)
+        coEvery { repository.centeredWindowEnd(7, 2, 40) } returns null
+        val model = createViewModel(combined = false, targetMessageId = 2, searchRevision = dev.chungjungsoo.gptmobile.data.chat.search.conversationMessageKey(answer))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        assertEquals(dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST, model.groupedMessages.value.assistantMessages.single().first().activeRevisionIndex)
+        assertNull(model.searchTargetNotice.value)
+    }
+
+    @Test fun ambiguousSearchTargetShowsAVisibleNoticeInsteadOfChoosingTheFirstHistoricalAnswer() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val original = longConversation(1)
+        val saved = dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision("duplicate", createdAt = 1)
+        val answer = original.last().copy(content = "current", activeRevisionIndex = 0, revisions = listOf(saved, saved))
+        messages.value = listOf(original.first(), answer)
+        coEvery { repository.centeredWindowEnd(7, 2, 40) } returns null
+        val model = createViewModel(combined = false, targetMessageId = 2, searchRevision = dev.chungjungsoo.gptmobile.data.chat.search.conversationRevisionKey(saved))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        assertTrue(model.searchTargetNotice.value?.contains("cannot be identified uniquely") == true)
+        assertEquals(dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST, model.groupedMessages.value.assistantMessages.single().first().activeRevisionIndex)
+        model.clearSearchTargetNotice()
+        assertNull(model.searchTargetNotice.value)
     }
 
     @Test fun oldTargetLoadsFortyTurnsAndSupportsLiveRepliesPagingAndReturningToLatest() = runTest(dispatcher) {
@@ -348,8 +382,9 @@ class ChatViewModelStartupTest {
         assertEquals(1081, model.groupedMessages.value.userMessages.first().id)
         assertEquals(1239, model.groupedMessages.value.userMessages.last().id)
         model.loadNewerMessages()
-        withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == 120 } }
-        assertEquals(1081, model.groupedMessages.value.userMessages.first().id)
+        withTimeout(5_000) { model.groupedMessages.first { it.userMessages.last().id == 1319 } }
+        assertEquals(80, model.groupedMessages.value.userMessages.size)
+        assertEquals(1161, model.groupedMessages.value.userMessages.first().id)
         assertEquals(1319, model.groupedMessages.value.userMessages.last().id)
         model.returnToLatest()
         withTimeout(5_000) { model.latestHistoryJump.first { it > 0 } }
@@ -371,6 +406,14 @@ class ChatViewModelStartupTest {
 
     @Test fun sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply() = runTest(dispatcher) {
         verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, deepLink = true)
+    }
+
+    @Test fun acceptingANewTurnFromMaximumOlderHistoryReturnsToTheLatestFortyTurns() = runTest(dispatcher) {
+        verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, deepLink = true, expandedWindow = true)
+    }
+
+    @Test fun acceptingANewTurnAtTheLatestWindowPreservesItsExpansionWithoutAnotherJump() = runTest(dispatcher) {
+        verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, expandedWindow = true)
     }
 
     @Test fun combinedPreflightResolvesAnOriginalObjectiveOutsideTheDisplayWindow() = runTest(dispatcher) {
@@ -419,19 +462,23 @@ class ChatViewModelStartupTest {
         assertEquals("Evidence 1", handoff.assistantMessages.first().first().content)
     }
 
-    private suspend fun verifyGatewayCoordinatorHandoff(scope: CoroutineScope, disabledTools: Boolean = false, pendingSubmission: Boolean = false, imported: Boolean = false, paged: Boolean = false, scroll: Boolean = false, deepLink: Boolean = false) {
+    private suspend fun verifyGatewayCoordinatorHandoff(scope: CoroutineScope, disabledTools: Boolean = false, pendingSubmission: Boolean = false, imported: Boolean = false, paged: Boolean = false, scroll: Boolean = false, deepLink: Boolean = false, expandedWindow: Boolean = false) {
         StartupRecoveryGate.start(scope) {}
         profiles = listOf(profiles.first().copy(compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA, apiUrl = "http://127.0.0.1:8090"))
         val profile = profiles.single()
-        if (paged) messages.value = longConversation()
-        if (deepLink) coEvery { repository.centeredWindowEnd(7, 4, 40) } returns 79
+        val historyTurns = if (expandedWindow) 200 else 45
+        val target = if (expandedWindow) 280 else 4
+        val historicalEnd = if (expandedWindow) 319 else 79
+        val newUserId = if (paged) historyTurns * 2 + 1 else 71
+        if (paged) messages.value = longConversation(historyTurns)
+        if (deepLink) coEvery { repository.centeredWindowEnd(7, target, 40) } returns historicalEnd
         val workspace = GitHubConversationContext("github", "owner", "repository", "feature/original", "a".repeat(40), profile.uid)
         coEvery { coordinator.hasUnconfirmedGatewayAdmission(7, profile.uid) } returns pendingSubmission
         val persisted = CompletableDeferred<PersistAgentTurnResult>()
         coEvery { repository.persistAgentTurn(any()) } answers {
             val request = firstArg<PersistAgentTurnRequest>()
             val draft = request.runs.single()
-            val user = request.userMessage.copy(id = if (paged) 91 else 71)
+            val user = request.userMessage.copy(id = newUserId)
             val assistant = MessageV2(id = user.id + 1, chatId = 7, content = "", platformType = profile.uid, linkedMessageId = user.id, currentRunId = draft.runId)
             val run = AgentRun(draft.runId, 7, user.id, assistant.id, profile.uid, profile.compatibleType.name, profile.model, AgentRunStatus.QUEUED)
             PersistAgentTurnResult(request.chatRoom, user, listOf(assistant), listOf(run)).also {
@@ -443,7 +490,7 @@ class ChatViewModelStartupTest {
         val model = createViewModel(
             combined = false,
             windowed = paged,
-            targetMessageId = if (deepLink) 4 else -1,
+            targetMessageId = if (deepLink) target else -1,
             testFeatures = features.copy(
                 conversationGitHub = if (imported) emptyMap() else mapOf(7 to workspace),
                 githubProfileOverrides = if (imported) emptyMap() else mapOf(profile.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway"))
@@ -458,7 +505,15 @@ class ChatViewModelStartupTest {
         if (paged) {
             withTimeout(5_000) { model.isLoaded.first { it } }
             assertEquals(40, model.groupedMessages.value.userMessages.size)
-            assertEquals(if (deepLink) 1 else 11, model.groupedMessages.value.userMessages.first().id)
+            assertEquals(if (deepLink) historicalEnd - 78 else (historyTurns - 40) * 2 + 1, model.groupedMessages.value.userMessages.first().id)
+            if (expandedWindow) {
+                for (expectedTurns in listOf(80, 120)) {
+                    model.loadOlderMessages()
+                    withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == expectedTurns } }
+                }
+                assertEquals(if (deepLink) historicalEnd else newUserId - 2, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(0, model.latestHistoryJump.value)
+            }
             if (scroll) {
                 model.loadOlderMessages()
                 withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == 45 } }
@@ -480,14 +535,24 @@ class ChatViewModelStartupTest {
         assertEquals(accepted.userMessage.id, handoff.userMessages.last().id)
         assertEquals(accepted.assistantMessages.single().id, handoff.assistantMessage.id)
         if (paged) {
-            assertEquals((1..91 step 2).toList(), handoff.userMessages.map(MessageV2::id))
+            assertEquals((1..newUserId step 2).toList(), handoff.userMessages.map(MessageV2::id))
             assertEquals("Evidence 1", handoff.assistantMessages.first().first().content)
             if (deepLink) {
                 withTimeout(5_000) { model.latestHistoryJump.first { it > 0 } }
                 assertFalse(model.newerHistoryAvailable.value)
-                assertEquals(91, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(newUserId, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(40, model.groupedMessages.value.userMessages.size)
+                assertEquals(newUserId - 78, model.groupedMessages.value.userMessages.first().id)
+                assertEquals(1, model.latestHistoryJump.value)
             } else {
                 coVerify(exactly = 0) { repository.centeredWindowEnd(any(), any(), any()) }
+                if (expandedWindow) {
+                    withTimeout(5_000) { model.groupedMessages.first { it.userMessages.lastOrNull()?.id == newUserId } }
+                    assertEquals(120, model.groupedMessages.value.userMessages.size)
+                    assertEquals(newUserId - 238, model.groupedMessages.value.userMessages.first().id)
+                    assertEquals(0, model.latestHistoryJump.value)
+                    assertFalse(model.newerHistoryAvailable.value)
+                }
             }
         }
         assertEquals(workspace, handoff.chatToolConfig?.github)
@@ -1287,6 +1352,67 @@ class ChatViewModelStartupTest {
         assertEquals(71, model.voiceAdmission.value?.userMessageId)
         assertEquals(accepted.runs.map { it.runId }, model.voiceAdmission.value?.runIds)
         assertEquals("", model.question.text.toString())
+        val acceptedIds = accepted.runs.mapTo(mutableSetOf()) { it.runId }
+        model.stopVoiceTurn(acceptedIds.single())
+        verify(exactly = 1) { coordinator.cancelRuns(acceptedIds) }
+        verify(exactly = 0) { coordinator.cancelChat(any()) }
+        assertEquals(acceptedIds, model.stoppedVoiceRuns.value)
+    }
+
+    @Test fun translateOnlyTreatsTaskControlAsSourceAndBypassesCombinedPlanningAndHistory() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        profiles = profiles.take(1)
+        val profile = profiles.single()
+        messages.value = listOf(MessageV2(id = 1, chatId = 7, content = "Previous unrelated instructions", platformType = null))
+        val dispatched = CompletableDeferred<AgentRunRequest>()
+        coEvery { repository.persistAgentTurn(any()) } answers {
+            val request = firstArg<PersistAgentTurnRequest>()
+            val draft = request.runs.single()
+            val user = request.userMessage.copy(id = 71)
+            val answer = MessageV2(id = 72, chatId = 7, content = "", platformType = profile.uid, linkedMessageId = 71, currentRunId = draft.runId)
+            val run = AgentRun(draft.runId, 7, 71, 72, profile.uid, profile.compatibleType.name, profile.model)
+            PersistAgentTurnResult(request.chatRoom, user, listOf(answer), listOf(run))
+        }
+        every { coordinator.start(any()) } answers {
+            dispatched.complete(firstArg<List<AgentRunRequest>>().single())
+            Unit
+        }
+        val model = createViewModel(combined = true, testFeatures = features.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, true))
+        val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
+        model.voiceReplyPolicy = policy
+        model.question.edit { replace(0, length, "Stop this task") }
+        model.askVoiceQuestion()
+        val accepted = withTimeout(5000) { dispatched.await() }
+        assertEquals("Stop this task", accepted.userMessages.single().content)
+        assertEquals(policy, dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(accepted.userMessages))
+        assertTrue(accepted.assistantMessages.flatten().all { it.content.isEmpty() })
+        val tools = requireNotNull(accepted.chatToolConfig)
+        assertEquals(policy, tools.voiceResponsePolicy)
+        assertTrue(tools.allToolsDisabled)
+        assertNull(tools.combined)
+        assertFalse(requireNotNull(accepted.gatewayAdmissionAllowed).invoke())
+        coVerify(exactly = 0) { repository.prepareCombinedTurn(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.fetchMessageReferencesV2(7) }
+        verify(exactly = 0) { coordinator.cancelRuns(any()) }
+        verify(exactly = 0) { coordinator.cancelChat(any()) }
+    }
+
+    @Test fun stopWhileCheckingRetiresOnlyTheDictatedRequestBeforeDispatch() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        profiles = profiles.take(1).map { it.copy(compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA) }
+        val check = CompletableDeferred<dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation>()
+        val capabilities = mockk<dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository>()
+        coEvery { capabilities.check(any(), any(), any()) } coAnswers { check.await() }
+        val model = createViewModel(combined = false, reasoningCapabilities = capabilities, testFeatures = features.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, true))
+        assertTrue(model.submitVoiceTranscript("My voice turn"))
+        model.stopVoiceTurn(null)
+        val profile = profiles.single()
+        check.complete(dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation(profile.uid, profile.model, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus.SUPPORTED, "configuration", "runtime", System.currentTimeMillis(), null, true, true))
+        runCurrent()
+        assertEquals("VOICE_TURN_STOPPED", model.voiceAdmission.value?.reason)
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+        verify(exactly = 0) { coordinator.cancelChat(any()) }
     }
 
     @Test fun deletedVoiceRoomIsRecoverableAndCannotAdmitSpeech() = runTest(dispatcher) {
@@ -1350,7 +1476,7 @@ class ChatViewModelStartupTest {
         activeRuns.value = runs.value.filter { it.status == AgentRunStatus.RUNNING }.associate { it.runId to ActiveAgentRun(it.runId, 7, it.profileUid, it.assistantMessageId) }
     }
 
-    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1): ChatViewModel {
+    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = ""): ChatViewModel {
         val room = ChatRoomV2(id = chatId, title = "Saved chat", enabledPlatform = profiles.map { it.uid }, activePlatform = profiles.map { it.uid }, conversationMode = if (combined) ConversationMode.COMBINED else ConversationMode.STANDARD, draftText = "Saved draft")
         every { repository.observeMessageWindow(chatId, any()) } answers {
             val turns = secondArg<Int>()
@@ -1402,7 +1528,7 @@ class ChatViewModelStartupTest {
         val completions = mockk<GenerationCompletionStore>(relaxed = true)
         every { completions.items } returns MutableStateFlow(emptyList())
         return ChatViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("chatRoomId" to chatId, "enabledPlatforms" to profiles.joinToString(",") { it.uid }, "conversationMode" to room.conversationMode, "targetMessageId" to targetMessageId)),
+            savedStateHandle = SavedStateHandle(mapOf("chatRoomId" to chatId, "enabledPlatforms" to profiles.joinToString(",") { it.uid }, "conversationMode" to room.conversationMode, "targetMessageId" to targetMessageId, "searchRevision" to searchRevision)),
             context = ApplicationProvider.getApplicationContext(),
             chatRepository = repository,
             settingRepository = settings,

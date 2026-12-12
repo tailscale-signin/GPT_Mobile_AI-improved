@@ -10,6 +10,11 @@ class AndroidRecognitionFailureTest {
         val failure = AndroidRecognitionFailure(10, AndroidRecognitionFailure.Stage.SUPPORT_CHECK, false, "owned-attempt", 15_000)
         val fields = failure.reportFields(retryScheduled = false)
         assertEquals(10, failure.platformError)
+        assertEquals(10, fields["voice_recognition_platform_code"])
+        assertEquals("SUPPORT_CHECK", fields["voice_recognition_phase"])
+        assertEquals("SERVICE_START_OR_LIMIT", fields["voice_recognition_classification"])
+        assertEquals("CAUSE_UNCONFIRMED", fields["voice_recognition_confidence"])
+        assertEquals("NOT_SUPPLIED", fields["voice_recognition_reset_origin"])
         assertEquals("precheck", fields["failed_stage"])
         assertEquals(false, fields["dispatched"])
         assertEquals("owned-attempt", fields["causal_id"])
@@ -34,5 +39,14 @@ class AndroidRecognitionFailureTest {
         val fields = failure.reportFields(retryScheduled = false)
         assertEquals(null, failure.platformError)
         assertTrue(fields.keys.none { it.startsWith("retry_delay") })
+    }
+
+    @Test fun activeRecognitionLimitRetainsPlatformAttributionWithoutInferringAQuotaOrResetDeadline() {
+        val fields = AndroidRecognitionFailure(10, AndroidRecognitionFailure.Stage.RECOGNITION, true, "attempt", 60_000).reportFields(false)
+        assertEquals("SERVICE_REPORTED_LIMIT", fields["voice_recognition_classification"])
+        assertEquals("CAUSE_UNCONFIRMED", fields["voice_recognition_confidence"])
+        assertEquals("RECOGNITION", fields["voice_recognition_phase"])
+        assertEquals("LOCAL_BACKOFF", fields["retry_delay_source"])
+        assertEquals("NOT_SUPPLIED", fields["voice_recognition_reset_origin"])
     }
 }

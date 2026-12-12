@@ -1,0 +1,30 @@
+{
+  "issue": 2896,
+  "baseline_head": "03679b6d62c249fa3f39103e47d785a4133d1b7c",
+  "baseline_capsule_sha256": "0efb45960bf43ae1528f0349e3849080349897cb952cec1d5e83e2dcf360bb19",
+  "current_capsule_sha256": "ff8f41a7def317f37e65c3322936de9afa21caeaefd4af4073e959990d6668d5",
+  "input_inventory_sha256": "bf2e1e5992ad2f88d8f2db170f5ce47d8a8e8f4a462b1f324a8399081ad35644",
+  "before": {
+    "status": "REJECTED",
+    "code": "INVALID_REPORT",
+    "unrecognized_fields": [
+      "app_search_permission_bypass_allowed",
+      "app_search_settings_scope",
+      "app_search_user_action"
+    ],
+    "invalid_fields": [
+      "app_search_permission_bypass_allowed",
+      "app_search_settings_scope",
+      "app_search_user_action"
+    ]
+  },
+  "after": {
+    "status": "ACCEPTED",
+    "approved_payload_unchanged": true,
+    "code": "TOOL_UNAVAILABLE",
+    "readiness": "PROFILE_TOOLS_DISABLED",
+    "dispatched": false,
+    "remote_acceptance": "NO"
+  },
+  "scope": "Real report receiver with only the pre-change/current incident capsule swapped in an isolated Python process. No network, posting, setting change or deployment."
+}

@@ -288,7 +288,6 @@ fun OpponentChatBubble(
 ) {
     val effectiveExecutionTrace = debugMode && showExecutionTrace
     var activityExpanded by rememberSaveable(contentIdentity) { mutableStateOf(false) }
-    LaunchedEffect(isLoading) { if (!isLoading && githubTask != null) activityExpanded = false }
     val bubbleColor = animateColorAsState(
         targetValue = if (debugMode && activityExpanded) MaterialTheme.colorScheme.primary.copy(alpha = if (isFavorite) 0.138f else 0.069f) else Color.Transparent,
         animationSpec = tween(durationMillis = 1000),
@@ -510,24 +509,22 @@ fun OpponentChatBubble(
                             debugMode = debugMode,
                             showExecutionTrace = effectiveExecutionTrace,
                             responseIcon = responseIcon ?: { GPTMobileIcon(loading = false) },
-                            activityToggleTag = when {
-                                githubTask != null -> "github_activity_history"
-                                isLoading || effectiveExecutionTrace && hasDetails || timeline.any { it.progressCheckpoint } || toolEvents.isNotEmpty() -> "chat_activity_history"
-                                else -> null
-                            },
+                            activityToggleTag = "chat_diagnostics_toggle",
                             beforeAnswer = {
-                                if (githubTask == null && (isLoading || activityExpanded)) {
+                                if (githubTask == null && (activityExpanded || timeline.any { publicCheckpointLine(it) != null } || taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current).showCollapsed)) {
                                     UniversalChatActivityFeed(
                                         task = conversationTask,
                                         timeline = timeline,
                                         toolEvents = toolEvents,
                                         active = isLoading,
                                         animate = debugSettings.responseAnimation,
-                                        expanded = activityExpanded
+                                        expanded = activityExpanded,
+                                        runStatus = agentRun?.status,
+                                        hasError = isError
                                     )
                                 }
-                                if (githubTask != null && (activityExpanded || holdGitHubAnswer)) {
-                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, expanded = activityExpanded, active = isLoading)
+                                if (githubTask != null && (holdGitHubAnswer || githubPresentation?.progressOnly != true && timeline.any { publicCheckpointLine(it) != null })) {
+                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, expanded = true, active = isLoading)
                                 }
                                 if (githubPresentation?.progressOnly == true) {
                                     Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

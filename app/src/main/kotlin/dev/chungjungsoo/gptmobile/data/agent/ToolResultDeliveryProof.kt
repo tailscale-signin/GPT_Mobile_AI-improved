@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Consumption of a call does not prove which of its replay projections was delivered. */
@@ -23,21 +25,41 @@ internal object ToolResultDeliveryProof {
 
     /** Only the exact delivered projection may authorize consumption during replay. */
     fun qualifiedConsumed(exchanges: List<AgentToolExchange>, consumed: Set<String>, delivered: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null): Set<String> = exchanges
-        .flatMap { it.results }
+        .asSequence()
+        .flatMap { it.results.asSequence() }
         .filter { result ->
-            if (result.callId !in consumed || !matches(result, delivered, cache)) return@filter false
-            val body = GitHubReplayRecovery.envelope(result.content)
-            // A delivered recovery wrapper still represents omitted source. Keep
-            // its same-offset recovery available instead of treating it as full content.
-            body?.get("schema") != JsonPrimitive("github.repeat.v1") &&
-                body?.get("replay_compacted") != JsonPrimitive(true) &&
-                body?.get("observationTruncated") != JsonPrimitive(true)
+            // The exact digest proves delivery of this representation, not
+            // delivery of the original source hidden by a projection.
+            result.callId in consumed && !incompleteProjection(result.content) && matches(result, delivered, cache)
         }.mapTo(mutableSetOf()) { it.callId }
+
+    internal fun incompleteProjection(content: ToolResultContent): Boolean {
+        if (ToolExchangeCompactor.isReplayPlaceholder(content) || ToolExchangeCompactor.isTextExcerpt(content)) return true
+        // A generic projection can arrive as JSON text without a github.*
+        // schema. Inspect its root too, but never hydrate an oversized or
+        // excessively nested structured string merely to acknowledge delivery.
+        val body = when (content) {
+            is ToolResultContent.Json -> content.value as? JsonObject
+            is ToolResultContent.Text -> {
+                if (content.text.firstOrNull { !it.isWhitespace() } != '{') return false
+                if (!ToolObservationRetention.structuredTextCanBeParsed(content.text)) return true
+                runCatching { Json.parseToJsonElement(content.text) as? JsonObject }.getOrNull()
+            }
+            is ToolResultContent.ResourceLinks -> null
+        } ?: return false
+        return body["schema"] == JsonPrimitive("github.repeat.v1") ||
+            body["replay_compacted"] == JsonPrimitive(true) ||
+            body["observationTruncated"] == JsonPrimitive(true) ||
+            body["projection_only"] == JsonPrimitive(true) ||
+            body["projection"] == JsonPrimitive("COMPACT") ||
+            body["original_available_via_recovery"] == JsonPrimitive(true)
+    }
 
     fun matches(result: AgentToolResult, delivered: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null): Boolean =
         successful(result) && delivered[result.callId]?.let { valid(it) && it == digest(result.content, cache) } == true
 
     private fun successful(result: AgentToolResult): Boolean = !result.isError &&
         result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
-        result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true)
+        result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true) &&
+        result.executionReceipt?.get("requiresReconciliation") != JsonPrimitive(true)
 }

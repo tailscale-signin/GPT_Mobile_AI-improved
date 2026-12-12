@@ -7,10 +7,12 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringController
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight
 import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
 import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -27,7 +29,10 @@ class GitHubNativeApprovalRecovery @Inject constructor(
     private val store: GitHubRepositoryStateStore,
     private val database: ChatDatabaseV2,
     private val settings: SettingRepository,
-    private val queue: DurablePromptQueue
+    private val queue: DurablePromptQueue,
+    private val decisions: GitHubChatDecisions,
+    private val connections: ToolConnectionRepository,
+    private val auth: GitHubPublicAuthCoordinator
 ) {
     internal suspend fun scheduleOutstanding(chatId: Int? = null) {
         engineering.recoveryTasks().forEach { task ->
@@ -154,22 +159,70 @@ class GitHubNativeApprovalRecovery @Inject constructor(
             }
             return true
         }
+        // A possibly dispatched publication remains a reconciliation obligation,
+        // even when the accepted test mode forbids granting a new approval.
+        if (task.state == "COMMITTING" && nativeState?.get("publication_may_have_started") != JsonPrimitive(false)) {
+            engineering.recover()
+            return queuePublication()
+        }
         if (!allowApproval || task.state !in setOf("AWAITING_APPROVAL", "COMMITTING")) return true
         val request = GitHubTaskContinuity.request(original.content)
-        if (GitHubTaskContinuity.control(request) || GatewayOwnedTurnPolicy.scope(request) != "implement" || task.requiresHardwareVerification) return true
+        val acceptedTask = GitHubApprovalBinding.effectiveIntegrationTask(store, taskId, original.content)
+        val fixtureGrant = GitHubApprovalBinding.fixturePatchConsent(store, taskId) ?: return true
+        if (GitHubTaskContinuity.control(request) || task.requiresHardwareVerification || frozen.approvalRevoked) return true
         if (!eligibleAutomaticEngineeringPatch(task.workingBranch, frozen.policyBranch, GitHubEngineeringAuthorization.files(frozen.patchJson))) return true
 
         suspend fun authority(): Boolean {
             val features = settings.getFeatureSettings()
             val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } ?: return false
-            return features.conversationGitHub[chatId]?.sameWorkspace(scope) == true &&
-                features.githubDecisionMode(chatId, scope) == GitHubDecisionMode.AUTO_APPROVE &&
+            val selected = features.conversationGitHub[chatId] ?: return false
+            val available = selected.sameWorkspace(scope) &&
                 GitHubChatPolicy.settings(features, profile.uid, scope)?.githubTools == true &&
                 current.enabled &&
                 !current.disableAllTools &&
                 !current.disableRemoteTools &&
                 current.model == source.model &&
                 GitHubApprovalBinding.profileContract(current.compatibleType.name, current.apiUrl, current.providerConnectionUid, current.reasoning) == source.profileContract
+            if (!available) return false
+            // The exact displayed plan is an independent consent lane. It never changes the
+            // workspace's general decision mode. Missing/legacy cards stay manual, and a
+            // revoked/mismatched grant cannot fall through to a broader automatic policy.
+            if (GitHubIntegrationTestMode.selected(acceptedTask) == GitHubIntegrationTestMode.READ_ONLY ||
+                !features.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.GITHUB) ||
+                !features.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.connection(scope.connectionUid))
+            ) {
+                return false
+            }
+            val connection = connections.getConnection(scope.connectionUid) ?: return false
+            if (connection.type != "GITHUB" || connection.toolPolicy == "READ_ONLY" && !selected.autoApproveTools) return false
+            auth.accessToken(connection)
+            val liveRun = engineering.run(taskId) ?: return false
+            if (liveRun.approvalRevoked || liveRun.patchDigest != frozen.patchDigest || liveRun.patchJson != frozen.patchJson) return false
+            return GitHubFixturePatchConsent.current(
+                fixtureGrant,
+                store,
+                decisions,
+                GitHubFixturePatchConsent.Authority(
+                    selected,
+                    chatId,
+                    source.messageId,
+                    features.conversationIdentities[chatId].orEmpty(),
+                    auth.durableIdentity(scope.connectionUid),
+                    GitHubAuthorizationIdentity.permission(connection.authType, connection.toolPolicy, connection.approvedReadTools, connection.endpointUrl),
+                    GitHubRepositoryStateStore.digest(original.content)
+                ),
+                GitHubFixturePatchConsent.Patch(
+                    taskId,
+                    task.workingBranch,
+                    task.baseSha,
+                    frozen.patchDigest,
+                    frozen.policyBranch,
+                    frozen.commitMessage,
+                    GitHubEngineeringAuthorization.files(frozen.patchJson)
+                ),
+                acceptedTask,
+                features.githubDecisionMode(chatId, scope) == GitHubDecisionMode.AUTO_APPROVE && GitHubIntegrationTestMode.automaticFixturePolicyAllowed(acceptedTask)
+            )
         }
 
         if (!authority()) return true
@@ -179,7 +232,7 @@ class GitHubNativeApprovalRecovery @Inject constructor(
 
         if (task.state == "AWAITING_APPROVAL") {
             engineering.approve(taskId, frozen.patchDigest, ::authority)
-            GitHubApprovalBinding.markDecision(store, taskId, scope, task.workingBranch, automatic = true)
+            GitHubApprovalBinding.markDecision(store, taskId, scope, task.workingBranch, automatic = true, approvalSource = (fixtureGrant?.get("approval_source") as? JsonPrimitive)?.contentOrNull)
         } else {
             val state = engineering.approvalStatus(taskId, scope.connectionUid, GitHubEngineeringApi.root(scope.owner, scope.repo))
             if (state?.get("publication_may_have_started") != JsonPrimitive(false)) {
@@ -193,6 +246,9 @@ class GitHubNativeApprovalRecovery @Inject constructor(
         return queuePublication()
     }
 }
+
+internal fun automaticEngineeringApprovalAllowed(task: String, branch: String, defaultBranch: String, changes: List<EngineeringFilePatch>): Boolean =
+    GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task) && eligibleAutomaticEngineeringPatch(branch, defaultBranch, changes)
 
 internal fun eligibleAutomaticEngineeringPatch(branch: String, defaultBranch: String, changes: List<EngineeringFilePatch>): Boolean =
     branch.isNotBlank() &&

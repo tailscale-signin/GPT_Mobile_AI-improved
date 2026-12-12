@@ -46,6 +46,40 @@ internal object LocalContextPlanner {
         explicitlyRequiredTools: Set<String> = emptySet(),
         githubMode: Boolean = false
     ): LocalContextPlan {
+        fun attempt(selected: List<AgentToolDefinition>) = planAttempt(
+            priorTurns, currentUserPrompt, systemPrompt, selected, contextTokens, outputLimit, imageCount,
+            historyImageCount, renderToolPrompt, renderCapabilityPrompt, explicitlyRequiredTools, githubMode
+        )
+        return try {
+            attempt(tools)
+        } catch (rejected: IllegalArgumentException) {
+            if (!githubMode ||
+                contextTokens < 4096 ||
+                rejected !is GitHubToolContextBudgetException &&
+                rejected.message?.startsWith("LOCAL_CONTEXT_EXHAUSTED:") != true
+            ) {
+                throw rejected
+            }
+            val compacted = tools.map { it.copy(inputSchema = ToolSchemaDocumentation.compact(it.inputSchema)) }
+            if (compacted == tools) throw rejected
+            attempt(compacted)
+        }
+    }
+
+    private fun planAttempt(
+        priorTurns: List<ConversationTurn>,
+        currentUserPrompt: String,
+        systemPrompt: String?,
+        tools: List<AgentToolDefinition>,
+        contextTokens: Int,
+        outputLimit: Int?,
+        imageCount: Int,
+        historyImageCount: (ConversationTurn) -> Int,
+        renderToolPrompt: ((List<AgentToolDefinition>) -> String)?,
+        renderCapabilityPrompt: ((List<AgentToolDefinition>) -> String)?,
+        explicitlyRequiredTools: Set<String>,
+        githubMode: Boolean
+    ): LocalContextPlan {
         require(contextTokens > 0)
         val githubRequiredNames = githubToolNames(tools, githubMode)
         val currentRequiredNames = requiredToolNames(currentUserPrompt, tools, githubMode) + explicitlyRequiredTools.intersect(tools.map { it.name }.toSet())
@@ -79,6 +113,12 @@ internal object LocalContextPlanner {
             estimate(turn.assistantMessage?.effectiveContent().orEmpty()) + 32 +
             historyImageCount(turn).toLong() * IMAGE_TOKEN_ESTIMATE
 
+        val protectedHistory = ConversationContextCoverage.protectedHistory(priorTurns, currentUserPrompt)
+        val protectedIndices = priorTurns.indices.filterTo(linkedSetOf()) { priorTurns[it] in protectedHistory }
+        // An explicit analysis subject is required input at the final local planner too.
+        // Reserve it before optional tools so this later gate cannot silently evict it.
+        used += protectedIndices.sumOf { cost(priorTurns[it]) }
+
         val requiredSchemaTokens = schemaCost(requiredTools)
         // Result space is an allowance, not fixed input. On small contexts the
         // quarter-context target can reject an otherwise usable required catalog.
@@ -93,6 +133,7 @@ internal object LocalContextPlanner {
         // schema space or the 512-byte minimum result envelope needed to dispatch.
         val minimumReply = if (
             requiredTools.isNotEmpty() &&
+            (!githubMode || contextTokens < 4096) &&
             requiredPrompt + requiredSafety + 256 + preferredMinimumReply >= contextTokens
         ) {
             minOf(preferredMinimumReply, 128)
@@ -129,7 +170,7 @@ internal object LocalContextPlanner {
         // Keep the history anchors that fit before optional schemas are considered.
         // Reserving a capability must borrow reply space rather than evict documents.
         val anchorIndices = (listOfNotNull(intentIndex.takeIf { requiresIntentAnchor }) + listOf(0, priorTurns.lastIndex)).distinct()
-        anchorIndices.filter { it in priorTurns.indices }.forEach { index ->
+        anchorIndices.filter { it in priorTurns.indices && it !in protectedIndices }.forEach { index ->
             val tokens = cost(priorTurns[index])
             if (used + requiredSchemaTokens + anchorTokens + tokens < baselinePromptLimit) anchorTokens += tokens
         }
@@ -189,7 +230,7 @@ internal object LocalContextPlanner {
         }
         // Required capabilities take precedence, but optional schemas must not starve
         // the original goal or the most recent exchange (including extracted documents).
-        val retainedIndices = mutableSetOf<Int>()
+        val retainedIndices = protectedIndices.toMutableSet()
         fun admitTurn(index: Int) {
             if (index !in priorTurns.indices || index in retainedIndices) return
             val tokens = cost(priorTurns[index])

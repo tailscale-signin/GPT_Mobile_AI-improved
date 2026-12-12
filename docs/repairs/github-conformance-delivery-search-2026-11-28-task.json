@@ -1,0 +1,121 @@
+{
+  "schema": "engineering.task-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "inspected_head_sha": "4d02054521e2d6cd358d3f20a5851078e704f495",
+  "working_branch": "work/github-conformance-reliability",
+  "intent": "Implement the accepted investigation recommendations for canonical pagination, cached pagination metadata, capability sampling and inventory scope, durable prerequisite planning, fixture lifecycle coverage, acknowledged source delivery, obligation-driven reserves, graph hydration, exact literal search, phone prewarming and semantic progress; preserve concurrent commits and push to the existing PR branch.",
+  "state": "IMPLEMENTATION_COMPLETE",
+  "source_changes_made": true,
+  "live_fixture_mutations_performed": false,
+  "work_lanes": {
+    "pagination": "work/github-pagination-repair",
+    "transport": "work/github-delivery-repair",
+    "search_and_warmup": "work/github-search-warmup",
+    "conformance_and_integration": "work/github-conformance-reliability",
+    "fixture_consent": "work/github-fixture-consent"
+  },
+  "acceptance": [
+    "Verified repository-ID pagination aliases work in Android and host traversal; foreign resource/origin/query aliases remain rejected.",
+    "Response-cache reuse and HTTP 304 retain authoritative pagination metadata and valid acquired pages survive continuation errors.",
+    "New read-only health tests use bounded per-operation continuation coverage; explicit exhaustive and retained legacy scopes remain intact.",
+    "Prerequisite inputs retain receipt provenance and executable dependents are scheduled; missing inputs and unexercised work remain distinct.",
+    "Expanded fixture lifecycles retain explicit authority, original mutation identity, owned-resource reconciliation and verified cleanup.",
+    "Native source pages participate in acknowledged interval progress and capacity-fitted recovery without skipped source.",
+    "Verification and cleanup reserves reflect concrete outstanding obligations and reporting uses the same allocation.",
+    "Graph results retain bounded structural summaries and relevant retained evidence can be delivered for later questions.",
+    "Literal search uses a bounded exact candidate index and source verification with honest coverage; batch budget changes preserve semantic search progress.",
+    "Phone repository selection schedules bounded resumable warmup through the existing authorized source/index engine.",
+    "Stagnation detection measures source-bound prerequisite, page, delivered-range and index progress.",
+    "Applicable focused regressions and canonical validation run on the integrated source; the final publication preserves the observed remote parent."
+  ],
+  "validation": [
+    {
+      "scope": "90 conformance cases, complete 30-test acceptance class, 56 fixture/ledger/evidence cases and actual 24-call fixture-to-catalog integration. Exact source bindings and declared host ports retained.",
+      "tests": 177,
+      "result": "PASS"
+    },
+    {
+      "scope": "Whole pagination/cache/health production classes; unchanged-source reconciliation retained.",
+      "tests": 15,
+      "result": "PASS"
+    },
+    {
+      "scope": "Exact WorkspaceClient transport declarations and real Ktor MockEngine; unrelated accounting/auth/execute ports.",
+      "tests": 3,
+      "result": "PASS"
+    },
+    {
+      "scope": "Whole replay/source delivery and graph progress classes plus explicitly identified exact declarations.",
+      "tests": 78,
+      "result": "PASS"
+    },
+    {
+      "scope": "Whole native source/search/graph/encrypted store/warmup, real WorkManager API compilation; typed platform boundaries.",
+      "tests": 79,
+      "result": "PASS"
+    },
+    {
+      "scope": "Whole grant/binding/durable ownership/native recovery logic with explicit mocked settings, database, auth and publication services.",
+      "tests": 44,
+      "result": "PASS"
+    },
+    {
+      "scope": "Exact native pullRequestLifecycle plus real Ktor MockEngine and explicit unused transports.",
+      "tests": 2,
+      "result": "PASS"
+    },
+    {
+      "scope": "Exact native workflowWritePrecondition, current ownership helpers and real Ktor MockEngine.",
+      "tests": 3,
+      "result": "PASS"
+    },
+    {
+      "scope": "Canonical repository host gate",
+      "tests": 1061,
+      "skipped": 7,
+      "result": "PASS"
+    },
+    {
+      "scope": "All changed Kotlin formatting",
+      "files": 99,
+      "result": "PASS"
+    },
+    {
+      "scope": "Full Android compilation memory preflight",
+      "result": "BLOCKED",
+      "reason": "Unchanged guard could not verify enough RAM/cgroup headroom; swap excluded. No Android compile started."
+    }
+  ],
+  "latest_observed_remote_head": "b5b40d058ee5de5eb5e3bd7932ed60aa71cd7f4a",
+  "concurrent_commits_preserved": [
+    "f66f38dca228090a9d0b60e6e07f9b68167d29c5",
+    "b5b40d058ee5de5eb5e3bd7932ed60aa71cd7f4a"
+  ],
+  "pending": [
+    "Full Android, provider/device and actual OS background-work qualification in their normal environments",
+    "Live disposable-fixture execution and exact current-head hosted PR checks"
+  ],
+  "local_integration_commits": [
+    "83abc484e5f",
+    "bc1f1cac25a",
+    "b59d67d18ef",
+    "d15cd858b20",
+    "eac7372b30b",
+    "c8f58ce0205",
+    "30d6bb92575",
+    "5676f3b2765",
+    "4df0f0f13c6",
+    "5f95c84c0ff"
+  ],
+  "validation_evidence": "docs/repairs/evidence/github-conformance-delivery-search-2026-11-28/summary.json",
+  "publication": {
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "expected_parent_sha": "b5b40d058ee5de5eb5e3bd7932ed60aa71cd7f4a",
+    "force": false,
+    "checkpoint_scope": "Pre-publication source and validation record; the commit containing this record identifies the published candidate."
+  }
+}

@@ -151,6 +151,7 @@ data class PersistAgentRetryResult(
 object AgentRunStatus {
     const val QUEUED = "QUEUED"
     const val WAITING_PROVIDER_LIMIT = "WAITING_PROVIDER_LIMIT"
+    const val WAITING_MEMORY = "WAITING_MEMORY"
     const val WAITING_REMOTE_JOB = "WAITING_REMOTE_JOB"
     const val WAITING_FOR_APPROVAL = "WAITING_FOR_APPROVAL"
     const val RUNNING = "RUNNING"

@@ -308,6 +308,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                     put("owner", selection.owner)
                     put("repo", selection.repo)
                     put("run_id", requireNotNull(row.runId))
+                    put("run_attempt", row.attempt)
                     put("expected_head_sha", row.headSha)
                 }
             )

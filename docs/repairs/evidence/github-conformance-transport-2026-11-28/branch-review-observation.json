@@ -1,0 +1,1330 @@
+{
+  "schema": "github-branch-review-observation.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "reviewed_revision": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+  "captured_at_utc": "2026-11-29T05:10:05Z",
+  "original_report": {
+    "captured_checks": "18 success, 3 skipped, 9 in progress, 0 observed failed; explicitly partial",
+    "criterion_verified": 0,
+    "criterion_total": 1,
+    "interpretation": "Incomplete analysis acceptance, not a count of absent features or failed capability tests. Receipt contents not returned remain unknown."
+  },
+  "mutable_pr": {
+    "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/pull/2651",
+    "state": "open",
+    "draft": true,
+    "head_ref": "feature/windows-native-benchmark-kit",
+    "head_sha": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+    "base_ref": "main",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d"
+  },
+  "checks": {
+    "url": "https://api.github.com/repos/tailscale-signin/GPT_Mobile_AI-improved/commits/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/check-runs?per_page=100",
+    "total_count": 46,
+    "captured": 46,
+    "complete_for_returned_total": true,
+    "counts": {
+      "cancelled": 7,
+      "success": 31,
+      "failure": 4,
+      "skipped": 3,
+      "in_progress": 1
+    },
+    "runs": [
+      {
+        "name": "Publish the validated Windows package",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013745/job/141235640348"
+      },
+      {
+        "name": "Build, verify and publish",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013745/job/141235639856"
+      },
+      {
+        "name": "Android speech JNI (pocket)",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013634/job/141234650792"
+      },
+      {
+        "name": "Android speech JNI (phonon)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013634/job/141234650764"
+      },
+      {
+        "name": "Android speech JNI (kokoro)",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013634/job/141234650723"
+      },
+      {
+        "name": "Android speech JNI (pocket-multilingual)",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013634/job/141234650708"
+      },
+      {
+        "name": "CodeQL",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/runs/141231510005"
+      },
+      {
+        "name": "emulator (36, pixel_c, google_apis)",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013686/job/141230087894"
+      },
+      {
+        "name": "emulator (34, pixel_2, default)",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013686/job/141230087593"
+      },
+      {
+        "name": "Build draft review APK",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013615/job/141227177586"
+      },
+      {
+        "name": "publish",
+        "status": "completed",
+        "conclusion": "skipped",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013676/job/141226899218"
+      },
+      {
+        "name": "attest-windows-packages",
+        "status": "completed",
+        "conclusion": "skipped",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013676/job/141226898919"
+      },
+      {
+        "name": "Build Release APKs and AAB (unsigned)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013626/job/141225914511"
+      },
+      {
+        "name": "Identify release packaging candidates",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013626/job/141225856310"
+      },
+      {
+        "name": "Offline development profile (android)",
+        "status": "in_progress",
+        "conclusion": null,
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013753/job/141225064993"
+      },
+      {
+        "name": "Offline development profile (node)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013753/job/141225064394"
+      },
+      {
+        "name": "Offline development profile (python)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013753/job/141225064384"
+      },
+      {
+        "name": "Validate exact release commit",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013745/job/141224996652"
+      },
+      {
+        "name": "R8 and real JNI on Android 16",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013634/job/141224961068"
+      },
+      {
+        "name": "android",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013617/job/141224936797"
+      },
+      {
+        "name": "preflight",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013617/job/141224936658"
+      },
+      {
+        "name": "Analyze (java-kotlin)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013635/job/141224920705"
+      },
+      {
+        "name": "Prepare cleanup for stale generated sources",
+        "status": "completed",
+        "conclusion": "skipped",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013757/job/141224863360"
+      },
+      {
+        "name": "preview",
+        "status": "completed",
+        "conclusion": "failure",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013815/job/141224862505"
+      },
+      {
+        "name": "native (Debug)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013738/job/141224862474"
+      },
+      {
+        "name": "contracts",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013782/job/141224862462"
+      },
+      {
+        "name": "gateway (windows-latest, 3.13)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013750/job/141224862459"
+      },
+      {
+        "name": "gateway (ubuntu-latest, 3.13)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013750/job/141224862435"
+      },
+      {
+        "name": "gateway (windows-latest, 3.12)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013750/job/141224862406"
+      },
+      {
+        "name": "Managed repository validation (real Docker)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013750/job/141224862398"
+      },
+      {
+        "name": "Audit locked Android, build plugin, npm and Python versions",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013757/job/141224862298"
+      },
+      {
+        "name": "Check Kotlin Code Format",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013797/job/141224862297"
+      },
+      {
+        "name": "Check whether the version changed",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013745/job/141224862268"
+      },
+      {
+        "name": "Identify development environment recipe",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013753/job/141224862204"
+      },
+      {
+        "name": "Real pocket-multilingual checkpoint on Linux",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224862167"
+      },
+      {
+        "name": "native (Release)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013738/job/141224862153"
+      },
+      {
+        "name": "Render pinned multilingual Kokoro voices",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013721/job/141224862126"
+      },
+      {
+        "name": "gateway (ubuntu-latest, 3.12)",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013750/job/141224862124"
+      },
+      {
+        "name": "Real phonon checkpoint on Linux",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224862027"
+      },
+      {
+        "name": "Real Kokoro JNI lifecycle and compiled contexts",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224862013"
+      },
+      {
+        "name": "Real pocket checkpoint on Linux",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224862003"
+      },
+      {
+        "name": "Real kokoro checkpoint on Linux",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224861991"
+      },
+      {
+        "name": "windows-installer",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013676/job/141224861990"
+      },
+      {
+        "name": "APK catalog and download contracts",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013642/job/141224861924"
+      },
+      {
+        "name": "native-cross-build",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013676/job/141224861823"
+      },
+      {
+        "name": "Verify Kokoro model preparation and differential diagnostics",
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013680/job/141224861817"
+      }
+    ]
+  },
+  "required_policy": {
+    "legacy_branch_protection": {
+      "status": 403,
+      "reason": "Resource not accessible by integration",
+      "url": "https://api.github.com/repos/tailscale-signin/GPT_Mobile_AI-improved/branches/main/protection"
+    },
+    "accessible_ruleset": {
+      "id": 27005122,
+      "name": "Verified main changes",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/rules/27005122",
+      "enforcement": "active",
+      "conditions": {
+        "ref_name": {
+          "exclude": [],
+          "include": [
+            "refs/heads/main"
+          ]
+        }
+      },
+      "required_status_checks": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "Required verification",
+            "integration_id": 15368
+          },
+          {
+            "context": "Analyze (java-kotlin)",
+            "integration_id": 15368
+          }
+        ]
+      },
+      "bypass_actors": [],
+      "current_user_can_bypass": "never"
+    },
+    "completeness": "An active main ruleset is known; legacy protection remains unreadable. This observation is not merge approval."
+  },
+  "failed_jobs": [
+    {
+      "id": 141227177586,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Install Vulkan shader headers for Android GGUF backend",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Generate review Room sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Generate review annotation sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Compile review application",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Build review APK",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Verify packaged chat and voice method sizes",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 12
+        },
+        {
+          "name": "Retain packaged chat and voice method sizes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Compile device regressions",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 14
+        },
+        {
+          "name": "Generate benchmark Room sources",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 15
+        },
+        {
+          "name": "Generate benchmark annotation sources",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 16
+        },
+        {
+          "name": "Compile benchmark app",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 17
+        },
+        {
+          "name": "Compile benchmark regressions",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 18
+        },
+        {
+          "name": "Verify packaged local runtime and privacy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 19
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 20
+        },
+        {
+          "name": "Review instructions",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 21
+        },
+        {
+          "name": "Retain review compiler diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 42
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 43
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 44
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 45
+        }
+      ]
+    },
+    {
+      "id": 141224862505,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Select the preview signing directory",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Restore verified Robolectric runtime cache",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Provision verified Robolectric runtimes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Install Vulkan shader headers for Android GGUF backend",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Generate isolated preview sources in a separate process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Process isolated preview annotations in a separate process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12
+        },
+        {
+          "name": "Compile isolated preview production sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Compile isolated preview unit tests",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Run isolated preview unit tests",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 15
+        },
+        {
+          "name": "Save GenieX unit reports",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16
+        },
+        {
+          "name": "Build isolated preview APK",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 17
+        },
+        {
+          "name": "Sign and verify debug GenieX preview APKs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 18
+        },
+        {
+          "name": "Compile minified GenieX production sources",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 19
+        },
+        {
+          "name": "Validate release shrinker for the GenieX runtime",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 20
+        },
+        {
+          "name": "Run GenieX release lint before packaging",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 21
+        },
+        {
+          "name": "Package the minified GenieX APK in a fresh process",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 22
+        },
+        {
+          "name": "Sign and verify minified GenieX preview APKs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 23
+        },
+        {
+          "name": "Audit minified GenieX native stack",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 24
+        },
+        {
+          "name": "Audit resolved Maven AAR",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 25
+        },
+        {
+          "name": "Audit packaged native stack",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 26
+        },
+        {
+          "name": "Index versioned GenieX candidates",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 27
+        },
+        {
+          "name": "Verify GenieX candidate index",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 28
+        },
+        {
+          "name": "Save GenieX validation diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 30
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 58
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 59
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 60
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 61
+        }
+      ]
+    },
+    {
+      "id": 141230087894,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run sudo chmod 666 /dev/kvm",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Install Vulkan build prerequisites",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Generate device regression KSP sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Generate device regression KAPT sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Compile device regression production sources in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Generate device regression instrumentation sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12
+        },
+        {
+          "name": "Generate device regression instrumentation annotations",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Compile device regression tests in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Package device regression APKs in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        },
+        {
+          "name": "Verify compatible device APK artifacts before booting",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16
+        },
+        {
+          "name": "Check out the pinned emulator action outside application source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17
+        },
+        {
+          "name": "Verify the emulator action and remove premature boot input",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 18
+        },
+        {
+          "name": "Run editor and Combined finalization regressions and measure database/catalog operations",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 19
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20
+        },
+        {
+          "name": "Post Check out the pinned emulator action outside application source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 37
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 38
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 39
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 40
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 41
+        }
+      ]
+    },
+    {
+      "id": 141230087593,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run sudo chmod 666 /dev/kvm",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Install Vulkan build prerequisites",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Generate device regression KSP sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Generate device regression KAPT sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Compile device regression production sources in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Generate device regression instrumentation sources",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12
+        },
+        {
+          "name": "Generate device regression instrumentation annotations",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Compile device regression tests in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Package device regression APKs in a fresh process",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        },
+        {
+          "name": "Verify compatible device APK artifacts before booting",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16
+        },
+        {
+          "name": "Check out the pinned emulator action outside application source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17
+        },
+        {
+          "name": "Verify the emulator action and remove premature boot input",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 18
+        },
+        {
+          "name": "Run editor and Combined finalization regressions and measure database/catalog operations",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 19
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20
+        },
+        {
+          "name": "Post Check out the pinned emulator action outside application source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 37
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 38
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 39
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 40
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 41
+        }
+      ]
+    }
+  ],
+  "preview_unit_tests": {
+    "tests": 16936,
+    "failed": 54,
+    "skipped": 6,
+    "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013815/job/141224862505",
+    "failed_cases": [
+      {
+        "class": "GitHubReplayPlanningTest",
+        "method": "integrationPlannerUsesRetainedOriginalsBeforeSpendingTheBudgetOnDisplayFragments"
+      },
+      {
+        "class": "GitHubReplayPlanningTest",
+        "method": "verifiedLastAllowedOperationCompletesWithoutRequestingAnotherAllowance"
+      },
+      {
+        "class": "ProgressiveToolCatalogTest",
+        "method": "selectedGitHubHintsFitTheExistingCompactNativeSchemaBudget"
+      },
+      {
+        "class": "GitHubComparisonPaginationTest",
+        "method": "retainedCoverageAcceptsLateAggregateCompletionWithoutRelabelingFailedPages"
+      },
+      {
+        "class": "GitHubOperationToolTest",
+        "method": "ordinaryRepositorySchemasRemainBoundedAndHideLegacyMonolith"
+      },
+      {
+        "class": "RepositoryMapToolTest",
+        "method": "modelCannotRedirectMapSourceOrRevisionThroughOptions"
+      },
+      {
+        "class": "AppAuditGitHubReadTest",
+        "method": "ordinaryClientCallsKeepTheirExistingInventoryNormalization"
+      },
+      {
+        "class": "IssueReportIncidentsTest",
+        "method": "reviewCapacityRetainsItsCauseAndObservedPhaseWithoutInventingTransport"
+      },
+      {
+        "class": "IssueReportIncidentsTest",
+        "method": "reviewCapacityKeepsAnObservedUnsentAttemptDistinctFromUnknownTransport"
+      },
+      {
+        "class": "IssueReportSubmissionTest",
+        "method": "claimRepairValuesRequireNegotiatedSupportBeforeAnyApprovedReportIsPosted"
+      },
+      {
+        "class": "GatewayGraphRepositoryTest",
+        "method": "remoteCheckpointFieldsCannotAuthorLocalAttemptOrConfirmationEvidence"
+      },
+      {
+        "class": "GitHubAcceptanceContractTest",
+        "method": "headingsWithOrWithoutMarkdownNeverBecomeObligationsIncludingAfterRestore"
+      },
+      {
+        "class": "GitHubAcceptancePublicationEvidenceTest",
+        "method": "multiWindowPublicationRetainsActualPlanCountAndEveryCompletedBatch"
+      },
+      {
+        "class": "GitHubAcceptanceRecoveryCheckpointTest",
+        "method": "missingRepositoryInputsAreCountedWithoutConvertingOptionalSamplingIntoAcceptance"
+      },
+      {
+        "class": "GitHubAcceptanceReportDiagnosticsTest",
+        "method": "retainedCheckpointsPreserveRecordedCoverageAndPaginationWithoutChangingAcceptance"
+      },
+      {
+        "class": "GitHubCapabilityRequestTest",
+        "method": "sourceResearchPlansEvidenceWithoutRunningTheFeatureOrEditingIt"
+      },
+      {
+        "class": "GitHubChecklistReliabilityTest",
+        "method": "unrequestedCiMutationsAreConditionalWithoutAWorkflowRunOrJob"
+      },
+      {
+        "class": "GitHubChecklistReliabilityTest",
+        "method": "approvedFixtureStartsBeforeOptionalReadsButNeverWithoutCleanupReserve"
+      },
+      {
+        "class": "GitHubContentFixtureTest",
+        "method": "independentInventoryReadsRemainSelectableBehindFixtureCleanup"
+      },
+      {
+        "class": "GitHubContinuityUpgradeTest",
+        "method": "completeAuthorizedApiCoverageCanFinishWithoutInventingDeviceAcceptance"
+      },
+      {
+        "class": "GitHubCooldownHttpTest",
+        "method": "graphQlMutationCooldownKeepsItsTypedCauseAndRejectedJournalWithoutPosting"
+      },
+      {
+        "class": "GitHubCooldownHttpTest",
+        "method": "aCompletedReadCanEstablishACooldownThatBlocksTheNextReadBeforeHttp"
+      },
+      {
+        "class": "GitHubCooldownHttpTest",
+        "method": "restMutationCooldownKeepsItsTypedCauseAndRejectedJournalWithoutPosting"
+      },
+      {
+        "class": "GitHubEvidencePolicyTest",
+        "method": "revokedPermissionBlocksWhileMalformedExtractionPublishesOnlyPartialEvidence"
+      },
+      {
+        "class": "GitHubEvidencePolicyTest",
+        "method": "failedOrTruncatedExtractorKeepsTheTaskIncompleteWithoutPublishingDraftOrReceipts"
+      },
+      {
+        "class": "GitHubFixturePatchConsentTest",
+        "method": "nativeRecoveryRechecksCurrentWorkspaceWritePreferenceInsidePublicationCallback"
+      },
+      {
+        "class": "GitHubFixturePatchConsentTest",
+        "method": "nativeRecoveryNeverFallsThroughToAutomaticPolicyForMissingDeclinedOrMismatchedGrants"
+      },
+      {
+        "class": "GitHubIntegrationPreparationTest",
+        "method": "manualApprovalAndUnsupportedResourceLifecyclesExposeExactPrerequisitesWithoutMutations"
+      },
+      {
+        "class": "GitHubIntegrationPreparationTest",
+        "method": "existingFixtureReservesCleanupBeforeOptionalReadsAndSurvivesCheckpointSerialization"
+      },
+      {
+        "class": "GitHubIntegrationPreparationTest",
+        "method": "advertisedPaginationCannotSpendTheOwnedFixtureCleanupReserve"
+      },
+      {
+        "class": "GitHubIntegrationReportTest",
+        "method": "remainingBudgetAndMissingPrerequisitesStaySeparateForEachCheckpoint"
+      },
+      {
+        "class": "GitHubIntegrationReportTest",
+        "method": "progressAndFinalReportShareTheRequiredDenominatorWhenLifecycleStatusIsConditional"
+      },
+      {
+        "class": "GitHubIntegrationStopReasonTest",
+        "method": "explicitFullInventoryAndBudgetStopsKeepTheirOwnAuthority"
+      },
+      {
+        "class": "GitHubIntegrationStopReasonTest",
+        "method": "preparedReadsAreVisibleWithObservedErrorsAndUsableBudget"
+      },
+      {
+        "class": "GitHubQualificationSummaryTest",
+        "method": "scopesFollowAcceptedIntentAndNeverPromoteCachedOrUntestedRows"
+      },
+      {
+        "class": "GitHubRateLimitManagerTest",
+        "method": "largeResetRetainsTheExistingGuardAndOverflowSafeDeadline"
+      },
+      {
+        "class": "GitHubRepositoryReadinessTest",
+        "method": "capabilitiesNeedsNoSourceAndStatusIsConditionalWithoutALifecycle"
+      },
+      {
+        "class": "GitHubRequestProjectionTest",
+        "method": "newIntegrationPresetPromisesBoundedCompleteTraversalRatherThanHistoricalSampling"
+      },
+      {
+        "class": "GitHubSelfTestGraphTest",
+        "method": "partialIndexStaysBlockedWithItsContinuationAndPreservesVerificationBudget"
+      },
+      {
+        "class": "GitHubSelfTestPullReadsTest",
+        "method": "unheadedRecoveryUsesTheExistingPreparationAcquisitionReserve"
+      },
+      {
+        "class": "GitHubStatusAuditRegressionTest",
+        "method": "disposableFixtureRequiresOwnershipProofBeforeCleanup"
+      },
+      {
+        "class": "GitHubToolCompletenessTest",
+        "method": "branchDeletionRequiresCompleteDependenciesAndFreshHead"
+      },
+      {
+        "class": "GitHubVerificationRecoveryTest",
+        "method": "supportedPartialAnswerDeliversPresentationWhilePreservingTheIncompleteTask"
+      },
+      {
+        "class": "GitHubVerificationReportRecoveryTest",
+        "method": "legacyPreflightDenialCannotPretendTokenExpiryOrAnUncertainWrite"
+      },
+      {
+        "class": "GitHubVerificationReportRecoveryTest",
+        "method": "fixtureAndDecisionPrerequisitesDoNotBecomePassingTests"
+      },
+      {
+        "class": "GitHubVerifiedSessionTest",
+        "method": "ordinaryProviderAcquisitionStopsAtVerificationReserveAndRetainsPartialTask"
+      },
+      {
+        "class": "GitHubVerifiedSessionTest",
+        "method": "graphDiscoveryPreservesTheVerificationCallReserve"
+      },
+      {
+        "class": "GitHubVerifiedSessionTest",
+        "method": "aLargeAcceptedTaskReservesProofBeforeItsFirstVerificationReportExists"
+      },
+      {
+        "class": "GitHubVerifiedSessionTest",
+        "method": "claimExtractionResumesTheFailedBatchWithoutRegeneratingTheDraft"
+      },
+      {
+        "class": "GitHubVerifiedSessionTest",
+        "method": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction"
+      },
+      {
+        "class": "GitHubWorkflowPresetTest",
+        "method": "integrationPresetTraversesRequestedPagesWithinItsExistingBudget"
+      },
+      {
+        "class": "GitHubInventoryPresentationTest",
+        "method": "searchIncludesActionsAndFeatureTermsWithoutConvertingCatalogEntriesIntoGrants"
+      },
+      {
+        "class": "VoicePluginSetupTest",
+        "method": "recognitionEngineAndPerLanguageReplyVoiceCanChangeIndependently"
+      },
+      {
+        "class": "VoiceTuningPreferencesTest",
+        "method": "canonicalAzoreanDictionaryWinsConflictsAndRetainsUnrelatedLegacyEntries"
+      }
+    ]
+  },
+  "packaged_method_size": {
+    "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013615/job/141227177586",
+    "method": "VoiceChatSessionScreen",
+    "code_units": 17509,
+    "code_units_before_warning": -1126,
+    "compile_and_apk_build": "passed; packaged method-size verification failed"
+  },
+  "emulator_failures": {
+    "api_36": {
+      "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013686/job/141230087894",
+      "github_bound_transport": "ownedDeletionReconcilesExactRefAbsenceWithoutRepeatingMutation: GITHUB_API_CONTRACT_VIOLATION",
+      "voice_conversation_failed_cases": [
+        "translationKeepsTheSourceAboveTheResponseAndControlsAcrossCaptures",
+        "microphoneAndLanguageControlsFollowTheTurnAndPickerState"
+      ]
+    },
+    "api_34": {
+      "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46224013686/job/141230087593",
+      "github_bound_transport": "ownedDeletionReconcilesExactRefAbsenceWithoutRepeatingMutation: GITHUB_API_CONTRACT_VIOLATION",
+      "voice_conversation_failed_cases": [
+        "translationKeepsTheSourceAboveTheResponseAndControlsAcrossCaptures",
+        "microphoneAndLanguageControlsFollowTheTurnAndPickerState",
+        "correctedCaptionTextKeepsTheReadersPositionAndControlsStable"
+      ]
+    }
+  },
+  "scope": "These checks belong to 9b6a92b4, before both concurrent 35d7dc5 speech integration and this GitHub patch. The fixed snapshot is not current-head CI. Targeted corrections do not establish that all 54 tests or either emulator job now pass."
+}

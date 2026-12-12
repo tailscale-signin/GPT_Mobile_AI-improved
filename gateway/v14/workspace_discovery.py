@@ -13,13 +13,13 @@ def tools(job):
         return {'profile': profile['profile'], 'actions': selected, 'missing_tools': missing,
                 'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
     from v14.workspace_workers import ROLES
-    actions = set().union(*ROLES.values()) | {'candidates', 'tool_profile', 'worker', 'worker_wave', 'worker_status',
-        'task_plan', 'task_plan_status', 'task_plan_complete', 'context_pack', 'context_summary', 'task_context_bundle', 'integration_status',
+    actions = set().union(*ROLES.values()) | {'candidates', 'tool_profile', 'worker', 'worker_wave', 'worker_status', 'worker_cancel',
+        'task_plan', 'task_plan_status', 'task_plan_complete', 'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'integration_status',
         'integration_call', 'next_edit', 'next_edit_validate', 'terminal_open', 'terminal_start', 'terminal_poll',
         'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence',
         'agent_status', 'agent_events', 'agent_artifacts', 'agent_import', 'requirements', 'skills', 'skill', 'workflow_step',
         'workflow_batch', 'workflow_batch_status', 'workflow_batch_step', 'progress', 'revert_preview',
-        'compile_module', 'lint_changed_files', 'check_patch'}
+        'compile_module', 'lint_changed_files', 'check_patch', 'github_surface', 'repository_assets'}
     return {'profile': 'default', 'actions': sorted(actions), 'missing_tools': [],
             'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
 
@@ -45,6 +45,17 @@ def instruction(job):
         'read takes path, start_line and line_count (1–200). Read exact cited ranges before editing, including every incomplete applicable instruction. '
         'instructions with paths loads path-specific conventions. Use hunks:[{start_line:1,old:exact old text,new:replacement}] for repeated anchors. ')
     add({'checks'}, 'checks lists approved checks. ')
+    add({'repository_assets'},
+        'repository_assets with operation inventory discovers exact-source submodules, LFS declarations and dependency manifests. '
+        'Use operation submodules to reconcile gitlinks with .gitmodules; lfs_attributes/lfs_configuration/manifest inspect an observed path; '
+        'lfs_pointer inspects one observed source file for an object identifier and size. Continue with next_offset as offset. '
+        'External content is never fetched or executed. Attribute rules are lexical observations; manifest coverage and unresolved specifications stay explicit. ')
+    add({'github_surface'},
+        'github_surface with operation capabilities advertises named read-only GitHub inspections for this repository. '
+        'Select an advertised operation, unique capture_id and any required identifier; follow its exact next_cursor as cursor with the same arguments. '
+        'Retained result_ref contains every projected row when the preview is bounded; use next_result_offset as result_offset with that same page cursor to read the rest. '
+        'Pagination completeness is not an atomic snapshot or acceptance proof. '
+        'A missing or denied security capability is unavailable, never an empty alert inventory. ')
     add({'discover_tests'},
         'discover_tests lists cases and approved_check_indices; page its exact next_cursor as cursor, including within large files. ')
     add({'check'},
@@ -61,19 +72,29 @@ def instruction(job):
         'Finalize an unchanged tested candidate with {"candidate_check_id":"exact retained check ID","summary":"..."}. ')
     add({'worker', 'worker_wave'},
         'worker takes worker_id, objective, role planner/retrieval/editor/reviewer, observed paths, depends_on and budget (2–12 calls). '
+        'worker_cancel takes an existing worker_id and retires it between calls. '
         'Repeat the same worker_id to continue its immutable scope. worker_wave takes workers:[worker arguments] and runs dependency-ready read-only workers concurrently; '
-        'edit/check operations retain serialized shared budgets. Worker routes remain the selected parent route. Select a worker candidate for normal review. ')
+        'edit/check operations retain serialized shared budgets. Overlapping writable paths wait for their earlier worker lease; an unknown outcome retains its lease. '
+        'evidence_inputs accepts original receipt hashes. output_schema FINDINGS_V1 or CLAIMS_V1 and stopping_condition FINDINGS_OR_BUDGET or CITED_FINDINGS_OR_BUDGET are fixed at admission. '
+        'CLAIMS_V1 returns findings plus claims:[{id,claim,supports:[receipt hashes],refutes:[receipt hashes]}]; retain opposing evidence and unresolved disagreements. '
+        'Worker routes remain the selected parent route. Select a worker candidate for normal review. ')
     add({'task_plan', 'task_plan_status', 'task_plan_complete'},
-        'task_plan takes items:[{id,requirement_ids,depends_on,paths,role}] in dependency order and must cover all accepted requirements. '
+        'task_plan takes items:[{id,requirement_ids,depends_on,paths,role}] and must cover all accepted requirements. '
+        'Accepted requirement prerequisites are added automatically. To revise pending packages after new evidence, '
+        'supply expected_plan_revision from task_plan_status and a concise reason; current verified packages are preserved. '
         'task_plan_status reports readiness. task_plan_complete takes id and receipt_sha256:[exact passing check receipts]; prose cannot complete a task. ')
     add({'terminal_open', 'terminal_start', 'code_intelligence'},
         'An opted-in offline terminal uses terminal_open with session_id and optional candidate_check_id; terminal_start takes unique process_id, argv, cwd, env and timeout_seconds. '
         'terminal_poll uses process_id and byte offset; terminal_cancel/terminal_close end retained work. Reuse original IDs to reconcile. '
         'terminal_timeline lists checkouts; terminal_fork creates an isolated pinned-base or candidate checkout; terminal_switch selects a retained session. '
         'code_intelligence uses the open session, process_id, language kotlin/python/typescript, path, one-based line, UTF-16 column, '
-        'operation definition/references/diagnostics/callers/supertypes/rename_preview and optional new_name. Poll for results. Missing servers need lexical fallback. ')
+        'operation definition/references/implementations/diagnostics/callers/callees/supertypes/subtypes/rename_preview and optional new_name. '
+        'Hierarchy operations return exact page counts and hierarchy_next_cursor; continue with hierarchy_cursor under a new process_id in the same source/session. '
+        'Optional hierarchy_limit is 1–8. Null server results remain unknown. Poll for results. Missing servers need lexical fallback. ')
     if default:
         chunks.append('task_context_bundle retrieves current exact source ranges, related tests and reference sections using variant CURRENT/REFERENCE/TASK/SEMANTIC and budget_bytes. '
+                      'evidence_query finds retained receipt references using exact filters action/path/check_id/requirement_id/receipt_sha256 and the returned cursor. '
+                      'It returns source ranges and check identities without repeating remote reads; an incomplete index or a receipt match never completes a review. '
                       'context_summary retains a bounded extractive summary and immutable evidence references. context_pack takes selected paths or ranges and engine builtin/repomix; '
                       'only an installed host-approved Repomix is used. integration_status discovers configured versioned-docs/browser tools; '
                       'integration_call must use an observed integration, exact tool and its input schema. '
@@ -84,5 +105,8 @@ def instruction(job):
     chunks.append('requirements with offset reads acceptance requirements in groups of four. skills lists procedure/skill identities; skill with name loads one procedure. '
                   'workflow_step takes zero-based step and receipt_sha256. workflow_batch takes dependency-ordered items [{id,depends_on}]; '
                   'page workflow_batch_status and record workflow_batch_step with id, step and receipt_sha256. '
-                  'progress with hypothesis, next_action and tried retains working notes. Each action continues this same bounded task. ')
+                  'progress with hypothesis, next_action and tried retains working notes. Add hypothesis_id and expected_observation to retain a named claim, '
+                  'with supports/refutes containing exact current receipt hashes. These are working inferences, not completion proof. '
+                  'When strategy_adjustment reports repeated immutable ranges, use its exact next range or task-context suggestion to acquire new evidence. '
+                  'Each action continues this same bounded task. ')
     return ''.join(chunks)

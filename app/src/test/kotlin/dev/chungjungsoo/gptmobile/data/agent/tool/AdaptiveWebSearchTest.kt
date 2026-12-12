@@ -1,0 +1,221 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdaptiveWebSearchTest {
+    @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
+        val limits = listOf(2 to 1, 3 to 2, 6 to 2, 16 to 3, 128 to 48)
+        for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val results = (1..160).map {
+                async(Dispatchers.Default + policy) { admitSearchTransport() to policy.reservePage() }
+            }.awaitAll()
+            assertEquals(expected.first, results.count { it.first })
+            assertEquals(expected.second, results.count { it.second })
+            assertEquals(expected, policy.usedSearches to policy.usedPages)
+        }
+    }
+
+    @Test fun aggregateAndNativeTransportShareOneReservationAndChargeEveryRetry() = runBlocking {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val reservation = requireNotNull(ReservedSearchAttempt.reserve(policy))
+        withContext(policy + reservation) {
+            assertTrue(admitSearchTransport())
+            assertEquals(1, policy.usedSearches)
+            assertTrue(admitSearchTransport())
+            assertFalse(admitSearchTransport())
+        }
+        assertEquals(2, policy.usedSearches)
+        val offline = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, searchAllowed = false))
+        withContext(offline) {
+            assertFalse(admitSearchTransport())
+            assertFalse(offline.reservePage())
+        }
+        assertEquals(0, offline.usedSearches)
+    }
+
+    @Test fun reservationCannotBypassOfflinePolicyOrBorrowAnotherRunsAllowance() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val owner = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val reservation = requireNotNull(ReservedSearchAttempt.reserve(owner))
+            val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
+            assertNull(ReservedSearchAttempt.reserve(offline))
+            withContext(offline + reservation) {
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(0, offline.usedSearches)
+            withContext(reservation) {
+                assertFalse(admitSearchTransport())
+            }
+            val other = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            withContext(other + reservation) {
+                repeat(other.dispatches) { assertTrue(admitSearchTransport()) }
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(other.dispatches, other.usedSearches)
+            assertNull(ReservedSearchAttempt.reserve(other))
+            withContext(owner + reservation) {
+                assertTrue(admitSearchTransport())
+                assertEquals(1, owner.usedSearches)
+                repeat(owner.dispatches - 1) { assertTrue(admitSearchTransport()) }
+                assertFalse(admitSearchTransport())
+            }
+            assertEquals(owner.dispatches, owner.usedSearches)
+        }
+    }
+
+    private fun source(host: String, title: String = "Hulk Hogan dies at 71", snippet: String = "Hulk Hogan has died at age 71, according to his family."): JsonObject =
+        buildJsonObject {
+            put("url", "https://$host/story")
+            put("title", title)
+            put("snippet", snippet)
+        }
+
+    @Test fun subjectSpecificOfficialSourceIsRankedAheadOfSyndicatedStories() {
+        val task = "Is Hulk Hogan dead?"
+        val official = source("www.wwe.com")
+        val wire = source("apnews.com")
+        val impostor = source("wwe.com.example.org")
+        assertEquals(listOf(official, wire, impostor), AuthoritativeSearchEvidence.prioritize(task, listOf(wire, impostor, official)))
+        assertEquals(setOf("wwe.com", "apnews.com"), AuthoritativeSearchEvidence.discoveredDomains(task, listOf(official, wire, impostor)))
+        assertFalse("wwe.com" in AuthoritativeSearchEvidence.preferredDomains("Is Orion Example dead?"))
+        assertTrue("asus.com" in AuthoritativeSearchEvidence.preferredDomains("ROG Phone specifications"))
+    }
+
+    @Test fun anOfficialLandingPageMustContainTheRequestedObservation() {
+        fun sufficient(query: String, domain: String, snippet: String) = AuthoritativeSearchEvidence.sufficient(query, listOf(source(domain, query, snippet)))
+        assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "Visit this page for the current weather in Toronto and local alerts."))
+        assertTrue(sufficient("Current weather in Toronto", "weather.gc.ca", "The current weather in Toronto is cloudy with a temperature of 4°C."))
+        assertFalse(sufficient("Latest NHL score", "nhl.com", "Explore the latest NHL score and game coverage here."))
+        assertTrue(sufficient("Latest NHL score", "nhl.com", "The latest NHL score is 3–2 in the third period of today's game."))
+        assertFalse(sufficient("Current iPhone price", "apple.com", "View the current iPhone price and the available storage options."))
+        assertTrue(sufficient("Current iPhone price", "apple.com", "The current iPhone price for this model in Canada is CAD 999."))
+    }
+
+    @Test fun contradictoryStatusInSnippetsPreventsEarlyEvidenceSufficiency() {
+        val task = "Is Hulk Hogan dead?"
+        val official = source("wwe.com")
+        val contradiction = source("apnews.com", "A statement from the family", "Hulk Hogan is still alive, according to a statement from his family.")
+        val internalContradiction = source("wwe.com", snippet = "Hulk Hogan is still alive, according to a statement from his family.")
+        val unrelated = source("apnews.com", "Another wrestler", "Another wrestler is still alive, according to a statement from his family.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(official)))
+        for (sources in listOf(listOf(official, contradiction), listOf(contradiction, official), listOf(internalContradiction))) {
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, sources))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, sources))
+        }
+        assertFalse(AuthoritativeSearchEvidence.conflicts(task, listOf(official, unrelated)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(official, unrelated)))
+    }
+
+    @Test fun cachedAnswerRejectsSubjectContradictionEvenFromNonPreferredPublisher() {
+        val task = "Is Orion Example dead?"
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family.")
+        val contrary = source("example.org", "Family statement", "Orion Example is still alive, according to a statement from his family.")
+        val unrelated = source("example.org", "Different subject", "Another person is still alive, according to a statement from his family.")
+        val verified = listOf(wire, second)
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(task, verified)).startsWith("Yes."))
+        for (sources in listOf(verified + contrary, listOf(contrary) + verified)) {
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, sources))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, sources))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is Orion Example alive?", sources))
+        }
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(task, verified + unrelated)).startsWith("Yes."))
+        assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(wire, unrelated)))
+    }
+
+    @Test fun mixedStatusClaimsInOnePassageCannotEstablishEarlySufficiency() {
+        val task = "Is Orion Example dead?"
+        val mixed = listOf(
+            "Orion Example has died, but another report says Orion Example is still alive.",
+            "Orion Example is still alive, despite a report that Orion Example has died."
+        )
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        for (snippet in mixed) {
+            val single = listOf(source("reuters.com", "Family statement", snippet))
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, single))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, single))
+            val retained = listOf(wire, second, source("example.org", "Family statement", snippet))
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, retained))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, retained))
+        }
+        val correction = source("reuters.com", "Family statement", "The reported death of Orion Example was a hoax. Orion Example is still alive.")
+        assertFalse(AuthoritativeSearchEvidence.conflicts(task, listOf(correction)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(wire)))
+    }
+
+    @Test fun cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus() {
+        val task = "Is Hulk Hogan dead?"
+        val official = source("wwe.com")
+        val wire = source("reuters.com")
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(official, wire))).startsWith("Yes. Hulk Hogan has died."))
+        assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(official, official)))
+        assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(official, wire, source("apnews.com", "Hulk Hogan is alive"))))
+        assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is someone else dead?", listOf(official, wire)))
+        assertTrue(AuthoritativeSearchEvidence.freshnessMillis("Current prices") < AuthoritativeSearchEvidence.freshnessMillis(task))
+    }
+
+    @Test fun historicalOrFragmentedStatusDoesNotJustifyCurrentEarlyCompletion() {
+        val query = "Is Orion Example alive?"
+        val ambiguous = listOf(
+            source("reuters.com", "Family history", "Orion Example was alive in 1980, according to a historical account."),
+            source("reuters.com", "Historical account", "Orion Example was dead in the fictional narrative described in this account."),
+            source("reuters.com", "Family statement", "The death of Orion Example was mentioned in a discussion of possible scenarios."),
+            source("reuters.com", "Orion Example", "Is still alive, according to the statement released by the family."),
+            source("reuters.com", "Family statement", "Whether Orion Example has died is a question that the family has not answered.")
+        )
+        for (item in ambiguous) {
+            assertFalse(AuthoritativeSearchEvidence.sufficient(query, listOf(item)))
+            assertFalse(AuthoritativeSearchEvidence.sufficient("Is Orion Example dead?", listOf(item)))
+        }
+        val current = source("reuters.com", "Family statement", "Orion Example is still alive, according to a statement from the family.")
+        val death = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(current)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(death)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient("Was Orion Example alive?", listOf(ambiguous.first())))
+    }
+
+    @Test fun retainedDenialsAndRetractionsPreventEarlyStatusCompletion() {
+        val query = "Is Orion Example dead?"
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val disputed = listOf(
+            "The family denies reports about Orion Example.",
+            "An earlier claim about Orion Example was retracted by its publisher.",
+            "The report about Orion Example is not yet confirmed.",
+            "The reported status of Orion Example is disputed by the family.",
+            "The claim that Orion Example has died is not true."
+        )
+        val verified = listOf(wire, second)
+        for (snippet in disputed) {
+            val contrary = source("example.org", "Family statement", snippet)
+            for (retained in listOf(verified + contrary, listOf(contrary) + verified)) {
+                assertTrue(AuthoritativeSearchEvidence.conflicts(query, retained))
+                assertFalse(AuthoritativeSearchEvidence.sufficient(query, retained))
+                assertNull(AuthoritativeSearchEvidence.corroboratedStatus(query, retained))
+                assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is Orion Example alive?", retained))
+            }
+        }
+        val denial = source("reuters.com", "Family statement", "The claim that Orion Example has died is not true.")
+        assertFalse(AuthoritativeSearchEvidence.sufficient(query, listOf(denial)))
+        val unrelated = source("example.org", "Different subject", "The family denies reports about another person.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, verified + unrelated))
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(query, verified + unrelated)).startsWith("Yes."))
+    }
+}

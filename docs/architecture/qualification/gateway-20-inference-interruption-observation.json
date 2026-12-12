@@ -1,0 +1,47 @@
+{
+  "scenario": "Interrupt local inference",
+  "scope": "Read-only access to an interrupted chat job and a previously completed result while its real selected inference process is down. Continued execution of a pending deterministic stage within the original engineering task remains unverified.",
+  "source_revision": "ae7cbf9ac02e54c877b2b5d9bdc087dec9c5ef13",
+  "environment": "Linux, packaged Gateway over loopback HTTP, real CPU llama.cpp backend",
+  "llama_source_revision": "620d2225cc436ab0b001e3200e590e3b286ef9ab",
+  "server_binary_sha256": "ad6f6bb530c5cbc666cebb677702bfe5dde7c2c8238ccbb372c4be5983416eb6",
+  "model_artifact_sha256": "bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03",
+  "selected_model": "gateway-qualification-smollm2-135m",
+  "gateway_manifest_sha256": "a8657d91e2c8745dccbad8cae4be70ea650d06c34150b4c3cdb6be3eb77b028a",
+  "baseline_completion": {
+    "status": 200,
+    "job": "gwjob_b2c06089cf61471182124ce64424a487",
+    "model": "gateway-qualification-smollm2-135m",
+    "used": {
+      "completion_tokens": 24,
+      "prompt_tokens": 177,
+      "total_tokens": 201,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "error": ""
+  },
+  "termination": {
+    "exit": -9,
+    "selected": "gateway-qualification-smollm2-135m",
+    "active_slot": true
+  },
+  "interrupted_stream": {
+    "status": 200,
+    "job": "gwjob_0b48156bdf8243c28bc8d3157f1f723c",
+    "error_event": true,
+    "stream_bytes": 4613
+  },
+  "retained_interrupted_job": {
+    "job": "gwjob_0b48156bdf8243c28bc8d3157f1f723c",
+    "detail_http": 200,
+    "events_http": 200,
+    "status": "failed",
+    "event_bytes": 3027
+  },
+  "previous_completed_result_with_model_down": {
+    "status": 200,
+    "response_bytes": 3350
+  }
+}

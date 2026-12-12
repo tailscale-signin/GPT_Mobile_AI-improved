@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pull_request": 2651,
+  "delivery_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "904664ff1b8b04a4a67ea51f2cc4f1fa2df10a4e",
+  "working_branch": "work/gateway20-completion-dec11",
+  "intent": "Complete the remaining Gateway 20 / Intelligence Engine 10 requirements, preserve concurrent work, qualify the integrated candidate, merge only after current required checks and policies pass, qualify merged main, and verify publication.",
+  "state": "DRAFT_CANDIDATE_READY_QUALIFICATION_BLOCKED",
+  "starting_progress": {
+    "implementation_identified": 207,
+    "partial": 193,
+    "total_requirements": 400,
+    "historical_scenarios_passed": 11,
+    "total_mandatory_scenarios": 18
+  },
+  "workstreams": [
+    "Intent compilation, planning, issue intelligence and overlapping tool facades",
+    "GitHub API collections and expanded repository capabilities",
+    "Durable persistence, recovery, security and runtime integration",
+    "Current-head CI, mandatory qualification and release evidence"
+  ],
+  "observed_limits": [
+    "No Android device is attached to the available adb transport.",
+    "Existing bounded untrusted-data host qualification does not establish a complete successful model task.",
+    "Historical scenario receipts do not qualify a changed integrated candidate."
+  ],
+  "merge_verified": false,
+  "publication_verified": false,
+  "observed_remote_head": "d0ef56d930b47e0ab94cb967843b4b0621a1a0bb",
+  "preserved_remote_commits": [
+    "01d0bd7a3887817ad94f2bde4c98cb4aa7574bb6",
+    "eeaee1ca7ee6deb9e40b5ce5495e1edc27a913eb",
+    "d88721f87623867b80c8a12a9f32cfd53ec91780",
+    "c858f2f23d659719fb773dff26e11ec7e4975db1",
+    "61d60b7f0fac6d4388155055b40b846b5f91a7a8",
+    "03612bd9c2e35912793a9eaa962e43091f8ffb23",
+    "d98e831bf078ace8db199cbd8a0861a02ff105d1",
+    "4b0d168b7981edc7777f4e2ee923d92619fae23a",
+    "6c2c0b3a9f2b19a39fc45378fe330b0ca5d9a5e6",
+    "b821df2990efb729bef3955a786de3aa55ad16d8",
+    "92d9aff5a83bb5ca84067fcd2a9ea96251e09163",
+    "4a4e2aac0ee6ea44cebee474a0e85e5987071fb5",
+    "da18c1950321b2fb16b08587e6f28b1111eb6bcb",
+    "0d419ca4f85bee7b2db02002454f419348f380a5",
+    "783a021fe11fd17b541dcec4c59a8b3945666199",
+    "30dccc318e169a6792c4bcfd269f7945eed87926",
+    "11fb4549b2f4d62bf39511b4a934afa428f89e33",
+    "8872421ae8247a76290c69531118e933dc343872",
+    "a31309c5c546a1677384fb090d615ac74779ce59",
+    "94766bec7fe67b0d60a24d3a435dbb73933848a4",
+    "1b5ebc194b6840b67e1ce2371d5ab89a83602932",
+    "9a047fbd45bf6e516af057b07d77a41a2622bd26",
+    "3d5fcc095f470336560758d35ec408dc5b6f96bd",
+    "522de66d5bf75199d557e4eedc96082cdb23da5c",
+    "d0ef56d930b47e0ab94cb967843b4b0621a1a0bb"
+  ],
+  "implemented_in_this_candidate": [
+    "Encrypted incremental changed-block backup and verified parent-chain restore",
+    "Encrypted atomic ownership transition history and bounded owner-authorized reads",
+    "Atomic journal compatibility checks and migration",
+    "Explicit verified-source reconstruction of corrupt derived graph indexes",
+    "Exact generated-candidate secret scanning before Git publication",
+    "Named REST/GraphQL GitHub inspection surfaces with protected captures",
+    "Account-bound organization repository discovery and saved-result reuse",
+    "Pinned submodule, LFS and static dependency discovery with private URL projection",
+    "Issue investigation queues, explicit repair-only scope, planner and acceptance corrections",
+    "Unique authorized tool alias resolution preserving explicit connection suffixes",
+    "Stateless GitHub token format handling, complete token redaction, memory exclusion and generated-credential admission",
+    "Guarded native milestone and issue dependency management through the existing persistent mutation journal, exact approval and qualified pagination owners",
+    "Durable local GitHub credential-use suspension through existing host controls, with dispatch-boundary checks, unknown-write fences and package-required startup ownership",
+    "Battery/network-aware passive phone index synchronization with preserved authority and checkpoints, separate deferral cadence and local-only status provenance"
+  ],
+  "remaining_work": [
+    "178 requirements remain partial in the reviewed ledger; broader implementation is still required",
+    "Seven mandatory scenario outcomes remain unqualified; historical passes do not qualify this changed candidate",
+    "Full Android compilation and native facade/approval integration remain blocked by unknown cgroup headroom and insufficient observed RAM under the unchanged 8,960 MiB gate.",
+    "Exact pushed-head required CI, review policies, main qualification and signed publication remain outstanding"
+  ],
+  "validation_boundary": "Complete canonical Gateway selection after suspension and packaging correction: 3,019 passed, 40 skipped, 7 browser tests passed, 664 input hashes unchanged. Current canonical host fast: 1,411 passed, 7 skipped; metadata, secrets, regex and resources passed. Focused suspension: 71 passed, including 47 new methods; passive sync: 26 portable cases and independent replay of those same cases. All 112 changed Kotlin files passed pinned ktlint. Full authentication: 277 passed with source bindings unchanged. Full Android admission remains UNKNOWN under the unchanged 8,960 MiB requirement; no new mandatory scenario or release qualification.",
+  "current_progress": {
+    "implementation_identified": 222,
+    "partial": 178,
+    "requirements_with_evidence": 205,
+    "host_evidence_records": 586,
+    "components": 122,
+    "new_mandatory_scenario_passes": 0,
+    "current_host_evidence_records": 577,
+    "historical_host_evidence_records": 9
+  },
+  "active_followups": [
+    "Deliver the verified suspension/passive-sync checkpoint using an expected-head nonforce update and read back the exact tree and CI",
+    "Implement version-bound configuration/database backup and failed-trial state restoration in isolated worktree",
+    "Audit all178partialrequirements by actual remaining code routes versus qualification boundaries"
+  ],
+  "previous_delivered_checkpoint": {
+    "commit": "34500ad4d520d255c05493f2325a8f54dd1faec7",
+    "tree": "6d7bc406ab32ee0d60979adfe4104064f0384ef8",
+    "readback_verified": true
+  },
+  "latest_report": "docs/repairs/gateway20-suspension-and-passive-sync-2026-12-12.md",
+  "gateway_source_checkpoint": "38e88bb70916ffd41c15f67cbd01239333d421a5"
+}

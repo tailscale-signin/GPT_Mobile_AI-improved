@@ -136,6 +136,32 @@ internal fun providerExceptionDetails(
             }
         )
     }
+    if (error is dev.chungjungsoo.gptmobile.data.context.ConversationContextIncompleteException) {
+        return ErrorDetail(
+            message = requireNotNull(error.message),
+            type = "local_admission",
+            code = error.code,
+            retryable = false,
+            failureDetails = buildJsonObject {
+                put("code", error.code)
+                put("failed_stage", "planning")
+                put("attempt_dispatch_state", "NOT_DISPATCHED")
+                put("retryable", false)
+                put("request_replay_allowed", false)
+                put("recovery_action", "RESTORE_REQUESTED_CONVERSATION")
+                put("partial_output_preserved", partialOutput)
+                put("context_subject", error.manifest.subject)
+                put("context_manifest_scope", if (error.sourcePreparationNotice == null) "PREPARED_REQUEST" else "SOURCE_PREPARATION")
+                put("context_request_digest", error.manifest.requestDigest)
+                put("context_missing_source", error.manifest.missingReferencedConversation)
+                put("context_required_missing_count", error.manifest.missingRequiredTurnDigests.size)
+                put("context_turn_count", error.manifest.rows.size)
+                put("context_missing_turn_digests", kotlinx.serialization.json.JsonArray(error.manifest.missingRequiredTurnDigests.take(128).map(::JsonPrimitive)))
+                put("context_missing_list_complete", error.manifest.missingRequiredTurnDigests.size <= 128)
+                put("failure_origin", "APPLICATION")
+            }
+        )
+    }
     if (error is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
         return ErrorDetail(
             message = requireNotNull(error.message),

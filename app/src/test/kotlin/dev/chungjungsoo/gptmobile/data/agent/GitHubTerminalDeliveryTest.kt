@@ -18,6 +18,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTerminalDeliveryTest {
+    @Test fun fallbackExplainsExpiredAllowanceBeforeShowingItsTechnicalDetails() = runTest {
+        val failure = ProviderEvent.Failed(
+            "Execution limit",
+            errorCode = "GITHUB_EXECUTION_LIMIT",
+            failureDetails = buildJsonObject {
+                put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED")
+                put("next_action", "AUTHORIZE_NEW_TIME_WINDOW")
+            }
+        )
+        val events = flowOf(provider(failure)).withGitHubTerminalDelivery(true).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(text.startsWith("The task's accepted time window has expired."))
+        assertTrue(text.indexOf("Extend the saved task") < text.indexOf("GITHUB_EXECUTION_LIMIT"))
+        assertEquals(failure, events.last())
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun fallbackExplainsExtractionRecoveryWithoutReenteringTheModelOrReplacingFailure() = runTest {
+        val failure = ProviderEvent.Failed("Private provider detail", errorCode = "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED")
+        var requests = 0
+        val events = flowOf(provider(failure)).withGitHubTerminalDelivery(true) {
+            requests++
+            flowOf(it)
+        }.toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertEquals(1, requests)
+        assertTrue(text.contains("Correct that prerequisite before continuing the unfinished batch"))
+        assertFalse(text.contains("Private provider detail"))
+        assertSame(failure, events.last())
+    }
+
+    @Test fun localMemoryWaitReachesTheCoordinatorWithoutTerminalTextOrRetainedModelDispatch() = runTest {
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 32, estimatedAllocationBytes = 16, observedHeadroomBytes = 8)
+        val delivered = mutableListOf<AgentRunEvent>()
+        var retainedCalls = 0
+        val caught = runCatching {
+            flow<AgentRunEvent> {
+                emit(AgentRunEvent.ToolResultsRestored(103))
+                throw failure
+            }
+                .withGitHubTerminalDelivery(true) {
+                    retainedCalls++
+                    flowOf(it)
+                }.collect { delivered += it }
+        }.exceptionOrNull()
+        assertSame(failure, caught)
+        assertEquals(0, retainedCalls)
+        assertEquals(listOf(AgentRunEvent.ToolResultsRestored(103)), delivered)
+    }
+
     private fun provider(event: ProviderEvent) = AgentRunEvent.Provider(event)
 
     @Test fun terminalRestoreUsesTheAuthorizedUsefulReportBeforeItsGenericFallback() = runTest {
@@ -411,6 +461,27 @@ class GitHubTerminalDeliveryTest {
         }
     }
 
+    @Test fun upstreamExceptionKeepsObservedToolActivityWithoutInventingDispatch() = runTest {
+        val call = ProviderEvent.ToolCall("private-call", "github_read__account", buildJsonObject { put("path", "private/path.kt") })
+        val events = flow<AgentRunEvent> {
+            emit(AgentRunEvent.ToolResultsRestored(3))
+            emit(AgentRunEvent.ToolStarted(call))
+            throw IllegalStateException("private exception detail")
+        }.withGitHubTerminalDelivery(true).toList()
+        val failed = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single()
+        val details = requireNotNull(failed.failureDetails)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("UPSTREAM_EXCEPTION"), details["github_run_stop_observation"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("TOOL_STARTED"), details["github_run_last_observed_stage"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), details["github_run_tool_started_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(0), details["github_run_tool_finished_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(3), details["github_run_restored_result_count"])
+        assertFalse("dispatched" in details)
+        assertFalse("retryable" in details)
+        assertFalse(details.toString().contains("private-call"))
+        assertFalse(details.toString().contains("private/path.kt"))
+        assertFalse(details.toString().contains("private exception detail"))
+    }
+
     @Test fun emptyCompletionAndUnexpectedExceptionsCannotLeaveAnEmptyAnswer() = runTest {
         val sources = listOf(flowOf(provider(ProviderEvent.Completed)), flow<AgentRunEvent> { throw IllegalStateException("storage failed") })
         for (source in sources) {
@@ -427,6 +498,56 @@ class GitHubTerminalDeliveryTest {
         assertEquals("GATEWAY_OUTCOME_UNKNOWN", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("GATEWAY_OUTCOME_UNKNOWN"))
         assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun retainedReportPreparationFailureStillDeliversTheOriginalIncompleteOutcome() = runTest {
+        val original = ProviderEvent.Failed("Saved comparison missing", errorCode = "GITHUB_REVIEW_COMPARISON_REQUIRED")
+        val events = flowOf(AgentRunEvent.ToolResultsRestored(12), provider(original))
+            .withGitHubTerminalDelivery(true) { throw IllegalStateException("private saved page content") }
+            .toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(text.contains("12 saved tool results"))
+        assertTrue(text.contains("GITHUB_REVIEW_COMPARISON_REQUIRED"))
+        assertFalse(text.contains("private saved page content"))
+        val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals(original.errorCode, failed.errorCode)
+        assertTrue(requireNotNull(failed.failureDetails).containsKey("retained_report_failure"))
+        assertFalse(failed.failureDetails.toString().contains("private saved page content"))
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun retainedReportInterruptedAfterTextPreservesTheVisiblePassage() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        val events = flowOf(provider(original)).withGitHubTerminalDelivery(true) {
+            flow {
+                emit(ProviderEvent.TextDelta("Retained finding."))
+                throw java.io.IOException("report read interrupted")
+            }
+        }.toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertEquals("Retained finding.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(original.errorCode, events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun retainedReportCancellationAndRevokedAuthorityReachTheCoordinator() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        for (error in listOf(CancellationException("cancelled"), IllegalStateException("DISPATCH_POLICY_CHANGED: revoked"))) {
+            val delivered = mutableListOf<AgentRunEvent>()
+            val caught = runCatching {
+                flowOf(provider(original)).withGitHubTerminalDelivery(true) { throw error }.collect { delivered += it }
+            }.exceptionOrNull()
+            assertSame(error, caught)
+            assertTrue(delivered.isEmpty())
+        }
+    }
+
+    @Test fun retainedReportDoesNotCatchDownstreamPersistenceFailure() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        val error = IllegalStateException("collector persistence failed")
+        val caught = runCatching {
+            flowOf(provider(original)).withGitHubTerminalDelivery(true) { flowOf(ProviderEvent.TextDelta("finding")) }.collect { throw error }
+        }.exceptionOrNull()
+        assertSame(error, caught)
     }
 
     @Test fun cancellationAndCollectorFailureRemainTransparent() = runTest {

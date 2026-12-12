@@ -1,0 +1,339 @@
+{
+  "schema": "audit30.concurrent-head-hosted-failure.v1",
+  "source": "GitHub workflow job API and decoded job log",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "headSha": "7faafff7d8c899179c49c299c1c8acd337f1a1ad",
+  "headParent": "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+  "runId": 47548940197,
+  "jobId": 145763980889,
+  "workflow": "Kotlin Lint Check",
+  "job": "Check Kotlin Code Format",
+  "failedStep": "Run ktlint",
+  "conclusion": "failure",
+  "failureAtUtc": "2026-12-05T17:42:18.9379397Z",
+  "logDecodedCharacters": 73848,
+  "errorLines": 242,
+  "sourceFiles": [
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+      "count": 46,
+      "rules": [
+        "standard:indent",
+        "standard:op-spacing",
+        "standard:wrapping",
+        "standard:argument-list-wrapping",
+        "standard:comma-spacing",
+        "standard:statement-wrapping",
+        "standard:no-semi",
+        "standard:function-literal",
+        "standard:keyword-spacing"
+      ],
+      "examples": [
+        {
+          "line": 4,
+          "column": 1,
+          "message": "Unexpected indentation (1) (should be 4) (standard:indent)"
+        },
+        {
+          "line": 4,
+          "column": 10,
+          "message": "Missing spacing around \"=\" (standard:op-spacing)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/agent_dependency_ports.kt",
+      "count": 3,
+      "rules": [
+        "standard:filename",
+        "standard:statement-wrapping"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'agent_dependency_ports.kt' should conform PascalCase (standard:filename)"
+        },
+        {
+          "line": 10,
+          "column": 40,
+          "message": "Missing newline after '{' (standard:statement-wrapping)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/android_ports.kt",
+      "count": 1,
+      "rules": [
+        "standard:filename"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'android_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'Parcelable.kt' (standard:filename)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/audit_ports.kt",
+      "count": 44,
+      "rules": [
+        "standard:filename",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing",
+        "standard:comma-spacing",
+        "standard:class-signature"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'audit_ports.kt' should conform PascalCase (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 47,
+          "message": "Whitespace after ':' is missing (standard:parameter-list-spacing)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/calculator_ports.kt",
+      "count": 16,
+      "rules": [
+        "standard:filename",
+        "standard:no-wildcard-imports",
+        "standard:colon-spacing",
+        "standard:class-signature",
+        "standard:indent",
+        "standard:parameter-list-spacing",
+        "standard:comma-spacing",
+        "standard:function-signature",
+        "standard:function-return-type-spacing"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'calculator_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'CalculatorTool.kt' (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 1,
+          "message": "Wildcard import (standard:no-wildcard-imports)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/catalog_ports.kt",
+      "count": 44,
+      "rules": [
+        "standard:filename",
+        "standard:indent",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing",
+        "standard:comma-spacing",
+        "standard:class-signature",
+        "standard:function-signature",
+        "standard:function-return-type-spacing"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'catalog_ports.kt' contains a single top level declaration and should be named 'OpenRouterCatalogLimits.kt' (standard:filename)"
+        },
+        {
+          "line": 3,
+          "column": 1,
+          "message": "Unexpected indentation (1) (should be 4) (standard:indent)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/common_ports.kt",
+      "count": 47,
+      "rules": [
+        "standard:filename",
+        "standard:no-wildcard-imports",
+        "standard:no-unused-imports",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing",
+        "standard:op-spacing",
+        "standard:comma-spacing",
+        "standard:class-signature",
+        "standard:function-return-type-spacing",
+        "standard:statement-wrapping"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'common_ports.kt' should conform PascalCase (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 1,
+          "message": "Wildcard import (standard:no-wildcard-imports)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/gateway_other_ports.kt",
+      "count": 1,
+      "rules": [
+        "standard:filename"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'gateway_other_ports.kt' should conform PascalCase (standard:filename)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/message_ports.kt",
+      "count": 13,
+      "rules": [
+        "standard:filename",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing",
+        "standard:comma-spacing",
+        "standard:class-signature"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'message_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'MessageV2.kt' (standard:filename)"
+        },
+        {
+          "line": 3,
+          "column": 33,
+          "message": "Whitespace after ':' is missing (standard:parameter-list-spacing)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/model_ports.kt",
+      "count": 6,
+      "rules": [
+        "standard:filename",
+        "standard:statement-wrapping",
+        "standard:op-spacing",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'model_ports.kt' should conform PascalCase (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 31,
+          "message": "Missing newline after '{' (standard:statement-wrapping)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/output_constant_ports.kt",
+      "count": 4,
+      "rules": [
+        "standard:filename",
+        "standard:statement-wrapping",
+        "standard:op-spacing"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'output_constant_ports.kt' contains a single top level declaration and should be named 'EffectiveOutputAllowance.kt' (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 44,
+          "message": "Missing newline after '{' (standard:statement-wrapping)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/parcelize_ports.kt",
+      "count": 1,
+      "rules": [
+        "standard:filename"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'parcelize_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'Parcelize.kt' (standard:filename)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/permission_ports.kt",
+      "count": 1,
+      "rules": [
+        "standard:filename"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'permission_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'PersonalDataProvenance.kt' (standard:filename)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/research_ports.kt",
+      "count": 1,
+      "rules": [
+        "standard:filename"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File 'research_ports.kt' contains a single class and possibly also extension functions for that class and should be named same after that class 'ResearchDeliveryReceipt.kt' (standard:filename)"
+        }
+      ]
+    },
+    {
+      "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/room_ports.kt",
+      "count": 14,
+      "rules": [
+        "standard:filename",
+        "standard:parameter-list-spacing",
+        "standard:colon-spacing",
+        "standard:comma-spacing",
+        "standard:class-signature",
+        "standard:op-spacing"
+      ],
+      "examples": [
+        {
+          "line": 1,
+          "column": 1,
+          "message": "File name 'room_ports.kt' should conform PascalCase (standard:filename)"
+        },
+        {
+          "line": 2,
+          "column": 38,
+          "message": "Whitespace after ':' is missing (standard:parameter-list-spacing)"
+        }
+      ]
+    }
+  ],
+  "appSourceViolationsReported": 0,
+  "terminalLogExcerpt": "2026-12-05T17:42:18.9379397Z reviewdog: input data has violations",
+  "logReportedArtifacts": [],
+  "logReportedArtifactsNote": "This fetched job log contains no artifact upload ID or digest.",
+  "limitations": [
+    "No local lint or compile was executed for this head by the monitoring agent.",
+    "Read-only diagnosis; no source edits, reruns or cancellations."
+  ]
+}

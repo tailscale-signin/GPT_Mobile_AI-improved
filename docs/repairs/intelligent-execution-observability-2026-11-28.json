@@ -1,0 +1,50 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnostics.kt": "b3d917353fdbd9496b6e99607bfffe69458545117cc2a6492d07b2aa01dedee7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRenderer.kt": "bbfb3f595414cdb464eed602c014c63e49aecb1b3bb6bbf8bc83b2a88edb6a2c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PresentationSnapshots.kt": "360fef24a0680321b95cbbbe60e28c634c9b1a886ebe811a8be3b3728b00eeab",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConflatedRenderPreparation.kt": "b5ff177da54f79bd905bedba32bd5f137ba88ecb0ac61fc2cdf63a56d04685d7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnosticsTest.kt": "286f4cd8fcfdc7dfb3ddc731575d642adac0454773fa30c39d062029624519e3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt": "e011e275c331cc9869ec38f51e6dddac6bfe7c93eeeee29d7d0e2292d57bb7c8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PresentationSnapshotsTest.kt": "89418c52247c96567e6ead5d4b9237ded27ff332222e328cf65b431bdc9c6fd4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConflatedRenderPreparationTest.kt": "afe2011512d45edb18947a7ac07be915d84f835ca53b29b136fa0fabcc624e3d"
+  },
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "scope": "Whole listed production sources and tests using actual Ktor MockEngine and Markdown parser. Only unrelated global diagnostic/privacy store ports are substituted; their behavior is not qualified. Full Android and device performance remain separate gates.",
+  "schema_version": 1,
+  "task_id": "intelligent-execution-observability-2026-11-28",
+  "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "tests": {
+    "total": 22,
+    "passed": 22,
+    "failed": 0,
+    "network_exchange": 11,
+    "markdown_renderer": 5,
+    "presentation_sampling_and_conflation": 6
+  },
+  "junit_sha256": "0634a5aa5f12e83128db50b01a8966c8ea13dc3195b07ae99af971738f707d09",
+  "compiler": "Kotlin 2.4.20, JDK21, 512MiB heap",
+  "dependencies": "Existing pinned Ktor3.6.0, Markdown0.45.0, Kotlin/coroutines; binaries verified against repository metadata or publisher digests. Production dependencies unchanged.",
+  "behavior": [
+    "Compact response-header exchange record with opaque path identity, no credentials/query/body, separate uninterpreted HTTP status and cancellation.",
+    "Capture identity and setting generation fence late observations; current private session suppresses logging.",
+    "Persisted opt-in header capture is wired through settings; diagnostic presentation changes retain authorized tool catalogues.",
+    "Live Markdown syntax uses the existing conflated background preparation queue; final and private parsing keep original cache authority.",
+    "Controlled rich-Markdown streaming fixture exercises typing and font/theme changes.",
+    "Explicit header snapshots carry the original capture identity into a synchronized sink; late detail, private interval, and tracking transitions cannot enter another capture or logcat lifetime."
+  ],
+  "not_executed": [
+    "Whole Android app compilation and full JVM/Compose suite",
+    "Release Macrobenchmark/Perfetto device performance",
+    "Physical phone or live provider execution"
+  ],
+  "pending_android_integration_tests": [
+    "AppLogCaptureOwnershipTest (4 real-object Robolectric tests)",
+    "NetworkClientTest and settings/UI integration"
+  ],
+  "independent_review": {
+    "header_capture_lifetime": "Fixed delayed detail and original-epoch sink races found by independent review.",
+    "markdown_background_preparation": "No concrete blocker found in changed syntax/background/cache/callback ownership."
+  }
+}

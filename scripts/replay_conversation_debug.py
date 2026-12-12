@@ -11,6 +11,7 @@ import codecs
 from collections import Counter, defaultdict
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 import tempfile
@@ -311,11 +312,14 @@ def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes
         if any(type(value) is not int or value < 0 for value in counts) or counts[2] > counts[1]:
             raise ValueError("Invalid diagnostic record counts")
         status = stage.get("status")
-        if status not in {"COMPLETED", "EMPTY", "PARTIAL", "FAILED"}:
+        if not isinstance(status, str) or status not in {"COMPLETED", "EMPTY", "PARTIAL", "FAILED"}:
             raise ValueError("Invalid diagnostic stage status")
+        if type(stage.get("critical")) is not bool:
+            raise ValueError("Invalid diagnostic stage critical flag")
         if status == "COMPLETED" and counts[1] == 0:
             raise ValueError("Empty diagnostics cannot be complete")
-        if status == "EMPTY" and (counts[2] != 0 or not stage.get("omissionReason")):
+        reason = stage.get("omissionReason")
+        if status == "EMPTY" and (counts[2] != 0 or not isinstance(reason, str) or not reason.strip()):
             raise ValueError("Empty stage must explain missing evidence")
         sha = hashlib.sha256()
         decoder = codecs.getincrementaldecoder("utf-8")("strict")
@@ -340,7 +344,8 @@ def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes
     complete = all(stage["status"] in {"COMPLETED", "EMPTY"} for stage in stages)
     critical = any(stage.get("critical") is True and stage["evidenceRecords"] > 0 for stage in stages)
     empty_critical = any(stage.get("critical") is True and stage["evidenceRecords"] == 0 for stage in stages)
-    if (manifest.get("usefulRecords") != useful or manifest.get("capturedFully") is not False
+    if (type(manifest.get("usefulRecords")) is not int or manifest["usefulRecords"] != useful
+            or manifest.get("capturedFully") is not False
             or manifest.get("captureCompleted") is not complete
             or manifest.get("criticalEvidenceAvailable") is not critical
             or manifest.get("emptyCriticalEvidence") is not empty_critical
@@ -371,7 +376,25 @@ def _read_manifest(archive: zipfile.ZipFile) -> dict:
         data = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError("Diagnostic manifest exceeds the inspection limit")
-    manifest = json.loads(data)
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate diagnostic manifest key")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ValueError("Non-finite diagnostic manifest number")
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            return invalid_constant(value)
+        return number
+
+    manifest = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant,
+                          parse_float=finite_float)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid diagnostic manifest")
     return manifest
@@ -505,7 +528,8 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
             reference = link["stage"]
             identity = reference.get("stage")
             stage = part["stages"].get(identity) if isinstance(identity, str) else None
-            if stage is None or any(stage[key] != reference[key] for key in ("fileName", "sha256", "bytes", "records")):
+            if stage is None or any(type(stage[key]) is not type(reference[key]) or stage[key] != reference[key]
+                                    for key in ("fileName", "sha256", "bytes", "records")):
                 unresolved.append(dict(fileName=link["fileName"], reason="STAGE_REFERENCE_MISMATCH"))
     if closure_declared and unresolved:
         raise ValueError("Diagnostic bundle claims complete dependencies, but referenced parts or stages are unresolved")
@@ -564,7 +588,6 @@ def load_snapshot(path: Path) -> dict:
                 if remaining < 0:
                     raise ValueError("Expanded bundle exceeds the inspection memory limit")
                 parts[entry.filename] = data.decode("utf-8")
-        manifest = json.loads(parts["manifest.json"])
         if manifest.get("schema") != "gptmobile.conversation.debug.bundle.v3":
             raise ValueError("Unsupported bundle schema")
         rows = manifest.get("files", [])

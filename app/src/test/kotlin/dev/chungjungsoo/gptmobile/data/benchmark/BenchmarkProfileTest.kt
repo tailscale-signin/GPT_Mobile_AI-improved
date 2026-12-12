@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterOptions
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -13,6 +14,61 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkProfileTest {
+    @Test fun settingsReceiptRetainsPolicyRequestBeforeLocalSchemaSafety() {
+        val profile = PlatformV2(name = "Local", compatibleType = ClientType.LITERT_LM, reasoning = true)
+        val fixture = BenchmarkIntelligenceFixtures.batches(0).first()
+        val sample = BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED)
+        val policy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1
+        val receipt = benchmarkSettingsReceipt(profile, fixture, policy, sample, BenchmarkRequestContext(policy, requireNotNull(fixture.responseSchemaJson)))
+
+        assertEquals(true, receipt.policyRequested?.reasoning)
+        assertFalse(receipt.requested.reasoning)
+        assertEquals("false", receipt.appAppliedSafetyOverrides["thinking"])
+        assertNull(receipt.sent)
+        assertNull(receipt.acknowledged)
+        assertEquals(receipt, Json.decodeFromString<BenchmarkSettingsReceipt>(Json.encodeToString(receipt)))
+        val legacy = receipt.copy(policyRequested = null)
+        val legacyJson = Json.encodeToString(legacy)
+        assertFalse("policyRequested" in legacyJson)
+        assertNull(Json.decodeFromString<BenchmarkSettingsReceipt>(legacyJson).policyRequested)
+    }
+
+    @Test fun settingsReceiptKeepsRemotePolicyRequestDistinctFromSavedProfileAndWireEvidence() {
+        val profile = PlatformV2(name = "Remote", compatibleType = ClientType.OPENROUTER, reasoning = true)
+        val fixture = BenchmarkCase("task", "Task", "task", "Reply OK", "OK")
+        val sample = BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED)
+        val receipt = benchmarkSettingsReceipt(profile, fixture, BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, sample)
+
+        assertTrue(receipt.profile.reasoning)
+        assertEquals(false, receipt.policyRequested?.reasoning)
+        assertEquals(receipt.policyRequested, receipt.requested)
+        assertTrue(receipt.appAppliedSafetyOverrides.isEmpty())
+        assertNull(receipt.sent)
+        assertNull(receipt.acknowledged)
+    }
+
+    @Test fun intelligentExecutionIsBoundedAndUsesItsOwnConfigurationIdentity() {
+        val profile = PlatformV2(name = "Remote", compatibleType = ClientType.OPENROUTER, reasoning = true)
+        val policy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+        val fixture = BenchmarkCase(
+            id = "engineering",
+            label = "Engineering",
+            category = "tools",
+            prompt = "Test",
+            workload = GitHubEngineeringBenchmarkSuite.WORKLOAD
+        )
+        val category = fixture.requestCategoryFor(policy)
+        assertEquals("tools", fixture.requestCategoryFor(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1))
+        assertEquals("tools", fixture.requestCategoryFor(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1))
+        assertEquals("engineering_tools_output_4096", category)
+        assertEquals(4096, benchmarkProfile(profile, true, category, policy).maxTokens)
+        assertTrue(benchmarkProfile(profile, true, category, policy).reasoning)
+        assertFalse(benchmarkProfile(profile.copy(reasoning = false), true, category, policy).reasoning)
+        assertFalse(benchmarkProfile(profile, true, "tools", policy).reasoning)
+        assertFalse(benchmarkProfile(profile, false, "speed", policy).reasoning)
+        assertEquals(3, BenchmarkExecutionPolicy.entries.map { benchmarkConfigKey(profile, executionPolicy = it) }.distinct().size)
+    }
+
     @Test
     fun intelligencePreservesReasoningWhileKeepingLocalOutputBounded() {
         val profile = PlatformV2(name = "Local", compatibleType = ClientType.LITERT_LM, reasoning = true)

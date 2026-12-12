@@ -203,12 +203,16 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         val connection = connections.getConnection(connectionId) ?: return false
         val github = GitHubAuthorizationBoundary.applies(connection)
         val lifecycle = GitHubAuthorizationBoundary.isNativeRepositoryLifecycle(connection, tool, arguments, nativeGitHub)
+        val issueManagementWrite = connection.type == "GITHUB" &&
+            tool == "github" &&
+            (arguments["action"] as? kotlinx.serialization.json.JsonPrimitive)?.content in dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.writes
         val collaborationWrite = connection.type == "GITHUB" &&
             tool == "github" &&
-            (arguments["action"] as? kotlinx.serialization.json.JsonPrimitive)?.content in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.writes
+            (arguments["action"] as? kotlinx.serialization.json.JsonPrimitive)?.content in
+            (dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.writes + dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.writes)
         // This new path requires a captured generation and connection snapshot even
         // when a caller constructs a manager without the optional trust dependency.
-        if (lifecycle && trust == null) return false
+        if ((lifecycle || issueManagementWrite) && trust == null) return false
         val lifecyclePreview = if (lifecycle) GitHubAuthorizationBoundary.repositoryLifecyclePreview(arguments) else ""
         val workspace = if (connection.type == "GITHUB" && settings != null) {
             database.agentRunDao().getById(runId)?.let { run -> settings.getFeatureSettings().conversationGitHub[run.chatId] }
@@ -237,7 +241,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         // A stale or mistaken read grant must not silently authorize paid cloud work.
         val copilotWrite = github && connection.type == "MCP" && dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool.requiresCopilotConsent(tool, arguments)
         val readOnly = !lifecycle && !copilotWrite && githubRead && tool in connection.approvedReadTools.lines().map(String::trim)
-        if (!workspaceApproved && policy == ToolPolicy.READ_ONLY && !readOnly) return false
+        if (policy == ToolPolicy.READ_ONLY && (issueManagementWrite || !workspaceApproved && !readOnly)) return false
         if (readOnly && !branchSelection) return true
         val exactApproval = lifecycle || collaborationWrite || github && !workspaceApproved && (branchSelection || !(if (tool == "github") githubRead else readOnly))
         val scope = schema?.let { definition -> database.agentRunDao().getById(runId)?.let { ScopedToolGrant.from(it.chatId, definition, arguments) } }

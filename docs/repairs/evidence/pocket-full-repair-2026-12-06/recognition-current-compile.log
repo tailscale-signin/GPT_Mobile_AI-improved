@@ -1,0 +1,10 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+/workspace/scratch/d1221bc206ab/diagnostic-host/voice/sources/MoonshineVoiceRecognizer.kt:600:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> return event
+            ^^^^
+/workspace/scratch/d1221bc206ab/diagnostic-host/voice/sources/MoonshineVoiceRecognizer.kt:607:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> event
+            ^^^^
+/workspace/scratch/d1221bc206ab/diagnostic-host/voice/sources/MoonshineVoiceRecognizerTest.kt:1630:43: warning: the corresponding parameter in the supertype 'Listener' is named 'languageTag'. This may cause problems when calling this function with named arguments.
+            override fun detectedLanguage(language: String?) {
+                                          ^^^^^^^^

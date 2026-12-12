@@ -223,7 +223,9 @@ class FactVaultRepository @Inject constructor(
         }
 
         val semanticScores = if (useSemantic && settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy && query.length <= MAX_QUERY_CHARS) {
-            semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+            memorySimilarityOrEmpty {
+                semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+            }
         } else {
             emptyMap()
         }
@@ -281,7 +283,13 @@ class FactVaultRepository @Inject constructor(
             }
 
             // The preview and execution use identical count, duplicate and token-budget policies.
-            val semanticScores = if (settings.semanticRecall && query.length <= MAX_QUERY_CHARS) semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates).orEmpty() else emptyMap()
+            val semanticScores = if (settings.semanticRecall && query.length <= MAX_QUERY_CHARS) {
+                memorySimilarityOrEmpty {
+                    semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+                }
+            } else {
+                emptyMap()
+            }
             val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores)
             FactRecall(selected, includesHistory = history)
         }

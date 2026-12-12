@@ -1,0 +1,187 @@
+import json
+import sys
+import unittest
+
+import requests
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from v14 import github_collection
+from v14.engineering_backend import GitHubEngineeringBackend
+
+
+class RestCollectionTests(unittest.TestCase):
+    def collect(self, pages, maximum=100):
+        calls = []
+        def read(path, job, page_info):
+            calls.append(path)
+            rows, link, total = pages[len(calls) - 1]
+            page_info['link'] = link
+            return {'items': rows, 'total_count': total}
+        return github_collection.collect(read, '/repos/owner/repo/issues?state=open', 'items', None, maximum), calls
+
+    def test_full_terminal_page_proves_exact_bound(self):
+        rows = [{'id': i} for i in range(100)]
+        result, calls = self.collect([(rows, None, 100)])
+        self.assertEqual(rows, result)
+        self.assertEqual(1, len(calls))
+
+    def test_short_pages_follow_links_on_original_scoped_resource(self):
+        def link(query):
+            return '<https://api.github.com/repositories/42/issues?state=open&per_page=100&' + query + '>; rel="next"'
+        rows, calls = self.collect([([{'id': 1}], link('after=signed%2Bmarker'), 3),
+                                   ([{'id': 2}], link('after=another'), 3), ([{'id': 3}], None, 3)])
+        self.assertEqual([1, 2, 3], [row['id'] for row in rows])
+        self.assertEqual('/repos/owner/repo/issues?state=open&per_page=100&after=signed%2Bmarker', calls[1])
+
+    def test_changed_filters_origins_repeated_data_and_incomplete_totals_fail(self):
+        base = '<https://api.github.com/repos/owner/repo/issues?state=open&per_page=100&page=2>; rel="next"'
+        for changed in (base.replace('api.github.com', 'example.org'), base.replace('state=open', 'state=all'),
+                        base.replace('page=2', 'page=3'), base.replace('/issues', '/pulls')):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                self.collect([([{'id': 1}], changed, 2)])
+        for pages in ([([{'id': 1}], base, 2), ([{'id': 1}], None, 2)],
+                      [([{'id': 1}], None, 2)], [([{'id': 1}], base, 2), ([{'id': 2}], None, 3)]):
+            with self.assertRaises(ValueError):
+                self.collect(pages)
+
+
+class FailureLogTests(unittest.TestCase):
+    def setUp(self):
+        self.backend = GitHubEngineeringBackend(SimpleNamespace())
+        self.sha = 'a' * 40
+        self.job = {'id': 'eng_fixture', 'revision': 3, 'state': 'VERIFY',
+                    'request': {'repository': 'owner/repo', 'branch': 'work'}, 'data': {'head_sha': self.sha}}
+        self.run = dict(id=7, workflow_id=11, event='push', head_branch='work', head_sha=self.sha,
+                        run_attempt=2, conclusion='failure', status='completed')
+        self.entry = dict(id=20, name='Build', run_id=7, run_attempt=2, head_sha=self.sha, conclusion='failure',
+                          steps=[dict(number=3, name='cleanup', conclusion='failure'),
+                                 dict(number=2, name='compile', conclusion='failure')])
+        self.details = [{'detailsUrl': 'https://github.com/owner/repo/actions/runs/7/job/20'}]
+
+    def test_linked_job_uses_exact_attempt_and_first_failed_step(self):
+        self.backend.api = Mock(side_effect=[self.run, 'Bearer private-value\nCompilation failed'])
+        self.backend.paged = Mock(return_value=[dict(self.entry, run_attempt=1), dict(self.entry, head_sha='b'*40),
+                                                dict(self.entry, id=19), self.entry])
+        result = self.backend.failure_logs(self.job, self.details)
+        self.assertEqual([(7, 2, 20, 'compile')], [(r['run_id'], r['attempt'], r['job_id'], r['step_name']) for r in result])
+        self.backend.paged.assert_called_once_with('/repos/owner/repo/actions/runs/7/attempts/2/jobs', 'jobs', self.job)
+        self.assertNotIn('private-value', result[0]['excerpt'])
+        self.assertEqual('/repos/owner/repo/actions/jobs/20/logs', self.backend.api.call_args.args[0])
+
+    def test_current_success_or_new_pending_attempt_suppresses_historical_failure(self):
+        for updated in (dict(self.run, id=9, conclusion='success'), dict(self.run, run_attempt=3, status='in_progress')):
+            self.backend.paged = Mock(return_value=[self.run, updated])
+            self.backend.api = Mock()
+            self.assertEqual([], self.backend.failure_logs(self.job))
+            self.backend.api.assert_not_called()
+            self.assertEqual(1, self.backend.paged.call_count)
+
+    def test_failure_groups_use_explicit_diagnostic_evidence(self):
+        from v14.engineering_ci_failure import diagnostic_signal
+        signals = [diagnostic_signal({'excerpt': line}) for line in (
+            'job 71: no space left on device in /tmp/a', 'job 99: no space left on device in /tmp/b',
+            'src/Main.kt:42: error: Unresolved reference: compile', 'process exited with code 1')]
+        self.assertEqual(['infrastructure', 'infrastructure', 'source', 'unclassified'], [item['category'] for item in signals])
+        self.assertEqual(signals[0]['fingerprint'], signals[1]['fingerprint'])
+        self.assertNotEqual(signals[0]['fingerprint'], signals[2]['fingerprint'])
+        self.assertNotIn('fingerprint', signals[3])
+
+    def test_log_transport_retains_split_early_compiler_signal_and_tail_before_persistence(self):
+        response = Mock(status_code=200, headers={})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.iter_content.return_value = [b'compile\nsrc/Foo.kt:12: err', b'or: Unresolved reference: run Bearer private-fixture\n',
+                                             b'noise\n' * 60000, b'Final tool exit 1']
+        receipts = []
+        self.backend.record_evidence = lambda job, row: receipts.append(row)
+        self.backend.token = lambda: 'fixture'
+        with patch('requests.request', return_value=response):
+            text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
+        self.assertEqual(text, receipts[0]['result'])
+        self.assertLessEqual(len(text), 12000)
+        self.assertIn('src/Foo.kt:12: error: Unresolved reference: run', text)
+        self.assertTrue(text.endswith('Final tool exit 1'))
+        self.assertNotIn('private-fixture', text)
+
+    def test_equivalent_failures_retain_bound_run_attempt_job_and_step(self):
+        from v14.engineering_ci_failure import diagnostic_signal, equivalent_failures
+        def observed(run, job, text):
+            return dict(run_id=run, attempt=2, job_id=job, head_sha=self.job['data']['head_sha'],
+                        step_number=3, diagnosis=diagnostic_signal({'excerpt': text}))
+        rows = [observed(7, 10, 'no space left on device in temp'),
+                observed(7, 11, 'worker stopped'), observed(8, 23, 'no space left on device in build'),
+                observed(9, 35, 'src/Foo.kt:12: error: Unresolved reference x')]
+        groups = equivalent_failures(rows)
+        self.assertEqual(['infrastructure'], [group['category'] for group in groups])
+        self.assertEqual([(7, 2, 10, 3), (8, 2, 23, 3)],
+                         [(j['run_id'], j['attempt'], j['job_id'], j['step_number']) for j in groups[0]['jobs']])
+        self.assertTrue(all(j['head_sha'] == self.job['data']['head_sha'] for j in groups[0]['jobs']))
+
+    def test_signed_ci_log_redirect_has_separate_receipt_and_no_signed_url(self):
+        self.backend.token = lambda: 'fixture-token'
+        self.backend.record_evidence = Mock(side_effect=[{'receipt_id': 'download'}, {'receipt_id': 'primary'}])
+        path = '/repos/owner/repo/actions/jobs/20/logs'
+        signed = 'https://fixtures.blob.core.windows.net/logs?private-signature=fixture-value'
+        for payload_error in (None, requests.HTTPError('signed-download-private-detail')):
+            with self.subTest(payload_error=bool(payload_error)), patch('requests.request') as request, patch('requests.get') as get:
+                self.backend.record_evidence.reset_mock(side_effect=True)
+                self.backend.record_evidence.side_effect = [{'receipt_id': 'download'}, {'receipt_id': 'primary'}]
+                response = request.return_value.__enter__.return_value
+                response.status_code = 302
+                response.headers = {'Location': signed}
+                download = get.return_value.__enter__.return_value
+                download.status_code = 200 if payload_error is None else 403
+                download.raise_for_status.side_effect = payload_error
+                download.iter_content.return_value = [b'build diagnostic']
+                if payload_error is None:
+                    self.assertEqual('build diagnostic', self.backend.api(path, job=self.job, text=True))
+                else:
+                    with self.assertRaises(requests.HTTPError) as error:
+                        self.backend.api(path, job=self.job, text=True)
+                    self.assertIs(payload_error, error.exception)
+                get.assert_called_once_with(signed, timeout=(10, 30), allow_redirects=False, stream=True)
+                aux, primary = [call.args[1] for call in self.backend.record_evidence.call_args_list]
+                self.assertEqual(('LOG_DOWNLOAD', path, download.status_code, payload_error is None, self.job['id']),
+                                 tuple(aux[key] for key in ('request_role', 'path', 'status', 'success', 'job_id')))
+                self.assertGreaterEqual(aux['transport_and_decode_ms'], 0)
+                self.assertGreaterEqual(primary['initial_response_headers_ms'], 0)
+                self.assertEqual(302, primary['initial_http_status'])
+                self.assertEqual(payload_error is None, primary['success'])
+                self.assertEqual({'receipt_id': 'primary'}, self.job['data']['latest_evidence'])
+                self.assertNotIn('result', aux)
+                self.assertNotIn('fixture-value', json.dumps([aux, primary]))
+                self.assertNotIn('signed-download-private-detail', json.dumps([aux, primary]))
+
+    def test_transport_redacts_and_bounds_ci_text_before_persisting(self):
+        response = Mock(status_code=200, headers={})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.iter_content.return_value = [b'x' * 16000 + b' Bearer synthetic-fixture']
+        receipts = []
+        self.backend.record_evidence = lambda job, row: receipts.append(row)
+        self.backend.token = lambda: 'fixture'
+        with patch('requests.request', return_value=response):
+            text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
+        self.assertEqual(12000, len(text))
+        self.assertEqual(text, receipts[0]['result'])
+        self.assertNotIn('synthetic-fixture', json.dumps(receipts))
+
+    def test_dotted_installation_token_is_fully_redacted_across_log_chunks(self):
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        response = Mock(status_code=200, headers={})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.iter_content.return_value = [b'x' * 16000 + b' ', token[:41].encode(), token[41:300].encode(), token[300:].encode()]
+        receipts = []
+        self.backend.record_evidence = lambda job, row: receipts.append(row)
+        self.backend.token = lambda: 'fixture'
+        with patch('requests.request', return_value=response):
+            text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
+        self.assertEqual(12000, len(text))
+        self.assertTrue(text.endswith(' [redacted]'))
+        self.assertEqual(text, receipts[0]['result'])
+        for fragment in token.split('.'):
+            self.assertNotIn(fragment, json.dumps(receipts))

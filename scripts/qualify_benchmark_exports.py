@@ -1,0 +1,958 @@
+"""Evaluate reported December benchmark targets for one installed APK set and source revision."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from statistics import median
+import re
+import sys
+
+from release_evidence import immutable_sha
+
+
+NATIVE = "DETERMINISTIC_CAPABILITY_V1"
+ASSISTED = "INTELLIGENT_EXECUTION_V1"
+SUPPORTED_SUITE_VERSIONS = (17, 18, 19)
+TARGETS = {"engineeringStrict": 100, "engineeringDelivered": 100, "relevantSuccessfulCalls": 95,
+           "firstPassTools": 95, "qualifiedSpeed": 100}
+
+
+def apk_set_digest(base: Path, splits: list[Path]) -> str:
+    def digest(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    payload = "installed-apk-set-v1\nbase:" + digest(base) + "\n"
+    payload += "\n".join("split:" + value for value in sorted(map(digest, splits)))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def observed_manifest_digest(run):
+    """Compare actual ordered case definitions, independently of their declared hash."""
+    manifest = run.get("caseManifest")
+    if not isinstance(manifest, list) or not manifest or not all(isinstance(case, dict) for case in manifest):
+        return None
+    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
+def matched_standard_key(row):
+    settings, fixture, observed, seed = (row.get(k) for k in
+                                         ("profileSettings", "fixture", "observedManifest", "seed"))
+    if (row.get("mode") == "STANDARD" and type(seed) is int
+            and all(isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+                    for value in (settings, fixture, observed))):
+        return settings, fixture, observed, seed
+    return None
+
+
+def standard_pair_coverage(rows):
+    """Every included Standard run needs a matched opposite-policy cohort."""
+    standard = [row for row in rows if row["mode"] == "STANDARD"]
+    keys = [(matched_standard_key(row), row["observedSubject"]) for row in standard]
+    paired = {}
+    for row, key in zip(standard, keys):
+        if all(value is not None for value in key):
+            paired.setdefault(key, set()).add(row["policy"])
+    matched = {key for key, policies in paired.items() if policies == {NATIVE, ASSISTED}}
+    return bool(matched), bool(standard) and all(key in matched for key in keys)
+
+
+def ratio_met(row, minimum):
+    if not isinstance(row, dict):
+        return None
+    count, denominator = row.get("count"), row.get("plannedOrObserved")
+    if type(count) is not int or type(denominator) is not int or not 0 <= count <= denominator or denominator < 1:
+        return None
+    computed = 100 * count >= minimum * denominator
+    if row.get("minimumPercent") != minimum or row.get("met") is not computed:
+        return None
+    return computed
+
+
+
+def terminal_dispatch_evidence(sample):
+    """An allocated request identity or terminal flag alone is not execution evidence."""
+    return (sample.get("requestDispatched") is True
+            and (sample.get("requestAdmitted") is None or sample.get("requestAdmitted") is True)
+            and sample.get("terminalReceived") is True
+            and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
+
+
+def visible_budget_failure_count(samples):
+    """Do not let one failure field hide an explicit output exhaustion observation."""
+    count = 0
+    uncertain = False
+    for sample in samples:
+        failure = sample.get("failure")
+        if failure is not None and not isinstance(failure, dict):
+            uncertain = True
+        code = failure.get("code") if isinstance(failure, dict) else None
+        category = sample.get("failureCategory")
+        if any(value is not None and not isinstance(value, str) for value in (code, category)):
+            uncertain = True
+        if "OUTPUT_BUDGET_EXHAUSTED" in (code, category):
+            count += 1
+        elif (not terminal_dispatch_evidence(sample)
+              or sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR")
+              or sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False):
+            # A truncated retained answer does not prove provider exhaustion,
+            # but cannot independently support a zero-cutoff claim.
+            uncertain = True
+    return None if uncertain and count == 0 else count
+
+
+def qualified_speed_evidence(sample):
+    """Recheck the retained streaming measurement, not just its eligibility flag."""
+    first, last, chunks, units = (sample.get(key) for key in
+                                  ("firstTextMs", "lastTextMs", "chunks", "referenceDecodeTokens"))
+    grade = (sample.get("validation") or {}).get("gradePassed")
+    total = sample.get("referenceTokens")
+    return (sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True
+            and terminal_dispatch_evidence(sample) and (grade is None or grade is True)
+            and sample.get("throughputExclusion") is None
+            and all(type(value) is int for value in (first, last, chunks, units))
+            and 0 <= first < last <= 2**63 - 1 and 1 < chunks <= 2**31 - 1 and 0 < units <= 2**31 - 1
+            and (total is None or type(total) is int and units <= total <= 2**31 - 1)
+            and (not re.match(r"speed-(short|medium|long)-", sample.get("testId") or "")
+                 or total is None or total >= 128))
+
+
+def execution_identity_bound(sample):
+    attempt, physical = sample.get("attemptId"), sample.get("physicalRequestIds")
+    return (isinstance(attempt, str) and bool(attempt.strip())
+            and isinstance(physical, list) and bool(physical)
+            and all(isinstance(value, str) and bool(value.strip()) for value in physical))
+
+
+def single_workload_readiness_evidence(probes, passed, checks, check_id, probe_id):
+    """Bind a single-shot workload check to its unique terminal probe."""
+    matching = [probe for probe in probes if probe.get("id") == probe_id]
+    if len(matching) != 1 or matching[0] not in passed:
+        return False
+    check = next(check for check in checks if check["id"] == check_id)
+    return check.get("sample") == matching[0]["sample"]
+
+
+def visible_budget_evidence(run, stages):
+    """Reject a declared remote envelope that contradicts its final probe."""
+    if run.get("local") is True:
+        return True
+    readiness = run["readiness"]
+    policy = "benchmark-visible-answer-v2"
+    budgets = readiness.get("outputBudgets")
+    declared = (run.get("outputBudgetPolicy"), readiness.get("outputBudgetPolicy"))
+    if policy not in declared and not budgets:
+        return True  # Historical exports did not declare this envelope.
+    if any(value not in (None, policy) for value in declared):
+        return False
+    budget = budgets.get("speed") if isinstance(budgets, dict) else None
+    if not isinstance(budget, dict) or budget.get("policy") != policy or budget.get("category") != "speed":
+        return False
+    allowance, visible, reasoning, ceiling = (budget.get(key) for key in
+        ("outputTokens", "visibleAnswerReserveTokens", "reasoningReserveTokens", "ceilingTokens"))
+    if (any(type(value) is not int for value in (allowance, visible, reasoning, ceiling))
+            or not (0 < visible and 0 <= reasoning and visible + reasoning <= allowance <= ceiling)
+            or budget.get("reasoningMandatory") is True and reasoning == 0):
+        return False
+    sample = stages[-1]["sample"]
+    previous, source = budget.get("previousOutputTokens"), budget.get("sourceProbeId")
+    if len(stages) == 1:
+        if previous is not None or source is not None:
+            return False
+    else:
+        prior = stages[-2].get("sample")
+        if (not isinstance(prior, dict) or not execution_identity_bound(prior)
+                or source != prior.get("attemptId") or type(previous) is not int
+                or not visible <= previous < allowance):
+            return False
+        prior_cap = prior.get("effectiveRequestOutputTokens")
+        if prior_cap is None:
+            prior_cap = prior.get("requestedOutputTokens")
+        if prior_cap is not None and (type(prior_cap) is not int or prior_cap != previous):
+            return False
+    if sample.get("outputBudgetPolicy") not in (None, policy):
+        return False
+    cap = sample.get("effectiveRequestOutputTokens")
+    if cap is None:
+        cap = sample.get("requestedOutputTokens")
+    if cap is not None and (type(cap) is not int or cap != allowance):
+        return False
+    # Mirror the app's final usage contradiction checks. Missing/estimated
+    # counts are not provider confirmation and are not treated as measured zero.
+    rounds = sample.get("rounds") or []
+    if not isinstance(rounds, list) or any(not isinstance(row, dict) for row in rounds):
+        return False
+    projections = [sample] + (rounds if len(rounds) == 1 else [])
+    outputs, debts = [], []
+    for projection in projections:
+        for confidence, field, values in (("outputTokenConfidence", "outputTokens", outputs),
+                                          ("reasoningTokenConfidence", "reasoningTokens", debts)):
+            if projection.get(confidence) == "final_reported" and projection.get(field) is not None:
+                value = projection[field]
+                if type(value) is not int:
+                    return False
+                values.append(value)
+    return (len(set(outputs)) <= 1 and len(set(debts)) <= 1
+            and all(0 < value <= allowance for value in outputs)
+            and all(0 <= value < allowance and value <= allowance - visible for value in debts)
+            and not (outputs and debts and debts[0] >= outputs[0]))
+
+
+def visible_readiness_terminal_evidence(run, probes, passed, checks):
+    """Only the final admitted calibration stage can qualify the workload."""
+    stages = [probe for probe in probes
+              if isinstance(probe.get("id"), str) and probe["id"].startswith("readiness-visible-answer-")]
+    if not 1 <= len(stages) <= 4:
+        return False
+    if [probe["id"] for probe in stages] != [f"readiness-visible-answer-{index}" for index in range(len(stages))]:
+        return False
+    if any(probe.get("state") != "TERMINAL" for probe in stages) or stages[-1] not in passed:
+        return False
+    # A failed calibration is still a physical execution. A stage label or
+    # TERMINAL flag alone cannot establish that a previous request was retired.
+    for probe in stages:
+        sample = probe.get("sample")
+        if (not isinstance(sample, dict) or sample.get("testId") != probe["id"]
+                or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)
+                or (probe["passed"] and sample.get("outcome") != "PASSED")
+                or (not probe["passed"] and sample.get("outcome") not in ("PARTIAL", "ERROR", "FAILED"))):
+            return False
+    check = next(check for check in checks if check["id"] == "workload:visible-answer")
+    return (check.get("sample") == stages[-1]["sample"]
+            and visible_budget_evidence(run, stages))
+
+
+def manifest_readiness_checks(run):
+    """Derive mandatory workload and schema checks from the frozen case population."""
+    manifest = run.get("caseManifest")
+    version = run.get("suiteVersion")
+    if not isinstance(manifest, list) or not manifest or type(version) is not int:
+        return None
+    required = set()
+    schemas = set()
+    tools = speed = engineering = False
+    for case in manifest:
+        if not isinstance(case, dict) or not isinstance(case.get("category"), str) or not case["category"]:
+            return None
+        schema = case.get("responseSchemaJson")
+        if schema is not None:
+            if not isinstance(schema, str) or not schema.strip():
+                return None
+            schemas.add("json:" + hashlib.sha256(schema.encode("utf-8")).hexdigest())
+        tools |= case["category"] == "tools"
+        speed |= case["category"] == "speed"
+        engineering |= case.get("workload") == "github_engineering_fixture_v1"
+    required.update(schemas)
+    if not schemas or run.get("readiness", {}).get("policy") == "benchmark-readiness-scoped-v1":
+        required.add("initialization")
+    # A target-qualified run cannot omit the tool prerequisite on the basis of
+    # unsupported capability: its planned tool fixtures must actually qualify.
+    if tools:
+        required.add("tools")
+    if version >= 16:
+        if speed:
+            required.add("workload:visible-answer")
+        if engineering:
+            required.update(("tools", "workload:engineering-chain"))
+    return required
+
+
+def readiness_terminal_evidence(run):
+    """Recompute full readiness from serialized checks and fresh probe receipts."""
+    readiness = run.get("readiness")
+    if not isinstance(readiness, dict):
+        return False
+    # Kotlin's computed ready property has no serialized backing field.
+    if ("ready" in readiness and readiness["ready"] is not True
+            or readiness.get("reuse") is not None
+            or readiness.get("policy") == "benchmark-readiness-quick-retest-v1"
+            or readiness.get("executionPolicy") != run.get("executionPolicy")
+            or readiness.get("rootFailure") is not None
+            or readiness.get("scopedBlockedCheckIds")):
+        return False
+    started, finished = readiness.get("startedAt"), readiness.get("finishedAt")
+    if type(started) is not int or type(finished) is not int or not 0 <= started <= finished:
+        return False
+    required, checks = readiness.get("requiredCheckIds"), readiness.get("checks")
+    if (not isinstance(required, list) or not required
+            or any(not isinstance(key, str) or not key.strip() for key in required)
+            or len(set(required)) != len(required) or not isinstance(checks, list)
+            or any(not isinstance(check, dict) or not isinstance(check.get("id"), str) for check in checks)):
+        return False
+    manifest_required = manifest_readiness_checks(run)
+    if manifest_required is None or not manifest_required.issubset(required):
+        return False
+    for key in required:
+        matching = [check for check in checks if check["id"] == key]
+        if len(matching) != 1 or matching[0].get("status") != "PASSED":
+            return False
+    probes = readiness.get("probes")
+    if not isinstance(probes, list) or not probes:
+        return False
+    passed = []
+    for probe in probes:
+        if not isinstance(probe, dict) or type(probe.get("passed")) is not bool:
+            return False
+        if not probe["passed"]:
+            continue  # Retain failed calibration attempts; they cannot qualify readiness.
+        sample = probe.get("sample")
+        if (probe.get("state") != "TERMINAL" or not isinstance(sample, dict)
+                or not isinstance(probe.get("id"), str) or not probe["id"].strip()
+                or sample.get("testId") != probe["id"] or sample.get("outcome") != "PASSED"
+                or sample.get("answerTruncated") is True
+                or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)):
+            return False
+        passed.append(probe)
+    passed_ids = {probe["id"] for probe in passed}
+    if "initialization" in manifest_required and "readiness-text" not in passed_ids:
+        return False
+    # Workload checks are not interchangeable: an initialization probe cannot
+    # establish tool, engineering-chain or visible-answer readiness.
+    for check_id, probe_id in (("tools", "readiness-tools"),
+                               ("workload:engineering-chain", "readiness-engineering-chain")):
+        if (check_id in required
+                and not single_workload_readiness_evidence(probes, passed, checks, check_id, probe_id)):
+            return False
+    if ("workload:visible-answer" in required
+            and not visible_readiness_terminal_evidence(run, probes, passed, checks)):
+        return False
+    # Full schema readiness requires three fresh observations of one exact
+    # schema and one loaded configuration (local) or wire format (remote).
+    for check_id in required:
+        if not check_id.startswith("json:"):
+            continue
+        digest = check_id[5:]
+        if re.fullmatch("[a-f0-9]{64}", digest) is None:
+            return False
+        modes = readiness.get("schemaModes")
+        mode = modes.get(digest) if isinstance(modes, dict) else None
+        local = run.get("local")
+        if local is True and mode in ("NATIVE_JSON_SAFE_V1", "PROMPT_JSON_VERIFIED_V1"):
+            requested_mode = mode
+        elif local is False and mode in ("NATIVE_JSON_SAFE_V1", "PROVIDER_JSON_OBJECT_V1", "PROMPT_JSON_REMOTE_VERIFIED_V1"):
+            requested_mode = "NATIVE_JSON_SAFE_V1"
+        else:
+            return False
+        expected_ids = {f"readiness-json-{digest[:12]}-{requested_mode.lower()}-{index}" for index in range(3)}
+        matching = [probe for probe in passed if probe["id"] in expected_ids and probe.get("schemaDigest") == digest]
+        if (len(matching) != 3 or {probe["id"] for probe in matching} != expected_ids
+                or any(probe.get("structuredOutputMode") != mode for probe in matching)):
+            return False
+        if local:
+            keys = [probe.get("compatibilityKey") for probe in matching]
+            if not all(isinstance(key, str) and key.strip() and key == keys[0] for key in keys):
+                return False
+        else:
+            formats = []
+            for probe in matching:
+                fields = probe["sample"].get("adapterRequestSettings")
+                if not isinstance(fields, dict) or fields.get("responseSchemaDigest") != digest:
+                    return False
+                wire, contract, fmt = (fields.get(key) for key in ("responseFormatMode", "responseSchemaContract", "responseFormatDigest"))
+                allowed = {"NATIVE_JSON_SAFE_V1": ("JSON_SCHEMA_STRICT", "JSON_SCHEMA"),
+                           "PROVIDER_JSON_OBJECT_V1": ("JSON_OBJECT",),
+                           "PROMPT_JSON_REMOTE_VERIFIED_V1": ("PROMPT_ONLY",)}
+                if wire not in allowed[mode] or contract not in ("CHAT_COMPLETIONS", "OPENAI_RESPONSES", "ANTHROPIC_MESSAGES", "GOOGLE_CONTENT"):
+                    return False
+                if (wire == "PROMPT_ONLY" and fmt is not None or wire != "PROMPT_ONLY"
+                        and (not isinstance(fmt, str) or re.fullmatch("[a-f0-9]{64}", fmt) is None)):
+                    return False
+                formats.append((wire, contract, fmt))
+            if any(value != formats[0] for value in formats):
+                return False
+    return bool(passed)
+
+
+def missing_execution_identity(sample):
+    """A dispatched terminal failure or warmup needs ownership just like a pass."""
+    return (sample.get("outcome") == "PASSED" or terminal_dispatch_evidence(sample)) and not execution_identity_bound(sample)
+
+
+def terminal_workflow_delivery(sample):
+    if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
+            or not terminal_dispatch_evidence(sample)
+            or sample.get("outcome") not in {"PASSED", "FAILED"}):
+        return None
+    completed = (sample.get("toolAssessment") or {}).get("workflowCompleted")
+    validation = sample.get("validation") or {}
+    if completed is False:
+        return False
+    if completed is not True:
+        return None
+    checks = [validation.get(key) for key in ("factualCorrect", "formatCompliant", "protocolCompliant")]
+    if any(check is False for check in checks):
+        return False
+    return True if all(check is True for check in checks) else None
+
+
+def first_pass_workflow_evidence(sample):
+    """A first-pass claim must belong to a settled, consistent tool workflow."""
+    if not terminal_dispatch_evidence(sample) or sample.get("outcome") not in {"PASSED", "FAILED"}:
+        return None
+    assessment = sample.get("toolAssessment")
+    if not isinstance(assessment, dict):
+        return None
+    first_pass = assessment.get("firstPassWorkflowCompleted")
+    completed = assessment.get("workflowCompleted")
+    if type(first_pass) is not bool or type(completed) is not bool or (first_pass and not completed):
+        return None
+    return first_pass
+
+
+def engineering_call_counts(sample):
+    """Require the complete, unambiguous call inventory for a verified delivery."""
+    receipts = {}
+    ordinals = set()
+    for call in sample.get("fixtureCallReceipts") or []:
+        call_id, ordinal, round_index = call.get("callIdHash"), call.get("ordinal"), call.get("round")
+        if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or ordinal < 1:
+            return None
+        if type(round_index) is not int or round_index < 0:
+            return None
+        if call_id in receipts:
+            if receipts[call_id] != call:
+                return None
+            continue
+        if ordinal in ordinals:
+            return None
+        ordinals.add(ordinal)
+        receipts[call_id] = call
+    assessment = sample.get("toolAssessment") or {}
+    if (not receipts or type(assessment.get("attemptedCalls")) is not int
+            or assessment["attemptedCalls"] != len(receipts) or ordinals != set(range(1, len(receipts) + 1))):
+        return None
+    successful = [call for call in receipts.values() if call.get("disposition") == "EXECUTED_SUCCESS"]
+    if (type(assessment.get("successfulCalls")) is not int or assessment["successfulCalls"] != len(successful)
+            or any(call.get("dispatched") is not True or call.get("schemaValid") is not True
+                   or type(call.get("relevantProgress")) is not bool for call in successful)):
+        return None
+    return sum(call["relevantProgress"] for call in successful), len(successful)
+
+
+def verify_observed_ratio(target, threshold, count, denominator):
+    if not isinstance(target, dict) or (target.get("count"), target.get("plannedOrObserved")) != (count, denominator):
+        return None
+    return ratio_met(target, threshold)
+
+
+def fixture_content_bound(fixture, sample):
+    """Require the actual sample's fixture identity, not just its workload label."""
+    digest = fixture.get("contentHash")
+    return (isinstance(digest, str) and re.fullmatch("[a-f0-9]{64}", digest) is not None
+            and sample.get("fixtureContentHash") == digest)
+
+
+def inspect_run(run, targets):
+    checks = {}
+    mode, policy = run.get("mode"), run.get("executionPolicy")
+    samples, fixtures = run.get("samples") or [], run.get("caseManifest") or []
+    by_id = {s.get("testId"): s for s in samples}
+    fixture_ids = [f.get("id") for f in fixtures]
+    measured = [f for f in fixtures if not f.get("warmup")]
+    questions = [q.get("id") for fixture in measured for q in fixture.get("intelligenceQuestions", [])]
+    engineering_ids = {f.get("id") for f in measured if f.get("workload") == "github_engineering_fixture_v1"}
+    expected_engineering = {"github-engineering-v1:" + key for key in
+                            ("release-gate", "security-review", "pagination", "copilot-handshake",
+                             "unknown-dispatch", "agent-merge", "copilot-default-off")}
+    population = (len(measured) == 62 if mode == "DIAGNOSTIC" else
+                  len(measured) == 25 and len(fixtures) == 26 and engineering_ids == expected_engineering)
+    valid = (population and len(questions) == len(set(questions)) == 48 and targets.get("policy") == "december-10-benchmark-targets-v1"
+             and targets.get("commit") == run["appCommit"]
+             and targets.get("installedApkSetSha256") == run["installedApkSetSha256"]
+             and targets.get("evidenceBound") is True and run.get("finished") is True
+             and not any(run.get(k) for k in ("canceled", "stoppedReason", "resumedFromCheckpoint", "targetedRetestOfRunId"))
+             and run.get("setupMode") == "FULL_QUALIFICATION" and bool(measured)
+             and len(set(fixture_ids)) == len(fixture_ids) == len(samples) == len(by_id)
+             and set(fixture_ids) == set(by_id) and all(isinstance(i, str) and i for i in fixture_ids)
+             and all(by_id[f["id"]].get("warmup", False) == f.get("warmup", False) and
+                     by_id[f["id"]].get("category") == f.get("category") for f in fixtures))
+    # A retained summary cannot bind a sample scored for a different workload or
+    # validator. These are the same explicit identity fields checked by the app.
+    valid = valid and all(
+        fixture_content_bound(f, by_id[f["id"]]) and
+        all(isinstance(f.get(field), str) and f[field].strip() and
+            by_id[f["id"]].get(field) == f[field] for field in ("workload", "validatorVersion"))
+        for f in fixtures)
+    if not valid:
+        return {"evidence": None}
+    if mode == "DIAGNOSTIC" or policy == ASSISTED:
+        strict = targets.get("strictSuccess") or {}
+        passed = sum(by_id[f["id"]].get("outcome") == "PASSED" for f in measured)
+        checks["strictSuccess"] = (ratio_met(strict, 98 if mode == "DIAGNOSTIC" else 95)
+                                   if (strict.get("count"), strict.get("plannedOrObserved")) == (passed, len(measured)) else None)
+    if mode == "STANDARD":
+        speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
+        checks["qualifiedSpeed"] = verify_observed_ratio(
+            targets.get("qualifiedSpeed"), TARGETS["qualifiedSpeed"],
+            sum(qualified_speed_evidence(sample) for sample in speed),
+            len(speed),
+        )
+        engineering = [by_id[f["id"]] for f in measured if f.get("workload") == "github_engineering_fixture_v1"]
+        checks["engineeringStrict"] = verify_observed_ratio(
+            targets.get("engineeringStrict"), TARGETS["engineeringStrict"],
+            sum(sample.get("outcome") == "PASSED" for sample in engineering), len(engineering),
+        )
+        delivered = [terminal_workflow_delivery(sample) for sample in engineering]
+        checks["engineeringDelivered"] = (
+            verify_observed_ratio(targets.get("engineeringDelivered"), TARGETS["engineeringDelivered"],
+                                  delivered.count(True), len(engineering))
+            if all(result is not None for result in delivered) else None
+        )
+        counts = [engineering_call_counts(sample) if result is True else None
+                  for sample, result in zip(engineering, delivered)]
+        checks["relevantSuccessfulCalls"] = (
+            verify_observed_ratio(targets.get("relevantSuccessfulCalls"), TARGETS["relevantSuccessfulCalls"],
+                                  sum(count[0] for count in counts), sum(count[1] for count in counts))
+            if all(count is not None for count in counts) else None
+        )
+        first_pass = [first_pass_workflow_evidence(by_id[f["id"]])
+                      for f in measured if f.get("category") == "tools"]
+        checks["firstPassTools"] = (
+            verify_observed_ratio(targets.get("firstPassTools"), TARGETS["firstPassTools"],
+                                  first_pass.count(True), len(first_pass))
+            if all(type(result) is bool for result in first_pass) else None
+        )
+    for field in ("visibleBudgetFailures", "unexpectedUnits"):
+        count = targets.get(field)
+        checks[field] = count == 0 if type(count) is int and count >= 0 else None
+    observed = visible_budget_failure_count(samples)
+    if observed is None or targets.get("visibleBudgetFailures") != observed:
+        checks["visibleBudgetFailures"] = None
+    observations = []
+    complete_questions = False
+    for fixture in measured:
+        questions = fixture.get("intelligenceQuestions") or []
+        if not questions:
+            continue
+        complete_questions = True
+        evidence = by_id[fixture["id"]].get("intelligenceSemantics") or {}
+        answers = evidence.get("answerObservations") or {}
+        if (evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion")
+                or set(answers) != {q.get("id") for q in questions}
+                or any(type(a.get("semanticValueMatch")) is not bool for a in answers.values())):
+            complete_questions = False
+            break
+        observations.extend(answers.values())
+    if not complete_questions or sum(a.get("reason") == "UNEXPECTED_UNIT" for a in observations) != targets.get("unexpectedUnits"):
+        checks["unexpectedUnits"] = None
+    return checks
+
+
+def sample_execution_identities(sample):
+    """Join raw execution IDs and their hash projections without assuming a serving route."""
+    named = set()
+
+    def add(kind, value):
+        if isinstance(value, str) and value.strip():
+            named.add((kind, value))
+
+    physical = sample.get("physicalRequestIds")
+    physical = list(physical) if isinstance(physical, list) else []
+    physical.extend(r.get("physicalAttemptId") for r in sample.get("runtimeExecutions") or []
+                    if r.get("nativeEntered") is True)
+    for raw_kind, hash_kind, values in (
+            ("physical", "physicalAttemptIdHash", physical),
+            ("invocation", "invocationIdHash", sample.get("invocationIds") or [])):
+        if not isinstance(values, list):
+            continue
+        for value in values:
+            add(raw_kind, value)
+            if isinstance(value, str) and value.strip() and len(value) <= 256:
+                add(hash_kind, hashlib.sha256(value.encode()).hexdigest())
+    for key in ("attemptId", "logicalRequestId"):
+        add(key, sample.get(key))
+    for row in sample.get("rounds") or []:
+        for receipt in (row.get("providerTimingObservations") or []) + (row.get("reasoningControls") or []):
+            for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"):
+                add(key, receipt.get(key))
+    add("requestIdHash", sample.get("providerRequestIdHash"))
+    return frozenset(named)
+
+
+def run_execution_identities(run):
+    probes = [p["sample"] for p in (run.get("readiness") or {}).get("probes", []) if p.get("sample")]
+    return tuple(sample_execution_identities(sample) for sample in [*run.get("samples", []), *probes])
+
+
+def sample_qualification_projection(sample):
+    """Bind per-case observations, not just the aggregate threshold outcomes.
+
+    Exclude export-local storage references and unrelated presentation data.
+    """
+    fields = ("testId", "workload", "validatorVersion", "fixtureContentHash", "category", "warmup", "outcome",
+              "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
+              "dispositionOnly", "timingEligible", "failureCategory",
+              "endToEndDurationMs", "admissionWaitMs", "firstTextMs", "lastTextMs", "chunks",
+              "referenceDecodeTokens", "referenceTokens", "throughputExclusion",
+              "answerTruncated", "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
+              "outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
+    projection = {field: sample.get(field) for field in fields}
+    usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
+    rounds = sample.get("rounds") or []
+    projection["roundUsage"] = ([{field: row.get(field) for field in usage_fields}
+                                  if isinstance(row, dict) else row for row in rounds]
+                                 if isinstance(rounds, list) else rounds)
+    failure = sample.get("failure")
+    projection["failureCode"] = failure.get("code") if isinstance(failure, dict) else failure
+    for group, keys in (
+            ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
+            ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",
+                                "attemptedCalls", "successfulCalls"))):
+        receipt = sample.get(group) or {}
+        projection[group] = {key: receipt.get(key) for key in keys}
+    evidence = sample.get("intelligenceSemantics") or {}
+    projection["intelligenceSemantics"] = {
+        "status": evidence.get("status"), "fixtureVersion": evidence.get("fixtureVersion"),
+        "answerObservations": {
+            key: {field: value.get(field) for field in ("semanticValueMatch", "reason")}
+            for key, value in (evidence.get("answerObservations") or {}).items()
+        },
+    }
+    # Call-ID/ordinal and relevance attribution must not change in a completed
+    # snapshot, even if the summed successful-call count remains the same.
+    call_fields = ("callIdHash", "ordinal", "round", "disposition",
+                   "dispatched", "schemaValid", "relevantProgress")
+    projection["calls"] = [{field: call.get(field) for field in call_fields}
+                           for call in sample.get("fixtureCallReceipts") or []]
+    return projection
+
+
+def observed_qualification_digest(run):
+    readiness = run.get("readiness") or {}
+    # Bind the actual readiness qualification inputs, not just the resulting
+    # boolean or the sample grades. Storage-local references are not identities.
+    readiness_fields = ("ready", "policy", "executionPolicy", "reuse", "rootFailure",
+                        "scopedBlockedCheckIds", "startedAt", "finishedAt", "requiredCheckIds", "schemaModes",
+                        "outputBudgetPolicy", "outputBudgets", "workloadQualificationPolicy")
+    evidence = {field: readiness.get(field) for field in readiness_fields}
+    evidence["checks"] = [{field: check.get(field) for field in ("id", "status")}
+                          if isinstance(check, dict) else check for check in readiness.get("checks") or []]
+    evidence["probes"] = []
+    for probe in readiness.get("probes") or []:
+        if not isinstance(probe, dict):
+            evidence["probes"].append(probe)
+            continue
+        entry = {field: probe.get(field) for field in
+                 ("id", "state", "passed", "schemaDigest", "structuredOutputMode", "compatibilityKey")}
+        sample = probe.get("sample")
+        if isinstance(sample, dict):
+            entry["sample"] = sample_qualification_projection(sample)
+            entry["answerTruncated"] = sample.get("answerTruncated")
+            settings = sample.get("adapterRequestSettings")
+            entry["schemaWire"] = {field: settings.get(field) for field in
+                                   ("responseSchemaDigest", "responseFormatMode", "responseSchemaContract",
+                                    "responseFormatDigest")} if isinstance(settings, dict) else settings
+        evidence["probes"].append(entry)
+    projection = {
+        "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
+        "readiness": evidence,
+        "outputBudgetPolicy": run.get("outputBudgetPolicy"),
+    }
+    encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
+def repeat_observation(run):
+    samples = [sample for sample in run["samples"] if not sample.get("warmup")]
+    if not samples or any(sample.get("outcome") not in {"PASSED", "FAILED"} or not terminal_dispatch_evidence(sample)
+                          or not isinstance(sample.get("attemptId"), str) or not sample["attemptId"].strip()
+                          or not isinstance(sample.get("physicalRequestIds"), list) or not sample["physicalRequestIds"]
+                          or any(not isinstance(i, str) or not i.strip() for i in sample["physicalRequestIds"])
+                          for sample in samples):
+        return None
+    def measured_median(field):
+        values = [sample.get(field) for sample in samples]
+        return median(values) if all(type(value) is int and value >= 0 for value in values) else None
+    def qualified_timing(sample, field):
+        if (sample.get("outcome") != "PASSED"
+                or sample.get("category") == "speed" and not qualified_speed_evidence(sample)):
+            return None
+        value = sample.get(field)
+        return value if type(value) is int and value >= 0 else None
+
+    return {"outcomes": {sample["testId"]: sample["outcome"] for sample in samples},
+            "medianEndToEndMs": measured_median("endToEndDurationMs"),
+            "medianAdmissionWaitMs": measured_median("admissionWaitMs"),
+            "caseTimings": {sample["testId"]: {
+                field: qualified_timing(sample, field)
+                for field in ("endToEndDurationMs", "admissionWaitMs")} for sample in samples}}
+
+
+def repeated_case_timing(members, case, field):
+    """Only summarize complete, independent passing observations of the same case.
+
+    Match the app's descriptive nearest-rank p95 minimum of three observations;
+    missing or failed runs are never dropped to improve a distribution.
+    """
+    values = [member["caseTimings"][case][field] for member in members.values()]
+    known = sorted(value for value in values if type(value) is int and value >= 0)
+    complete = len(known) == len(values) and len(values) >= 2
+    return {"plannedRepeats": len(values), "sampleCount": len(known),
+            "medianMs": median(known) if complete else None,
+            "p95Ms": known[(95 * len(known) + 99) // 100 - 1] if complete and len(known) >= 3 else None}
+
+
+def matched_reliability(rows, exclusions=None):
+    """Do not silently shrink a repeated cohort when an included run loses evidence."""
+    cohorts, unbound = {}, {}
+    for run_id, row in rows.items():
+        key = matched_standard_key(row)
+        if key is None:
+            continue
+        base = (key, row["policy"])
+        if row["observedSubject"] is None:
+            unbound.setdefault(base, set()).add(run_id)
+        else:
+            cohorts.setdefault((*base, row["observedSubject"]), {})[run_id] = row
+    result = []
+    for (key, policy, _), candidates in sorted(cohorts.items()):
+        unknown = unbound.get((key, policy), set())
+        run_ids = sorted(set(candidates) | unknown)
+        if len(run_ids) < 2:
+            continue
+        invalid = sorted(run_id for run_id, row in candidates.items()
+                         if row["repeatObservation"] is None
+                         or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence")))
+        if unknown or invalid:
+            if exclusions is not None:
+                exclusions.append({"runIds": run_ids, "policy": policy,
+                                   "unboundSubjectRunIds": sorted(unknown),
+                                   "incompleteEvidenceRunIds": invalid})
+            continue
+        members = {run_id: row["repeatObservation"] for run_id, row in candidates.items()}
+        first = next(iter(members.values()))["outcomes"]
+        stable_pass = sorted(case for case in first if all(m["outcomes"][case] == "PASSED" for m in members.values()))
+        unstable = sorted(case for case in first if len({m["outcomes"][case] for m in members.values()}) > 1)
+        result.append({"runIds": sorted(members), "policy": policy, "caseCount": len(first),
+                       "alwaysPassedCount": len(stable_pass), "unstableCases": unstable,
+                       "strictRepeatPassRate": len(stable_pass) / len(first),
+                       "caseRepeatTimings": {case: {
+                           field: repeated_case_timing(members, case, field)
+                           for field in ("endToEndDurationMs", "admissionWaitMs")} for case in sorted(first)}})
+    if exclusions is not None:
+        bound_bases = {(key, policy) for key, policy, _ in cohorts}
+        for (key, policy), unknown in sorted(unbound.items()):
+            if (key, policy) not in bound_bases and len(unknown) >= 2:
+                exclusions.append({"runIds": sorted(unknown), "policy": policy,
+                                   "unboundSubjectRunIds": sorted(unknown),
+                                   "incompleteEvidenceRunIds": []})
+    return result
+
+
+def qualify(exports, revision, apk, profile, suite_version=17):
+    immutable_sha(revision)
+    if type(suite_version) is not int or suite_version not in SUPPORTED_SUITE_VERSIONS:
+        raise ValueError('Select an explicitly supported grading cohort')
+    if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
+        raise ValueError("An installed APK set digest and profile UID are required")
+    rows, immutable = {}, {}
+    for export in exports:
+        if export.get("format") != "gptmobile.benchmarks.v3":
+            raise ValueError("Expected a GPT Mobile benchmark export")
+        metrics = {}
+        for item in export.get("perRunMetrics", []):
+            key = item["runId"]
+            if key in metrics:
+                raise ValueError(f"Duplicate metrics for {key}")
+            metrics[key] = item.get("acceptanceTargets") or {}
+        for run in export.get("runs", []):
+            if (run.get("appCommit"), run.get("installedApkSetSha256"), run.get("profileUid"), run.get("suiteVersion")) != (revision, apk, profile, suite_version):
+                continue
+            mode, policy = run.get("mode"), run.get("executionPolicy")
+            if mode not in {"STANDARD", "DIAGNOSTIC"} or policy not in {NATIVE, ASSISTED}:
+                continue
+            if not run.get("finished") or run.get("targetedRetestOfRunId") or run.get("setupMode") == "QUICK_RETEST":
+                continue
+            key = run["id"]
+            checks = inspect_run(run, metrics.get(key, {}))
+            # The app's evidenceBound flag requires successful readiness and actual
+            # terminal, non-disposition passing samples. Recheck those exported
+            # facts here instead of accepting a stale summary as qualification.
+            if (not readiness_terminal_evidence(run)
+                    or any(sample.get("outcome") == "PASSED" and
+                           not terminal_dispatch_evidence(sample)
+                           for sample in run.get("samples", []))):
+                checks["terminalEvidence"] = None
+            probes = [probe["sample"] for probe in (run.get("readiness") or {}).get("probes", [])
+                      if probe.get("sample")]
+            if any(missing_execution_identity(sample) for sample in [*run.get("samples", []), *probes]):
+                checks["independentExecution"] = None
+            settings = run.get("matchedProfileKey")
+            fixture = run.get("fixtureManifestHash")
+            seed = run.get("fixtureRotationSeed")
+            subject, _ = matrix_sample_evidence(run)
+            if subject is None:
+                checks["observedSubject"] = None
+            row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings,
+                   "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed,
+                   "observedSubject": subject, "repeatObservation": repeat_observation(run) if "evidence" not in checks else None}
+            # Normalized exports can assign different storage references to identical evidence.
+            signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
+                          tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
+                         for s in run.get("samples", [])]
+            signature = (signature, metrics.get(key, {}), run_execution_identities(run),
+                         observed_qualification_digest(run))
+            if key in rows and (rows[key] != row or immutable[key] != signature):
+                raise ValueError(f"Conflicting completed observations for {key}")
+            rows[key], immutable[key] = row, signature
+    owners = {}
+    for key, (_, _, identities, _) in immutable.items():
+        for index, named in enumerate(identities):
+            owner = (key, index)
+            for identity in named:
+                previous = owners.setdefault(identity, owner)
+                if previous != owner:
+                    rows[previous[0]]["checks"]["independentExecution"] = None
+                    rows[key]["checks"]["independentExecution"] = None
+    matched, all_standard_matched = standard_pair_coverage(rows.values())
+    diagnostic = any(r["mode"] == "DIAGNOSTIC" for r in rows.values())
+    subjects = {row["observedSubject"] for row in rows.values()}
+    consistent_subject = len(subjects) == 1 and None not in subjects
+    dispositions = [value for row in rows.values() for value in row["checks"].values()]
+    status = ("MISSED" if False in dispositions else
+              "INCOMPLETE" if not (matched and all_standard_matched and diagnostic and consistent_subject and dispositions)
+              or None in dispositions else "MET")
+    repeat_exclusions = []
+    reliability = matched_reliability(rows, repeat_exclusions)
+    return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
+            "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
+            "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
+            "incompleteRepeatCohorts": repeat_exclusions,
+            "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
+            "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
+
+
+def matrix_sample_evidence(run):
+    """Bind the observed execution subject and collect identities shared by nested exports."""
+    local = run.get("local")
+    subjects, owners = set(), {}
+    complete = type(local) is bool
+    probes = [p["sample"] for p in (run.get("readiness") or {}).get("probes", []) if p.get("sample")]
+    for index, sample in enumerate([*run.get("samples", []), *probes]):
+        identity = (run["profileUid"], run["id"], index)
+        physical = set(sample.get("physicalRequestIds") or [])
+        rounds = sample.get("rounds") or []
+        receipts = [r for r in sample.get("runtimeExecutions", []) if r.get("nativeEntered") is True]
+        physical.update(r.get("physicalAttemptId") for r in receipts)
+        named = sample_execution_identities(sample)
+        for key in named:
+            if key[1] and owners.setdefault(key, identity) != identity:
+                complete = False
+        if index >= len(run.get("samples", [])) or sample.get("warmup"):
+            continue
+        if not any(physical) or not terminal_dispatch_evidence(sample):
+            complete = False
+        if local is True:
+            if not receipts:
+                complete = False
+            for receipt in receipts:
+                load = receipt.get("engineLoad") or {}
+                subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
+                if (all(isinstance(value, str) and value.strip() for value in subject)
+                        and receipt.get("nativeReturned") is True
+                        and isinstance(receipt.get("physicalAttemptId"), str) and receipt["physicalAttemptId"].strip()):
+                    subjects.add(("local", *subject))
+                else:
+                    complete = False
+        else:
+            model_values = [row["reportedModelIds"] for row in rounds if row.get("reportedModelIds") is not None]
+            if any(not isinstance(values, list) or any(not isinstance(value, str) for value in values)
+                   for values in model_values):
+                complete = False
+                continue
+            models = {value for values in model_values for value in values if value.strip()}
+            fields = ((sample.get("settingsReceipt") or {}).get("observed") or {}).get("fields") or {}
+            route_values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
+                            if fields.get(key) is not None]
+            if any(not isinstance(value, str) for value in route_values):
+                complete = False
+                continue
+            routes = {value for value in route_values if value.strip()}
+            if len(models) == len(routes) == 1:
+                subjects.add(("remote", next(iter(models)), hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
+            else:
+                complete = False
+    return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners
+
+
+def shared_matched_fixture_coverage(paired_fixtures):
+    """Require every matched fixture cohort to be shared by all selected profiles."""
+    if not paired_fixtures:
+        return False, False
+    shared = set.intersection(*paired_fixtures)
+    return bool(shared), bool(shared) and all(fixtures == shared for fixtures in paired_fixtures)
+
+
+def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
+    if len(set(profiles)) != len(profiles):
+        raise ValueError("Each regression profile UID must be distinct")
+    results = {uid: qualify(exports, revision, apk, uid, suite_version) for uid in profiles}
+    observed = {uid: {} for uid in profiles}
+    owners, run_owners, duplicates = {}, {}, set()
+    for export in exports:
+        for run in export.get("runs", []):
+            uid, key = run.get("profileUid"), run.get("id")
+            if (uid not in results or key not in results[uid]["runs"] or run.get("appCommit") != revision
+                    or run.get("installedApkSetSha256") != apk or run.get("suiteVersion") != suite_version or not run.get("finished")):
+                continue
+            subject, identities = matrix_sample_evidence(run)
+            if run_owners.setdefault(key, uid) != uid:
+                raise ValueError(f"Run {key} is assigned to multiple profiles")
+            observation = subject, frozenset(identities.items())
+            if observed[uid].setdefault(key, observation) != observation:
+                raise ValueError(f"Conflicting execution subject or ownership for {key}")
+            for physical, owner in identities.items():
+                if owners.setdefault(physical, owner) != owner:
+                    duplicates.add(physical)
+    paired_fixtures = []
+    lanes = set()
+    subjects = {}
+    for uid, result in results.items():
+        bindings = {v[0] for v in observed[uid].values()}
+        subject = next(iter(bindings)) if len(bindings) == 1 and None not in bindings else None
+        if subject:
+            lanes.add(subject[0])
+        subjects[uid] = subject
+        pairs = {}
+        for row in result["runs"].values():
+            key = matched_standard_key(row)
+            if key is not None:
+                pairs.setdefault(key, set()).add(row["policy"])
+        paired_fixtures.append({(fixture, observed, seed) for (_, fixture, observed, seed), policies in pairs.items()
+                                if policies == {NATIVE, ASSISTED}})
+    matched, all_shared = shared_matched_fixture_coverage(paired_fixtures)
+    complete = (matched and all_shared and lanes == {"local", "remote"} and all(subjects.values())
+                and len(set(subjects.values())) == len(profiles) and not duplicates)
+    states = [value["benchmarkTargetStatus"] for value in results.values()]
+    status = "MISSED" if "MISSED" in states else "MET" if complete and all(s == "MET" for s in states) else "INCOMPLETE"
+    return {"suiteVersion": suite_version, "benchmarkTargetStatus": status, "sourceRevision": revision, "installedApkSetSha256": apk,
+            "hasSharedMatchedFixtures": matched, "allMatchedFixturesShared": all_shared,
+            "overlappingExecutionIdentities": len(duplicates),
+            "observedSubjects": subjects, "profiles": results, "scope": "cross-profile benchmark target qualification"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite-version", type=int, choices=SUPPORTED_SUITE_VERSIONS, default=17, help="Qualify one grading cohort per comparison")
+    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--base-apk", type=Path, required=True)
+    parser.add_argument("--split-apk", type=Path, action="append", default=[])
+    parser.add_argument("--profile-uid", required=True, action="append", help="Repeat for a matched remote and local regression matrix")
+    parser.add_argument("exports", type=Path, nargs="+")
+    args = parser.parse_args()
+    try:
+        exports = [json.loads(path.read_text(encoding="utf-8")) for path in args.exports]
+        apk = apk_set_digest(args.base_apk, args.split_apk)
+        result = (qualify(exports, args.source_sha, apk, args.profile_uid[0], args.suite_version) if len(args.profile_uid) == 1
+                  else qualify_matrix(exports, args.source_sha, apk, args.profile_uid, args.suite_version))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        parser.exit(2, f"Could not reconcile benchmark evidence: {error}\n")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["benchmarkTargetStatus"] == "MET" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

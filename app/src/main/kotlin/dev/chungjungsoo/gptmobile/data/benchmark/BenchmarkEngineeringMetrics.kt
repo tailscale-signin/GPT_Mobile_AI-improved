@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 
 /** A named eligibility reason replaces the meaningless exclusion of a sample because it PASSED. */
 internal fun benchmarkMetricExclusion(metric: String, sample: BenchmarkSample): String = when {
+    // A skipped case is affected by its root cause; it is not another occurrence of it.
+    sample.dispositionOnly || sample.outcome == BenchmarkOutcome.SKIPPED -> sample.failureCategory ?: "SKIPPED"
     metric.startsWith("intelligence_") || metric == "reasoning_fixture_accuracy" ->
         if (sample.category != IntelligenceBenchmark.CATEGORY) "NOT_AN_INTELLIGENCE_TASK" else sample.failureCategory ?: "SEMANTIC_EVIDENCE_UNAVAILABLE"
     metric.contains("decode_rate") || metric.contains("prefill_rate") || metric.contains("first_visible_text") -> when {
@@ -21,6 +23,11 @@ internal fun benchmarkEngineeringMetricResults(runs: List<BenchmarkRun>): List<B
     val plans = runs.mapNotNull { it.engineeringPlan?.copy(externalSetupMs = null, externalSetupRequestCount = null) }.distinct()
     if (plans.size != 1) return emptyList()
     val plan = plans.single()
+    // Imported/replayed rows must not qualify a second execution or a different frozen task.
+    val uniqueRunIds = runs.map { it.id }.distinct().size == runs.size
+    val uniqueTrialSlots = runs.map { Triple(it.profileUid, it.engineeringRepeatIndex, it.engineeringContextVariant) }.distinct().size == runs.size
+    val unboundTrial = runs.any { !benchmarkEngineeringRunBoundToPlan(it, plan) }
+    if (!uniqueRunIds || !uniqueTrialSlots || unboundTrial) return emptyList()
     val observations = runs.flatMap { run ->
         val cases = run.caseManifest.orEmpty().associateBy { it.id }
         run.samples.mapNotNull { sample -> cases[sample.testId]?.let { Triple(run, it, sample) } }
@@ -36,13 +43,15 @@ internal fun benchmarkEngineeringMetricResults(runs: List<BenchmarkRun>): List<B
     val metric = BenchmarkMetricResult(
         id, eligible.takeIf { it.isNotEmpty() }?.let { 100.0 * it.count { value -> value.third } / it.size }, "%",
         eligible.count { it.third }, eligible.size, runs.sumOf { it.plannedTrials }, runs.map { it.id },
-        eligible.mapNotNull { it.second.attemptId }, exclusions, "benchmark-engineering-metrics-v1", plan.cohortId,
+        eligible.mapNotNull { it.second.attemptId }, exclusions, "benchmark-engineering-metrics-v3", plan.cohortId,
         runs.maxOfOrNull { it.endedAt ?: it.startedAt } ?: 0,
         "${plan.lane.label}; only this lane's bound, independently evaluable task outcomes",
         uniqueFixtureCount = observations.map { it.second.engineeringFamilyId ?: it.second.id }.distinct().size,
         sourceCohortIds = listOf(plan.cohortId), plannedKnown = runs.all { it.caseManifest != null }
     )
-    val measured = observations.map { it.third }.filter { it.endToEndDurationMs != null }
+    val measured = observations.map { it.third }.filter { sample ->
+        !sample.warmup && !sample.dispositionOnly && sample.endToEndDurationMs?.let { it >= 0 } == true
+    }
     val durations = measured.mapNotNull { it.endToEndDurationMs?.toDouble() }
     return listOf(
         metric,
@@ -51,7 +60,14 @@ internal fun benchmarkEngineeringMetricResults(runs: List<BenchmarkRun>): List<B
             numerator = durations.size, denominator = durations.size, sourceAttemptIds = measured.mapNotNull { it.attemptId },
             population = "all measured tasks, including failed tasks; duration is not correctness", aggregation = "median",
             minimum = durations.minOrNull(), maximum = durations.maxOrNull(),
-            exclusions = observations.filter { it.third.endToEndDurationMs == null }.groupingBy { "TASK_DURATION_UNAVAILABLE" }.eachCount()
+            exclusions = observations.mapNotNull { (_, _, sample) ->
+                when {
+                    sample.warmup || sample.dispositionOnly -> "NOT_SCORED_EXECUTION"
+                    sample.endToEndDurationMs == null -> "TASK_DURATION_UNAVAILABLE"
+                    sample.endToEndDurationMs < 0 -> "TASK_DURATION_INVALID"
+                    else -> null
+                }
+            }.groupingBy { it }.eachCount()
         )
     )
 }

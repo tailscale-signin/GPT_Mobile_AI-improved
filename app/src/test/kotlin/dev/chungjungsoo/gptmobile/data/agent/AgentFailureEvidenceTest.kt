@@ -22,6 +22,29 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentFailureEvidenceTest {
+    @Test fun immutableWorkspaceConflictsKeepTheirLocalCauseAndNeverAcquireProviderReplay() {
+        val conflict = dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict(
+            "private-record-identity",
+            "a".repeat(64),
+            "b".repeat(64),
+            "IMMUTABLE_PAYLOAD_CHANGED"
+        )
+        for (partial in listOf(false, true)) {
+            val event = requireNotNull(AgentFailureEvidence.exception(conflict, partial))
+            val details = requireNotNull(event.failureDetails)
+            assertEquals("WORKSPACE_EVIDENCE_CONFLICT", event.errorCode)
+            assertEquals("BLOCKED", event.taskOutcome)
+            assertEquals(JsonPrimitive("application_persistence"), details["failed_stage"])
+            assertEquals(JsonPrimitive("local_persistence"), details["failure_origin"])
+            assertEquals(JsonPrimitive("IMMUTABLE_PAYLOAD_CHANGED"), details["evidence_conflict_reason"])
+            assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+            assertEquals(JsonPrimitive(false), details["resume_allowed"])
+            assertEquals(JsonPrimitive(false), details["retryable"])
+            assertFalse(details.toString().contains("private-record-identity"))
+            for (key in listOf("dispatched", "remote_acceptance", "http_status", "provider_kind", "invocation_id")) assertFalse(details.containsKey(key))
+        }
+    }
+
     @Test fun typedGitHubGuardsRetainTheirEvidenceWithoutWholeRunDispatchAliases() {
         for (error in listOf(cooldown(), profileLock())) {
             for (partial in listOf(false, true)) {

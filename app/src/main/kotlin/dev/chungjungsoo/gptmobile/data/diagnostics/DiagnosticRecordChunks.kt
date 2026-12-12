@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -106,6 +107,46 @@ internal object DiagnosticRecordChunks {
             if (size == limit && buffer[size - 1].isHighSurrogate()) reader.unread(buffer[--size].code)
             consume(buffer, size)
         }
+    }
+
+    internal data class JsonPage(val content: String, val characters: Int, val digest: String)
+
+    /** Hash the whole redacted wire representation while retaining only the requested UTF-16 window. */
+    @OptIn(ExperimentalSerializationApi::class)
+    internal fun redactedPage(value: JsonElement, offset: Int, limit: Int): JsonPage? {
+        if (offset < 0 || limit !in 2..4096) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        val retained = ByteArrayOutputStream(limit)
+        val boundary = offset.toLong() + limit
+        var characters = 0L
+        var splitStart = false
+        var keepScalar = false
+        val sink = object : OutputStream() {
+            fun accept(b: Int) {
+                // The JSON encoder emits UTF-8. A four-byte scalar occupies two UTF-16 code units.
+                // Carry keepScalar across writes when a scalar straddles two encoder buffers.
+                if (b and 0xC0 != 0x80) {
+                    val width = if (b and 0xF8 == 0xF0) 2 else 1
+                    if (width == 2 && characters + 1 == offset.toLong()) splitStart = true
+                    keepScalar = characters >= offset && characters + width <= boundary
+                    characters += width
+                }
+                if (keepScalar) retained.write(b)
+            }
+
+            override fun write(b: Int) {
+                digest.update(b.toByte())
+                accept(b)
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                digest.update(b, off, len)
+                for (index in off until off + len) accept(b[index].toInt() and 0xFF)
+            }
+        }
+        Json.encodeToStream(JsonElement.serializer(), value, sink)
+        if (splitStart || offset >= characters || characters > Int.MAX_VALUE) return null
+        return JsonPage(retained.toByteArray().decodeToString(), characters.toInt(), hex(digest.digest()))
     }
 
     /** The normal path can reuse its encoded payload. Large rows fingerprint the same wire bytes directly. */

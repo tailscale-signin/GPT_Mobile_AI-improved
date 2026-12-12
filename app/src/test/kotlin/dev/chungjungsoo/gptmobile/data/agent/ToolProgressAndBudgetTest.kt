@@ -13,6 +13,47 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ToolProgressAndBudgetTest {
+    @Test fun tenthSmallCompletionDeliversItsPublicProgressCheckpoint() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 20, maxToolOutputBytes = 24_576))
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("read", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("observed source"), false)
+        })
+        repeat(9) { tool.execute("first-$it", buildJsonObject {}) }
+        val tenth = tool.execute("tenth", buildJsonObject {})
+        assertTrue((tenth.content as ToolResultContent.Text).text.contains(ToolProgressTracker.SUMMARY_INSTRUCTION))
+    }
+
+    @Test fun structuralProjectionDebitsAdmittedBytesAndKeepsTheNextReadAvailable() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 24_576))
+        val observed = mutableListOf<Pair<Int, Int>>()
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("repository_query", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                val allowance = requireNotNull(kotlin.coroutines.coroutineContext[ToolOutputAllowance])
+                observed += allowance.bytes to allowance.remainingToolBytes
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("path", kotlinx.serialization.json.JsonPrimitive("app/Useful.kt"))
+                            put("content", kotlinx.serialization.json.JsonPrimitive("class Useful {\n" + "// padding\n".repeat(1800) + "fun recover() {}\n}"))
+                        }
+                    ),
+                    false
+                )
+            }
+        })
+        val first = tool.execute("first", buildJsonObject {})
+        val actual = ToolResultEnvelope.element(first.content).toString().toByteArray().size
+        assertEquals(actual, first.toolResultBudgetUsedBytes)
+        assertTrue(actual < 4096)
+        assertTrue(budget.remainingOutputBytes() > 20_000)
+        assertEquals(6144 to 24_576, observed.first())
+        assertFalse(tool.execute("second", buildJsonObject {}).isError)
+        assertEquals(24_576 - actual, observed[1].second)
+    }
+
     @Test fun `orchestrators release permits for budgeted children at concurrency one`() = runBlocking {
         val budget = ToolExecutionBudget(AgentRunLimits(maxConcurrentTools = 1, maxToolCalls = 4, toolTimeoutMillis = 100))
         val child = budget.bind(object : AgentTool {
@@ -66,12 +107,85 @@ class ToolProgressAndBudgetTest {
         assertTrue((exhausted.content as ToolResultContent.Text).text.contains("Tool-result byte budget exhausted"))
     }
 
+    @Test fun capabilitySelectedReadersRefuseSubMinimumAllowanceWithoutDispatch() = runBlocking {
+        for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
+            for (bytes in listOf(0, 48, 255)) {
+                var executions = 0
+                var authorizations = 0
+                val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = bytes))
+                val reader = budget.bind(
+                    object : AgentTool {
+                        override val definition = AgentToolDefinition("current_reader", "Read source", buildJsonObject {}, capabilities = setOf(capability))
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                            executions++
+                            return AgentToolResult(callId, ToolResultContent.Text("Unread source"), false)
+                        }
+                    },
+                    authorize = { _, _ ->
+                        authorizations++
+                        true
+                    }
+                )
+
+                val result = reader.execute("source", buildJsonObject {})
+
+                assertTrue(result.isError)
+                assertEquals("RESULT_BYTE_PREFLIGHT", result.errorCode)
+                assertFalse(result.dispatched)
+                assertTrue(result.outputBudgetExhausted)
+                assertEquals(0, executions)
+                assertEquals(0, authorizations)
+                assertEquals(4, budget.remainingCalls())
+                assertEquals(bytes, budget.remainingOutputBytes())
+                assertEquals(0, result.toolResultBudgetUsedBytes)
+                assertTrue((result.content as ToolResultContent.Text).text.contains("at least 256"))
+            }
+        }
+    }
+
+    @Test fun queuedSourcePreflightDoesNotSpendEvidenceOnItsControlMessage() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 1536, maxConcurrentTools = 1))
+        var sourceCalls = 0
+        val source = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "current_reader",
+                "Read source",
+                buildJsonObject {},
+                capabilities = setOf(AgentToolCapability.PAGE_READER)
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                sourceCalls++
+                error("Queued source should be rejected before dispatch.")
+            }
+        }) as PreparableAgentTool
+        val queued = source.prepareExecution("queued", buildJsonObject {})
+        val prior = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("prior", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) =
+                AgentToolResult(callId, ToolResultContent.Text("x".repeat(1532)), false)
+        })
+        assertFalse(prior.execute("prior", buildJsonObject {}).isError)
+        assertEquals(4, budget.remainingOutputBytes())
+        val rejected = queued()
+        assertEquals("RESULT_BYTE_PREFLIGHT", rejected.errorCode)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        assertTrue(rejected.outputBudgetExhausted)
+        assertEquals(0, sourceCalls)
+        assertEquals(4, budget.remainingOutputBytes())
+        assertEquals(1532, rejected.toolResultBudgetUsedBytes)
+        assertEquals(1536, rejected.toolResultBudgetLimitBytes)
+        assertEquals(2, budget.usedCalls()) // The earlier durable admission is not refunded.
+        assertTrue((rejected.content as ToolResultContent.Text).text.contains("at least 256"))
+    }
+
     @Test fun capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch() = runBlocking {
         for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
             var executions = 0
             val observedAllowances = mutableListOf<Int?>()
             val text = "Kotlin documentation https://kotlinlang.org " + "snippet ".repeat(30)
-            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 48))
+            // Source capabilities require 256 useful bytes before spending a call.
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 256))
             val reader = budget.bind(object : AgentTool {
                 override val definition = AgentToolDefinition("current_reader", "Read source", buildJsonObject {}, capabilities = setOf(capability))
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -84,20 +198,30 @@ class ToolProgressAndBudgetTest {
             val result = reader.execute("source", buildJsonObject {})
 
             assertFalse(result.isError)
-            assertEquals(listOf(48), observedAllowances)
+            assertTrue(result.dispatched)
+            assertEquals(listOf(256), observedAllowances)
             assertTrue(result.outputBudgetExhausted)
-            assertEquals(48, result.toolResultBudgetUsedBytes)
-            assertEquals(48, result.toolResultBudgetLimitBytes)
-            assertEquals(text.take(48), (result.content as ToolResultContent.Text).text)
-            assertTrue((result.content as ToolResultContent.Text).text.contains("https://kotlinlang.org"))
+            assertEquals(256, result.toolResultBudgetUsedBytes)
+            assertEquals(256, result.toolResultBudgetLimitBytes)
+            val excerpt = (result.content as ToolResultContent.Text).text
+            assertEquals(256, excerpt.toByteArray(Charsets.UTF_8).size)
+            assertTrue(excerpt.startsWith("Kotlin documentation https://kotlinlang.org "))
+            assertTrue(excerpt.contains("Compacted evidence; full result retained."))
+            assertTrue(excerpt.startsWith(text.take(128)))
+            assertTrue(excerpt.endsWith("[Compacted evidence; full result retained.]"))
+            assertTrue(excerpt.contains("https://kotlinlang.org"))
             assertEquals(text, (result.retainedContent as ToolResultContent.Text).text)
             assertEquals(0, budget.remainingOutputBytes())
             assertFalse(budget.canExecute())
+            assertEquals(1, budget.usedCalls())
             val blocked = reader.execute("next-source", buildJsonObject {})
             assertTrue(blocked.isError)
+            assertEquals("RESULT_BYTE_PREFLIGHT", blocked.errorCode)
+            assertFalse(blocked.dispatched)
             assertTrue(blocked.outputBudgetExhausted)
             assertEquals(1, executions)
-            assertEquals(listOf(48), observedAllowances)
+            assertEquals(1, budget.usedCalls())
+            assertEquals(listOf(256), observedAllowances)
         }
     }
 

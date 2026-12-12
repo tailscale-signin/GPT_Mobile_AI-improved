@@ -3,15 +3,11 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -38,18 +34,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AnswerDatasetCard(data: AnswerDataset) {
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
-    val hasVisual = data.supportsBarChart || data.type in setOf("diagram", "metrics", "places")
+    val hasVisual = data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "distribution", "places")
     var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
-    val ordered = remember(data, column, descending) { data.ordered(column, descending) }
+    val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
+    val ordered = remember(data, indices) { indices.map(data.rows::get) }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(data.title, style = MaterialTheme.typography.titleMedium)
+            if (data.caption.isNotBlank()) Text(data.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (visual && data.type == "places") {
                 val map = remember(data) {
                     val places = data.rows.mapIndexed { index, row -> dev.chungjungsoo.gptmobile.data.agent.tool.NearbyPlace(index.toString(), row[0], row[1].toDouble(), row[2].toDouble(), 0.0) }
@@ -67,24 +64,15 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                 }
                 if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
             } else if (visual && data.type == "metrics") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ordered.forEach { (label, value) ->
-                        Column(Modifier.semantics(mergeDescendants = true) {}) {
-                            Text(label, style = MaterialTheme.typography.labelMedium)
-                            Text(value, style = MaterialTheme.typography.headlineSmall)
-                        }
-                    }
-                }
+                AnswerMetricCards(data, indices)
+            } else if (visual && data.type == "overview") {
+                AnswerOverview(data, indices)
+            } else if (visual && data.type == "distribution") {
+                AnswerDistribution(data, indices)
             } else if (visual && data.type == "diagram") {
                 AnswerRelationshipDiagram(data)
             } else if (visual) {
-                val maximum = remember(data) { data.rows.maxOf { it[1].toDouble() }.takeIf { it > 0 } ?: 1.0 }
-                ordered.take(limit).forEach { row ->
-                    Text("${row[0]} · ${row[1]} ${data.columns[1]}")
-                    Box(Modifier.fillMaxWidth().height(6.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Box(Modifier.fillMaxWidth((row[1].toDouble() / maximum).toFloat()).height(6.dp).background(MaterialTheme.colorScheme.primary))
-                    }
-                }
+                AnswerBars(data, indices.take(limit))
             } else {
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     Row {
@@ -103,13 +91,18 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                             ) { Text(label + if (column == index) (if (descending) " ↓" else " ↑") else "") }
                         }
                     }
-                    ordered.take(limit).forEach { row ->
+                    indices.take(limit).forEach { index ->
                         HorizontalDivider()
-                        Row { row.forEach { value -> Text(value, Modifier.width(136.dp).padding(6.dp)) } }
+                        Row {
+                            data.rows[index].forEachIndexed { cell, value ->
+                                Text(if (cell == 1 && data.units.isNotEmpty()) data.displayedValue(index) else value.ifBlank { "Not available" }, Modifier.width(136.dp).padding(6.dp))
+                            }
+                        }
+                        DatasetRowNote(data, index)
                     }
                 }
             }
-            if (limit < ordered.size && !(visual && data.type in setOf("diagram", "places"))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
+            if (limit < ordered.size && !(visual && data.type in setOf("diagram", "places", "overview", "distribution"))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (hasVisual) {
                     TextButton(onClick = { visual = !visual }) {
@@ -120,6 +113,8 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                                 "View map"
                             } else if (data.type == "metrics") {
                                 "View metrics"
+                            } else if (data.type == "overview") {
+                                "View overview"
                             } else if (data.type == "diagram") {
                                 "View diagram"
                             } else {
@@ -128,8 +123,18 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                         )
                     }
                 }
-                val csv = remember(data, ordered) { data.csv(ordered) }
+                val csv = remember(data, indices) { data.csvWithDetails(indices) }
                 SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
+            }
+            if (data.sources.isNotEmpty()) {
+                val handler = androidx.compose.ui.platform.LocalUriHandler.current
+                var openFailed by remember(data) { mutableStateOf(false) }
+                data.sources.forEach { source ->
+                    TextButton(onClick = { openFailed = runCatching { handler.openUri(source.url) }.isFailure }) {
+                        Text("${source.title} · ${AnswerDataset.sourceHost(source.url)}")
+                    }
+                }
+                if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
             }
         }
     }

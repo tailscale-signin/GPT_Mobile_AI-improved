@@ -18,6 +18,7 @@ private fun publicActivityCheckpoint(item: AssistantTimelineItem): AssistantTime
     if (item.type != AssistantTimelineItemType.NOTICE ||
         !item.progressCheckpoint ||
         item.content.isBlank() ||
+        GitHubProgressPresentation.isPresentationChrome(item.content) ||
         item.delegationInvocationId != null ||
         item.delegationProfile != null ||
         item.delegationRemote ||
@@ -31,7 +32,9 @@ private fun publicActivityCheckpoint(item: AssistantTimelineItem): AssistantTime
     }
     if (!item.modelAuthored) return item
     val text = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(item.content)
-    return item.copy(content = text, statusSummary = true).takeIf { text.isNotBlank() && !isContextDiagnostic(text) }
+    return item.copy(content = text, statusSummary = true).takeIf {
+        text.isNotBlank() && !isContextDiagnostic(text) && !GitHubProgressPresentation.isPresentationChrome(text)
+    }
 }
 
 private fun legacyActivitySummary(text: String): Boolean {
@@ -89,6 +92,10 @@ internal fun gitHubResponsePresentation(text: String, timeline: List<AssistantTi
 internal data class GitHubActivityProjection(val lines: List<AssistantTimelineItem>, val hasActivePreview: Boolean)
 
 internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, task: String, searchActive: Boolean = false, active: Boolean = false): GitHubActivityProjection {
+    val introduction = GitHubProgressPresentation.introduction(task)
+    fun isIntroduction(item: AssistantTimelineItem): Boolean = !item.modelAuthored &&
+        item.statusSummary &&
+        (item.progressId == "github-activity-introduction" || item.content == introduction || GitHubProgressPresentation.isLegacyIntroduction(item.content))
     val previews = mutableSetOf<String>()
     val summaryPositions = mutableMapOf<String, Int>()
     val summaryEvents = mutableMapOf<ProgressSummaryIdentity, Int>()
@@ -97,13 +104,22 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
     val activationOrder = mutableMapOf<String, Long>()
     val coalesced = mutableListOf<AssistantTimelineItem>()
     var latestPublic: AssistantTimelineItem? = null
-    var hasPublicSummary = false
+    var hasSubstantiveSummary = false
     timeline.forEachIndexed { sourceIndex, retained ->
-        val item = publicActivityCheckpoint(retained) ?: return@forEachIndexed
+        val public = publicActivityCheckpoint(retained) ?: return@forEachIndexed
+        // Retained application openings can contain a clipped imperative. Repair
+        // their presentation without changing the stored record or authored prose.
+        val item = if (isIntroduction(public)) public.copy(content = introduction) else public
         if (!active && !item.modelAuthored && !item.statusSummary && GitHubProgressPresentation.isTransientActivity(item.content)) {
             return@forEachIndexed
         }
-        hasPublicSummary = hasPublicSummary || item.modelAuthored
+        hasSubstantiveSummary = hasSubstantiveSummary ||
+            item.modelAuthored ||
+            item.statusSummary &&
+            !isIntroduction(item) &&
+            !legacyActivitySummary(item.content) &&
+            !GitHubProgressPresentation.isGenericProgress(item.content) &&
+            !GitHubProgressPresentation.isEmptySummary(item.content)
         // Compacted counters retain their original slot. A persisted sequence always
         // follows legacy notices, and ties retain the first recorded activation.
         val previousSequence = latestPublic?.progressSequence
@@ -193,7 +209,16 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
         // Compare adjacent activations only after sorting. A compacted counter
         // can occupy an older receipt slot between two equal activity texts.
         .fold(mutableListOf<AssistantTimelineItem>()) { result, item ->
-            if (result.lastOrNull()?.let { GitHubProgressPresentation.lineKey(it.content) == GitHubProgressPresentation.lineKey(item.content) } == true) {
+            val duplicate = result.lastOrNull()?.let { previous ->
+                val previousSemantic = GitHubProgressPresentation.semanticActivityKey(previous.content)
+                val currentSemantic = GitHubProgressPresentation.semanticActivityKey(item.content)
+                if (previousSemantic != null || currentSemantic != null) {
+                    previousSemantic != null && previousSemantic == currentSemantic
+                } else {
+                    GitHubProgressPresentation.lineKey(previous.content) == GitHubProgressPresentation.lineKey(item.content)
+                }
+            } == true
+            if (duplicate) {
                 result[result.lastIndex] = item
             } else {
                 result.add(item)
@@ -204,9 +229,9 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
     val summariesInOrder = coalesced.filter { item ->
         item.statusSummary &&
             !(
-                hasPublicSummary &&
+                hasSubstantiveSummary &&
                     !item.modelAuthored &&
-                    (item.progressId == "github-activity-introduction" || legacyActivitySummary(item.content))
+                    (isIntroduction(item) || legacyActivitySummary(item.content))
                 )
     }
     val ordered = previewsInOrder.dropLast(newestPair.size) + summariesInOrder + newestPair
@@ -217,7 +242,7 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
         else -> listOf(
             AssistantTimelineItem(
                 type = AssistantTimelineItemType.NOTICE,
-                content = GitHubProgressPresentation.introduction(task),
+                content = introduction,
                 progressCheckpoint = true,
                 statusSummary = true,
                 modelAuthored = false,
@@ -240,10 +265,15 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
 /** Count entries, independently of line wrapping or font size, retaining summary context. */
 internal fun gitHubVisibleActivityLines(lines: List<AssistantTimelineItem>, compact: Boolean, entryLimit: Int = 20): List<AssistantTimelineItem> {
     require(entryLimit >= 2)
-    if (!compact || lines.size <= entryLimit) return lines
+    if (!compact) return lines
     val summaryIndex = lines.indexOfLast { it.statusSummary }.takeIf { it >= 0 }
+    if (entryLimit == 2 && summaryIndex != null) {
+        return listOf(lines[summaryIndex]) + listOfNotNull(lines.lastOrNull { !it.statusSummary })
+    }
+    if (lines.size <= entryLimit) return lines
     val counters = lines.indices.filter { !lines[it].statusSummary && GitHubProgressPresentation.liveKey(lines[it].content) != null }
-    val pinned = (listOfNotNull(summaryIndex, lines.lastIndex - 1, lines.lastIndex) + counters.asReversed())
+    // A two-entry preview must keep the current activity, never its predecessor.
+    val pinned = (listOfNotNull(summaryIndex, lines.lastIndex, lines.lastIndex - 1) + counters.asReversed())
         .distinct().take(entryLimit).toSet()
     val recent = lines.indices.filter { it !in pinned }.takeLast(entryLimit - pinned.size)
     return (listOfNotNull(summaryIndex) + (pinned + recent).filter { it != summaryIndex }.sorted()).map(lines::get)

@@ -23,7 +23,7 @@ internal fun combinedContributorInstruction(platform: PlatformV2, combined: Comb
             "Complementary emphasis: $emphasis This is an emphasis, not a narrower assignment: still cover every required topic and preserve all material qualifications. Avoid repeated introductions and self-editing commentary. " +
             "Your provider-adjusted allowance is $allowance generation tokens per request, including reasoning. $length" +
             "A per-request output allowance does not reduce the requested total length. For long answers, develop successive sections with concrete detail; continuations append to the same answer. Finish at a natural sentence boundary when possible and resume from the saved tail without restarting, repeating an introduction, or replacing the requested response with a short overview. Do not ask the user to request the remaining sections. " +
-            "Requested items: ${contract.requestedItems ?: "unspecified"}; format: ${contract.requiredFormat ?: "clear Markdown"}. Use tools only when needed and available."
+            "Requested items: ${contract.requestedItems ?: "unspecified"}; format: ${contract.requiredFormat ?: "clear Markdown"}. ${contract.responseDetail.instruction()} Use tools only when needed and available."
     }
     val allowance = ProviderRouteCapacity.output(platform, accepted.plan?.initialDraftOutputTokens ?: 2048)
     "\nYou are one accepted contributor to a Combined answer. Your provider-adjusted draft allowance is $allowance generation tokens, including any reasoning. " +

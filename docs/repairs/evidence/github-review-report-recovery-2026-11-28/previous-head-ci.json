@@ -1,0 +1,533 @@
+{
+  "schema": "github.exact-revision-ci-final-observation.v1",
+  "observed_at": "2026-11-28T21:51:54.003Z",
+  "requested_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_runs_complete": true,
+  "head_runs": [
+    {
+      "id": 46191616749,
+      "name": "Development environments",
+      "status": "pending",
+      "conclusion": null,
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616749"
+    },
+    {
+      "id": 46191616756,
+      "name": "Locked dependency audit",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616756"
+    },
+    {
+      "id": 46191616755,
+      "name": "GGUF CPU native smoke",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616755"
+    },
+    {
+      "id": 46191616888,
+      "name": "Gateway Windows installer",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616888"
+    },
+    {
+      "id": 46191616853,
+      "name": "Kotlin Lint Check",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616853"
+    },
+    {
+      "id": 46191616803,
+      "name": "Generate voice acknowledgement bank",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616803"
+    },
+    {
+      "id": 46191616849,
+      "name": "Speech engine model smoke",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616849"
+    },
+    {
+      "id": 46191616752,
+      "name": "Build Unsigned Release",
+      "status": "in_progress",
+      "conclusion": null,
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616752"
+    },
+    {
+      "id": 46191616832,
+      "name": "GitHub build downloads",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616832"
+    },
+    {
+      "id": 46191616978,
+      "name": "UI Review APK",
+      "status": "in_progress",
+      "conclusion": null,
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616978"
+    },
+    {
+      "id": 46191616770,
+      "name": "v0.9.50 Android acceptance",
+      "status": "in_progress",
+      "conclusion": null,
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616770"
+    },
+    {
+      "id": 46191616786,
+      "name": "PR Validation",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616786"
+    },
+    {
+      "id": 46191616856,
+      "name": "Gateway stability",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616856"
+    },
+    {
+      "id": 46191616836,
+      "name": "GenieX preview validation",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616836"
+    },
+    {
+      "id": 46191616748,
+      "name": "CodeQL Advanced",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616748"
+    },
+    {
+      "id": 46191616834,
+      "name": "Marketplace contracts",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616834"
+    },
+    {
+      "id": 46191616775,
+      "name": "Minified native memory smoke",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616775"
+    },
+    {
+      "id": 46191616835,
+      "name": "Publish Signed Release",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616835"
+    },
+    {
+      "id": 46191616768,
+      "name": "Diagnostic audit validation",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "attempt": 1,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616768"
+    }
+  ],
+  "diagnostic_jobs": [
+    {
+      "id": 141123536503,
+      "name": "preflight",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616768/job/141123536503",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:28Z",
+          "completed_at": "2026-11-28T21:37:29Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:29Z",
+          "completed_at": "2026-11-28T21:37:38Z"
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:38Z",
+          "completed_at": "2026-11-28T21:37:38Z"
+        },
+        {
+          "name": "Resource, whitespace and changed-source formatting checks",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-28T21:37:38Z",
+          "completed_at": "2026-11-28T21:37:38Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:38Z",
+          "completed_at": "2026-11-28T21:37:38Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:38Z",
+          "completed_at": "2026-11-28T21:37:39Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:37:39Z",
+          "completed_at": "2026-11-28T21:37:39Z"
+        }
+      ]
+    },
+    {
+      "id": 141123536884,
+      "name": "android",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46191616768/job/141123536884",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:39:52Z",
+          "completed_at": "2026-11-28T21:39:55Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:39:55Z",
+          "completed_at": "2026-11-28T21:40:00Z"
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:40:00Z",
+          "completed_at": "2026-11-28T21:40:00Z"
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:40:00Z",
+          "completed_at": "2026-11-28T21:41:10Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:10Z",
+          "completed_at": "2026-11-28T21:41:17Z"
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:17Z",
+          "completed_at": "2026-11-28T21:41:17Z"
+        },
+        {
+          "name": "Install Vulkan shader headers for Android GGUF backend",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:17Z",
+          "completed_at": "2026-11-28T21:41:19Z"
+        },
+        {
+          "name": "Restore verified Robolectric runtime cache",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:19Z",
+          "completed_at": "2026-11-28T21:41:25Z"
+        },
+        {
+          "name": "Provision verified Robolectric runtimes",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:25Z",
+          "completed_at": "2026-11-28T21:41:26Z"
+        },
+        {
+          "name": "Generate Room sources in a separate process",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:41:26Z",
+          "completed_at": "2026-11-28T21:43:56Z"
+        },
+        {
+          "name": "Verify exported Room schemas",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:43:56Z",
+          "completed_at": "2026-11-28T21:43:56Z"
+        },
+        {
+          "name": "Upload generated Room schemas",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:43:56Z",
+          "completed_at": "2026-11-28T21:43:58Z"
+        },
+        {
+          "name": "Generate annotation sources in a separate process",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:43:58Z",
+          "completed_at": "2026-11-28T21:47:29Z"
+        },
+        {
+          "name": "Compile production sources in a separate process",
+          "number": 14,
+          "status": "completed",
+          "conclusion": "cancelled",
+          "started_at": "2026-11-28T21:47:29Z",
+          "completed_at": "2026-11-28T21:50:02Z"
+        },
+        {
+          "name": "Compile unit tests in a separate process",
+          "number": 15,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:02Z",
+          "completed_at": "2026-11-28T21:50:02Z"
+        },
+        {
+          "name": "Android unit tests",
+          "number": 16,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:02Z",
+          "completed_at": "2026-11-28T21:50:02Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "number": 17,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:50:02Z",
+          "completed_at": "2026-11-28T21:50:03Z"
+        },
+        {
+          "name": "Debug APK build",
+          "number": 18,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:03Z",
+          "completed_at": "2026-11-28T21:50:03Z"
+        },
+        {
+          "name": "Android lint",
+          "number": 19,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:03Z",
+          "completed_at": "2026-11-28T21:50:03Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "number": 20,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:50:03Z",
+          "completed_at": "2026-11-28T21:50:04Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "number": 21,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:04Z",
+          "completed_at": "2026-11-28T21:50:04Z"
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "number": 40,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-28T21:50:04Z",
+          "completed_at": "2026-11-28T21:50:04Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "number": 41,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:50:04Z",
+          "completed_at": "2026-11-28T21:50:04Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 42,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:50:04Z",
+          "completed_at": "2026-11-28T21:50:05Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 43,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-28T21:50:05Z",
+          "completed_at": "2026-11-28T21:50:05Z"
+        }
+      ]
+    }
+  ],
+  "failed_job": {
+    "id": 141123536503,
+    "reason": "git diff --check: retained conformance-kotlin/junit.log has new blank line at EOF; exit2",
+    "timestamp": "2026-11-28T21:37:38.7326258Z",
+    "attribution": "Published88c99 validation artifact, before Kotlin compile/tests."
+  },
+  "cancelled_compilation": {
+    "job_id": 141123536884,
+    "log_characters": 248649,
+    "log_lines": 2030,
+    "checkout_anchors": [
+      {
+        "line": 109,
+        "text": "2026-11-28T21:39:56.1653904Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +f94c73178983d5ca81f5dac287f367cdd353852f:refs/remotes/pull/2651/merge"
+      },
+      {
+        "line": 111,
+        "text": "2026-11-28T21:39:59.5716118Z  * [new ref]         f94c73178983d5ca81f5dac287f367cdd353852f -> pull/2651/merge"
+      },
+      {
+        "line": 136,
+        "text": "2026-11-28T21:40:00.0966844Z HEAD is now at f94c731 Merge 88c99eaaad141ec590bed4ec68687dd14896dc1a into 6435462ac6f306d63b720205a9f2aafc33de1e4d"
+      },
+      {
+        "line": 139,
+        "text": "2026-11-28T21:40:00.1059638Z f94c73178983d5ca81f5dac287f367cdd353852f"
+      },
+      {
+        "line": 243,
+        "text": "2026-11-28T21:40:04.6485889Z Restored cache entry with key gradle-home-v1|Linux-X64|android[404c4f018a2f4fa2119ac6c6691a50d7]-f94c73178983d5ca81f5dac287f367cdd353852f to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 3956ms"
+      },
+      {
+        "line": 1612,
+        "text": "2026-11-28T21:42:59.7618705Z > Task :local-gguf-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1616,
+        "text": "2026-11-28T21:43:01.6615190Z > Task :local-kokoro-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1777,
+        "text": "2026-11-28T21:44:22.5063159Z > Task :local-gguf-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1781,
+        "text": "2026-11-28T21:44:22.5105196Z > Task :local-kokoro-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1816,
+        "text": "2026-11-28T21:47:29.2444965Z \u001b[36;1mpython3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain \"-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/audit-p"
+      },
+      {
+        "line": 1889,
+        "text": "2026-11-28T21:47:40.6496827Z > Task :local-gguf-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1893,
+        "text": "2026-11-28T21:47:40.6498856Z > Task :local-kokoro-runtime:compileDebugKotlin NO-SOURCE"
+      },
+      {
+        "line": 1900,
+        "text": "2026-11-28T21:48:11.7487630Z > Task :app:compileDebugKotlin"
+      }
+    ],
+    "compiler_error_or_build_failed_hits": [],
+    "cancellation_receipt": [
+      "2026-11-28T21:50:02.1834605Z ##[error]The operation was canceled."
+    ],
+    "claim": "Production compilation was cancelled; no compiler error diagnostic observed in captured log. Unit compilation and tests skipped. This is not a passing full build."
+  },
+  "scope_limits": [
+    "Only exact-head88c99 Actions runs were queried; no stale checks were attributed.",
+    "Read-only observation, no reruns/cancels/mutations dispatched.",
+    "Snapshot of other pending/running workflows, not complete CI acceptance."
+  ]
+}

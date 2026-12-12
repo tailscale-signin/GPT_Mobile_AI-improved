@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -188,37 +189,118 @@ internal object GitHubCollaboration {
     }
 
     private suspend fun threadPage(root: String, number: Long, args: JsonObject, graphQl: suspend (String, JsonObject) -> JsonObject): JsonObject {
-        val after = (args["after"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+        val after = args["after"]?.let {
+            require(it is JsonPrimitive && it.isString && it.content.isNotBlank()) { "Use an observed review cursor." }
+            it.content
+        }
         require(number <= Int.MAX_VALUE && (after == null || after.length <= 1024)) { "Invalid PR number or thread continuation." }
         val repo = root.removePrefix("/repos/")
+        val thread = args["thread_id"]?.let {
+            require(it is JsonPrimitive && it.isString && it.content.isNotBlank() && it.content.length <= 200) { "Use an observed review thread ID." }
+            require(args["expected_head_sha"] is JsonPrimitive) { "Review comments require the observed PR head." }
+            it.content
+        }
+        val query = if (thread == null) {
+            "query Threads(\$owner:String!,\$repo:String!,\$number:Int!,\$after:String) { repository(owner:\$owner,name:\$repo) { pullRequest(number:\$number) { headRefOid reviewThreads(first:30,after:\$after) { nodes { id isResolved isOutdated path line originalLine comments(first:1) { nodes { id databaseId body updatedAt } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } } }"
+        } else {
+            "query ThreadComments(\$owner:String!,\$repo:String!,\$number:Int!,\$thread:ID!,\$after:String) { repository(owner:\$owner,name:\$repo) { pullRequest(number:\$number) { id headRefOid } } node(id:\$thread) { ... on PullRequestReviewThread { id pullRequest { id } isResolved isOutdated path line originalLine comments(first:10,after:\$after) { nodes { id databaseId body updatedAt } pageInfo { hasNextPage endCursor } } } } }"
+        }
         val response = graphQl(
-            "query Threads(\$owner:String!,\$repo:String!,\$number:Int!,\$after:String) { repository(owner:\$owner,name:\$repo) { pullRequest(number:\$number) { headRefOid reviewThreads(first:30,after:\$after) { nodes { id isResolved isOutdated path comments(first:1) { nodes { id databaseId body updatedAt } } } pageInfo { hasNextPage endCursor } } } } }",
+            query,
             buildJsonObject {
                 put("owner", repo.substringBefore('/'))
                 put("repo", repo.substringAfter('/'))
                 put("number", number)
                 put("after", after?.let(::JsonPrimitive) ?: JsonNull)
+                if (thread != null) put("thread", thread)
             }
         )
-        check((response["errors"] as? JsonArray).isNullOrEmpty()) { "GitHub returned an incomplete PR thread response." }
-        val pr = response["data"]?.jsonObject?.get("repository")?.jsonObject?.get("pullRequest")?.jsonObject ?: error("PR threads unavailable.")
-        val head = pr["headRefOid"]?.jsonPrimitive?.content.orEmpty()
-        check(head.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))) { "GitHub omitted the PR head for this thread page." }
-        check(args["expected_head_sha"] == null || args["expected_head_sha"] == JsonPrimitive(head)) { "The PR head changed. Refresh the first thread page." }
-        val threads = pr["reviewThreads"]?.jsonObject ?: error("PR thread page unavailable.")
-        check(threads["nodes"] is JsonArray) { "PR thread rows unavailable." }
-        val page = threads["pageInfo"]?.jsonObject ?: error("PR thread pagination unavailable.")
-        val more = page["hasNextPage"]?.jsonPrimitive?.booleanOrNull ?: error("PR thread pagination unavailable.")
+
+        // A malformed nested GraphQL response must not become an opaque cast
+        // exception or a successful empty thread page. Keep evidence limited to
+        // fixed public contract paths; never copy remote error text or bodies.
+        val errors = response["errors"]
+        if (errors != null && errors !is JsonArray) GitHubApiContract.invalidField("errors:array")
+        if (!(errors as? JsonArray).isNullOrEmpty()) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.QUERY_INCOMPLETE)
+        val data = response["data"] as? JsonObject ?: GitHubApiContract.invalidField("data:object")
+        val repository = data["repository"]
+        // Null resources may be inaccessible rather than absent. Do not infer
+        // a permission failure or deleted PR from a nullable GraphQL result.
+        if (repository == null) GitHubApiContract.invalidField("repository:object_or_null")
+        if (repository == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
+        val repoObject = repository as? JsonObject ?: GitHubApiContract.invalidField("repository:object_or_null")
+        val pull = repoObject["pullRequest"]
+        if (pull == null) GitHubApiContract.invalidField("pullRequest:object_or_null")
+        if (pull == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
+        val pr = pull as? JsonObject ?: GitHubApiContract.invalidField("pullRequest:object_or_null")
+        val head = (pr["headRefOid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) }
+            ?: GitHubApiContract.invalidField("headRefOid:commit_sha")
+        if (args["expected_head_sha"] != null && args["expected_head_sha"] != JsonPrimitive(head)) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
+        fun continuation(connection: JsonObject, field: String, previous: String?): String? {
+            val page = connection["pageInfo"] as? JsonObject ?: GitHubApiContract.invalidField("$field.pageInfo:object")
+            val more = (page["hasNextPage"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+                ?: GitHubApiContract.invalidField("$field.pageInfo.hasNextPage:boolean")
+            if (!more) return null
+            val cursor = (page["endCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (cursor.isNullOrBlank() || cursor.length > 1024) GitHubApiContract.invalidField("$field.pageInfo.endCursor:bounded_string")
+            if (cursor == previous) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CURSOR_STALLED)
+            return cursor
+        }
+
+        fun next(cursor: String, id: String? = null) = buildJsonObject {
+            args.forEach { (key, value) -> put(key, value) }
+            put("action", "pr_threads")
+            put("after", cursor)
+            put("expected_head_sha", head)
+            if (id != null) put("thread_id", id)
+        }
+
+        fun comments(node: JsonObject): JsonObject {
+            val result = node["comments"] as? JsonObject ?: GitHubApiContract.invalidField("comments:object")
+            val nodes = result["nodes"] as? JsonArray ?: GitHubApiContract.invalidField("comments.nodes:array")
+            for (comment in nodes) {
+                val id = (comment as? JsonObject)?.get("id") as? JsonPrimitive
+                if (id == null || !id.isString || id.content.isBlank()) GitHubApiContract.invalidField("comments.nodes:identified_objects")
+            }
+            return result
+        }
+
+        if (thread != null) {
+            val node = data["node"] as? JsonObject ?: throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
+            val prId = (pr["id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
+                ?: GitHubApiContract.invalidField("pullRequest.id:string")
+            if (node["id"] != JsonPrimitive(thread) || (node["pullRequest"] as? JsonObject)?.get("id") != prId) {
+                throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
+            }
+            val cursor = continuation(comments(node), "comments", after)
+            return buildJsonObject {
+                put("pull_number", number)
+                put("head_sha", head)
+                put("thread", node)
+                put("coverage", "One comment page for the selected thread and PR head.")
+                cursor?.let { put("comments_continuation", next(it, thread)) }
+            }
+        }
+
+        val threads = pr["reviewThreads"] as? JsonObject ?: GitHubApiContract.invalidField("reviewThreads:object")
+        val nodes = threads["nodes"] as? JsonArray ?: GitHubApiContract.invalidField("reviewThreads.nodes:array")
+        val threadRows = buildJsonArray {
+            for (value in nodes) {
+                val node = value as? JsonObject ?: GitHubApiContract.invalidField("reviewThreads.nodes:objects")
+                val id = (node["id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 200 }?.content
+                    ?: GitHubApiContract.invalidField("reviewThreads.nodes.id:string")
+                val nextComment = continuation(comments(node), "comments", null)
+                add(if (nextComment == null) node else JsonObject(node + ("comments_continuation" to next(nextComment, id))))
+            }
+        }
+        val cursor = continuation(threads, "reviewThreads", after)
         return buildJsonObject {
             put("pull_number", number)
             put("head_sha", head)
-            put("threads", threads)
+            put("threads", JsonObject(threads + ("nodes" to threadRows)))
             put("coverage", "One thread page with the first comment of each thread.")
-            if (more) {
-                val cursor = (page["endCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                check(!cursor.isNullOrBlank() && cursor.length <= 1024 && cursor != after) { "GitHub did not advance the PR thread cursor." }
-                put("threads_continuation", JsonObject(args + mapOf("action" to JsonPrimitive("pr_threads"), "after" to JsonPrimitive(cursor), "expected_head_sha" to JsonPrimitive(head))))
-            }
+            cursor?.let { put("threads_continuation", next(it)) }
         }
     }
 }

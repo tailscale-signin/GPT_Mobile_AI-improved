@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.profile_checks import ProfileChecks
 
 
@@ -65,3 +67,68 @@ class ProfileCheckTests(TestCase):
             self.assertEqual([dict(name='AppTest.repair', status='PASSED', report_sha256='e'*64)], result['case_results'])
             self.assertEqual(0, result['changed_path_count'])
             self.assertNotIn('private-output',self.db.execute('SELECT receipt FROM engineering_profile_checks').fetchone()[0])
+
+    def test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job(self):
+        sequence = iter(range(1, 10))
+        def api(path, **options):
+            observer = options.get('physical_observer')
+            if observer is not None:
+                number = next(sequence)
+                request_id = f"ghr_{number:032x}"
+                observer.started(request_id, method='GET', path=path, preparation_ms=number,
+                                 queue_wait_ms=number + 1, dispatch_preparation_ms=number + 2)
+                observer.finished(request_id, status=200, success=True,
+                                  response_headers_ms=number + 3, transport_and_decode_ms=number + 4)
+            if '/git/commits/' in path:
+                return {'tree': {'sha': 'd' * 40}}
+            return {'object': {'sha': 'b' * 40}}
+        self.backend.api.side_effect = api
+        args = dict(self.args, action='run', request_id='owned-case', check_index=0)
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            started = self.api.execute('user', args)
+            self.assertEqual(1, len(started['physical_requests']))
+            with patch('v14.profile_checks.prepare_source'), patch(
+                    'v14.profile_checks.validate', return_value={'status':'PASSED','commands':[]}):
+                self.api.run(*thread.call_args.kwargs['args'])
+        result = self.api.execute('user', dict(self.args, action='status', request_id='owned-case'))
+        requests = result['physical_requests']
+        self.assertEqual(3, len(requests))
+        self.assertEqual(3, len({row['physical_request_id'] for row in requests}))
+        for row in requests:
+            self.assertEqual(('PROFILE_CHECK', 'user', 'owned-case', True, 200, True),
+                             tuple(row[key] for key in ('owner_kind','owner','request_id','finished','status','success')))
+            self.assertNotIn('job_id', row)
+            for key in ('preparation_ms','queue_wait_ms','dispatch_preparation_ms',
+                        'response_headers_ms','transport_and_decode_ms'):
+                self.assertGreaterEqual(row[key], 0)
+        encrypted = self.db.execute('SELECT receipt FROM engineering_profile_checks').fetchone()[0]
+        self.assertNotIn('owned-case', encrypted)
+        self.assertNotIn('/repos/owner/repo', encrypted)
+
+    def test_physical_read_receipts_do_not_revive_an_interrupted_check(self):
+        sequence = iter(range(1, 4))
+        def api(path, *, read_only, physical_observer):
+            self.assertTrue(read_only)
+            request_id = f"ghr_{next(sequence):032x}"
+            physical_observer.started(request_id, method='GET', path=path,
+                                      preparation_ms=1, queue_wait_ms=2,
+                                      dispatch_preparation_ms=3)
+            physical_observer.finished(request_id, status=200, success=True,
+                                       response_headers_ms=4, transport_and_decode_ms=5)
+            return {'object': {'sha': 'b' * 40}}
+        self.backend.api.side_effect = api
+        args = dict(self.args, action='run', request_id='interrupted-case', check_index=0)
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            started = self.api.execute('user', args)
+            self.assertEqual('RUNNING', started['state'])
+            self.assertEqual(1, len(started['physical_requests']))
+            self.api.boot = 'after-restart'
+            status = self.api.execute('user', dict(self.args, action='status', request_id='interrupted-case'))
+            self.assertEqual('INTERRUPTED', status['state'])
+            self.assertEqual(2, len(status['physical_requests']))
+            repeated = self.api.execute('user', args)
+            self.assertEqual('INTERRUPTED', repeated['state'])
+            self.assertEqual(3, len(repeated['physical_requests']))
+            self.assertEqual(1, thread.call_count)
+        self.assertTrue(all(row['finished'] and row['owner'] == 'user'
+                            for row in repeated['physical_requests']))

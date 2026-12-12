@@ -34,6 +34,20 @@ class GitHubCapabilityRequestTest {
         }
     }
 
+    @Test fun requestProjectionPreservesCapabilityQuestionModalityWithoutPromotingCommands() {
+        val question = "Can you inspect my PRs?"
+        val workspace = "GitHub workspace: owner/repo\nBranch: main\n\n"
+        for (query in listOf(question, "Please $question", workspace + question)) {
+            val projected = GitHubRequestCompletion.intentText(query)
+            assertTrue(query, GitHubCapabilityRequest.from(projected)?.pullRequestReads == true)
+            assertEquals(query, JsonPrimitive("capability_inventory"), GitHubOperationPlanner.plan(query).single().jsonObject["id"])
+        }
+        for (command in listOf("Inspect my PRs", "Can you inspect PR #42?", "Can you inspect my PRs and then merge")) {
+            assertNull(command, GitHubCapabilityRequest.from(GitHubRequestCompletion.intentText(command)))
+            assertFalse(command, GitHubOperationPlanner.plan(command).any { it.jsonObject["id"] == JsonPrimitive("capability_inventory") })
+        }
+    }
+
     @Test fun sourceResearchPlansEvidenceWithoutRunningTheFeatureOrEditingIt() {
         val goal = "Where is the search the web feature implemented in the repository?"
         assertTrue(GitHubCodeResearch.matches(goal))

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "sourceBasis": "immutable_git_blobs",
+  "sourceCommit": "53a9bc65691f5ac69fd0e3f1bc8fb5dc4b93770a",
+  "historicalInputs": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+      "gitBlob": "95e41ef9af3c8bd5c808e594ccd1293630c89dd5",
+      "bytes": 3101,
+      "sha256": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447"
+    },
+    {
+      "path": "docs/audits/pocket-multilingual-caption-integration.json",
+      "gitBlob": "3417c4d0ca25c3eee51c2dd878d81c15ebbb614e",
+      "bytes": 8476,
+      "sha256": "9b6a7a5871bbdbebf25e60cc154d7304fb7124fd7cf844ad4dc8e9f403a6a65e"
+    },
+    {
+      "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+      "gitBlob": "623c8fe854e86caf3d1308dbcb28d417c4e7d95d",
+      "bytes": 1469,
+      "sha256": "82cfc0f0eba36831322361938bfe17f1a0e64b6ef52adc061f1945946d616876"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+      "gitBlob": "253bcc0ebc9534b69b7e73896fb033a58aef5d6b",
+      "bytes": 42014,
+      "sha256": "d54fe29718f55948ea838b340aea53f72673a698337df3643712b8d64a402a65"
+    }
+  ],
+  "artifact": {
+    "publisher": "https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8",
+    "revision": "2f9e1a61183194f4902b340bc70cac619977dea7",
+    "filename": "tokens.txt",
+    "bytes": 90630,
+    "sha256": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6",
+    "publicUrl": "https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8/resolve/2f9e1a61183194f4902b340bc70cac619977dea7/tokens.txt",
+    "observedRows": 10288
+  },
+  "recorderDependency": {
+    "revision": "41e29f3bca3745211ceab81fd0d9422f042cced0",
+    "verifiedObjectType": "commit",
+    "methodSha256": "339889412a52c28eea9ac4f43c1bb988131839796bda56178bca28958f2a3db9",
+    "methodMatchesPublishedSource": true,
+    "scope": "The original local work commit exists and its recorder method exactly matches the published source blob. The retained value identifies implementation provenance and is not a credential."
+  }
+}

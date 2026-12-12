@@ -22,7 +22,12 @@ class EngineeringCipher:
             raise ValueError('Engineering key must not be a symbolic link')
         if not path.exists():
             # Never replace a lost key when ciphertext already exists.
-            for table in ('engineering_memory', 'engineering_embedding_cache', 'engineering_evidence', 'code_graph_snapshots', 'code_graph_snapshot_summaries', 'code_graph_notes', 'code_graph_index_jobs', 'engineering_artifact_chunks', 'engineering_profile_checks'):
+            for table in ('engineering_memory', 'engineering_embedding_cache', 'engineering_evidence', 'engineering_ownership_history',
+                          'engineering_workspace_evidence', 'code_graph_snapshots', 'code_graph_snapshot_summaries',
+                          'code_graph_fragments', 'code_graph_fragment_refs', 'code_graph_notes', 'code_graph_index_jobs',
+                          'code_graph_request_receipts', 'code_graph_watches', 'engineering_artifact_chunks', 'engineering_profile_checks',
+                          'engineering_cold_jobs', 'engineering_cold_artifacts', 'repository_lifecycle_requests',
+                          'engineering_copilot_request_receipts'):
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() and db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]:
                     raise ValueError('Engineering key is missing; restore the protected key before reading or appending')
             if not create:
@@ -40,14 +45,30 @@ class EngineeringCipher:
         return key
 
     @classmethod
+    def records(cls, db, *, create=False):
+        """Capture one verified key for records in the caller's SQLite transaction."""
+        return _RecordCipher(AESGCM(cls.key(db, create)))
+
+    @classmethod
     def encrypt(cls, db, identity, text):
-        nonce = os.urandom(12)
-        ciphertext = AESGCM(cls.key(db, True)).encrypt(nonce, text.encode(), ('engineering-v1:' + identity).encode())
-        return json.dumps({'encryption_version': 1, 'algorithm': 'AES-256-GCM', 'nonce': base64.b64encode(nonce).decode(), 'ciphertext': base64.b64encode(ciphertext).decode()}, separators=(',', ':'))
+        return cls.records(db, create=True).encrypt(identity, text)
 
     @classmethod
     def decrypt(cls, db, identity, envelope):
+        return cls.records(db).decrypt(identity, envelope)
+
+
+class _RecordCipher:
+    def __init__(self, cipher):
+        self.cipher = cipher
+
+    def encrypt(self, identity, text):
+        nonce = os.urandom(12)
+        ciphertext = self.cipher.encrypt(nonce, text.encode(), ('engineering-v1:' + identity).encode())
+        return json.dumps({'encryption_version': 1, 'algorithm': 'AES-256-GCM', 'nonce': base64.b64encode(nonce).decode(), 'ciphertext': base64.b64encode(ciphertext).decode()}, separators=(',', ':'))
+
+    def decrypt(self, identity, envelope):
         value = json.loads(envelope)
         if value.get('encryption_version') != 1 or value.get('algorithm') != 'AES-256-GCM':
             raise ValueError('Unsupported engineering encryption metadata')
-        return AESGCM(cls.key(db)).decrypt(base64.b64decode(value['nonce'], validate=True), base64.b64decode(value['ciphertext'], validate=True), ('engineering-v1:' + identity).encode()).decode()
+        return self.cipher.decrypt(base64.b64decode(value['nonce'], validate=True), base64.b64decode(value['ciphertext'], validate=True), ('engineering-v1:' + identity).encode()).decode()

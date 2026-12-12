@@ -1,0 +1,31 @@
+JUnit version 4.13.2
+.E.E.E.E...........................................................................................
+Time: 0.999
+There were 4 failures:
+1) nativeSourceReaderPersistsRangeAndIssuedRecipesWithoutRefreshingSource(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest)
+java.lang.AssertionError: expected:<GitHubSavedPageRange(start=8388608, end=8395226, total=8403692, unit=UTF16_WITH_RANGE_SEPARATORS)> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest.nativeSourceReaderPersistsRangeAndIssuedRecipesWithoutRefreshingSource(GitHubSavedPageResizeTest.kt:124)
+2) gapsDuplicatePrefixesAndForeignSourceScopeOrCursorCannotDischargeOriginalRange(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest.gapsDuplicatePrefixesAndForeignSourceScopeOrCursorCannotDischargeOriginalRange(GitHubSavedPageResizeTest.kt:82)
+3) captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest.captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts(GitHubSavedPageResizeTest.kt:42)
+4) smallerRecoveryPreservesAuthorityUnknownBodyAndExistingAttemptBudgets(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest)
+java.lang.AssertionError: expected:<636ed468-0b4b-4d13-890f-6f9ae885fbd1:97:1536> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest.smallerRecoveryPreservesAuthorityUnknownBodyAndExistingAttemptBudgets(GitHubSavedPageResizeTest.kt:94)
+
+FAILURES!!!
+Tests run: 95,  Failures: 4

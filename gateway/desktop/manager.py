@@ -1,6 +1,7 @@
 """Per-user supervisor and transactional same-schema updates; never terminates active work."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import hashlib
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -20,13 +21,113 @@ import uuid
 import zipfile
 
 import requests
-from desktop.configuration import atomic_json, authority, control_host, environment, load
+from desktop.configuration import (atomic_json, authority, control_host, environment, load,
+                                   settings_write_lock, validate)
 from desktop import releases, windows_job
 from desktop.control_store import ControlError
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 from v14.journal import backup_database
 
 RESTART = 75
+MAX_SETTINGS_BACKUP_BYTES = 2 * 1024 * 1024
+
+
+def _settings_backup(root):
+    """Read one validated, ordinary settings file without following a link."""
+    path = Path(root) / 'settings.json'
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Gateway settings are not a regular file')
+    size = path.stat().st_size
+    if not 1 <= size <= MAX_SETTINGS_BACKUP_BYTES:
+        raise ValueError('Gateway settings exceed the backup bound')
+    raw = path.read_bytes()
+    if len(raw) != size:
+        raise OSError('Gateway settings changed while the update backup was read')
+    validate(json.loads(raw.decode('utf-8')))
+    return raw, {'path': 'settings.json', 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+
+
+def _complete_update_backup(path):
+    """Verify a legacy database-only or current database-and-settings snapshot."""
+    try:
+        if not path.is_dir() or path.is_symlink():
+            return False
+        marker = path / 'backup-complete.json'
+        if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 65536:
+            return False
+        value = json.loads(marker.read_text(encoding='utf-8'))
+        current = isinstance(value, dict) and set(value) == {'version', 'databases', 'configuration'}
+        if not isinstance(value, dict) or set(value) not in ({'version', 'databases'}, {'version', 'databases', 'configuration'}):
+            return False
+        releases.version(value['version'])
+        names = value['databases']
+        if (not isinstance(names, list) or any(not isinstance(name, str) or not name.endswith('.sqlite3')
+                or '/' in name or '\\' in name or ':' in name for name in names) or len(set(names)) != len(names)):
+            return False
+        expected = set(names) | {'backup-complete.json'}
+        if current:
+            configuration = value['configuration']
+            if (not isinstance(configuration, dict) or set(configuration) != {'path', 'bytes', 'sha256'}
+                    or configuration['path'] != 'settings.json'
+                    or type(configuration['bytes']) is not int
+                    or not 1 <= configuration['bytes'] <= MAX_SETTINGS_BACKUP_BYTES
+                    or not isinstance(configuration['sha256'], str)
+                    or not re.fullmatch(r'[a-f0-9]{64}', configuration['sha256'])):
+                return False
+            settings = path / 'settings.json'
+            if settings.is_symlink() or not settings.is_file() or settings.stat().st_size != configuration['bytes']:
+                return False
+            raw = settings.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != configuration['sha256']:
+                return False
+            validate(json.loads(raw.decode('utf-8')))
+            expected.add('settings.json')
+        elif not names:
+            # Old snapshots had no configuration record. An empty legacy marker
+            # was never a usable recovery point and stays invalid.
+            return False
+        files = list(path.iterdir())
+        return ({file.name for file in files} == expected
+                and all(file.is_file() and not file.is_symlink() for file in files))
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return False
+
+
+def retained_work_request(supervisor, action, payload):
+    """Use only the independent local supervisor credential, never an old owner."""
+    if not isinstance(payload, dict):
+        raise ValueError('Choose an original retained job.')
+    path, params, body = '/gateway/admin/retained-work', None, None
+    if action == 'list-retained-work':
+        if set(payload) - {'cursor'} or payload.get('cursor') is not None and (not isinstance(payload['cursor'], str) or len(payload['cursor']) > 4096):
+            raise ValueError('Refresh the retained job list before continuing.')
+        params = {'cursor': payload['cursor']} if payload.get('cursor') else None
+    else:
+        fields = {'job_id'} | ({'command_id', 'target'} if action == 'cancel-retained-work' else {'command_id'} if action == 'read-retained-work-cancel' else set())
+        job_id = payload.get('job_id')
+        if set(payload) != fields or not isinstance(job_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', job_id):
+            raise ValueError('Choose an original retained job.')
+        path += '/' + job_id
+        if action in {'cancel-retained-work', 'read-retained-work-cancel'}:
+            command = payload['command_id']
+            if not isinstance(command, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', command):
+                raise ValueError('Choose the original cancellation command.')
+            path += '/cancel'
+            if action == 'cancel-retained-work':
+                target = payload['target']
+                if not isinstance(target, dict) or set(target) != {'gateway_id', 'principal_id', 'job_kind', 'revision', 'generation'}:
+                    raise ValueError('Read the exact retained job before stopping it.')
+                body = dict(target, command_id=command)
+            else:
+                path += '/' + command
+    url = 'http://' + authority(control_host(supervisor.cfg), supervisor.cfg['port']) + path
+    kwargs = dict(headers={'X-Gateway-Management': supervisor.token}, timeout=(2, 8), allow_redirects=False)
+    if body is not None:
+        response = supervisor.http.post(url, json=body, **kwargs)
+    else:
+        response = supervisor.http.get(url, params=params, **kwargs)
+    response.raise_for_status()
+    return response.json()
 
 
 class UpdateCycle:
@@ -411,14 +512,64 @@ class Supervisor:
                 self.child.wait(timeout=15)
 
     def backup(self):
-        destination = self.root / 'data' / 'backups' / ('before-update-' + uuid.uuid4().hex)
-        for path in (self.root / 'data').glob('*.sqlite3'):
-            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-                backup_database(db, destination / path.name)
-        # Keep the latest three complete backup sets; failed backup aborts activation.
-        backups = sorted(destination.parent.glob('before-update-*'), key=lambda p: p.stat().st_mtime, reverse=True)
+        databases = sorted((self.root / 'data').glob('*.sqlite3'))
+        with settings_write_lock(self.root):
+            settings, configuration = _settings_backup(self.root)
+        root = self.root / 'data' / 'backups'
+        root.mkdir(parents=True, exist_ok=True)
+        destination = root / ('before-update-' + uuid.uuid4().hex)
+        # An interrupted snapshot must never occupy a completed retention slot.
+        with tempfile.TemporaryDirectory(prefix='.before-update-', dir=root) as temporary:
+            staging = Path(temporary)
+            for path in databases:
+                with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+                    backup_database(db, staging / path.name)
+            settings_path = staging / 'settings.json'
+            with settings_path.open('xb') as stream:
+                stream.write(settings)
+                stream.flush()
+                os.fsync(stream.fileno())
+            atomic_json(staging / 'backup-complete.json', {
+                'version': read_pointer(self.root)['version'],
+                'databases': [path.name for path in databases],
+                'configuration': configuration,
+            })
+            os.replace(staging, destination)
+
+        backups = sorted((path for path in root.glob('before-update-*') if _complete_update_backup(path)),
+                         key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True)
         for old in backups[3:]:
             shutil.rmtree(old)
+
+    def restore_update_configuration(self, version):
+        """Restore the newest verified settings snapshot for a failed update."""
+        releases.version(version)
+        root = self.root / 'data' / 'backups'
+        candidates = []
+        for path in root.glob('before-update-*'):
+            if not _complete_update_backup(path):
+                continue
+            marker = json.loads((path / 'backup-complete.json').read_text(encoding='utf-8'))
+            if marker['version'] == version and 'configuration' in marker:
+                candidates.append(path)
+        if not candidates:
+            return False
+        selected = max(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name))
+        raw = (selected / 'settings.json').read_bytes()
+        record = json.loads((selected / 'backup-complete.json').read_text(encoding='utf-8'))['configuration']
+        if len(raw) != record['bytes'] or hashlib.sha256(raw).hexdigest() != record['sha256']:
+            raise ValueError('Gateway settings backup changed before restore')
+        value = validate(json.loads(raw.decode('utf-8')))
+        with settings_write_lock(self.root):
+            atomic_json(self.root / 'settings.json', value, retry_windows_sharing=True)
+        return True
+
+    def restore_update_configuration_safely(self, version):
+        try:
+            return self.restore_update_configuration(version)
+        except (OSError, UnicodeError, ValueError, TypeError):
+            self.log.warning('Could not restore the pre-update Gateway settings snapshot')
+            return False
 
     def stage(self, candidate, *, cancelled=None):
         destination = release_path(self.root, candidate['version'])
@@ -467,6 +618,7 @@ class Supervisor:
         pointer = read_pointer(self.root)
         if pointer.get('pending') and pointer.get('attempted'):
             # Power loss or supervisor crash during trial: return to the last good release.
+            self.restore_update_configuration_safely(pointer['previous'])
             pointer = {'version': pointer['previous'], 'failedVersion': pointer['version']}
             atomic_json(self.root / 'current.json', pointer)
             return RESTART
@@ -478,6 +630,7 @@ class Supervisor:
         except Exception:
             self.discard_failed_start()
             if pointer.get('pending') and pointer.get('previous'):
+                self.restore_update_configuration_safely(pointer['previous'])
                 atomic_json(self.root / 'current.json', {'version': pointer['previous'], 'failedVersion': pointer['version']})
                 self.publish(state='rollback', updateState='startup-failed', failedVersion=pointer['version'])
                 self.log.exception('Update startup failed; rolling back')
@@ -665,14 +818,9 @@ class Supervisor:
                     response.raise_for_status()
                     self.respond({'id': ident, 'accepted': True, 'result': response.json()})
                     ident = None
-                elif action == 'read-retained-work':
-                    job_id = self._request_payload.get('job_id')
-                    if set(self._request_payload) != {'job_id'} or not isinstance(job_id, str) or not re.fullmatch(r'(?:eng_|cp_)[a-f0-9]{32}', job_id):
-                        raise ValueError('Choose an original retained engineering or Copilot job.')
-                    url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/retained-work/' + job_id
-                    response = self.http.get(url, headers={'X-Gateway-Management': self.token}, timeout=(2, 8), allow_redirects=False)
-                    response.raise_for_status()
-                    self.respond({'id': ident, 'accepted': True, 'result': response.json()})
+                elif action in {'read-retained-work', 'list-retained-work', 'cancel-retained-work', 'read-retained-work-cancel'}:
+                    result = retained_work_request(self, action, self._request_payload)
+                    self.respond({'id': ident, 'accepted': True, 'result': result})
                     ident = None
                 elif action in {'read-admission', 'change-admission'}:
                     # Keep the compatibility account panel, but the local owner

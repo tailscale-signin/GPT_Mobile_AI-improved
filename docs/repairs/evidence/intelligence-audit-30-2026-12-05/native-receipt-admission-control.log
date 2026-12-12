@@ -1,0 +1,426 @@
+test_both_shifts_of_one_group_cannot_hide_an_omitted_second_target_group (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_both_shifts_of_one_group_cannot_hide_an_omitted_second_target_group) ... ok
+test_context_probe_cannot_drop_relabel_or_forge_either_attempt (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_context_probe_cannot_drop_relabel_or_forge_either_attempt) ... ok
+test_context_probe_enforces_original_crop_and_fixed_bounded_expansion (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_context_probe_enforces_original_crop_and_fixed_bounded_expansion) ... ok
+test_context_retry_preserves_initial_rejection_and_strict_final_alignment (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_context_retry_preserves_initial_rejection_and_strict_final_alignment) ... ok
+test_exact_complete_acoustic_output_is_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_exact_complete_acoustic_output_is_accepted) ... ok
+test_externally_pinned_transcript_and_pcm_domain_reject_self_consistent_observed_forgeries (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_externally_pinned_transcript_and_pcm_domain_reject_self_consistent_observed_forgeries) ... ok
+test_generated_manifest_uses_exact_capture_contract_without_native_execution (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_generated_manifest_uses_exact_capture_contract_without_native_execution) ... ok
+test_missing_duplicate_changed_or_rejected_record_cannot_qualify (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_missing_duplicate_changed_or_rejected_record_cannot_qualify) ... ok
+test_missing_partial_or_relabelled_projection_cannot_qualify (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_missing_partial_or_relabelled_projection_cannot_qualify) ... ok
+test_only_acoustic_rejections_can_reference_an_aligned_sealed_source (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_only_acoustic_rejections_can_reference_an_aligned_sealed_source) ... ok
+test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) ...
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=1) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=3) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=4) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=5) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=6) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=7) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=8) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=9) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=10) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=11) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=12) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=13) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=14) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=15) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=16) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=17) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=18) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=19) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=20) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=21) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=22) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=23) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=24) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=25) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=26) ... FAIL
+  test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=27) ... FAIL
+test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) ...
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=0) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=1) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=2) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=3) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=4) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=5) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=6) ... FAIL
+  test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=7) ... FAIL
+test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) ...
+  test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=9, characters=44, frames=40000) ... FAIL
+  test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=4, characters=136, frames=40000) ... FAIL
+  test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=4, characters=71, frames=40000) ... FAIL
+test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) ... FAIL
+test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution) ...
+  test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution) (case=2) ... FAIL
+test_self_consistent_retry_cannot_add_more_than_half_a_second_at_an_edge (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_self_consistent_retry_cannot_add_more_than_half_a_second_at_an_edge) ... ok
+test_separate_once_only_sealed_alignment_covers_failed_crops_without_relabelling_them (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_separate_once_only_sealed_alignment_covers_failed_crops_without_relabelling_them) ... ok
+test_successful_initial_attempt_cannot_invent_a_retry (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_successful_initial_attempt_cannot_invent_a_retry) ... ok
+test_trusted_publisher_origin_preserves_original_cropped_positives_without_fallback (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_trusted_publisher_origin_preserves_original_cropped_positives_without_fallback) ... ok
+test_whole_utterance_only_or_unbound_rolling_results_cannot_qualify (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_whole_utterance_only_or_unbound_rolling_results_cannot_qualify) ... ok
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=4)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=5)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=6)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=7)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=8)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=9)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=10)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=11)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=12)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=13)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=14)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=15)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=16)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=17)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=18)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=19)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=20)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=21)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=22)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=23)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=24)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=25)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=26)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words) (case=27)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 318, in test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=4)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=5)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=6)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted) (case=7)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 375, in test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=9, characters=44, frames=40000)
+----------------------------------------------------------------------
+RuntimeError: Native context probe changed or omitted its original crop
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 352, in test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources
+    with self.assertRaisesRegex(RuntimeError, "admission limits|bounded PCM domain"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "admission limits|bounded PCM domain" does not match "Native context probe changed or omitted its original crop"
+
+======================================================================
+FAIL: test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=4, characters=136, frames=40000)
+----------------------------------------------------------------------
+RuntimeError: Native context probe changed or omitted its original crop
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 352, in test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources
+    with self.assertRaisesRegex(RuntimeError, "admission limits|bounded PCM domain"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "admission limits|bounded PCM domain" does not match "Native context probe changed or omitted its original crop"
+
+======================================================================
+FAIL: test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources) (words=4, characters=71, frames=40000)
+----------------------------------------------------------------------
+RuntimeError: Native context probe changed or omitted its original crop
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 352, in test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources
+    with self.assertRaisesRegex(RuntimeError, "admission limits|bounded PCM domain"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "admission limits|bounded PCM domain" does not match "Native context probe changed or omitted its original crop"
+
+======================================================================
+FAIL: test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 357, in test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources
+    with self.assertRaisesRegex(RuntimeError, "admission limits"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution (receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution) (case=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/aee3c02edf62/repo/scripts/tests/test_pocket_alignment_runner.py", line 280, in test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.036s
+
+FAILED (failures=39)

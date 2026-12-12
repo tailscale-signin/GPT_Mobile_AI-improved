@@ -181,8 +181,13 @@ class GitHubApprovalRecoveryTest {
         val uncertainAcceptance = GitHubRunAcceptance.capture(uncertain, "run", 7, 1, 2)
         assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), uncertainAcceptance["verification"])
         assertEquals(JsonPrimitive("PARTIAL"), uncertainAcceptance["task_state"])
-        assertEquals(JsonPrimitive("RECONCILE_REMOTE_OUTCOME"), uncertainAcceptance["stop_code"])
+        assertEquals(JsonPrimitive("RECONCILIATION_REQUIRED"), uncertainAcceptance["stop_code"])
         assertEquals(JsonPrimitive("WAITING_FOR_APPROVAL"), uncertainAcceptance["approval_state"])
+        val restored = requireNotNull(GitHubRunAcceptance.assess(uncertainAcceptance, "run", 7, 1, 2, ""))
+        assertEquals("UNKNOWN_OUTCOME", restored.verification)
+        assertEquals("PARTIAL", restored.taskState)
+        assertEquals("RECONCILIATION_REQUIRED", restored.stopCode)
+        assertEquals("WAITING_FOR_APPROVAL", restored.approvalState)
     }
 
     @Test fun outcomeCategoriesKeepRemoteReadsMutationCacheAndLocalSuppressionSeparate() {

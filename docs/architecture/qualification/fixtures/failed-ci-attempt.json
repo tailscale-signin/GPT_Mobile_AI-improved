@@ -1,0 +1,11 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "7066282d08a255ddc0b66603ced2719da43ac51c",
+  "run_id": 48704236312,
+  "attempt": 1,
+  "job_id": 149711222182,
+  "step_number": 4,
+  "step_name": "Install pinned speech runtime and audio encoder",
+  "category": "dependency",
+  "evidence_line": "E: Unable to locate package ffmpeg"
+}

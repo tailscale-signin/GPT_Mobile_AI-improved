@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence
+import dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint
 import dev.chungjungsoo.gptmobile.data.dto.anthropic.response.MessageResponseChunk
 import dev.chungjungsoo.gptmobile.data.dto.anthropic.response.MessageStopResponseChunk
 import dev.chungjungsoo.gptmobile.data.dto.google.response.GenerateContentResponse
@@ -24,6 +26,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderEventAssemblerTest {
+    @Test
+    fun providerParserRetainsMixedArgumentTypesAndBindsAdvertisedSchema() {
+        val schema = buildJsonObject { put("type", "object") }
+        val arguments = """{"names":["github_ci"],"page":"1","per_page":100,"flag":false,"optional":null,"body":{"nested":true}}"""
+        val parsed = kotlinx.serialization.json.Json.parseToJsonElement(arguments)
+        val call = toolCall("typed-call", "github_ci", arguments, schema = schema).single() as ProviderEvent.ToolCall
+        val wire = requireNotNull(call.wireEvidence)
+        assertEquals(parsed, call.arguments)
+        assertEquals(parsed, call.originalInvocation?.arguments)
+        assertEquals("github_ci", call.originalInvocation?.name)
+        assertEquals("NATIVE_JSON", wire.format)
+        assertEquals(ToolContractFingerprint.schema(schema), wire.schemaHash)
+        assertTrue(wire.matches(call))
+        assertFalse(wire.matches(call.copy(callId = "other-call")))
+        assertFalse(wire.copy(schemaHash = null).matches(call))
+    }
+
+    @Test fun malformedToolFrameAfterPublishedTextKeepsThePartialAnswerAndDeniesReplay() {
+        val failure = toolCall("call", "read", "{", reportedModelId = null, schema = null).single() as ProviderEvent.Failed
+        val details = requireNotNull(chatStreamFailureDetails(failure.failureDetails, false, failure.errorCode, true, "stop"))
+        assertEquals(JsonPrimitive("MALFORMED_JSON"), details["tool_protocol_frame_kind"])
+        assertEquals(JsonPrimitive("AFTER_VISIBLE_OUTPUT"), details["failure_boundary"])
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), details["stream_answer_state"])
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+    }
+
+    @Test fun codeLessStreamErrorAfterVisibleTextKeepsItsOriginAndPublishedState() {
+        val source = buildJsonObject { put("provider_error_origin", "OPENAI_COMPAT_STREAM_ERROR_VALUE") }
+        val details = requireNotNull(chatStreamFailureDetails(source, true, null, true, null))
+        assertEquals(source["provider_error_origin"], details["provider_error_origin"])
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), details["stream_answer_state"])
+        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+        val before = requireNotNull(chatStreamFailureDetails(source, true, null, false, null))
+        assertEquals(JsonPrimitive("NO_TEXT_EMITTED"), before["stream_answer_state"])
+        assertEquals(source, chatStreamFailureDetails(source, false, null, true, "stop"))
+    }
+
     @Test fun toolCallObservationUsesOnlyItsOwnResponseModel() {
         val first = toolCall("first", "repository_workspace", "{}", "served-model").single() as ProviderEvent.ToolCall
         val second = toolCall("second", "repository_workspace", "{}").single() as ProviderEvent.ToolCall
@@ -38,6 +78,17 @@ class ProviderEventAssemblerTest {
         stream.accept(created)
         assertEquals("served-id", (stream.accept(delta).single() as ProviderEvent.TextDelta).lineage.reportedModelId)
         org.junit.Assert.assertNull((OpenAIResponsesEventAssembler().accept(delta).single() as ProviderEvent.TextDelta).lineage.reportedModelId)
+    }
+
+    @Test fun completedResponsesRetainExplicitTerminalTypeEvenWithoutUsage() {
+        val completed = NetworkClient.openAIJson.decodeFromString<ResponsesStreamEvent>(
+            """{"type":"response.completed","response":{"id":"response","status":"completed"}}"""
+        )
+        val events = OpenAIResponsesEventAssembler().accept(completed)
+        val usage = events.filterIsInstance<ProviderEvent.Usage>().single()
+        assertEquals("response.completed", usage.finishReason)
+        assertEquals(null, usage.outputTokens)
+        assertEquals(ProviderEvent.Completed, events.last())
     }
 
     @Test fun incompleteResponsesKeepTheirObservedCauseAfterVisibleText() {
@@ -267,10 +318,13 @@ class ProviderEventAssemblerTest {
 
         assertEquals(
             listOf(
-                ProviderEvent.ToolCall(
-                    callId = "call_exact_1",
-                    name = "weather",
-                    arguments = buildJsonObject { put("city", "Tokyo") }
+                ProviderWireEvidence.capture(
+                    ProviderEvent.ToolCall(
+                        callId = "call_exact_1",
+                        name = "weather",
+                        arguments = buildJsonObject { put("city", "Tokyo") }
+                    ),
+                    null
                 )
             ),
             events
@@ -298,10 +352,13 @@ class ProviderEventAssemblerTest {
         assertEquals(
             listOf(
                 ProviderEvent.Usage(finishReason = "tool_calls"),
-                ProviderEvent.ToolCall(
-                    callId = "call_exact_2",
-                    name = "search",
-                    arguments = buildJsonObject { put("query", "agents") }
+                ProviderWireEvidence.capture(
+                    ProviderEvent.ToolCall(
+                        callId = "call_exact_2",
+                        name = "search",
+                        arguments = buildJsonObject { put("query", "agents") }
+                    ),
+                    null
                 )
             ),
             events
@@ -322,10 +379,13 @@ class ProviderEventAssemblerTest {
 
         assertEquals(
             listOf(
-                ProviderEvent.ToolCall(
-                    callId = "call_exact_3",
-                    name = "lookup",
-                    arguments = buildJsonObject { put("id", 7) }
+                ProviderWireEvidence.capture(
+                    ProviderEvent.ToolCall(
+                        callId = "call_exact_3",
+                        name = "lookup",
+                        arguments = buildJsonObject { put("id", 7) }
+                    ),
+                    null
                 )
             ),
             events
@@ -339,10 +399,13 @@ class ProviderEventAssemblerTest {
 
         assertEquals(
             listOf(
-                ProviderEvent.ToolCall(
-                    callId = "call_exact_4",
-                    name = "read_url",
-                    arguments = buildJsonObject { put("url", "https://example.com") }
+                ProviderWireEvidence.capture(
+                    ProviderEvent.ToolCall(
+                        callId = "call_exact_4",
+                        name = "read_url",
+                        arguments = buildJsonObject { put("url", "https://example.com") }
+                    ),
+                    null
                 )
             ),
             GeminiEventMapper.accept(response)

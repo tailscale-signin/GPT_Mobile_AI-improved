@@ -19,6 +19,9 @@ import test_gateway_repository_lifecycle as fixtures
 class RepositoryLifecycleHTTPTests(unittest.TestCase):
     def setUp(self):
         fixtures.RepositoryLifecycleTests.setUp(self)
+        # Production bootstrap creates the initialized journal before exposing
+        # read-only routes; this fresh fixture must establish that same state.
+        self.store.tx(lambda db: None)
         self.service.authorized = lambda job: job['principal'] in {'tailnet:owner', 'tailnet:other'}
         self.service.readiness = lambda: {'ready': True, 'graph_ready': False, 'checks': {}}
         self.service.copilot = SimpleNamespace(enabled=lambda: False)
@@ -46,6 +49,7 @@ class RepositoryLifecycleHTTPTests(unittest.TestCase):
         self.assertEqual(200, response.status_code, response.text)
         value = response.json()
         self.assertTrue(value['features']['repository_lifecycle_v1'])
+        self.assertEqual([], value['code_graph']['public_file_providers'])
         self.assertFalse(value['copilot_tasks']['enabled'])
         self.assertEqual(['clone_repository', 'import_repository'], value['repository_operations']['operations'])
         self.assertEqual(['history'], value['repository_operations']['copy_modes'])

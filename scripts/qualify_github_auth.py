@@ -11,7 +11,7 @@ import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from release_evidence import certificate_sha, file_digest
+from release_evidence import certificate_sha, file_digest, verify_apk_signer
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
@@ -85,10 +85,7 @@ def main():
     try:
         manifest = subprocess.check_output([args.apkanalyzer, "manifest", "print", str(args.apk)], text=True, timeout=60)
         activity = check_manifest(manifest, args.application_id, args.host)
-        signed = subprocess.check_output([args.apksigner, "verify", "--print-certs", str(args.apk)], text=True, timeout=120)
-        certificates = re.findall(r"Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9:]+)", signed)
-        if len(certificates) != 1 or certificate_sha(certificates[0]) != fingerprint:
-            raise ValueError("The packaged APK has a different signing identity")
+        verify_apk_signer(args.apksigner, args.apk, fingerprint)
         opener = urllib.request.build_opener(NoRedirect)
         with opener.open("https://" + args.host + "/.well-known/assetlinks.json", timeout=20) as response:
             content = response.read(1024 * 1024 + 1)

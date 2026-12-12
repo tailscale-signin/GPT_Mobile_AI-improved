@@ -1,0 +1,32 @@
+{
+  "tool_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+  "command": [
+    "java",
+    "-Xmx384m",
+    "-jar",
+    "/workspace/scratch/32f60f84fa84/pr1349-ktlint",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMetric.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt"
+  ],
+  "exit_code": 0,
+  "source_files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+      "sha256": "4d33f94ea56c46cc1e5fba3835632d4e125cb527fa30ec8a15718524619be8ce"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMetric.kt",
+      "sha256": "5c4f8cb2839f803480b0d4c053ade60c01db764b5cb417e627c679bedd7536de"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+      "sha256": "955fa1488b5aff01716868dd7ef52613670e64a9e812ac8a30652eb566331744"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt",
+      "sha256": "68cacdee81e8073d29ea6cff753b82ca6b9aba204496a4e1ea18b6049a4b7a38"
+    }
+  ]
+}

@@ -1,0 +1,783 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "af47042702433fd7b667d7f4b6f42976a8227fd4",
+  "intent": "Repair continued translation capture failure and Pocket caption timing reported after the preceding fixes, using actual capture routing and audio/timing evidence on the latest PR branch.",
+  "status": "IMPLEMENTED_LOCALLY_VALIDATED_PENDING_PUBLICATION_CHECKS",
+  "reported_evidence": {
+    "screenshot": "English/French translation screen shows Android speech service request or connection limit and a 46-second retry countdown before capture.",
+    "screenshot_build": "UNKNOWN; image contains no version or source identity",
+    "captions": "User reports caption timing remains broken on all Pocket streaming paths. No caption playback video or timing export accompanies this report.",
+    "installed_issue_build": "Issues #2857/#2858 report 059ba19df004d6463df16cdf30fbd5a649bc4293, a merge including the preceding 78c717167 voice repair. This is distinct from screenshot build identity."
+  },
+  "constraints": [
+    "Preserve concurrent branch commits and the first-run setup, prior translation and caption fixes.",
+    "Do not present Android service cooldown changes as a repaired local translation path.",
+    "Validate actual supported multilingual decoding and evidence, without claiming bilingual Moonshine support.",
+    "Inspect raw SDK/native timing, output-clock and UI wiring; synthetic mapped cues alone do not qualify physical caption synchronization.",
+    "Publish only tested changes using expected-head non-force updates and report remaining device limitations accurately."
+  ],
+  "reconciled_head": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "concurrent_changes": "Preserved serialized replay/schema admission changes through10a7d789 and subsequent08a32dd9 microphone retirement, shared handoff budget and replay admission work. Resolved the local automatic-pair/recognizer conflict by retaining both language validation and retirement ownership guards.",
+  "validation": {
+    "nativeAutomatic": {
+      "manifestSha256": "ed23c10b08a857b76e819e06f1137bf0612d5125206ce01fda38786247f7a542",
+      "manifest": {
+        "scope": "ACTUAL_PRODUCTION_CPP_JNI_CPU_AUTOMATIC_EN_FR_HOST_REGRESSION",
+        "head": "10a7d789423525627fc798229a9a4c85fff5c10b",
+        "source_sha256": {
+          "local-kokoro-runtime/src/main/cpp/CMakeLists.txt": "7721da301141efabbc42164602bc4fc12ea924128a979e10a841b1bea3e9098c",
+          "local-kokoro-runtime/src/main/cpp/__pycache__/prepare_asr_qnn_headers.cpython-312.pyc": "aa1973d5d8c63302a7718e338edca08e4cce107c8c46e16f5887cb01899b9542",
+          "local-kokoro-runtime/src/main/cpp/__pycache__/prepare_streaming_asr_dependencies.cpython-312.pyc": "436c5a24ceb0040a52e6a1019bd14be6db362ca26613bd6e66d69ef067add14f",
+          "local-kokoro-runtime/src/main/cpp/kokoro_cancellation.h": "44b650816723cd4867cb9029ebc8a9c25dd878614c734ed9d79178b2edf8e100",
+          "local-kokoro-runtime/src/main/cpp/kokoro_cancellation_test.cpp": "3ac4c74172c5160a0c7224dc32d25f9e45acf6667aa087f92d3d2f6d2fde6701",
+          "local-kokoro-runtime/src/main/cpp/kokoro_context_cache.h": "bbbf0831b785aa296993cda52fe1eb00006824a1b980946d2d32566f25eb9c9b",
+          "local-kokoro-runtime/src/main/cpp/kokoro_context_cache_test.cpp": "29f3e96431cc2efbac77576f3dad817d813c4f393127fdd7ca4fdb9067ddb9dd",
+          "local-kokoro-runtime/src/main/cpp/kokoro_context_export.h": "e7ec3cc9a3d6200e4eb4e02ae5f5f09139e4c8af27da058816f6337040ef0115",
+          "local-kokoro-runtime/src/main/cpp/kokoro_digest.h": "9e4d61247a972060f780cb63a566a55c9c99a58e442431715325baa34c1d8c43",
+          "local-kokoro-runtime/src/main/cpp/kokoro_execution_provider.h": "7886d73f84fc5f85869895b4e7cf7c047707630c086d08ec5283366cfca92030",
+          "local-kokoro-runtime/src/main/cpp/kokoro_gpu_discovery.h": "b1507081fb7578f90a4bbb4e51724162fa6359145f848af5adcee415b53851d3",
+          "local-kokoro-runtime/src/main/cpp/kokoro_measurement.h": "04f77d08a9c855774a6bfde5ea41d42df0f89bdf446b55c36d075e7539348116",
+          "local-kokoro-runtime/src/main/cpp/kokoro_measurement_test.cpp": "c095fc780c18f646866cdaf99702d2d311a6051859818edca1a69bf895834088",
+          "local-kokoro-runtime/src/main/cpp/kokoro_output_validation.h": "522172dd1c5a174ee8d882c52e990081bb325adcc15f38a43081d8c95b2e8771",
+          "local-kokoro-runtime/src/main/cpp/kokoro_partition.h": "256bf291509366f54c59d5a2fc78f896b7522337ec3fab7c91f83740eef9f94b",
+          "local-kokoro-runtime/src/main/cpp/kokoro_partition_test.cpp": "e911513f9583350a19776d5e3d36aa313593d38e6da8c1b2a27b3d91f9e81c8a",
+          "local-kokoro-runtime/src/main/cpp/kokoro_profile.h": "2a5d66bdfd496af79f389d8de611683681be48181bb3312fc912764e1820823f",
+          "local-kokoro-runtime/src/main/cpp/kokoro_progress.h": "70ae4485c440cee8185e7c49e3d04815282c075e2e8a3b568273aff3c689511f",
+          "local-kokoro-runtime/src/main/cpp/kokoro_progress_test.cpp": "63dbafb809983195200b9d4d658a037384dcc4250e043903dde654c413242393",
+          "local-kokoro-runtime/src/main/cpp/kokoro_pronunciation.cpp": "5e76b90e4eeaa2076c0f46df551b88e346e170dd4f8fafc07581be6dd12d53ee",
+          "local-kokoro-runtime/src/main/cpp/kokoro_pronunciation.h": "bf6e39d01a8d33652cc8ed9a882fab73db15cbd7d9b9bfd45ddbf7d35528a217",
+          "local-kokoro-runtime/src/main/cpp/kokoro_pronunciation_test.cpp": "4d29ce47862f175069c740bcfdbaa50d096c152bc25a91010418f6af9bfa1176",
+          "local-kokoro-runtime/src/main/cpp/kokoro_provider_profile_test.cpp": "208950c6e1b6a0aa90676ea3d30ef7fc9b64dbae412e1b71574e141bddc6cf58",
+          "local-kokoro-runtime/src/main/cpp/kokoro_qnn_adapter.cpp": "287da2c914e2c0d82864360578ae1fd0e3707cdf11faaf7f157c8f6fae3fb0c7",
+          "local-kokoro-runtime/src/main/cpp/kokoro_qnn_adapter_test.cpp": "ad4529a26e63fd3438e799941202c28166fe72f2c3fb82a48c08293281933d89",
+          "local-kokoro-runtime/src/main/cpp/kokoro_shape_cache.h": "2ea56fc1c71d6d3e0ba5aba388f8e4d29c53612d7e97aefc2abdba0799abeaa5",
+          "local-kokoro-runtime/src/main/cpp/prepare_asr_qnn_headers.py": "15ffb8f6b17fa8e767437afb18aa9ffcb6effc380443569b2c7412d977d1bae7",
+          "local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py": "b717befeafad7b0f0af535620fd4af3be62d000dcb88148bf1fe2cbe677ec0bb",
+          "local-kokoro-runtime/src/main/cpp/sherpa-streaming-asr.patch": "3674cbb71d73e66e5d8258a4eed0a18821262aa0a5438f5b11ba6b86465af8c0",
+          "local-kokoro-runtime/src/main/cpp/sherpa-timing.patch": "1a6d791349cfac30674b118799df41975b97c17c2d7ede7b7e3222fa62ea624c",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr.cmake": "706c4497c7bae5644ca46cb55a16a99e1a27adfb447e6f40eb7dd232d89f3da8",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr.cpp": "3a06016c7930fd1e9be5e99e2e08dc52b5bd24d9442cd87e64bc77d6748c26cf",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_cancellation_fixture.cpp": "845f8457443e243175992d482d37370ccc343ae74d99e470da4b37d98868c0b9",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_context.h": "5b24be35df9fde3a5da44b7553cb6ae1e703b122e5a3e7663aeaa1307d3e804d",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_dependencies.json": "f5d6fadf161ea9d7917edecea85b5abffd602b10ff67c7b982a2dd4ce4e3505e",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_provider.h": "e3ac438cdd42c3ff7aa2ac525cbb7bdef374423e485d8030af262c974fa39e51",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_qnn_fixture.cpp": "b48208f737c23c577df1ec0c85e84a550b14fd836ffdaf2622858386084b9f70",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_qnn_fixture.h": "1b7f5d0858cfb242a273465663b54a6c18f8fcd587c188bb191b5e3c8019f472",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_qnn_retirement_test.cpp": "4ff8220676f7b804615ce553f68dc787accb2d143a7565a761ed0fce38639f26",
+          "local-kokoro-runtime/src/main/cpp/streaming_asr_retirement.h": "a242ce67ced9e356699ef9d1959d6aa041a39fb804a0ef1d14ef9671447eab94",
+          "local-kokoro-runtime/src/main/cpp/timed_kokoro.cpp": "477727943a5b85d992f9a465227a70c6f66ec7d6ab1239051a1f326f3b1ca13f",
+          "local-kokoro-runtime/src/main/java/dev/melo/kokoro/StreamingAsr.java": "3675ffeab3392109fd08f97f7ee496343a6a8c4d318f50efd0b9d92b0407d016",
+          "local-kokoro-runtime/src/test/java/dev/melo/kokoro/StreamingAsrAutomaticLanguagesIntegration.java": "e7f86b9e8cf33996277d47da42bf38afd3547fc1711788f4f68f0ede09fa6444",
+          "local-kokoro-runtime/src/test/java/dev/melo/kokoro/StreamingAsrNativeIntegration.java": "3196f8657090e35043c0f0d02661c77c440e6808643e6bb91e890832f8e1fa43",
+          "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py": "02d1aed86cde7a950ec592fe2936b86668ea6ba68ae8619fd1cc1b803ce8f255",
+          "local-kokoro-runtime/src/testHost/streaming_asr_fixtures.json": "606d1eba894c389b29057f010372ae58ad04f8a771b0ad5f73ba9c32488a0e7d",
+          "scripts/prepare_kokoro_native_host.py": "07ed807df6b7e88bb6d697182c6ab9a63567f5ceff454162e4941f5d0e266b7d"
+        },
+        "artifacts_sha256": {
+          "native-build/libtimed_kokoro.so": "11685438aa896edc1730274d6871d883769e7c73fd54edd8983a6ad202c388e3",
+          "native-inputs/ort/lib/libonnxruntime.so": "61a8998759a71ac0af7ab504e4f0b4e09766d9051c32d4b1e9b6e619a46313bd",
+          "native-inputs/inputs.json": "fec3331295fa1b3b30924315ed0c68d6146fc0054a4c6b4e33d606f777e70cd6",
+          "jdk-inputs.json": "035ff086cabca3fa4aa61049c732d352e6781d79086fdad71a3a4fecb086a78d",
+          "native-automatic-final.json": "150cb5c73d3912a70b07b667d0cbc2c8b029f1989cf3aaf303563e3c5ebdf301",
+          "native-automatic-final.log": "e015474f991c8e8fd1b7ce98d22a534f79ae923d66f3b63477f726903b019bb4",
+          "native-build-final.log": "e2101f40248b5ff231bb3913197142d88121564c9c04d343b7a2781a7665db7b"
+        },
+        "ports": [],
+        "compiler": "GNU C++14.2.0; OpenJDK21.0.13.1; CMake3.22.1",
+        "proof": "Same actual resident Nemotron CPU model, native auto prompt; EN -> FR -> EN -> FR; 640/32000-frame input chunks; pinned expected phrase prefixes, identical token text/emission timestamps, real frames, CPU encoder/decoder/joiner execution, reset/empty independence",
+        "not_qualified": [
+          "physical Android microphone",
+          "GPU",
+          "NPU",
+          "translation provider output",
+          "acoustic word alignment",
+          "native language ID"
+        ],
+        "full_native_aggregate_executed": false,
+        "production_native_abi_changed": false
+      },
+      "publicFixtureReceipt": {
+        "scope": "CPU_HOST_PRODUCTION_JNI_AUTOMATIC_LANGUAGES_ONLY",
+        "physicalDeviceQualified": false,
+        "runtime": "sherpa-38016c6-ort-1.31-qairt-2.52-asr-1",
+        "prompt": "auto",
+        "singleResidentModel": true,
+        "chunkInvariant": true,
+        "timingProvenance": "TOKEN_EMISSION_NOT_ACOUSTIC_WORD_BOUNDARIES",
+        "detectedLanguageEvidenceAvailable": false,
+        "streams": [
+          {
+            "text": "The tribal chief then called for the boy and presented him with fifty pieces of gold",
+            "tokens": [
+              " The",
+              " t",
+              "ri",
+              "ba",
+              "l",
+              " ",
+              "chi",
+              "e",
+              "f",
+              " the",
+              "n",
+              " call",
+              "ed",
+              " for",
+              " the",
+              " bo",
+              "y",
+              " and",
+              " pre",
+              "s",
+              "ent",
+              "ed",
+              " ",
+              "h",
+              "im",
+              " with",
+              " ",
+              "fi",
+              "f",
+              "ty",
+              " pie",
+              "ce",
+              "s",
+              " of",
+              " ",
+              "g",
+              "ol",
+              "d"
+            ],
+            "tokenEmissionSeconds": [
+              1.12,
+              1.68,
+              1.68,
+              1.8399999,
+              2.0,
+              2.32,
+              2.32,
+              2.32,
+              2.48,
+              2.6399999,
+              2.6399999,
+              2.8,
+              2.96,
+              3.04,
+              3.12,
+              3.36,
+              3.4399998,
+              3.9199998,
+              4.16,
+              4.3199997,
+              4.3199997,
+              4.56,
+              4.72,
+              4.72,
+              4.72,
+              4.88,
+              5.2,
+              5.2,
+              5.2799997,
+              5.2799997,
+              5.6,
+              5.7599998,
+              5.7599998,
+              6.0,
+              6.3999996,
+              6.3999996,
+              6.3999996,
+              6.56
+            ],
+            "segmentStartSeconds": 0.0,
+            "acceptedRealFrames": 114432,
+            "audioSeconds": 7.152,
+            "partialUpdates": 10,
+            "execution": "requested=cpu;actual=cpu;executed=true;chunks=14;realAudioFrames=114432;sampledGpuKernels=[0, 0, 0];sampledCpuKernels=[0, 0, 0];componentRuns=[14, 39, 136];discovery=cpu;profile=not_requested",
+            "fixtureFile": "en.wav"
+          },
+          {
+            "text": "Ce site contient quatre tombeaux de la dynastie Achenide et sept des Saintide",
+            "tokens": [
+              " Ce",
+              " ",
+              "si",
+              "te",
+              " con",
+              "ti",
+              "ent",
+              " qua",
+              "tre",
+              " t",
+              "om",
+              "be",
+              "aux",
+              " de",
+              " ",
+              "la",
+              " ",
+              "dy",
+              "na",
+              "st",
+              "ie",
+              " A",
+              "che",
+              "ni",
+              "de",
+              " ",
+              "et",
+              " ",
+              "se",
+              "pt",
+              " des",
+              " ",
+              "S",
+              "a",
+              "in",
+              "t",
+              "ide"
+            ],
+            "tokenEmissionSeconds": [
+              1.12,
+              1.28,
+              1.28,
+              1.36,
+              1.52,
+              1.68,
+              1.76,
+              2.0,
+              2.1599998,
+              2.3999999,
+              2.3999999,
+              2.56,
+              2.56,
+              2.72,
+              2.8,
+              2.8,
+              2.96,
+              2.96,
+              3.1999998,
+              3.36,
+              3.36,
+              4.0,
+              4.16,
+              4.48,
+              4.72,
+              4.88,
+              4.88,
+              5.12,
+              5.12,
+              5.2799997,
+              5.6,
+              6.16,
+              6.16,
+              6.16,
+              6.3999996,
+              6.3999996,
+              6.72
+            ],
+            "segmentStartSeconds": 0.0,
+            "acceptedRealFrames": 114048,
+            "audioSeconds": 7.128,
+            "partialUpdates": 10,
+            "execution": "requested=cpu;actual=cpu;executed=true;chunks=14;realAudioFrames=114048;sampledGpuKernels=[0, 0, 0];sampledCpuKernels=[0, 0, 0];componentRuns=[14, 38, 135];discovery=cpu;profile=not_requested",
+            "fixtureFile": "fr-common-voice.wav"
+          }
+        ]
+      },
+      "verifiedInputManifestSha256": "fec3331295fa1b3b30924315ed0c68d6146fc0054a4c6b4e33d606f777e70cd6",
+      "inputRecords": [
+        {
+          "file": "sherpa-onnx-38016c6e0622e90bf417c35e8b47e0eb805af417.tar.gz",
+          "url": "https://codeload.github.com/k2-fsa/sherpa-onnx/tar.gz/38016c6e0622e90bf417c35e8b47e0eb805af417",
+          "bytes": 12292551,
+          "sha256": "39416f4bcb4e0535908bda03991c0a5580214617135057f653124b45eb783086",
+          "relative_target": "dependencies/sherpa-onnx-38016c6e0622e90bf417c35e8b47e0eb805af417.tar.gz"
+        },
+        {
+          "file": "flite-e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88.tar.gz",
+          "url": "https://codeload.github.com/festvox/flite/tar.gz/e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88",
+          "bytes": 20236683,
+          "sha256": "1eebf476797cea10b4706cfbb9db9ba34f7b8ccb1fe7e0069b0b7528e0b0be46",
+          "relative_target": "dependencies/flite-e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88.tar.gz"
+        },
+        {
+          "file": "utf8proc-v2.12.0.tar.gz",
+          "url": "https://codeload.github.com/JuliaStrings/utf8proc/tar.gz/refs/tags/v2.12.0",
+          "bytes": 207976,
+          "sha256": "f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111",
+          "relative_target": "dependencies/utf8proc-v2.12.0.tar.gz"
+        },
+        {
+          "name": "kaldi_native_fbank",
+          "file": "kaldi-native-fbank-1.23.1.tar.gz",
+          "url": "https://github.com/csukuangfj/kaldi-native-fbank/archive/refs/tags/v1.23.1.tar.gz",
+          "bytes": 855263,
+          "sha256": "c9722d55bf791d591baf6f79c8db8c66b7eeacf3bec59a4ac37864eacf2e8f37",
+          "relative_target": "dependencies/kaldi-native-fbank-1.23.1.tar.gz"
+        },
+        {
+          "name": "kaldi_native_io",
+          "file": "kaldi_native_io-1.23.2.tar.gz",
+          "url": "https://github.com/csukuangfj/kaldi_native_io/archive/refs/tags/v1.23.2.tar.gz",
+          "bytes": 153989,
+          "sha256": "8c0eadd3aa2d9cafe62e82c2e3075a57bc41cac7e83f9553671413f07b070426",
+          "relative_target": "dependencies/kaldi_native_io-1.23.2.tar.gz"
+        },
+        {
+          "name": "kissfft",
+          "file": "kissfft-febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.zip",
+          "url": "https://github.com/mborgerding/kissfft/archive/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.zip",
+          "bytes": 74252,
+          "sha256": "497103e664168ebe39580b757adbe616f6cf85a16572af581ca7bc42d0ab13fd",
+          "relative_target": "dependencies/kissfft-febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.zip"
+        },
+        {
+          "name": "openfst",
+          "file": "openfst-1.8.5-2026-07-09.tar.gz",
+          "url": "https://github.com/csukuangfj/openfst/archive/refs/tags/v1.8.5-2026-07-09.tar.gz",
+          "bytes": 1501685,
+          "sha256": "2ff712a32952fcb01d351121a6bc8ccf4fdc6b2aa06ce8df2b3095dedd518c0e",
+          "relative_target": "dependencies/openfst-1.8.5-2026-07-09.tar.gz"
+        },
+        {
+          "name": "kaldifst",
+          "file": "kaldifst-1.9.0.tar.gz",
+          "url": "https://github.com/k2-fsa/kaldifst/archive/refs/tags/v1.9.0.tar.gz",
+          "bytes": 181053,
+          "sha256": "225d8377d1d262e3aedab23558fead106b4cbc83462fb29f1c5e7d9e3b0c14dd",
+          "relative_target": "dependencies/kaldifst-1.9.0.tar.gz"
+        },
+        {
+          "name": "kaldi_decoder",
+          "file": "kaldi-decoder-0.4.0.tar.gz",
+          "url": "https://github.com/k2-fsa/kaldi-decoder/archive/refs/tags/v0.4.0.tar.gz",
+          "bytes": 147985,
+          "sha256": "078f2ebb9927c19445096549f880b4ac6db14b7eeb263062f50697873901c955",
+          "relative_target": "dependencies/kaldi-decoder-0.4.0.tar.gz"
+        },
+        {
+          "name": "simple-sentencepiece",
+          "file": "simple-sentencepiece-0.7.tar.gz",
+          "url": "https://github.com/pkufool/simple-sentencepiece/archive/refs/tags/v0.7.tar.gz",
+          "bytes": 355335,
+          "sha256": "1748a822060a35baa9f6609f84efc8eb54dc0e74b9ece3d82367b7119fdc75af",
+          "relative_target": "dependencies/simple-sentencepiece-0.7.tar.gz"
+        },
+        {
+          "name": "json",
+          "file": "json-3.12.0.tar.gz",
+          "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz",
+          "bytes": 9678593,
+          "sha256": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187",
+          "relative_target": "dependencies/json-3.12.0.tar.gz"
+        },
+        {
+          "name": "eigen",
+          "file": "eigen-5.0.1.tar.gz",
+          "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+          "bytes": 2967272,
+          "sha256": "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec",
+          "relative_target": "dependencies/eigen-5.0.1.tar.gz"
+        },
+        {
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/decoder.int8.onnx",
+          "bytes": 14978075,
+          "sha256": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+          "file": "decoder.int8.onnx",
+          "relative_target": "nemotron-cpu/decoder.int8.onnx"
+        },
+        {
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/encoder.int8.onnx",
+          "bytes": 657601403,
+          "sha256": "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+          "file": "encoder.int8.onnx",
+          "relative_target": "nemotron-cpu/encoder.int8.onnx"
+        },
+        {
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/joiner.int8.onnx",
+          "bytes": 9504438,
+          "sha256": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+          "file": "joiner.int8.onnx",
+          "relative_target": "nemotron-cpu/joiner.int8.onnx"
+        },
+        {
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/test_wavs/en.wav",
+          "bytes": 228908,
+          "sha256": "eb1eb008904465b74c304aad8342e8c7d3c6e61ffe9f66adcaca9cf0f76a93f4",
+          "file": "test_wavs/en.wav",
+          "relative_target": "nemotron-cpu/test_wavs/en.wav"
+        },
+        {
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/tokens.txt",
+          "bytes": 131440,
+          "sha256": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a",
+          "file": "tokens.txt",
+          "relative_target": "nemotron-cpu/tokens.txt"
+        },
+        {
+          "url": "https://huggingface.co/shaojieli/sherpa-onnx-streaming-zipformer-fr-2023-04-14/resolve/3db9565d9633758d6b87b9a7b3dc09ebfb6b2c73/test_wavs/common_voice_fr_19364697.wav",
+          "bytes": 228174,
+          "sha256": "b057a0b3badb2b5e1352b6b058726dc03a063e74794232ed266d5b3ad573f9ca",
+          "file": "test_wavs/common_voice_fr_19364697.wav",
+          "relative_target": "nemotron-cpu/test_wavs/fr-common-voice.wav"
+        },
+        {
+          "url": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.31.0/onnxruntime-linux-x64-glibc2_28-Release-1.31.0.zip",
+          "bytes": 11738264,
+          "sha256": "c29ac82b45d958bbff08bc3d36057403831916b43a3475da24152bf6a11a6f86",
+          "publisherAsset": "https://api.github.com/repos/csukuangfj/onnxruntime-libs/releases/assets/677762408",
+          "relative_target": "ort.zip"
+        }
+      ]
+    },
+    "recognition": {
+      "testsPassed": 202,
+      "nativeInputGateTestsPassed": 20,
+      "manifestSha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8",
+      "productionJarSha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+      "scope": "Whole current local recognition selection/configuration/controller/capture, Sherpa decoder adapter, actual StreamingAsr Java ABI, Session/PluginAudio, preference/model catalogs/stores with full named regression suites. JVM decoder tests inject the native interface; separate production C++/JNI real Nemotron CPU audio receipt validates the real runtime. Android uses Robolectric. Explicit unrelated report/DTO ports, Moonshine JNI factory, native memory/calibration and QNN preparation fail closed. No physical microphone, Android build, GPU/NPU or acoustic alignment qualification.",
+      "sourceVerification": {
+        "revision": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+        "snapshot_scope": "Combined rebased working tree before rebase continuation; only MoonshineVoiceRecognizer.kt conflict resolution was manually edited and staged by this agent.",
+        "verified_sources": 95,
+        "source_mismatches": [],
+        "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8",
+        "harness_sha256": "654b080885b6fd91d2df5ba9fc37f757d1a54a0fef96a0c81fbfae589b98cc47",
+        "production_jar_sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+        "tests_jar_sha256": "3e1be55a703a1afdac1515eec9040fbb8118f3c315886bd2a3e71a8d8df3f2b5",
+        "junit_log_sha256": "140c83f75302251c440132b745402e022ebba6b9ece04d274b3c4dfbe7dc02a1",
+        "tests_passed": 202,
+        "test_classes": 13,
+        "full_android_build": false,
+        "physical_device_qualification": false
+      },
+      "nativeSourceRevalidation": {
+        "original_manifest_sha256": "ed23c10b08a857b76e819e06f1137bf0612d5125206ce01fda38786247f7a542",
+        "native_sources_rechecked": 47,
+        "mismatches": [],
+        "new_native_run": false,
+        "scope": "Source binding revalidation only. Original real CPU EN/FR execution receipt remains unchanged; no new Android or physical device claim."
+      }
+    },
+    "backendCaptionSetup": {
+      "testsPassed": 17,
+      "manifestSha256": "a429930a037e011e7e9a7935dcf1a4ad1a1768ef2a9eb7ebc8abbfb1e93349c2",
+      "beforeControl": {
+        "testsRun": 17,
+        "failures": 1,
+        "reason": "Cancelled but retiring caption installation was restarted before its previous owner released."
+      },
+      "scope": "Whole current VoiceBackendViewModel and preference store plus complete test family, linked to actual current MediaPipe/compiled Pocket factories and actual caption/voice/model stores from independently manifested jars. Actual native Kokoro factory/capability policy compiled; construction/identity only, no native speech execution. Exact whole Gateway factory class extracted; unrelated network engine and settings repository interface are explicit ports. Robolectric supplies Android application/SharedPreferences, repository test cases inject controlled stores/install jobs. No real download, physical Android, native caption timing, GPU/NPU or full Android build qualification.",
+      "frozenDependencyBoundary": "The complete current backend file was compiled and tested against hash-frozen factory/caption jars preceding the defensive input-wait locking correction. That correction and final factories were separately recompiled and passed the final 133/33 suites; no combined full-app qualification is inferred."
+    },
+    "androidCompilePreflight": {
+      "status": "UNKNOWN",
+      "requiredHeadroomMiB": 8960,
+      "compileStarted": false,
+      "gateBypassed": false
+    },
+    "physicalDevice": {
+      "executed": false,
+      "microphoneQualified": false,
+      "audibleCaptionSynchronizationQualified": false,
+      "gpuNpuQualified": false
+    },
+    "pocketCaptionCore": {
+      "testsPassed": 133,
+      "manifestSha256": "25863ae89b3735c5dfac5ad4d914922cbbe48706fb009383ce4888a1b601f164",
+      "scope": "Whole current Pocket wrapper, timing policy, English aligner, model stores, native gate, MediaPipe engine and caption pipeline classes. Exact unrelated voice interface/catalog declaration slices and pinned MediaPipe/Moonshine JNI class APIs. Native engine and aligner calls are injected boundaries, not executed. Real Sonic tempo transform and production frame/pause/caption queue exercised. No Android device, full app, or acoustic word-accuracy qualification."
+    },
+    "pocketFactories": {
+      "testsPassed": 33,
+      "beforeControl": {
+        "testsRun": 8,
+        "failures": 3,
+        "manifestSha256": "d0949db6160cbfab62f3adb7b7b76131c22aa7ca4b1ea99e0cac5ff8dde4e5e5",
+        "reason": "CPU factory bypassed the caption owner; unavailable or mismatched alignment produced no timing."
+      },
+      "manifestSha256": "83ff6fcb7495091672b7ce92c6358d0ac9698160b327c33139c72de981a64cf8",
+      "scope": "Whole current MediaPipe and compiled Pocket factories, model stores, compiled engine/runtime, source/PCM implementation contracts and named tests. CPU native SDK injection is tested with actual store leases and verified fixture bytes. QNN preflight, native graph creation, GPU/NPU and full Android application are not executed. Physical environment and incidental runtime diagnostic sinks are explicit ports; real model-store/engine/caption behavior is compiled from complete production files. Dependency core manifest and measurement manifest identify their exact source scopes."
+    },
+    "captionMetrics": {
+      "testsPassed": 47,
+      "manifestSha256": "a7a7463179db4c32f26324935cb4384f1812e48e57e4b8a927de9f387c1b3e7f",
+      "scope": "Whole current production telemetry, measurement, benchmark runner/report/protocol/comparison/export sources with current full regression suites. Exact current phrase/cue/progress/factory contracts and tempo implementation identity extracted from native worker sources. Current native Java DTOs compile but no JNI is executed. Separately source-manifested core jar supplies speech text/planning/model DTO dependencies; it does not replace the changed metrics implementations. No physical audio, native TTS, acoustic alignment or full Android build qualification.",
+      "sourceVerification": {
+        "repository_head_at_verification": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+        "compiled_snapshot_scope": "Whole current production telemetry, measurement, benchmark runner/report/protocol/comparison/export sources with current full regression suites. Exact current phrase/cue/progress/factory contracts and tempo implementation identity extracted from native worker sources. Current native Java DTOs compile but no JNI is executed. Separately source-manifested core jar supplies speech text/planning/model DTO dependencies; it does not replace the changed metrics implementations. No physical audio, native TTS, acoustic alignment or full Android build qualification.",
+        "source_parent_count": 35,
+        "source_parent_mismatches": [],
+        "extractions": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt",
+            "declaration": "PhraseContracts.kt",
+            "expected_sha256": "92066f11fe1c380873e706f338851036f1a9025da39e9c503293ed45f039b1ea",
+            "actual_sha256": "92066f11fe1c380873e706f338851036f1a9025da39e9c503293ed45f039b1ea",
+            "matches": true
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTempoProcessor.kt",
+            "declaration": "TempoIdentity.kt",
+            "expected_sha256": "6082aab67112a349db5520829c20cf42a008cfc479037bd2a7965a522c784d89",
+            "actual_sha256": "6082aab67112a349db5520829c20cf42a008cfc479037bd2a7965a522c784d89",
+            "matches": true
+          }
+        ],
+        "linked_core_directory": "/workspace/scratch/69634ea7e93f/validation/local-translation-asr/reconciled-08a",
+        "linked_core_source_parent_count": 95,
+        "linked_core_source_parent_mismatches": [],
+        "linked_core_jar_matches": true,
+        "linked_core_manifest_matches": true,
+        "manifest_sha256": "a7a7463179db4c32f26324935cb4384f1812e48e57e4b8a927de9f387c1b3e7f",
+        "production_jar_sha256": "8747ef3db012bb9d3d638eb367ad63a288dc096858fbfd329aa0c42110c82b15",
+        "tests_jar_sha256": "578e657af855ca2b21e77af0bb05a95c3021ffc9691d12d3c6a465d1a5130b68",
+        "junit_log_sha256": "acb9aece402d73a6c5f2483b55084f8f92964eb185424405343c6b56b63c929a",
+        "passed_test_count": 47,
+        "full_android_build": false,
+        "physical_device_qualification": false
+      }
+    },
+    "translationRecoveryUi": {
+      "testsPassed": 10,
+      "manifestSha256": "7ff36b41176db081b27a2b93b7bcb09f1cd1d754588b4be4f09dfaaeb06137af",
+      "scope": "Complete current translation recognition setup, language dialog, conversation screen, progress, model setup and microphone controls. Exact VoiceChoice function extracted from current VoiceChatScreen. Actual Compose/Material runtime and resources with Robolectric SDK34. Full current repository UI tests exercise status, real clicks, quota recovery action routing and duplicate-card prevention. Declared unrelated ports replace waveform/caption/timing renderers, motion preference, profile entity and popup animation wrapper. Core source/jar identity is separately recorded. No production VoiceChatScreen action execution, native recognition, speech-service recovery, real HTTP/model inference, physical device, or full app-build qualification.",
+      "sourceVerification": {
+        "repository_head_at_verification": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+        "compiled_snapshot_scope": "Complete current translation recognition setup, language dialog, conversation screen, progress, model setup and microphone controls. Exact VoiceChoice function extracted from current VoiceChatScreen. Actual Compose/Material runtime and resources with Robolectric SDK34. Full current repository UI tests exercise status, real clicks, quota recovery action routing and duplicate-card prevention. Declared unrelated ports replace waveform/caption/timing renderers, motion preference, profile entity and popup animation wrapper. Core source/jar identity is separately recorded. No production VoiceChatScreen action execution, native recognition, speech-service recovery, real HTTP/model inference, physical device, or full app-build qualification.",
+        "source_parent_count": 13,
+        "source_parent_mismatches": [],
+        "extractions": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+            "declaration": "whole VoiceChoice composable",
+            "expected_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859",
+            "actual_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859",
+            "matches": true
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt",
+            "declaration": "whole isSm8750SpeechDevice helper",
+            "expected_sha256": "1cfd03a51979d2188abed6002c3cb410c3584581e20451f538f40cfc20be1143",
+            "actual_sha256": "1cfd03a51979d2188abed6002c3cb410c3584581e20451f538f40cfc20be1143",
+            "matches": true
+          }
+        ],
+        "linked_core_directory": "/workspace/scratch/69634ea7e93f/validation/local-translation-asr/reconciled-08a",
+        "linked_core_source_parent_count": 95,
+        "linked_core_source_parent_mismatches": [],
+        "linked_core_jar_matches": true,
+        "linked_core_manifest_matches": true,
+        "manifest_sha256": "7ff36b41176db081b27a2b93b7bcb09f1cd1d754588b4be4f09dfaaeb06137af",
+        "production_jar_sha256": "8419a5f093f46b34cecf8a0caead3bd422217bdfbdee103db82a6d2a5213222a",
+        "tests_jar_sha256": "1817f6e6a66b5c9eb5b52276ec0677ce40324144cfab91afd00b86358e33bde1",
+        "junit_log_sha256": "abff9cc038f958e2546052351ef9d7b4ecb3dfbf65e8c0d8b51056908db83626",
+        "passed_test_count": 10,
+        "full_android_build": false,
+        "physical_device_qualification": false
+      }
+    },
+    "formatting": {
+      "tool": "ktlint 1.3.1",
+      "changedKotlinFiles": 35,
+      "exitCode": 0,
+      "reconciledSource": true
+    },
+    "requiredGithubChecks": {
+      "status": "PENDING_PUBLISHED_REVISION",
+      "mergeAuthorizedByThisTask": false,
+      "releasePublishedByThisTask": false
+    },
+    "recognitionBeforeConcurrentReconciliation": {
+      "testsPassed": 182,
+      "nativeInputGateTestsPassed": 20,
+      "manifestSha256": "819cc40147c7ea0936f08a24a15ddb886fd6f9658a93c6b23e4b9aa3d869198d",
+      "scope": "Current source JVM/Robolectric capture/controller/decoder/route/session/persistence tests; injected decoder boundary is separate from actual native CPU fixture execution.",
+      "extractionRevalidation": {
+        "scope": "FINAL_EXTRACTION_REVALIDATION_NOT_FULL_PARENT_FILE_COMPILE",
+        "full_parent_hash_changes": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt"
+        ],
+        "parent_file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
+        "current_parent_sha256": "0a4caa5d12c0220ba6720fc78ae6096712465f13d31eaba84282c0ab0a8adec6",
+        "compiled_declaration": "whole streamingEngine extension",
+        "compiled_declaration_sha256": "ef6d8cad8f97d85fed1e5d9cdbad15f34d2c0f6c5931aba2a8a542ed79a7c152",
+        "current_declaration_sha256": "ef6d8cad8f97d85fed1e5d9cdbad15f34d2c0f6c5931aba2a8a542ed79a7c152",
+        "declaration_unchanged": true,
+        "all_other_source_hashes_match": true,
+        "core_manifest_sha256": "819cc40147c7ea0936f08a24a15ddb886fd6f9658a93c6b23e4b9aa3d869198d",
+        "current_full_vm_qualification": "validation/backend-caption-vm/verified/manifest.json"
+      }
+    },
+    "canonicalFastBeforeConcurrentReconciliation": {
+      "command": "KOKORO_TEST_CMAKE=<verified cmake-3.22.1 executable> bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "testsRun": 892,
+      "testsPassed": 891,
+      "testsSkipped": 1,
+      "logSha256": "5f43059c6db7846afc4ab4bf57cc7c4cd83cdf12ee713f5c4550cd8ed02fafb4",
+      "scope": "Canonical host, generated reference/inventory, resource, regex and provenance gates. This is not full Android compilation or all model execution gates."
+    },
+    "captionMetricsBeforeConcurrentReconciliation": {
+      "testsPassed": 47,
+      "manifestSha256": "7ae6398f8702189b5afc7b2d20ef6c667ade98a9ae7831a5c242e40342068847",
+      "scope": "Whole current production telemetry, measurement, benchmark runner/report/protocol/comparison/export sources with current full regression suites. Exact current phrase/cue/progress/factory contracts and tempo implementation identity extracted from native worker sources. Current native Java DTOs compile but no JNI is executed. Separately source-manifested core jar supplies speech text/planning/model DTO dependencies; it does not replace the changed metrics implementations. No physical audio, native TTS, acoustic alignment or full Android build qualification."
+    },
+    "translationRecoveryUiBeforeConcurrentReconciliation": {
+      "testsPassed": 10,
+      "manifestSha256": "c2401951c7191a2c8952c32707f5e572b3dac4b86b5f79ff9373238cdb7bdb09",
+      "scope": "Complete current translation recognition setup, language dialog, conversation screen, progress, model setup and microphone controls. Exact VoiceChoice function extracted from current VoiceChatScreen. Actual Compose/Material runtime and resources with Robolectric SDK34. Full current repository UI tests exercise status, real clicks, quota recovery action routing and duplicate-card prevention. Declared unrelated ports replace waveform/caption/timing renderers, motion preference, profile entity and popup animation wrapper. Core source/jar identity is separately recorded. No production VoiceChatScreen action execution, native recognition, speech-service recovery, real HTTP/model inference, physical device, or full app-build qualification."
+    },
+    "canonicalFast": {
+      "command": "KOKORO_TEST_CMAKE=<verified cmake-3.22.1 executable> bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "testsRun": 892,
+      "testsPassed": 891,
+      "testsSkipped": 1,
+      "logSha256": "6fea12306ef4649b8e1a5df1c8eb66019eb7d12843376d80d8c6da5d967598ff",
+      "scope": "Canonical host and generated-reference/inventory, resource, regex and provenance gates after preserving08a32dd9.892 tests run,891 passed,one expected skip. Not full Android compilation or all model execution gates."
+    }
+  },
+  "publication_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "behavior_limits": [
+    "Multilingual and unaligned English Pocket captions highlight whole audio-owned phrases. They do not establish individual-word timing.",
+    "Optional English ASR alignment adds preparation time; bounded-phrase synthesis can change cadence compared with incremental-input synthesis.",
+    "The native Nemotron fixture produces no confirmed language tag; existing text-language detection and explicit source recovery remain necessary for ambiguous text.",
+    "No physical handset microphone, acoustic caption synchronization or GPU/NPU execution is qualified by these host checks."
+  ],
+  "benchmark_caption_followup": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "parent_pr": 2651,
+    "base_branch": "main",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "working_branch": "feature/windows-native-benchmark-kit",
+    "publication_parent": "527521ef05326079b02498a1b40ac012303ee5e8",
+    "publication_parent_tree": "9c9757de60f918903fe9a11a2022e1a4fd8789ed",
+    "intent": "Connect the optional installed English alignment pack to CPU Pocket playback benchmarks through the actual factory path; preserve phrase fallback, cancellation, all previous repairs and qualification gates.",
+    "status": "IMPLEMENTED_AND_CANONICAL_HOST_VERIFIED; full current-head GitHub and physical qualification remain required",
+    "reported_gap": "The benchmark ViewModel omitted captionModelStore while playback benchmarks explicitly enable captions. Normal CPU playback supplied the store; benchmark playback therefore always used phrase fallback even when the English alignment pack was installed.",
+    "unchanged": [
+      "No automatic download or install",
+      "No model payload, accelerator setting, production optimization, memory/size/signing gate or version changes",
+      "Prior translation/caption source and microphone/replay repairs remain the baseline",
+      "Current-head full Android/native and physical qualification remain required"
+    ],
+    "implementation": [
+      "The actual MediaPipe benchmark factory now receives the optional verified caption store. It remains the concrete MediaPipe factory so existing preparation observers still attach; native alignment opens during measured streaming, not preflight.",
+      "English aligner-capable and phrase-only factories have distinct retained identities. The capable identity includes the pinned aligner implementation and model digest; multilingual remains phrase-only.",
+      "Campaign-start/resume preflight verifies optional caption availability without native acquisition or download, then binds policy, aligner implementation, model digest and verified availability alongside existing settings and plan. Build/source/API/order/reuse checks remain unchanged."
+    ],
+    "source_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "604bb24e36819a9086a968afdbccb30d62b3277762b38322ded2114bfacc93bb",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuite.kt": "3efcf76db70f1722e41c9ce50c0adaf96cb990ffa08e069c081103f10193c2e5",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel.kt": "157723b7395c8f8f3a93f872d22dda189413a43f67a009326117bf4b8b254e06",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "65bb76f2c5392d5d830b47d8599b96139fb8f43ea850cbacbf0197724021be55",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt": "995c2a4da6df34f2d2bf6a70c59156a8be187e3c27db83eecde6f76c1e9706ee"
+    },
+    "patch_sha256": "64ce8503cb451f5203e6dd309b6f44c9ea350bce42bf30139968f7546b9579a6",
+    "source_manifest_sha256": "1c19f02e4f2ee8a4cdf54c8c6480ea9a1fe9bdcbaa9f1729b22daf3c04b4e0a7",
+    "integrated_source_readback_sha256": "11846959542c1eac6a69c4e055d0569e96e133c086508938b1d5c985d4178e6e",
+    "validation": {
+      "factory": {
+        "tests": 32,
+        "passed": 32,
+        "failed": 0,
+        "classes": [
+          "PocketCaptionFactoryTest",
+          "MediaPipeSpeechModelStoreTest"
+        ],
+        "qualification_sha256": "e3ba3bbfc71ed0a5c7d01b041309e88edc020a594e1ec37fb52b5ba7c7bc441c",
+        "junit_sha256": "6e738908501bd9bb23ad1c6156fec3724a55af56e7ba47d3342e1faf1db96603",
+        "scope": "Whole factory/store/wrapper/aligner and named repository tests with verified small fixture assets. The actual AndroidMediaPipeSpeechTask class is linked, its constructor/SDK methods are mocked; only JNI adapter calls are mocked. Preparation timing uses a deterministic injected clock. Linked foundation jars retain their exact whole-source/declaration-slice manifests. No ViewModel, native model inference or physical timing is executed.",
+        "control": {
+          "tests": 32,
+          "passed": 29,
+          "expected_failures": 3,
+          "description": "Pinned527 factory plus its original caption-store-omitting benchmark constructor expression adapted to the new helper signature; same tests reproduce two installed-alignment failures and retained-identity collision."
+        }
+      },
+      "resume": {
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "qualification_sha256": "4ecb7279cc13588b8568fe819f49bda31be547c30507b500b9369a08b623987e",
+        "manifest_sha256": "204f571b21c7ba7e9ce433c1a8d6f0ba0fb65ab6d7b3d6747ca8dfb037bd82a9",
+        "scope": "Three complete repository test methods plus their exact fixture and manifest helper. Exact whole VoiceBenchStage, VoiceBenchManifest and related DTO declarations and actual voiceBenchContinuationSignature; full campaign plan and report-summary declarations excluded. Real compiled current-source LocalVoiceModelStore, PocketCaptionModelStore and policy; explicit fixture installation uses small SHA-verified bytes. The only new port is the unused nullable recognition-case type. Actual canContinue and reusableStages execute. No ViewModel/full campaign execution, native inference, model weights, Android application, hardware, acoustic, thermal or battery qualification. ViewModel parent is source-bound for call-site review only.",
+        "control": {
+          "tests": 3,
+          "passed": 1,
+          "expected_failures": 2,
+          "description": "Same methods with the exact published527 signature expression; missing/installed identity and cached READY corruption regressions fail, existing settings/application control passes."
+        }
+      },
+      "formatting": {
+        "changed_kotlin_files": 5,
+        "status": "PASSED",
+        "receipt_sha256": "96b6092bc8763b41d5f4f519e4c63358fea5257ff018135c598ac857866e5c55"
+      },
+      "independent_factory_review_sha256": "bf6c1355ddee72c69e6ecf812527278d452e16c9de8ac87dfa37243bf90457aa",
+      "independent_resume_review_sha256": "3b30050555de9df1c61990e233954bd53bdbe59a4a0e3f8c6de0647adb7e945d",
+      "canonical_fast": {
+        "status": "PASSED",
+        "tests_run": 892,
+        "passed": 891,
+        "skipped": 1,
+        "actual_cmake_configuration_cases": 6,
+        "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1>/bin/cmake bash scripts/validate-local.sh fast",
+        "log_sha256": "50433722218fec50935694bcf95c5a955d75e5e5a4982565b46b973292c8719a",
+        "inputs_sha256": "ccebae52fae653a4831434e93e686bd437ffa00402cc3081ec743224ce78f313",
+        "scope": "Canonical host checks, generated references/inventory, dependency/provenance, credential/source checks, regex and resources. The strict public-artifact scanner and all176 controls are preserved unchanged; its176-control harness is not executed by this command. Full Android/native-model/device execution is not established by this host gate.",
+        "following_edits": "Only this result record is updated after the run. Five implementation/test hashes remain frozen; generated-reference and committed-candidate release-scope checks are completed before publication."
+      },
+      "counts": "Independent scoped tests overlap prior supporting suites; do not sum them into full-application qualification."
+    },
+    "parent_reviews": {
+      "recognition_sha256": "df2bffcdffb14222ef2827e80c2cc7a4553bd815bd78fd61173bbd691a41d21d",
+      "pocket_captions_sha256": "9b05d6c91ce874cd6600ad6200c84f0a080d36bfc5f20f2bf4e3e1cbdea9d5d9",
+      "pocket_accelerators_sha256": "557c969a6310563eed898f547abdeed1db8d5b3a09c012f2e93e70bf79fcff20",
+      "limit": "Read-only527 reviews, not new device or full Android executions."
+    },
+    "parent_ci": {
+      "head": "527521ef05326079b02498a1b40ac012303ee5e8",
+      "speech_run": 46177249030,
+      "speech_jobs_passed": 6,
+      "native_result_entries_passed": 10,
+      "required_ctests_executed": 9,
+      "java_cancellation_ownership_cases": 5,
+      "native_artifact_id": 15276057737,
+      "native_artifact_sha256": "dc6151a6971272211b5d5e179ea37a549f63f9d914ec24683db823813fdc11f5",
+      "receipt_sha256": "c941f134c3a0b0c5c98c5c7d357edf7e91fb2a06bc34843ba1957f279387c4da",
+      "tracked_native_sources_matched": 53,
+      "generated_pyc_entries_excluded": 2,
+      "limit": "Historical parent host/CPU/emulator evidence only; the new published head still requires its own complete checks. Android minified runtime and four-engine Android speech/cancellation cases are pending."
+    },
+    "issue_actions": {
+      "issues": [
+        2859,
+        2860,
+        2861,
+        2862
+      ],
+      "states": "CLOSED after source/guard/regression audit under explicit user action-based closure policy",
+      "comment_ids": {
+        "2859": 7244164043,
+        "2860": 7244165953,
+        "2861": 7244131681,
+        "2862": 7244135308
+      },
+      "pagination_head_audit_sha256": "148a8ece5fe4fcf5ccd5d0b42eebce04007480d0a256a3d84337e7dd45bd574c",
+      "billing_audit_sha256": "2f8f9f96b80822d31befce6b7937637984d99de72dfd15ea68ebef4c6a39fd5c",
+      "limit": "No new test execution for these audits. Missing-page/head recovery and restored provider quota remain unobserved; closure does not qualify functional recovery."
+    },
+    "limits": [
+      "Full Android/ViewModel/campaign/AudioTrack and actual minified native/model tests remain current-head CI prerequisites.",
+      "No physical GPU/NPU, microphone/acoustic, thermal or battery qualification is added.",
+      "Caption profile is observed at campaign-start/resume preflight. No new campaign-long model lease or mid-campaign mutation guarantee is claimed.",
+      "The additive resume source is compiled/tested separately and is not relabeled into prior linked factory foundation jars."
+    ]
+  }
+}

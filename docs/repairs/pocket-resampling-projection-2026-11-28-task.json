@@ -1,0 +1,167 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "01d0bb07fcf72c9633005c0dd6be93288c514308",
+  "working_branch": "implementation/pocket-resampling-ci",
+  "intent": "Reproduce and repair the production CPU JNI original-domain resampling validation failure without weakening timing precision or physical-device qualification boundaries.",
+  "checkpoint_kind": "local_repository_checkpoint",
+  "runtime_task_store": "The Android Room engineering task store is not running in this host checkout; this checkpoint is not a runtime execution receipt.",
+  "diagnosis": {
+    "failed_ci": {
+      "head": "01d0bb07fcf72c9633005c0dd6be93288c514308",
+      "pr_merge_checkout": "1c6619d58ee3ff8e08b27479355cf306fb76bbd3",
+      "run": 46190470373,
+      "run_number": 392,
+      "attempt": 1,
+      "job": 141119848320,
+      "step": "Align all seven languages through the production CPU JNI",
+      "assertion": "Resampling lost original-domain start timing",
+      "artifact": 15281896547,
+      "artifact_bytes": 61430,
+      "artifact_sha256": "6d5e8c1ceecb430b2705a28583ac61f2d0f1dc0373ef0dcd91512c4655c96d9b"
+    },
+    "proven_test_contract_error": "The old per-token960-frame comparison treated original16k audio and independently interpolated24k then bandlimited16k audio as if both had the same CTC path. These are different analysis waveforms. That comparison cannot isolate original-domain coordinate conversion.",
+    "measured_cross_runner_difference": {
+      "recording": "de_de-10308608197319017935.wav",
+      "token_index": 46,
+      "word_owner": 6,
+      "word": "adoptionsplan",
+      "token": "n",
+      "passing_16k_interval": [
+        66920,
+        67240
+      ],
+      "failed_ci_16k_interval": [
+        68520,
+        68840
+      ],
+      "shift_samples": 1600,
+      "shift_ms": 100
+    },
+    "evidence_limits": "The old failed receipt omitted its24k result because it was appended after the assertion. Its actual failing24k token interval is unknown. The unchanged local offline baseline passed and matches the prior8e reference scores; the original CI failure is not claimed as locally reproduced. The precise cause of cross-run numerical differences is not established.",
+    "same_source_later_ci": {
+      "head": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "run": 46191616849,
+      "run_number": 393,
+      "attempt": 1,
+      "conclusion": "success",
+      "source_comparison": "The production alignment Java/C++/CTC header, Java integration test and alignment runner/input preparation are byte-identical from01d0 to88c99 before this repair."
+    }
+  },
+  "changes": [
+    "Prepare the exact raw float32 analysis PCM with a host-only executable using pinned kaldi-native-fbank1.23.1 and the declared24k-to16k filter. It calls no production Session, frame mapper or model and applies no additional normalization.",
+    "Run adjacent actualJNI calls for the24k source and prepared16k analysis PCM, then require independent integer3/2 projection for every token and displayed word, including original-domain clipping.",
+    "Prove the Java oracle rejects copied-result missing scaling, double scaling and premature clipping to the shorter analysis-domain length.",
+    "Retain both model outputs and comparison PCM before projection assertions. Preserve original-versus-filtered waveform changes as observations, with no equality or human boundary-accuracy claim.",
+    "Retain the fixed-logit C++ same-emission oracle and add independent clipping goldens; preserve all14 reference, silence-padding, mismatch, cancellation, reuse and closed-handle gates.",
+    "Require complete typed projection evidence in the native runner, bind helper source/binary and dependency manifest, and verify retained PCM hashes. Upload the public comparison PCM alongside existing CI evidence.",
+    "The helper is configured only under NOT ANDROID and BUILD_TESTING. Production alignment, caption delivery, model/ORT pins, confidence thresholds and mandatory workflow steps are unchanged."
+  ],
+  "validation": {
+    "unchanged_baseline": {
+      "status": "COMPLETE",
+      "publisher_references_aligned": 14,
+      "result": "The unchanged current-source integration test and all existing controls pass on this host in a verified isolated network namespace."
+    },
+    "corrected_native": {
+      "status": "COMPLETE",
+      "publisher_references_aligned": 14,
+      "paired_tokens": 72,
+      "paired_displayed_words": 11,
+      "nonzero_paired_projection_deltas": 0,
+      "different_waveform_tokens_observed": 5,
+      "projection_proof": {
+        "basis": "PAIRED_ANALYSIS_PCM",
+        "modelEmissionsCompared": false,
+        "exactTokenProjection": true,
+        "exactDisplayedWordProjection": true,
+        "missingScalingRejected": true,
+        "analysisDomainClippingRejected": true,
+        "doubleScalingRejected": true,
+        "inputPcmSha256": "8aeb3c7ad0108e10d4a27c62a7407ac487f9e1a1261af0029e82d2925387328b",
+        "analysisPcmSha256": "68ba11fd0138681e464c4dde2d3a2d3275e266db297e908627156c8661c3d656"
+      }
+    },
+    "native_scope": "Current Java integration/runtime sources compiled with JDK21 and run against the cached real production JNI library. The cached baseline receipt matches all unchanged current alignment production Java/C++/header sources and pinned ORT hash. The new host fixture was compiled from current source against the verified pinned fbank static library. A complete native module rebuild is left to current-head CI.",
+    "cpp_oracle": {
+      "scope": "Whole current production CTC header and whole test executable; two copied-header negative controls alter only coordinate scaling or clipping. No ORT/model/native-library substitution or production edits.",
+      "test_sha256": "a74085b695f9cc7929360796a4187ffd6357b588531f30e5bc7fc9ba298bb00e",
+      "production_header_sha256": "931ef8f719ef70ff30d5a8e1c423a8304ff8ac1bdde7d408eb072bd8fb220df2",
+      "results": [
+        {
+          "variant": "current",
+          "compile_exit": 0,
+          "run_exit": 0,
+          "expected_outcome": true,
+          "output": "PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, word mismatch, malformed targets and cancellation"
+        },
+        {
+          "variant": "missing_scaling",
+          "compile_exit": 0,
+          "run_exit": 1,
+          "expected_outcome": true,
+          "output": "incorrect source start mapping"
+        },
+        {
+          "variant": "analysis_domain_clipping",
+          "compile_exit": 0,
+          "run_exit": 1,
+          "expected_outcome": true,
+          "output": "24 kHz original-domain mapping failed"
+        }
+      ]
+    },
+    "python_tests": {
+      "unique_cases": 29,
+      "passed": 29,
+      "skipped": 0,
+      "groups": "23 Pocket fixture/input/runner tests plus6 CMake configuration tests. The4 runner tests were rerun after adding explicit false and integer-as-boolean proof controls; repeated execution is not counted as additional cases."
+    },
+    "cmake_scope": "Actual production option setup and complete host-target block execute in CMake; dependency/model construction is an explicit configuration fixture. Android and host-opt-out configurations exclude the new helper; host enablement and reconfiguration retain it.",
+    "resampler_dependency": {
+      "dependency": "kaldi-native-fbank1.23.1",
+      "archive_sha256": "c9722d55bf791d591baf6f79c8db8c66b7eeacf3bec59a4ac37864eacf2e8f37",
+      "archive_bytes": 855263,
+      "resampler_sources_match_pinned_archive": {
+        "kaldi-native-fbank/csrc/resample.cc": "50dcb13d537834b2ef05671650ceb916bf7a76727a4ecd2301d66fdb4124f6ca",
+        "kaldi-native-fbank/csrc/resample.h": "5d9ec607cf7a9b9d742ff8b79774c27527e55ac86d74b44d7c7c65e3d6fe9e71"
+      }
+    },
+    "resampling_contract": {
+      "input_rate": 24000,
+      "analysis_rate": 16000,
+      "cutoff_hz": 7920,
+      "filter_zeros": 6,
+      "flush": true,
+      "encoding": "float32LE",
+      "dependency": "kaldi-native-fbank-core from streaming_asr_dependencies.json",
+      "model_emissions_compared": false
+    },
+    "compiled_source_sha256": {
+      "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java": "08f175aaff1ab87e42e5ee2b583f3441bbd998ae49e6618c662ce03d336947cf",
+      "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java": "a7930be7c0dbeae9191e7ac78ee764b26aa00fe9b72acee70c911e66a225174f",
+      "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp": "97c8aa21c311ea3bd48b1d4712984fa2481b9c911c86aed8c629357a653fdb65",
+      "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h": "931ef8f719ef70ff30d5a8e1c423a8304ff8ac1bdde7d408eb072bd8fb220df2",
+      "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp": "a74085b695f9cc7929360796a4187ffd6357b588531f30e5bc7fc9ba298bb00e",
+      "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp": "86e0acd73ae7c1ac34ddd20a61dcf791950f4a37775c3c87a57240c521b49adc",
+      "local-kokoro-runtime/src/main/cpp/streaming_asr_dependencies.json": "f5d6fadf161ea9d7917edecea85b5abffd602b10ff67c7b982a2dd4ce4e3505e",
+      "local-kokoro-runtime/src/main/cpp/CMakeLists.txt": "c064084455d373e7e6ce6b3031cf436734b7780bfeffe2d6835bb103d43346e4",
+      "scripts/run_pocket_alignment_native.py": "7b18729d944a4628fc90c7cbe5a660b1e779b48cccbd6ceb88d4bd64df3909a6",
+      "scripts/prepare_pocket_alignment_inputs.py": "935b70eab1cec8c4c7f654a2c2cf892fbb6c24568cbe55972a45b65029990e0d"
+    },
+    "native_library_sha256": "71db76a30168b225709a4d6352a4109ead1580c8cf3edb542255f3a8ffbe7ad3",
+    "ort_library_sha256": "61a8998759a71ac0af7ab504e4f0b4e09766d9051c32d4b1e9b6e619a46313bd",
+    "resample_fixture_sha256": "c82894d4a964d0fa4b4cdc6307629f3fa1cbaf32f843aa98861cedfb930126be",
+    "source_mismatches": [],
+    "network_execution": "The initial network-enabled attempt was rejected by automatic approval review after a Microsoft telemetry connection attempt; it produced no native receipt and its owned session was already absent when interrupted. Subsequent baseline and corrected runs used fresh unshare user/network namespaces, checked before exec to contain only loopback and to return ENETUNREACH for external and host-proxy probes. No network-enabled retry or permission escalation occurred.",
+    "diff_check": "git diff --check passed.",
+    "canonical_fast": "CI policy passed, then the command stopped at the stale repository-reference gate. Root owns combined generated references and the final canonical run.",
+    "remaining": "Current-head full native build, the28-reference generated-Pocket plus publisher invocation, Android/minified packaging and physical-device qualification remain CI/device work. Model emissions were not captured or compared; no annotated acoustic boundary accuracy, handset, GPU or NPU result is claimed.",
+    "local_evidence": "analysis/ci-native-01d0bb07/{speech-jni-failure.log,failure-artifact.zip,failure-artifact/,baseline-offline/,paired-current/,native-build/,ctc-oracle/,offline-verification.json,*-network-proof.json,resampler-dependency-proof.json,fixture-build.json,python-tests.log,runner-final-tests.log,cmake-config-tests.log,fast.log}"
+  },
+  "revision_recheck": {
+    "remote_pr_head": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "integration": "Root preserves the concurrent GitHub-capability changes and will cherry-pick this isolated test-contract repair, then regenerate references and execute final gates."
+  }
+}

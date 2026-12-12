@@ -25,7 +25,7 @@ class GitHubQualificationSummaryTest {
     }
 
     @Test fun scopesFollowAcceptedIntentAndNeverPromoteCachedOrUntestedRows() {
-        val rows = JsonArray(listOf(row("PASSED"), row("CACHED"), row("PREFLIGHT_REJECTED"), row("CONDITIONAL")))
+        val rows = JsonArray(listOf(row("PASSED"), row("CACHED"), row("PREFLIGHT_REJECTED"), row("CONDITIONAL"), row("FAILED")))
         val cases = mapOf(
             "Test integration read only" to "READ_ONLY_INSPECTION",
             "Test the supported fixture test matrix [github-workflow-preset:test_integration]" to "SUPPORTED_FIXTURE_QUALIFICATION",
@@ -34,7 +34,8 @@ class GitHubQualificationSummaryTest {
         for ((task, scope) in cases) {
             val result = GitHubQualificationSummary.snapshot(task, rows)
             assertEquals(JsonPrimitive(scope), result["scope"])
-            for (outcome in listOf("passed", "untested", "failed", "blocked")) assertEquals(JsonPrimitive(1), result[outcome])
+            for (outcome in listOf("passed", "untested", "failed")) assertEquals(JsonPrimitive(1), result[outcome])
+            assertEquals(JsonPrimitive(2), result["blocked"])
         }
     }
 }

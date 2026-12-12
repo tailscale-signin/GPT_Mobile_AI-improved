@@ -18,6 +18,83 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun ambiguousCompoundTransformationsNeverUseTheRoutineShortcut() {
+        val selected = listOf("a", "b", "c", "d")
+        val tasks = listOf(
+            "Rewrite: Hello. Send it to my colleague.",
+            "Rewrite: Hello; please email Bob.",
+            "Translate into French: Hello\nBook a flight.",
+            "Proofread: I am ready and publish the result.",
+            "Rewrite: Hello. What is the population of France?",
+            "Rewrite: Hello. Could you check my calendar?",
+            "Rewrite: Open my inbox.",
+            "Rewrite: Hello.\nPlease search for flights."
+        )
+        for (task in tasks) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        assertEquals(RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify("Rewrite: I like apples and oranges."))
+    }
+
+    @Test fun punctuationAndListSeparatedRequestsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        val tasks = listOf(
+            "Rewrite: Hello, please send it to Bob.",
+            "Rewrite: Hello — publish the result.",
+            "Proofread: I am ready & email Bob.",
+            "Rewrite: Hello.\n- Open my inbox.",
+            "Translate into French: Hello\n1. Book a flight.",
+            "Rewrite: Hello, could you check my calendar?",
+            "Proofread: Hello… what is the population of France?"
+        )
+        for (task in tasks) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: I like apples, oranges and pears.", "Proofread: The meeting — at noon — went well.")) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+        }
+    }
+
+    @Test fun asciiSeparatorsAndOperationalFollowUpsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello - send it to Bob.",
+            "Proofread: Hello / open my inbox.",
+            "Rewrite: Hello; test the result.",
+            "Rewrite: Hello. Commit the changes.",
+            "Proofread: Hello and merge the changes.",
+            "Translate into French: Hello; restart the service.",
+            "Rewrite: Hello - could you check my calendar?"
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: A well-known story.", "Proofread: Apples / oranges are available.")) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+        }
+    }
+
+    @Test fun qualifiedAndIndirectFollowUpsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello; now send it to Bob.",
+            "Proofread: Hello. Please now open my inbox.",
+            "Translate into French: Hello; tell me the population of France.",
+            "Rewrite: Hello — give me the train schedule.",
+            "Proofread: Hello; ask Claude for a second opinion.",
+            "Rewrite: Hello, please could you check my calendar?",
+            "Rewrite: Hello; now compare the results."
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: I am now ready.", "Proofread: Please take care.", "Rewrite: I can give you a hand.")) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+        }
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

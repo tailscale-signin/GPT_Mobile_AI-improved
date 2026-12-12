@@ -1,0 +1,872 @@
+{
+  "schema_version": 1,
+  "purpose": "Historical repair navigation moved out of the bounded runtime feature map; all source documents remain at their original repository paths.",
+  "selection": "Original archive retained repairs from 78c717167212226d8a1903518a24625a95b0b843. Completed translation/device, voice-context and incident follow-ups through 527521ef05326079b02498a1b40ac012303ee5e8 are retained here too. Current GitHub issue-recovery and stable architecture documents remain directly mapped.",
+  "source_binding": "Resolve this archive at the selected commit. The recorded Git blob and SHA-256 bind each retained historical document; feature IDs preserve its previous navigation associations.",
+  "coverage": "Historical implementation and validation records are not current runtime or merge proof. Current production entry points, tests and routing fixtures remain in feature-map.source.json; additional unchanged auxiliary source/test navigation remains source-bound in feature-map-navigation-archive.json. All referenced files remain at their original repository paths.",
+  "documents": [
+    {
+      "path": "docs/repairs/acceptance-diagnostic-retention-2026-11-23-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "7542abe8d3c245b97aff21f27a73612b5b5217ad",
+      "bytes": 5776,
+      "sha256": "c6287c7c0c0c841ea424e2d11332005a890c84d77179afad02acca47b1d884c0"
+    },
+    {
+      "path": "docs/repairs/benchmark-admission-reporting-2026-11-27.md",
+      "features": [
+        "github-saved-conversations"
+      ],
+      "blob_sha": "05e4d3d8044a50ff6e52ff9e1a4a95b6739cdfa0",
+      "bytes": 12610,
+      "sha256": "ac8fd4af8ae87c1ae5c7ea78bdfeb062cc28e7593f5f62e9565cb47ee5ac9b08"
+    },
+    {
+      "path": "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
+      "features": [
+        "github-context",
+        "engineering-recovery",
+        "coding-benchmarks",
+        "diagnostic-reports",
+        "provider-limit-recovery",
+        "publication-attestation-retention",
+        "github-ci-continuation"
+      ],
+      "blob_sha": "48c1807eb8624e6a8fc6adcbb57195754da3b57d",
+      "bytes": 20246,
+      "sha256": "295ac32709ec8a0054bdd3924693fb78d684703b7ce109575750cd283ec65a12"
+    },
+    {
+      "path": "docs/repairs/bidirectional-voice-translation-2026-11-28-task.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "56fa6335d3a94688c34c7fea9718b3536fe537f2",
+      "bytes": 8095,
+      "sha256": "75682ceb0294e42eae2babac7e039d2496ccc40bc80f625327ae49e5b8d640f6"
+    },
+    {
+      "path": "docs/repairs/bidirectional-voice-translation-2026-11-28.md",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "688e2a01fb1a690b06da18e5bb3ad0ef35bac604",
+      "bytes": 6700,
+      "sha256": "79ef5c269976bc3b3623a6bdd9673b370ace41b4a33501ad55c9700da78d0212"
+    },
+    {
+      "path": "docs/repairs/checksum-history-recovery-2026-11-24-task.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "463f8023f0620cea78d735d6874f6ce1342cfebc",
+      "bytes": 5105,
+      "sha256": "1f29841198a65639adc718be5ba6982d151e32fb1749820598eea715dd91c0da"
+    },
+    {
+      "path": "docs/repairs/ci-watch-catalog-negotiation-2026-11-24-task.json",
+      "features": [
+        "diagnostic-reports",
+        "github-ci-continuation"
+      ],
+      "blob_sha": "fbfbbf3fe43b51dc68d47c469b6278c34f1f6f9a",
+      "bytes": 4919,
+      "sha256": "ce390344e2212ced015614bb05b6f101db10aa6734ceee1b3443be349b417eec"
+    },
+    {
+      "path": "docs/repairs/diagnostic-2a97f916-progress-previews-2026-11-23-task.json",
+      "features": [
+        "github-progress-previews"
+      ],
+      "blob_sha": "21b739240aa92fd1fd7b4e3b5b0cf77e75e0dea8",
+      "bytes": 10811,
+      "sha256": "dc33a38d40cd10d47d76b757a5398281ec79fdafaa1483ac371dfc637065e5d7"
+    },
+    {
+      "path": "docs/repairs/diagnostic-2a97f916-progress-previews-2026-11-23.md",
+      "features": [
+        "github-progress-previews"
+      ],
+      "blob_sha": "6c61e74e3f45fe07220a5180763218eaa9b4fe47",
+      "bytes": 15682,
+      "sha256": "f168711dd8b956baeb5bc65039fb6659765e3360f4f2df825e85b24f6a0d11a4"
+    },
+    {
+      "path": "docs/repairs/diagnostic-93d824fd-github-2026-11-23-task.json",
+      "features": [
+        "github-integration-evidence"
+      ],
+      "blob_sha": "3fae2383e3db3f6b3174f6f30760f76d64d55061",
+      "bytes": 6110,
+      "sha256": "36370e8902bd7d681458e5bddf6bf0363b5a7b06474b3264ba9332a24f42b4f6"
+    },
+    {
+      "path": "docs/repairs/diagnostic-93d824fd-graph-integration-task.json",
+      "features": [
+        "github-context",
+        "github-integration-evidence"
+      ],
+      "blob_sha": "77514f13bab4f1e936361a30a8bb6baa62908187",
+      "bytes": 4411,
+      "sha256": "604b4ed8563d24f50945070a99e66102125faee53beb0206de9ef5b2f7c41f7d"
+    },
+    {
+      "path": "docs/repairs/diagnostic-93d824fd-implementation-2026-11-23-task.json",
+      "features": [
+        "chat-rendering",
+        "diagnostic-reports"
+      ],
+      "blob_sha": "9bc4793c839b479a1a45811090f00bc512139c99",
+      "bytes": 11988,
+      "sha256": "b3844663d3b4d7fccbc7f2de40bf18e0c436c38f095a473d4df0dae437ca76a3"
+    },
+    {
+      "path": "docs/repairs/diagnostic-93d824fd-native-preparation-task.json",
+      "features": [
+        "speech-benchmark-evidence"
+      ],
+      "blob_sha": "085a1a443f2e14b7fa87a00a0d28f62216b00195",
+      "bytes": 3837,
+      "sha256": "d615a78efa34ec93cd636898bcd334b0bc957bb2a289a4d9510b8c2874286955"
+    },
+    {
+      "path": "docs/repairs/diagnostic-93d824fd-provider-2026-11-23-task.json",
+      "features": [
+        "provider-limit-recovery"
+      ],
+      "blob_sha": "94173bc8daf009a14d12a55b239d013aba08e947",
+      "bytes": 7221,
+      "sha256": "8cdfe70f3966eefbb465ba73e3774f583b47330eed96708a86a8dfbedb58985a"
+    },
+    {
+      "path": "docs/repairs/diagnostic-deployment-probe-2026-11-24-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "f4d3f21a236d3b4d637b55effb606dbbef8dc56e",
+      "bytes": 1836,
+      "sha256": "e505c0b4b144954577a06ede0ef87acaed7f10baa8c4131d00287a05a6037402"
+    },
+    {
+      "path": "docs/repairs/diagnostic-readiness-selection-2026-11-24-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "704a753e846c4c962479513fa5456f2c8837b72d",
+      "bytes": 7304,
+      "sha256": "f63121c66244d8306199ec4eb05249a1207a27fb167f231b4f9222873ec7d68c"
+    },
+    {
+      "path": "docs/repairs/diagnostics-2794-2827-2026-11-28-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "d56ef182e77fcade5497eaf5adf77d3ef8ca513c",
+      "bytes": 2529,
+      "sha256": "2a41f3fcbffc4d7f0ac5a6e7d80226e9058ef09858d875bf3e41454e1bd516ef"
+    },
+    {
+      "path": "docs/repairs/diagnostics-2794-2827-2026-11-28.md",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "5ae58b7a82adfdc475468bfc795200b0c6471072",
+      "bytes": 7469,
+      "sha256": "d5789072807ebec6c959f8ada341698e70b4311ff49c12a98649c38a147d7e67"
+    },
+    {
+      "path": "docs/repairs/emulator-early-input-readiness-2026-11-23-task.json",
+      "features": [
+        "android-acceptance-readiness"
+      ],
+      "blob_sha": "e21ef26f1984d33f91238a874d34e8afa0c8511f",
+      "bytes": 5175,
+      "sha256": "6921292b3c1d61d8b2608700eb4dddaea71f4dc611e85074628dd6752dc3010e"
+    },
+    {
+      "path": "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/qnn-context-cache-investigation.json",
+      "features": [
+        "voice-performance-observations"
+      ],
+      "blob_sha": "2e4157bb6db402f189f6c86fa3140e914b165c8a",
+      "bytes": 6990,
+      "sha256": "3fe07996fd2822d7618c32b1b64de261d868eb675340439a441677aa241d0267"
+    },
+    {
+      "path": "docs/repairs/gateway-stream-ownership-2026-11-23-task.json",
+      "features": [
+        "voice-streaming-preparation"
+      ],
+      "blob_sha": "961825824124ab42ded2661d82970177cec70d3c",
+      "bytes": 7057,
+      "sha256": "8e838c0da6b74e39b2fc6a52026438852771f4401096b4b80048b21079341763"
+    },
+    {
+      "path": "docs/repairs/github-chat-continuation-intent-checkpoint.json",
+      "features": [
+        "github-engineering-intelligence"
+      ],
+      "blob_sha": "5277eb1001af6dae8b6e2d9bee1b5e0ab3cfd575",
+      "bytes": 1478,
+      "sha256": "9078c239f66e543c90dfec409142d222a5dbc80f89c253fca635596e53e77f8c"
+    },
+    {
+      "path": "docs/repairs/github-comparison-context-2026-11-24-task.json",
+      "features": [
+        "github-engineering-intelligence"
+      ],
+      "blob_sha": "5f9e4f01859f95f336777cd1d340c1f88f129ad5",
+      "bytes": 5132,
+      "sha256": "52d865cb429b70ef68a2f0eb4ce69d055dd17bd8223bed49fc4858a2a1290ff1"
+    },
+    {
+      "path": "docs/repairs/github-consecutive-source-preview-2026-11-24-task.json",
+      "features": [
+        "github-progress-previews"
+      ],
+      "blob_sha": "33e3b575478ec13ecf987f8b52f045895e5d416e",
+      "bytes": 7042,
+      "sha256": "c75f5cee8c723c5995a7c35811ad822be7148a534d96ffa9c9e22df7722e01d0"
+    },
+    {
+      "path": "docs/repairs/github-context-benchmark-2026-11-23.md",
+      "features": [
+        "coding-benchmarks"
+      ],
+      "blob_sha": "0d7d8c29bf11173c0ea7f005ace5de037eea8cee",
+      "bytes": 10021,
+      "sha256": "d3f50d94f56485e58340315035f2816420e03c6ba8e88311481569890d86550b"
+    },
+    {
+      "path": "docs/repairs/github-evidence-progress-2026-11-23-task.json",
+      "features": [
+        "chat-rendering",
+        "diagnostic-reports"
+      ],
+      "blob_sha": "e91e7966fc38824a9caf3b14a40e7536205eac3e",
+      "bytes": 9775,
+      "sha256": "11e8309a920ad344493cd7d6c220b893d2139dab2c0b18a1fcaf0ca7c1bac12c"
+    },
+    {
+      "path": "docs/repairs/github-mode-intelligence-2026-11-26.md",
+      "features": [
+        "github-context",
+        "engineering-recovery",
+        "github-integration-evidence",
+        "github-engineering-intelligence",
+        "github-request-capacity",
+        "github-durable-recovery",
+        "github-receipt-completion"
+      ],
+      "blob_sha": "2c1884a236603412489f7181ed6075e77313541d",
+      "bytes": 15202,
+      "sha256": "4bf315eda7a8cf66468478515fc276ecba5aee143b750300abc9da8b172e7c38"
+    },
+    {
+      "path": "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
+      "features": [
+        "github-context",
+        "gateway-workspace",
+        "gateway-desktop-presentation",
+        "github-progress-previews",
+        "github-engineering-intelligence",
+        "github-chat-workflow",
+        "github-request-capacity",
+        "github-source-admission",
+        "gateway-intelligence-stability",
+        "github-copilot-integration"
+      ],
+      "blob_sha": "b872258f84263d864195850257fb6b74d084b8ea",
+      "bytes": 13270,
+      "sha256": "12602db0b24d5450fd53f3ef240146899691f6e67cb437eac597c54a4856f5d0"
+    },
+    {
+      "path": "docs/repairs/github-progress-source-identity-2026-11-24-task.json",
+      "features": [
+        "github-progress-previews"
+      ],
+      "blob_sha": "416586638daafdfd3d121ca7920598d545479a5c",
+      "bytes": 6557,
+      "sha256": "a4098ea8ffe2e46ceda70086c086b5bd20065638a3ce1a247f32fc2d1e98fbfd"
+    },
+    {
+      "path": "docs/repairs/github-selected-read-report-finality-2026-11-24-task.json",
+      "features": [
+        "github-engineering-intelligence"
+      ],
+      "blob_sha": "644e370496f82fc700bdb0a423130f842b6b035d",
+      "bytes": 7345,
+      "sha256": "7cf412d9daad823cb963fa1b414dfd4c03f54dc3fa456f1455a6bbd00aa070af"
+    },
+    {
+      "path": "docs/repairs/github-unheaded-context-recovery-2026-11-24-task.json",
+      "features": [
+        "github-integration-evidence"
+      ],
+      "blob_sha": "cfd5f93c8aa984b196a527ccb6c59b7d3b135e65",
+      "bytes": 6808,
+      "sha256": "bcc653bfc5e3ddc0f72d260aa7dc72fa5ee46db9441e6bbb50f142247598aeea"
+    },
+    {
+      "path": "docs/repairs/heap-worker-observability-2026-11-24-task.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "3781c3fc81691568600bf44aac99610909814f7f",
+      "bytes": 3046,
+      "sha256": "94ef00f637809c44cfab8f59e569a4e4e84ece3713f74991a694a6cfe1c5845f"
+    },
+    {
+      "path": "docs/repairs/incident-policy-vocabulary-parity-2026-11-24-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "654c6f3db4226dc569055fba0e6bab5dc35886cb",
+      "bytes": 6173,
+      "sha256": "625a364db5ab6f1673f5842efdcff80972f406777d52c9b9f7fea01a3e86c6e9"
+    },
+    {
+      "path": "docs/repairs/incident-recovery-2026-11-28-task.json",
+      "features": [
+        "github-receipt-completion"
+      ],
+      "blob_sha": "f3a2f062c933306a185a0a3342210d84748eabc6",
+      "bytes": 27560,
+      "sha256": "970c6072a6a3928d05c75d06d6dad0f6ed1b46c0809192890d90c2ddf91d9120"
+    },
+    {
+      "path": "docs/repairs/intelligence-conversation-repair-2026-11-28.md",
+      "features": [
+        "engineering-recovery",
+        "diagnostic-reports",
+        "provider-limit-recovery",
+        "chat-profiles",
+        "web-academic-research",
+        "github-receipt-completion",
+        "progressive-repository-sync"
+      ],
+      "blob_sha": "7bda225bb0a6daad0d4d2fda090ea2ce0ae51a83",
+      "bytes": 14465,
+      "sha256": "188019465cac6645af361ea58c88f9556d0a99b4eb0cd1d494a95ae95e1741ad"
+    },
+    {
+      "path": "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md",
+      "features": [
+        "voice-performance-observations",
+        "github-durable-recovery",
+        "github-receipt-completion",
+        "github-source-admission",
+        "gateway-intelligence-stability"
+      ],
+      "blob_sha": "3aa1a91fa75d415b50c5b5af902fc8b8cd6d2cf5",
+      "bytes": 31043,
+      "sha256": "f5882cf0a3fbbb70b213fa3564c53408a34be3f7f10cc17fe973d8aa0347474b"
+    },
+    {
+      "path": "docs/repairs/literal-pronunciation-public-composition-2026-11-24-task.json",
+      "features": [
+        "voice-pronunciation-vocabulary"
+      ],
+      "blob_sha": "3e705ded14e2e0746e8958a8657f7cfb36680c19",
+      "bytes": 5591,
+      "sha256": "b27dd5103010b02923992f3489d393966e8f743df71b0b1076ac47af6ea27a70"
+    },
+    {
+      "path": "docs/repairs/open-issue-sweep-2026-11-27-task.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "6eb64016ac18156135e0ae26e68cfd9e802f0aa6",
+      "bytes": 3368,
+      "sha256": "2b443b2977e2c97d38275adfed4697504aa67f9f4d50509893887fe91fae8ecf"
+    },
+    {
+      "path": "docs/repairs/open-issue-sweep-2026-11-27.md",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "766403adb7e4bb61393882fad5c180aae9a58f6c",
+      "bytes": 30967,
+      "sha256": "3dd2441021dcb950fce9ee274be771f786d8da6153df31a00e55cbca05588ee2"
+    },
+    {
+      "path": "docs/repairs/openai-recovery-header-compile-2026-11-24-task.json",
+      "features": [
+        "provider-limit-recovery"
+      ],
+      "blob_sha": "5c3b2654c0a667692912244ebd7e333f3ac9103c",
+      "bytes": 1975,
+      "sha256": "186513deb81643e34662176765f143e18341bc586a866a8e74d4f5c2fa18dcee"
+    },
+    {
+      "path": "docs/repairs/phone-repository-map-2026-11-22.md",
+      "features": [
+        "github-context"
+      ],
+      "blob_sha": "23da70ead0d18768ec4376fc0e79c5375e8b6a50",
+      "bytes": 15662,
+      "sha256": "407c31ecf1d058064c91c24067ed8103a9e2c8034acd42df5b447c6bfbe7f5fc"
+    },
+    {
+      "path": "docs/repairs/pocket-accelerator-options-2026-11-28-validation.json",
+      "features": [
+        "voice-pocket-compiled"
+      ],
+      "blob_sha": "130c5b2d4560da132fd854647bb6acdad4f9ccdf",
+      "bytes": 18493,
+      "sha256": "9e51934375a5f99aa5a65f8ecaa2253e4742392045379cb1f3c44a29eba81b06"
+    },
+    {
+      "path": "docs/repairs/pocket-benchmark-validation-2026-11-28.json",
+      "features": [
+        "voice-streaming-preparation"
+      ],
+      "blob_sha": "c46aa0823e1d10a0a55149ef9b44b4f15528f173",
+      "bytes": 27365,
+      "sha256": "d9650e2bb232f7333c4f5a3df0f6e0bb5f373ee7eaf8670a53d9d1a0a88517f5"
+    },
+    {
+      "path": "docs/repairs/pocket-caption-pipeline-2026-11-28.json",
+      "features": [
+        "voice-captions"
+      ],
+      "blob_sha": "ea192074b64c0a1e8cc18b390af2a92dc02910dd",
+      "bytes": 12564,
+      "sha256": "5d9a1e864b82c80747888da92ccddadfd1346a26158f122c9c365d9917fd4ece"
+    },
+    {
+      "path": "docs/repairs/pocket-caption-validation-2026-11-28.json",
+      "features": [
+        "voice-captions"
+      ],
+      "blob_sha": "af5eb8cc59b76b7e94f69d30096ad610006f5507",
+      "bytes": 27312,
+      "sha256": "97b9c644d3be5a42774fd404ed21cdc58aa336a2d8cafd0c3a4d742d4c07a7ad"
+    },
+    {
+      "path": "docs/repairs/pocket-compiled-public-options-2026-11-28.json",
+      "features": [
+        "voice-pocket-compiled"
+      ],
+      "blob_sha": "fa4176153272620216c2cf0b8aef77e79e7a02c9",
+      "bytes": 7850,
+      "sha256": "77a53c7017046eae24944402b0169dc213bfb571e7e1b50c2c8e90795866db7c"
+    },
+    {
+      "path": "docs/repairs/pocket-default-and-voice-benchmark-2026-11-28-task.json",
+      "features": [
+        "voice-pocket-compiled"
+      ],
+      "blob_sha": "05d0632f46a69fee0329fa230749ab954c2c87a1",
+      "bytes": 30894,
+      "sha256": "014c9821be578d9cd8eb57beb2216e07e78bb544a4a0bd91fa449bdbfd313d96"
+    },
+    {
+      "path": "docs/repairs/pocket-history-declaration-provenance-2026-11-28.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "f0c2556fb11ea6ef702822cc3d372ba041818ef5",
+      "bytes": 4223,
+      "sha256": "6283c42633f25bd5e52656095622a998f06944bbd16c371c1f09acc5b1831943"
+    },
+    {
+      "path": "docs/repairs/privacy-comparison-authority-cancellation-2026-11-23-task.json",
+      "features": [
+        "private-conversations"
+      ],
+      "blob_sha": "b9924b5cfb713d96ebb1089e5f069d530a03ea4b",
+      "bytes": 6349,
+      "sha256": "e4a620ffbe93570a5335a37404789b02831d2c28ce756937fd4a3a5aea54d584"
+    },
+    {
+      "path": "docs/repairs/privacy-comparison-ui-expectations-2026-11-24-task.json",
+      "features": [
+        "private-conversations"
+      ],
+      "blob_sha": "1faa795c85a5ec7a9edd4fde1ad03f780e98aaf7",
+      "bytes": 5596,
+      "sha256": "8721a75adc6f11b0fd7eb14c8afee94fc727a05f0b09018e0fa31fb5d78249c9"
+    },
+    {
+      "path": "docs/repairs/privacy-final-request-refusal-2026-11-23-task.json",
+      "features": [
+        "private-conversations",
+        "diagnostic-reports"
+      ],
+      "blob_sha": "720d91ce42632da6bd9750d595e371ccc88d359a",
+      "bytes": 19047,
+      "sha256": "b50889421586858b5253122f24fbeb335420b1fd62100489b62b91fdb81ba80a"
+    },
+    {
+      "path": "docs/repairs/privacy-paired-comparison-2026-11-23-task.json",
+      "features": [
+        "private-conversations"
+      ],
+      "blob_sha": "663cdee6876c8bb5788555f35dba8ac91ee3077a",
+      "bytes": 4605,
+      "sha256": "a273faa83844f7798eeb3fb9699704491f76355d9ccc6248312bc57323129c53"
+    },
+    {
+      "path": "docs/repairs/privacy-receiving-accounting-2026-11-23-task.json",
+      "features": [
+        "private-conversations"
+      ],
+      "blob_sha": "8984542e211d46d6732302cab919755dd5b0a0f0",
+      "bytes": 4834,
+      "sha256": "d1ccfb7daacbfdd582a6ca976c4ba3a42d1e3e8232c0f4c7f768df6ee0e1129a"
+    },
+    {
+      "path": "docs/repairs/pronunciation-complete-exponents-2026-11-24-task.json",
+      "features": [
+        "speech-numeric-exponents"
+      ],
+      "blob_sha": "6702d597a85b2e654cb6c2635d2c4c8e8a7abc0b",
+      "bytes": 2816,
+      "sha256": "b8b9060d53c8a602ff3dafd9c4cf3b4b8ae0aff25da8b71d2908e96f614c3812"
+    },
+    {
+      "path": "docs/repairs/publication-attestation-retention-2026-11-24-task.json",
+      "features": [
+        "publication-attestation-retention"
+      ],
+      "blob_sha": "89258e1b674ee47fe4bbe90bfe9d7f57618067c4",
+      "bytes": 4557,
+      "sha256": "c3244beb7f2cc836d4f89d42e623f19887f48ef3b16275d675c46692fba8d8c8"
+    },
+    {
+      "path": "docs/repairs/qnn-candidate-rate-limit-2026-11-24-task.json",
+      "features": [
+        "qnn-runtime-candidate"
+      ],
+      "blob_sha": "5a3df874bcd6116e26873300606b15e87f6ffe09",
+      "bytes": 3770,
+      "sha256": "0de42848bc8ad9c655abeeb8a11ae946934570a82246219a60e9874f964cfd7b"
+    },
+    {
+      "path": "docs/repairs/responses-retained-backend-work-2026-11-24-task.json",
+      "features": [
+        "provider-limit-recovery"
+      ],
+      "blob_sha": "061586632166d8217898012bdfd55ff9cdf931a9",
+      "bytes": 13811,
+      "sha256": "ac0f019258bbdf26878c2a2cdea778bbac2fda4b77f5a55871f49b4c2bfd102b"
+    },
+    {
+      "path": "docs/repairs/responses-retained-http400-2026-11-24-task.json",
+      "features": [
+        "provider-limit-recovery"
+      ],
+      "blob_sha": "6ac1362b751ffff1cd4584f3d1c75431a9e275a1",
+      "bytes": 13944,
+      "sha256": "47a2a53cd25da6823e38a695731965e639991147993d71c30663d55e40d4327e"
+    },
+    {
+      "path": "docs/repairs/retrospective-session-audit-routing-2026-11-24-task.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "6228fb12e000574ae4f7a49d6b97d2ed6ee6d0d6",
+      "bytes": 7987,
+      "sha256": "39a7cd691d7e64a0eb4e5215398172c6cd9cd06361ff4d9d9085e1c275d8c073"
+    },
+    {
+      "path": "docs/repairs/secret-history-finding-evidence-2026-11-24-task.json",
+      "features": [
+        "engineering-recovery",
+        "voice-performance-observations"
+      ],
+      "blob_sha": "5053dc7f45cd533ee794213309105d65052d7c67",
+      "bytes": 8750,
+      "sha256": "46f6264a5f553793e921406e7544f02af563bcab1f0224065f6539d468c818da"
+    },
+    {
+      "path": "docs/repairs/secret-history-integrity-ci-2026-11-24-task.json",
+      "features": [
+        "engineering-recovery"
+      ],
+      "blob_sha": "3094eb314e67b0f8dd3f946b89cfc66a02e0d051",
+      "bytes": 9333,
+      "sha256": "53f46c3490a5aa26cdd95ca0d21b2069260c7d8a8582764722e301498b5bee3e"
+    },
+    {
+      "path": "docs/repairs/speech-benchmark-1795470489503-task.json",
+      "features": [
+        "speech-benchmark-evidence"
+      ],
+      "blob_sha": "bf8dbcfd664790f073288340141c0e8e81ebca9b",
+      "bytes": 13238,
+      "sha256": "45ebef7ffcdb4eeea8680ba85e9b77731f2dea117edd16be49782cc6205ff98f"
+    },
+    {
+      "path": "docs/repairs/speech-benchmark-control-2026-11-23-task.json",
+      "features": [
+        "speech-benchmark-evidence"
+      ],
+      "blob_sha": "95967d6fdd79c5409836749c36dc2b1710b5d626",
+      "bytes": 5173,
+      "sha256": "5caeaebf00771f5059cd7ed748a2f9078a79ebfd8af41c42e5abbac5aca28c56"
+    },
+    {
+      "path": "docs/repairs/speech-playback-reliability-2026-11-23.md",
+      "features": [
+        "voice-captions"
+      ],
+      "blob_sha": "6bc8bdd992c40bf03ea86b00ed1feb12cbcec2ba",
+      "bytes": 7049,
+      "sha256": "335e855cc6f86c1acc28caf5ae67f61d5cab3b1cf478b0293dc8d4392f76053e"
+    },
+    {
+      "path": "docs/repairs/speech-sdk-call-display-2026-11-24-task.json",
+      "features": [
+        "speech-benchmark-evidence"
+      ],
+      "blob_sha": "fead00394f3a7ed7bde8091651d04050b3db8009",
+      "bytes": 3935,
+      "sha256": "263360c10e68aaf4a0e51befe33d790086a0fb0e6242c7ee90f88866f6ce7a42"
+    },
+    {
+      "path": "docs/repairs/speech-sdk-deadline-record-2026-11-24-task.json",
+      "features": [
+        "speech-benchmark-evidence"
+      ],
+      "blob_sha": "dd23cb4531d59df6f0e93962326333ed53745d09",
+      "bytes": 2768,
+      "sha256": "ff86b577d7763b325cef1bdbc2d1f6afd9827d0d9c9ae0e67d318b0657e49da8"
+    },
+    {
+      "path": "docs/repairs/translation-pocket-device-followup-2026-11-28.md",
+      "features": [
+        "voice-performance-observations",
+        "voice-paired-translation"
+      ],
+      "blob_sha": "4c79e659b80126f3de4acb384aad2f0fadbf1325",
+      "bytes": 7542,
+      "sha256": "54c42f6e25b52b8229f9fe90e18ff1e10bb5375985fb63132cfa5597ae47f8d2"
+    },
+    {
+      "path": "docs/repairs/unified-intelligence-interface-2026-11-27.md",
+      "features": [
+        "github-context",
+        "coding-benchmarks",
+        "gateway-workspace",
+        "chat-rendering",
+        "diagnostic-reports",
+        "web-academic-research",
+        "github-chat-workflow",
+        "github-durable-recovery",
+        "standard-profile-benchmark",
+        "progressive-repository-sync"
+      ],
+      "blob_sha": "79d385d3f88b0edef778a08931359d14dc99fe36",
+      "bytes": 9733,
+      "sha256": "792f7e6141f829f0bbf31692a615f9121a40c7a36f3891b1c3273608a67c5032"
+    },
+    {
+      "path": "docs/repairs/voice-accelerator-rebuild-2026-11-24-task.json",
+      "features": [
+        "voice-context-persistence",
+        "voice-export-and-sustained"
+      ],
+      "blob_sha": "42f994ae58dfd4ee2cda425f470d2c24bd82d235",
+      "bytes": 22138,
+      "sha256": "89a2647dfbc2e5b1153c4fb78ab51adbc694d656c9727d473eab7837756b8db6"
+    },
+    {
+      "path": "docs/repairs/voice-accelerator-rebuild-2026-11-24.md",
+      "features": [
+        "voice-context-persistence",
+        "voice-incremental-runtime",
+        "voice-export-and-sustained"
+      ],
+      "blob_sha": "e56fbd89ae7b954bb33f7ddf1d6c2e164e09875f",
+      "bytes": 11168,
+      "sha256": "10071e9956359ffabf15647d25a41e072fb8c2b6ea481e8f51683099945f8591"
+    },
+    {
+      "path": "docs/repairs/voice-ci-fixtures-litert-closure-2026-11-24-task.json",
+      "features": [
+        "github-engineering-intelligence"
+      ],
+      "blob_sha": "87bcb499e8b99d4174ffd54e04d2684e3f1956ed",
+      "bytes": 1962,
+      "sha256": "fe25f704e4ccd1deebc610d2663351cae8ff938b73ce48a15ebaadcab0044ceb"
+    },
+    {
+      "path": "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json",
+      "features": [
+        "voice-microphone-turn-cycle",
+        "github-request-capacity"
+      ],
+      "blob_sha": "7c2e6ed99292b09e1342aaeaf0a838ce8404b82e",
+      "bytes": 32539,
+      "sha256": "1fc4b172496710d7bf2875b083395c8a5c7727bdaf63b4c19e1d047b094fc423"
+    },
+    {
+      "path": "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23-task.json",
+      "features": [
+        "voice-performance-observations"
+      ],
+      "blob_sha": "9e47f51a069b2b59406ea372e91b4170519e8d85",
+      "bytes": 5127,
+      "sha256": "a65fa797c2ce966283a285594eaa1bae6bf3d483f6f4729e1933a90c71a336ae"
+    },
+    {
+      "path": "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23.md",
+      "features": [
+        "voice-performance-observations"
+      ],
+      "blob_sha": "2be369c40cffceecefa9deb266a97115679adaba",
+      "bytes": 10105,
+      "sha256": "724ae7aa8cf17e866efdcf7a2cf57ac156acd8da6e56619bb8b2918bca80c0c0"
+    },
+    {
+      "path": "docs/repairs/voice-literal-pronunciation-order-2026-11-24-task.json",
+      "features": [
+        "voice-pronunciation-vocabulary"
+      ],
+      "blob_sha": "8569920e3d28230de07d6925b9018320b23e1df7",
+      "bytes": 7600,
+      "sha256": "031502065d1f919ae68b33445cfe9850115e54d627f42c20c9e70ea63cb23e66"
+    },
+    {
+      "path": "docs/repairs/voice-microphone-turn-cycle-2026-11-27.md",
+      "features": [
+        "voice-microphone-turn-cycle"
+      ],
+      "blob_sha": "56987a26e0b811099609af4e19bbc1f022463564",
+      "bytes": 7570,
+      "sha256": "e0a7ef09620e32e592e1ce325521d10ca18f6fcac1e09a9a7baaaec69880ba35"
+    },
+    {
+      "path": "docs/repairs/voice-output-preference-restoration-2026-11-28-task.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "3d4a37581c3880b256109ae3033be8efdbd9f09b",
+      "bytes": 1624,
+      "sha256": "fc25cab1d6965a2f975932d8ea47d7f748601ad5bdaca5bb34ab63d3e66f5971"
+    },
+    {
+      "path": "docs/repairs/voice-pronunciation-vocabulary-2026-11-23-task.json",
+      "features": [
+        "voice-pronunciation-vocabulary",
+        "speech-numeric-exponents"
+      ],
+      "blob_sha": "6c9f85004a264b82aa61ab1758e7e54f3b9eb43b",
+      "bytes": 8359,
+      "sha256": "be952284bc9f6db7b6821da42543ff8ab527bfa2e518ed7ee58d4f41ae3206fc"
+    },
+    {
+      "path": "docs/repairs/voice-rebuild-sdk-2026-11-24-task.json",
+      "features": [
+        "voice-incremental-runtime"
+      ],
+      "blob_sha": "3a9a95b29f1d67d705d4d0cdf69179a30741d2b6",
+      "bytes": 18571,
+      "sha256": "73ce4ca33de1042236acc459a37a374659d68094cab0adbce255af96bd1785de"
+    },
+    {
+      "path": "docs/repairs/voice-runtime-rebuild-2026-11-24-task.json",
+      "features": [
+        "voice-runtime-model-variants"
+      ],
+      "blob_sha": "c4c370b11625244fa20f194f773cf124504d2706",
+      "bytes": 4476,
+      "sha256": "cda6029882598b801d6ce51709483bd0d8fbf813dfa79e1eb76bc1a9980d2fb2"
+    },
+    {
+      "path": "docs/repairs/voice-session-readiness-restoration-2026-11-28-task.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "d6468996e64a5e5e1e486b82124a8a9a5c368215",
+      "bytes": 36519,
+      "sha256": "6180385289747c7642f192103362d9097c53a873d9dad4110e6265a66618c659"
+    },
+    {
+      "path": "docs/repairs/voice-stream-pause-2026-11-23-task.json",
+      "features": [
+        "voice-captions"
+      ],
+      "blob_sha": "c3289dbd71b3a2f98d4b6cbb176ee804bde842c9",
+      "bytes": 19155,
+      "sha256": "4e1733d6c317e5da131bd02633688506180dbc298ecf1fdb6a512e6ac751d7e6"
+    },
+    {
+      "path": "docs/repairs/voice-streaming-quality-2026-11-27-task.json",
+      "features": [
+        "voice-translation-only",
+        "voice-output-tempo"
+      ],
+      "blob_sha": "acb91a4b1c902801b57317be2bcbf80a9d534028",
+      "bytes": 8829,
+      "sha256": "b6f25f99b113c17a0e653f48a560b49bb29e90cd6267ff1b8062e4a9a4cf4d81"
+    },
+    {
+      "path": "docs/repairs/voice-streaming-report-compatibility-2026-11-23-task.json",
+      "features": [
+        "diagnostic-reports"
+      ],
+      "blob_sha": "a86073c086ed7a46c92a00de100ddaba8d360083",
+      "bytes": 4210,
+      "sha256": "4d8bb6f2f795713bb69dc946c34ee045a619e8e295d0f2e5f3cce258ddb7f0e5"
+    },
+    {
+      "path": "docs/repairs/voice-translation-model-lifetime-2026-11-28-validation.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "bbb68f702ed35834a9e0932ee7d935bcd7812987",
+      "bytes": 27975,
+      "sha256": "8d79eac97e1fa7c8550e0bbc8786b56069d6e82f3d1b2d7594c75c52d4ab79be"
+    },
+    {
+      "path": "docs/repairs/voice-translation-playback-integration-2026-11-28-validation.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "3e1cb0a18ef77f804d646524bcfd6522684fcba6",
+      "bytes": 183603,
+      "sha256": "a5f410ee3cc776fa9d478213a5065f842c27474af766c5859b37e98b02864dc0"
+    },
+    {
+      "path": "docs/repairs/voice-translation-playback-policy-2026-11-28-validation.json",
+      "features": [
+        "voice-paired-translation"
+      ],
+      "blob_sha": "0fd4661e3f6bc8a448d7e9f09516b3bfaf195448",
+      "bytes": 2613,
+      "sha256": "dc70ba312b7c48c231b19b4fea15f4fc047d101ac8adad04d572081041edf34f"
+    },
+    {
+      "path": "docs/repairs/windows-native-campaign-integration-2026-11-26-task.json",
+      "features": [
+        "coding-benchmarks"
+      ],
+      "blob_sha": "c915f6eefc07bad54c22a5f68b4d4a2b6125cab3",
+      "bytes": 6186,
+      "sha256": "4ccb174239245ea2af0461af4cff1d6603afaf22f5de2944655e16068d93c9fe"
+    },
+    {
+      "path": "docs/repairs/windows-owner-presentation-2026-11-24-task.json",
+      "features": [
+        "gateway-desktop-presentation"
+      ],
+      "blob_sha": "921c965acfc045c03b55565d50bac1bf19a5aaed",
+      "bytes": 8587,
+      "sha256": "ded28e0c6de8dd4d624cc48f94ed75e4cc3f1784406c22780db45e6f270fa633"
+    },
+    {
+      "path": "docs/repairs/windows-sqlite-fixture-lifecycle-2026-11-24-task.json",
+      "features": [
+        "github-engineering-intelligence"
+      ],
+      "blob_sha": "79d5eae3c70d507e111749f01ec1912c3c8efb69",
+      "bytes": 5329,
+      "sha256": "f7c8a17c612b78d2feccda1da8dc4b50e00bc0a4125894a8a88aaead9735aa21"
+    }
+  ]
+}

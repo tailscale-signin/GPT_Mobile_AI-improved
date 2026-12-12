@@ -33,7 +33,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
         val review = dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(workflow.prompt)
         var baseline by remember(workflow) { mutableStateOf("") }
         var criteria by remember(workflow) { mutableStateOf("") }
-        var fixtureMode by remember(workflow) { mutableStateOf(GitHubFixtureTestMode.SUPPORTED_FIXTURES) }
+        var fixtureMode by remember(workflow) { mutableStateOf(GitHubFixtureTestMode.EXISTING_READ_ONLY) }
         val valid = baseline.isBlank() || baseline.trim().matches(Regex("[A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}"))
         AlertDialog(
             onDismissRequest = { configured = null },
@@ -41,7 +41,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (workflow.id == "integration") {
-                        Text("Fixture test scope", style = MaterialTheme.typography.titleSmall)
+                        Text("Test mode", style = MaterialTheme.typography.titleSmall)
                         GitHubFixtureTestMode.entries.forEach { mode ->
                             TextButton(onClick = { fixtureMode = mode }, modifier = Modifier.testTag("github_fixture_mode_${mode.name.lowercase()}")) {
                                 Text(mode.label + if (fixtureMode == mode) " ✓" else "")

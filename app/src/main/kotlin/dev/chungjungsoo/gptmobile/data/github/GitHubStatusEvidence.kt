@@ -31,9 +31,11 @@ internal object GitHubStatusEvidence {
         val totalStatuses: Int? = null,
         val complete: Boolean = false,
         val outcomes: Map<String, Int> = emptyMap(),
-        val nextPage: Int? = null
+        val nextPage: Int? = null,
+        val minimumRemainingPageReads: Int? = null
     ) {
         fun row() = buildJsonObject {
+            minimumRemainingPageReads?.let { put("minimum_remaining_page_reads", it) }
             put("observed_checks", observedChecks)
             put("outcomes", JsonObject(outcomes.mapValues { JsonPrimitive(it.value) }))
             totalChecks?.let { put("reported_total_checks", it) }
@@ -94,19 +96,41 @@ internal object GitHubStatusEvidence {
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         val pageSizes = linkedMapOf<Int, Int?>()
         receipts.forEach { (id, receipt) ->
-            if (!operation(receipt, "github_context", "checks") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
+            if (!operation(receipt, "github_context", "checks") || !fresh(receipt, now, epoch)) return@forEach
             val data = data(receipt) ?: return@forEach
             val args = receipt["arguments"] as? JsonObject
-            if (data.text("commit_sha") != head || args?.text("commit_sha").orEmpty().let { it.isNotBlank() && it != head }) return@forEach
-            if (data["observationTruncated"] == JsonPrimitive(true)) return@forEach
+            if (receipt["success"] != JsonPrimitive(true)) {
+                // A trusted exact-head pagination drift proves the earlier offsets are stale.
+                // Preserve the historical receipts, but require a new contiguous traversal.
+                if (receipt["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
+                    args != null &&
+                    changedCheckHead(args, data) == head
+                ) {
+                    pages.clear()
+                    pageSizes.clear()
+                }
+                return@forEach
+            }
+            val envelope = receipt["result"] as? JsonObject
+            val truncated = data["observationTruncated"] == JsonPrimitive(true) || envelope?.get("observationTruncated") == JsonPrimitive(true)
+            // A generic truncation envelope can omit the result SHA. Only an explicit
+            // matching input SHA can invalidate the earlier page in that case.
+            val returnedHead = data.text("commit_sha")
+            val requestedHead = args?.text("commit_sha").orEmpty()
+            if (requestedHead.isNotBlank() &&
+                requestedHead != head ||
+                returnedHead != head &&
+                !(truncated && returnedHead.isEmpty() && requestedHead == head)
+            ) {
+                return@forEach
+            }
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
-            // Refreshing page one starts a new mutable inventory at the same SHA.
-            // Older trailing pages cannot silently complete that new traversal.
-            if (number == 1) {
-                pages.clear()
-                pageSizes.clear()
-            }
+            // Mutable check membership can shift even at an immutable commit. A
+            // refreshed page invalidates every later offset from the older traversal.
+            pages.keys.removeAll { it >= number }
+            pageSizes.keys.removeAll { it >= number }
+            if (truncated) return@forEach
             pages[number] = id to data
             pageSizes[number] = pageSize(receipt, 100)
         }
@@ -163,6 +187,21 @@ internal object GitHubStatusEvidence {
         } else {
             emptyMap()
         }
+        val nextPage = (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val size = pageSizes[lastPage]
+        val minimumReads = if (nextPage != null &&
+            size != null &&
+            totalChecks != null &&
+            totalStatuses != null &&
+            totalChecks >= runs.size &&
+            totalStatuses >= statuses.size
+        ) {
+            val missing = maxOf(totalChecks - runs.size, totalStatuses - statuses.size)
+            // Both inventories travel in one request. A continuation still needs one read even if totals changed.
+            maxOf(1, ((missing.toLong() + size - 1) / size).toInt())
+        } else {
+            null
+        }
         return CheckInventory(
             ids,
             runs.size,
@@ -171,25 +210,92 @@ internal object GitHubStatusEvidence {
             totalStatuses,
             complete,
             outcomes,
-            (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+            nextPage,
+            minimumReads
         )
     }
+
+    /** Status owns an unfiltered open-PR traversal in the native created/descending order. */
+    fun matchesOpenPullQuery(arguments: JsonObject?): Boolean = arguments != null &&
+        // The native list defaults to all, so an omitted state cannot prove open-PR scope.
+        arguments["state"] == JsonPrimitive("open") &&
+        "head" !in arguments &&
+        "base" !in arguments &&
+        (arguments["sort"] ?: JsonPrimitive("created")) == JsonPrimitive("created") &&
+        (arguments["direction"] ?: JsonPrimitive("desc")) == JsonPrimitive("desc")
 
     fun openPullPages(receipts: Map<String, JsonObject>, now: Long, epoch: Long?): Map<String, JsonObject> {
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         receipts.forEach { (id, receipt) ->
             if (!operation(receipt, "github_pr", "list") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
             val args = receipt["arguments"] as? JsonObject ?: return@forEach
-            if (args.text("state") !in setOf("", "open")) return@forEach
-            val data = data(receipt) ?: return@forEach
+            if (!matchesOpenPullQuery(args)) return@forEach
+            val data = data(receipt)
+            val page = data?.integer("page") ?: args.integer("page") ?: 1
+            if (page !in 1..1000 || args.integer("page")?.let { it != page } == true) return@forEach
+            // Open-PR membership is mutable. A refreshed offset cannot retain a
+            // trailing page from the previous traversal as a complete inventory,
+            // even if the new observation is clipped or explicitly incomplete.
+            pages.keys.removeAll { it >= page }
+            if (data == null ||
+                listOfNotNull(data, receipt["result"] as? JsonObject).any {
+                    it["complete"] == JsonPrimitive(false) ||
+                        it["pagination_inconsistent"] == JsonPrimitive(true) ||
+                        it["observationTruncated"] == JsonPrimitive(true)
+                }
+            ) {
+                return@forEach
+            }
             val rows = (data["items"] ?: data["pull_requests"]) as? JsonArray ?: return@forEach
             if (data.integer("returned")?.let { it != rows.size } == true || rows.any { it !is JsonObject }) return@forEach
-            val page = data.integer("page") ?: args.integer("page") ?: 1
-            if (page !in 1..1000 || args.integer("page")?.let { it != page } == true) return@forEach
-            if (page == 1) pages.clear()
             pages[page] = id to receipt
         }
         return pages.toSortedMap().values.toMap()
+    }
+
+    fun hasReviewDecision(data: JsonObject?, head: String, base: String): Boolean {
+        val health = data?.get("merge_health") as? JsonObject ?: return false
+        return head.isNotBlank() &&
+            base.isNotBlank() &&
+            health.text("headSha") == head &&
+            health.text("baseSha") == base &&
+            health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
+    }
+
+    data class PendingReview(val number: Int, val head: String, val base: String)
+
+    data class ReviewInventory(val receiptIds: Set<String>, val pending: List<PendingReview>, val minimumRemainingReads: Int?) {
+        val complete: Boolean get() = minimumRemainingReads == 0
+    }
+
+    /** Only a complete open-PR inventory with exact revision leases has a finite remaining read cost. */
+    fun reviews(receipts: Map<String, JsonObject>, now: Long, epoch: Long?): ReviewInventory {
+        val pulls = openPullPages(receipts, now, epoch)
+        val pullRows = pulls.values.flatMap { receipt -> ((data(receipt)?.get("items") ?: data(receipt)?.get("pull_requests")) as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+        val inventoryComplete = pulls.isNotEmpty() &&
+            pulls.values.lastOrNull()?.let { data(it)?.get("has_more") } == JsonPrimitive(false) &&
+            pulls.values.map { pageSize(it, 20) }.let { sizes -> sizes.all { it != null } && sizes.distinct().size == 1 } &&
+            pulls.values.toList().dropLast(1).all { receipt -> ((data(receipt)?.get("items") ?: data(receipt)?.get("pull_requests")) as? JsonArray)?.size == pageSize(receipt, 20) } &&
+            pullRows.mapNotNull { it.integer("number")?.takeIf { number -> number > 0 } }.let { it.size == pullRows.size && it.distinct().size == it.size } &&
+            pulls.values.map { data(it)?.integer("page") ?: ((it["arguments"] as? JsonObject)?.integer("page") ?: 1) }.toSet().let { pages -> pages == (1..(pages.maxOrNull() ?: 1)).toSet() }
+        val revisions = pullRows.mapNotNull { pull ->
+            val number = pull.integer("number")?.takeIf { it > 0 } ?: return@mapNotNull null
+            val head = (pull["head"] as? JsonObject)?.text("sha")?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return@mapNotNull null
+            val base = (pull["base"] as? JsonObject)?.text("sha")?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return@mapNotNull null
+            PendingReview(number, head, base)
+        }
+        val reviews = receipts.filterValues {
+            operation(it, "github_pr", "context") &&
+                it["success"] == JsonPrimitive(true) &&
+                fresh(it, now, epoch) &&
+                (it["arguments"] as? JsonObject)?.get("include_health") == JsonPrimitive(true)
+        }
+        val pending = revisions.filter { pull ->
+            reviews.values.none { receipt ->
+                (receipt["arguments"] as? JsonObject)?.integer("pull_number") == pull.number && hasReviewDecision(data(receipt), pull.head, pull.base)
+            }
+        }
+        return ReviewInventory(pulls.keys + reviews.keys, pending, pending.size.takeIf { inventoryComplete && revisions.size == pullRows.size })
     }
 
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
@@ -282,27 +388,8 @@ internal object GitHubStatusEvidence {
             "Recent failed workflows on $branch: $count captured in the requested recent page" + if (data?.get("has_more") == JsonPrimitive(true)) "; older failures remain outside this page." else "."
         }.orEmpty()
         rows += Coverage("Recent failures", selected && failures.isNotEmpty(), failures.keys, summary = failureSummary)
-        val inventoryComplete = pulls.isNotEmpty() &&
-            pulls.values.lastOrNull()?.let { data(it)?.get("has_more") } == JsonPrimitive(false) &&
-            pulls.values.map { pageSize(it, 20) }.let { sizes -> sizes.all { it != null } && sizes.distinct().size == 1 } &&
-            pulls.values.toList().dropLast(1).all { receipt -> ((data(receipt)?.get("items") ?: data(receipt)?.get("pull_requests")) as? JsonArray)?.size == pageSize(receipt, 20) } &&
-            pullRows.mapNotNull { it.integer("number") }.let { it.size == pullRows.size && it.distinct().size == it.size } &&
-            pulls.values.map { data(it)?.integer("page") ?: ((it["arguments"] as? JsonObject)?.integer("page") ?: 1) }.toSet().let { pages -> pages == (1..(pages.maxOrNull() ?: 1)).toSet() }
-        val reviews = matching("github_pr", "context") { _, args -> args["include_health"] == JsonPrimitive(true) }
-        val reviewsKnown = pullRows.all { pull ->
-            val number = pull.integer("number")
-            val pullHead = (pull["head"] as? JsonObject)?.text("sha").orEmpty()
-            val pullBase = (pull["base"] as? JsonObject)?.text("sha").orEmpty()
-            number != null &&
-                pullHead.isNotBlank() &&
-                pullBase.isNotBlank() &&
-                reviews.values.any { receipt ->
-                    val args = receipt["arguments"] as? JsonObject
-                    val health = data(receipt)?.get("merge_health") as? JsonObject
-                    health != null && args?.integer("pull_number") == number && health.text("headSha") == pullHead && health.text("baseSha") == pullBase && health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
-                }
-        }
-        rows += Coverage("Outstanding review decisions", inventoryComplete && reviewsKnown, pulls.keys + reviews.keys, if (inventoryComplete && reviewsKnown) "" else "Every observed open PR needs a current head/base-matching review decision and the open-PR inventory must be complete.")
+        val reviews = reviews(current, now, epoch)
+        rows += Coverage("Outstanding review decisions", reviews.complete, reviews.receiptIds, if (reviews.complete) "" else "Every observed open PR needs a current head/base-matching review decision and the open-PR inventory must be complete.")
         return rows
     }
 
@@ -332,6 +419,8 @@ internal object GitHubStatusEvidence {
             buildJsonObject {
                 put("id", GitHubRequestCompletion.id(criterion))
                 put("requirement", criterion)
+                put("required_observations", JsonArray(items.map(::JsonPrimitive)))
+                put("missing_observations", JsonArray(items.filter { byItem[it]?.available != true }.map(::JsonPrimitive)))
                 put("status", if (passed) "PASSED" else "BLOCKED")
                 put("acceptance_state", if (passed) "PASS" else "BLOCKED")
                 put("acceptance_evaluator_branch", if (criterion == requirements[3]) "STATUS_UNCERTAINTY_REPORT" else "STATUS_OBSERVATION")

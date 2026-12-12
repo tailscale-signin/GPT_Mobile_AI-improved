@@ -1,0 +1,13 @@
+test_different_check_contracts_cannot_be_ranked_as_equal (test_gateway_workspace_board.CandidateComparisonTests.test_different_check_contracts_cannot_be_ranked_as_equal) ... ok
+test_equal_checks_rank_actual_pass_without_selecting_or_merging (test_gateway_workspace_board.CandidateComparisonTests.test_equal_checks_rank_actual_pass_without_selecting_or_merging) ... ok
+test_imported_unvalidated_agents_never_count_as_the_same_executed_check (test_gateway_workspace_board.CandidateComparisonTests.test_imported_unvalidated_agents_never_count_as_the_same_executed_check) ... ok
+test_blob_mismatch_nonregular_unseen_and_moved_head_are_rejected (test_gateway_workspace_board.WorkspaceSourceTests.test_blob_mismatch_nonregular_unseen_and_moved_head_are_rejected) ... ok
+test_imported_modification_and_deletion_read_exact_base_before_rendering_diff (test_gateway_workspace_board.WorkspaceSourceTests.test_imported_modification_and_deletion_read_exact_base_before_rendering_diff) ... ok
+test_reauthorization_after_read_rejects_source_change (test_gateway_workspace_board.WorkspaceSourceTests.test_reauthorization_after_read_rejects_source_change) ... ok
+test_source_pages_preserve_observed_blob_and_line_cursor (test_gateway_workspace_board.WorkspaceSourceTests.test_source_pages_preserve_observed_blob_and_line_cursor) ... ok
+test_tree_paging_is_complete_literal_and_excludes_symlinks (test_gateway_workspace_board.WorkspaceSourceTests.test_tree_paging_is_complete_literal_and_excludes_symlinks) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.028s
+
+OK

@@ -46,7 +46,8 @@ data class RuntimeQualificationKey(
     val ggufBatchTokens: Int = 256,
     val ggufMicroBatchTokens: Int = 128,
     val ggufPromptThreads: Int? = null,
-    val cacheEnabled: Boolean = true
+    val cacheEnabled: Boolean = true,
+    val ggufGpuLayers: Int? = null
 )
 
 @Serializable

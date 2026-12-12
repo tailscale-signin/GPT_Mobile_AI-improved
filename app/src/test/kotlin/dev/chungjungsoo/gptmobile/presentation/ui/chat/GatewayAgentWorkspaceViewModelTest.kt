@@ -46,6 +46,7 @@ class GatewayAgentWorkspaceViewModelTest {
         Dispatchers.setMain(dispatcher)
         coEvery { repository.bindings(any()) } answers { if (firstArg<Int?>() in listOf(null, 8)) listOf(saved) else emptyList() }
         coEvery { repository.options() } returns GatewayEngineeringSettings()
+        coEvery { repository.retainedOutputDownloads(any()) } returns emptyMap()
         coEvery { repository.observe(request.requestId) } answers { saved }
         coEvery { repository.workspace(request.requestId) } returns board
         model = GatewayEngineeringViewModel(repository, dispatcher)

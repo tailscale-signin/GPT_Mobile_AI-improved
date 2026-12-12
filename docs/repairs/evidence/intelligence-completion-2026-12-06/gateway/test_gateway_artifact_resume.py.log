@@ -1,0 +1,15 @@
+test_digest_bound_resume_rejects_other_artifact_and_other_principal (test_gateway_artifact_resume.ArtifactPagingTests.test_digest_bound_resume_rejects_other_artifact_and_other_principal) ... ok
+test_empty_producer_writes_do_not_create_unreadable_zero_size_chunks (test_gateway_artifact_resume.ArtifactPagingTests.test_empty_producer_writes_do_not_create_unreadable_zero_size_chunks) ... ok
+test_legacy_variable_chunks_remain_readable_after_upgrade (test_gateway_artifact_resume.ArtifactPagingTests.test_legacy_variable_chunks_remain_readable_after_upgrade) ... ok
+test_missing_chunk_never_shifts_later_bytes_into_requested_range (test_gateway_artifact_resume.ArtifactPagingTests.test_missing_chunk_never_shifts_later_bytes_into_requested_range) ... ok
+test_small_producer_writes_reconstruct_across_every_page_boundary (test_gateway_artifact_resume.ArtifactPagingTests.test_small_producer_writes_reconstruct_across_every_page_boundary) ... ok
+test_account_or_output_change_cannot_reuse_partial_checkpoint (test_gateway_artifact_resume.DurableExportTests.test_account_or_output_change_cannot_reuse_partial_checkpoint) ... ok
+test_corrupt_partial_is_not_published_and_explicit_restart_recovers (test_gateway_artifact_resume.DurableExportTests.test_corrupt_partial_is_not_published_and_explicit_restart_recovers) ... ok
+test_partial_last_receipt_and_uncommitted_payload_are_recovered (test_gateway_artifact_resume.DurableExportTests.test_partial_last_receipt_and_uncommitted_payload_are_recovered) ... ok
+test_restart_rechecks_authorization_and_fetches_only_missing_verified_pages (test_gateway_artifact_resume.DurableExportTests.test_restart_rechecks_authorization_and_fetches_only_missing_verified_pages) ... ok
+test_revoked_job_access_never_opens_or_publishes_saved_partial (test_gateway_artifact_resume.DurableExportTests.test_revoked_job_access_never_opens_or_publishes_saved_partial) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.593s
+
+OK

@@ -1,0 +1,37 @@
+JUnit version 4.13.2
+................E.E..E.................
+Time: 0.774
+There were 3 failures:
+1) servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation(dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest)
+dev.chungjungsoo.gptmobile.data.context.RequestCapacityException: CONTEXT_CAPACITY_EXCEEDED: prompt + output + safety exceed the serving context; no inference was sent. promptTokens=2000, safetyTokens=500, toolResultReserveTokens=640, output=1596, context=4096; largest input component: current_request (1891 estimated tokens). Input plus safety: 3140 tokens; remaining output headroom: 956 tokens. Explicitly adjust the output allowance or choose a route with a larger verified context.
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$reject(RequestAdmission.kt:125)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$reject$default(RequestAdmission.kt:124)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare(RequestAdmission.kt:131)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$default(RequestAdmission.kt:97)
+	at dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest$servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation$1.invokeSuspend(ToolResultReservationPreparationTest.kt:83)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest.servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation(ToolResultReservationPreparationTest.kt:73)
+2) aToolRequestThatWouldConsumeItsNextResultHeadroomIsRejectedBeforeDispatch(dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest)
+java.lang.AssertionError: expected dev.chungjungsoo.gptmobile.data.context.RequestCapacityException to be thrown, but nothing was thrown
+	at org.junit.Assert.assertThrows(Assert.java:1028)
+	at org.junit.Assert.assertThrows(Assert.java:981)
+	at dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest.aToolRequestThatWouldConsumeItsNextResultHeadroomIsRejectedBeforeDispatch(ToolResultReservationPreparationTest.kt:50)
+3) finalSerializedEnvelopeReservesTheNextResultWithoutChargingCurrentReplayTwice(dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest)
+dev.chungjungsoo.gptmobile.data.context.RequestCapacityException: CONTEXT_CAPACITY_EXCEEDED: prompt + output + safety exceed the serving context; no inference was sent. promptTokens=2300, safetyTokens=575, toolResultReserveTokens=640, output=1024, context=4096; largest input component: current_request (2174 estimated tokens). Estimated input plus safety: 3515 tokens; remaining output headroom: 581 tokens. Explicitly adjust the output allowance or choose a route with a larger verified context.
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$reject(RequestAdmission.kt:125)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$reject$default(RequestAdmission.kt:124)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare(RequestAdmission.kt:131)
+	at dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare$default(RequestAdmission.kt:97)
+	at dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest.finalSerializedEnvelopeReservesTheNextResultWithoutChargingCurrentReplayTwice(ToolResultReservationPreparationTest.kt:34)
+
+FAILURES!!!
+Tests run: 36,  Failures: 3

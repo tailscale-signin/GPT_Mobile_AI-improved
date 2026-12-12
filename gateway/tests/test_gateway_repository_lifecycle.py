@@ -1,4 +1,5 @@
 """Real local Git object/ref tests; no request or mutation reaches GitHub."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -9,13 +10,19 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from v14.engineering import EngineeringStore
+from v14.engineering_backend import GitHubEngineeringBackend
+from v14.engineering_crypto import EngineeringCipher
+from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait
 from v14.repository_lifecycle import RepositoryLifecycle, RepositoryLifecycleError, SafeGit, canonical, creation_push_arguments, ref_map, require_safe_lfs_version, validate_request
 
 
@@ -91,7 +98,7 @@ class FixtureLifecycle(RepositoryLifecycle):
         self.lose_create_response = False
         self.revoke_after_absence = False
 
-    def _api(self, path, token, method='GET', body=None):
+    def _api(self, path, token, method='GET', body=None, *, row):
         self.http_calls.append((method, path, body))
         if token != 'host-fixture-token':
             raise AssertionError('Unexpected credential')
@@ -146,7 +153,8 @@ class RepositoryLifecycleTests(unittest.TestCase):
                                        durable_job_initialized=True, durable_job_lock=threading.RLock(),
                                        _durable_connect=lambda: sqlite3.connect(self.root / 'jobs.db'))
         self.store = EngineeringStore(self.runtime)
-        self.backend = SimpleNamespace(available=lambda: True, token=lambda: 'host-fixture-token', stopping=threading.Event())
+        self.backend = SimpleNamespace(available=lambda: True, token=lambda: 'host-fixture-token', stopping=threading.Event(),
+                                       github_governor=GitHubApiGovernor())
         self.service = SimpleNamespace(store=self.store, backend=self.backend, authorized=lambda job: job['principal'] == 'owner')
         self.runner = LocalFixtureGit(self.root / 'repository-workspaces', self.source, self.destination)
         self.lifecycle = FixtureLifecycle(self.service, self.source, self.destination, self.runner)
@@ -501,6 +509,358 @@ class RepositoryRequestTests(unittest.TestCase):
         self.assertIn('--atomic', result)
         self.assertIn('--force-with-lease=refs/tags/v1:', result)
         self.assertFalse(any(value == '--force' or value == '--mirror' or value.startswith(':') for value in result))
+
+
+@unittest.skipUnless(shutil.which('git'), 'Git CLI required for local object/ref tests')
+class RepositoryHttpTests(unittest.TestCase):
+    """Exercise the production HTTP adapter with real durable state and local Git."""
+    def setUp(self):
+        RepositoryLifecycleTests.setUp(self)
+        self.backend.read_response = GitHubEngineeringBackend.read_response
+        self.backend.github_governor = self.new_governor()
+        self.lifecycle._api = RepositoryLifecycle._api.__get__(self.lifecycle)
+
+    tearDown = RepositoryLifecycleTests.tearDown
+
+    def new_governor(self):
+        return GitHubApiGovernor(cooldowns=DurableGitHubCooldowns(self.store.tx))
+
+    @staticmethod
+    def response(value, status=200, headers=None):
+        response = requests.Response()
+        response.status_code = status
+        response.headers.update(headers or {})
+        response._content = canonical(value).encode()
+        response._content_consumed = True
+        return response
+
+    def http(self, method, url, **kwargs):
+        self.assertTrue(url.startswith('https://api.github.com/'))
+        self.assertFalse(kwargs['allow_redirects'])
+        self.assertTrue(kwargs['stream'])
+        try:
+            value = FixtureLifecycle._api(self.lifecycle, url.removeprefix('https://api.github.com'),
+                                         'host-fixture-token', method, kwargs['json'], row={})
+            return self.response(value)
+        except RepositoryLifecycleError as error:
+            return self.response({'message': 'fixture rejected request'}, error.status)
+
+    def admitted(self, payload=None):
+        self.lifecycle.start = lambda action: None
+        if payload is None:
+            payload = {key: self.payload[key] for key in ('source_owner', 'source_repo', 'source_ref', 'expected_actor_id')}
+            payload['operation'] = 'clone_repository'
+        accepted = self.lifecycle.submit('owner', payload)
+        return self.lifecycle._get('owner', accepted['operation_id'])
+
+    def receipts(self, row):
+        return self.lifecycle.request_receipts('owner', row['operation_id'])['requests']
+
+    def test_import_http_requests_retain_private_bounded_owner_scoped_receipts_after_restart(self):
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http) as transport:
+            result = self.lifecycle.submit('owner', self.payload)
+        self.assertEqual('VERIFIED', result['status'], result)
+        rows = self.receipts(result)
+        self.assertEqual(transport.call_count, len(rows))
+        self.assertGreater(len(rows), 5)
+        self.assertEqual(len(rows), len({row['started']['physical_request_id'] for row in rows}))
+        for row in rows:
+            self.assertEqual(result['request_digest'], row['started']['request_digest'])
+            self.assertEqual(result['operation_id'], row['started']['operation_id'])
+            self.assertEqual(row['started']['physical_request_id'], row['finished']['physical_request_id'])
+            self.assertIsInstance(row['started']['operation_revision'], int)
+            self.assertGreaterEqual(row['started']['queue_wait_ms'], 0)
+            self.assertGreaterEqual(row['finished']['transport_and_decode_ms'], 0)
+            self.assertTrue(row['finished']['dispatched'])
+            self.assertFalse(row['completion_authority'])
+            self.assertFalse(row['finished']['completion_authority'])
+        post = next(row for row in rows if row['started']['method'] == 'POST')
+        self.assertEqual('CREATE_DISPATCHED', post['started']['phase'])
+        self.assertTrue(post['finished']['success'])
+        absent = next(row for row in rows if row['finished']['status'] == 404)
+        self.assertFalse(absent['finished']['success'])
+        serialized = canonical(rows)
+        for private in ('host-fixture-token', 'Authorization', 'https://', 'auto_init', self.temp.name):
+            self.assertNotIn(private, serialized)
+        encrypted = self.store.tx(lambda db: [tuple(row) for row in db.execute('SELECT started,finished FROM repository_lifecycle_requests')])
+        self.assertNotIn('/repos/', canonical(encrypted))
+        self.assertNotIn('host-fixture-token', canonical(encrypted))
+
+        reopened = RepositoryLifecycle(self.service, self.runner)
+        first = reopened.request_receipts('owner', result['operation_id'], limit=2)
+        remainder = reopened.request_receipts('owner', result['operation_id'], after=first['after'])
+        self.assertTrue(first['has_more'])
+        self.assertFalse(remainder['has_more'])
+        self.assertEqual(rows, first['requests'] + remainder['requests'])
+        for options in ({'limit': 0}, {'limit': 101}, {'limit': True}, {'after': -1}, {'after': True}, {'after': '1'}):
+            with self.subTest(options=options), self.assertRaises(RepositoryLifecycleError) as invalid:
+                reopened.request_receipts('owner', result['operation_id'], **options)
+            self.assertEqual('REPOSITORY_RECEIPT_PAGE_INVALID', invalid.exception.code)
+        self.service.authorized = lambda job: True
+        with self.assertRaises(RepositoryLifecycleError) as foreign:
+            reopened.request_receipts('different-owner', result['operation_id'])
+        self.assertEqual(404, foreign.exception.status)
+        self.service.authorized = lambda job: False
+        with self.assertRaises(RepositoryLifecycleError) as revoked:
+            reopened.request_receipts('owner', result['operation_id'])
+        self.assertEqual('REPOSITORY_PERMISSION_REVOKED', revoked.exception.code)
+
+    def test_verified_clone_credentials_share_primary_capacity_after_rotation_and_restart(self):
+        row = self.admitted()
+        first, rotated = 'host-fixture-token', 'rotated-fixture-token'
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http):
+            self.assertEqual(first, self.lifecycle._credentials(row))
+            self.backend.token = lambda: rotated
+            self.assertEqual(rotated, self.lifecycle._credentials(row))
+        metadata = self.response({'id': 11}, headers={'X-RateLimit-Resource': 'core', 'X-RateLimit-Remaining': '1',
+                                                    'X-RateLimit-Reset': str(int(time.time()) + 600)})
+        with patch('v14.repository_lifecycle.requests.request', return_value=metadata) as transport:
+            self.lifecycle._api('/repos/source/project', first, row=row)
+        self.assertEqual(1, transport.call_count)
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http) as transport:
+            self.lifecycle._api('/repos/source/project', rotated, row=row)
+            self.backend.github_governor = self.new_governor()
+            for token in (first, rotated):
+                with self.assertRaises(GitHubApiRateWait):
+                    self.lifecycle._api('/repos/source/project', token, row=row)
+        self.assertEqual(1, transport.call_count)
+        self.assertEqual(4, len(self.receipts(row)))
+
+    def test_clone_throttle_blocks_verified_rotated_credential_after_restart_without_dispatch(self):
+        row = self.admitted()
+        first, rotated = 'host-fixture-token', 'rotated-fixture-token'
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http):
+            self.lifecycle._credentials(row)
+            self.backend.token = lambda: rotated
+            self.lifecycle._credentials(row)
+        throttle = self.response({'message': 'private server response'}, 403, {'Retry-After': '120',
+            'X-RateLimit-Resource': 'core', 'X-RateLimit-Remaining': '25', 'X-RateLimit-Reset': str(int(time.time()) + 600)})
+        with patch('v14.repository_lifecycle.requests.request', return_value=throttle) as transport:
+            with self.assertRaises(RepositoryLifecycleError) as rejected:
+                self.lifecycle._api('/repos/source/project', first, row=row)
+        self.assertEqual(('REPOSITORY_HTTP_REJECTED', 403), (rejected.exception.code, rejected.exception.status))
+        self.assertEqual(1, transport.call_count)
+        self.backend.github_governor = self.new_governor()
+        with patch('v14.repository_lifecycle.requests.request') as transport:
+            for token in (first, rotated):
+                with self.assertRaises(GitHubApiRateWait) as deferred:
+                    self.lifecycle._api('/repos/source/project', token, row=row)
+                self.assertGreater(int(deferred.exception.response.headers['Retry-After']), 100)
+            transport.assert_not_called()
+        failure = self.receipts(row)[-1]['finished']
+        self.assertEqual(403, failure['status'])
+        self.assertFalse(failure['success'])
+        self.assertNotIn('private server response', canonical(self.receipts(row)))
+
+    def test_identity_binds_only_a_verified_positive_actor_and_the_captured_token(self):
+        row = self.admitted()
+        governor = self.backend.github_governor
+        with patch.object(governor, 'bind_account', wraps=governor.bind_account) as bind:
+            for actor in (77, True, 0, -42, '42'):
+                with self.subTest(actor=actor), patch('v14.repository_lifecycle.requests.request', return_value=self.response({'id': actor, 'login': 'actor'})):
+                    with self.assertRaises(RepositoryLifecycleError) as changed:
+                        self.lifecycle._credentials(row)
+                    self.assertEqual('REPOSITORY_ACTOR_CHANGED', changed.exception.code)
+            bind.assert_not_called()
+            def rotated_during_response(method, url, **kwargs):
+                self.assertEqual('Bearer host-fixture-token', kwargs['headers']['Authorization'])
+                self.backend.token = lambda: 'later-fixture-token'
+                return self.response({'id': 42, 'login': 'actor'})
+            with patch('v14.repository_lifecycle.requests.request', side_effect=rotated_during_response):
+                self.assertEqual('host-fixture-token', self.lifecycle._credentials(row))
+            bind.assert_called_once_with('host-fixture-token', 42)
+
+    def test_predispatch_journal_failure_and_capacity_never_send_a_request(self):
+        row = self.admitted()
+        with patch('v14.repository_lifecycle.requests.request') as transport:
+            with patch.object(self.lifecycle, '_request_started', side_effect=OSError('private storage failure')):
+                with self.assertRaises(OSError):
+                    self.lifecycle._api('/user', 'host-fixture-token', row=row)
+            with patch('v14.repository_lifecycle.MAX_HTTP_REQUESTS', 0):
+                with self.assertRaises(RepositoryLifecycleError) as full:
+                    self.lifecycle._api('/user', 'host-fixture-token', row=row)
+                self.assertEqual('REPOSITORY_REQUEST_JOURNAL_FULL', full.exception.code)
+            transport.assert_not_called()
+        self.assertEqual([], self.receipts(row))
+
+    def test_missing_journal_encryption_key_is_not_recreated_before_dispatch(self):
+        row = self.admitted()
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http):
+            self.lifecycle._credentials(row)
+        key = self.store.tx(EngineeringCipher.key_path)
+        key.unlink()
+        with self.assertRaises(ValueError):
+            self.store.tx(lambda db: EngineeringCipher.encrypt(db, 'different-subsystem', 'private value'))
+        with patch('v14.repository_lifecycle.requests.request') as transport:
+            with self.assertRaises(ValueError):
+                self.lifecycle._api('/repos/source/project', 'host-fixture-token', row=row)
+            transport.assert_not_called()
+        self.assertFalse(key.exists())
+
+    def test_authorization_stop_and_deadline_are_rechecked_after_governor_admission(self):
+        row = self.admitted()
+        governor = self.backend.github_governor
+        original = governor.lease
+        def revoke():
+            self.service.authorized = lambda job: False
+        for change, code in ((revoke, 'REPOSITORY_PERMISSION_REVOKED'),
+                             (self.backend.stopping.set, 'REPOSITORY_HOST_STOPPING'),
+                             (lambda: row.update(_deadline=time.monotonic() - 1), 'REPOSITORY_DEADLINE')):
+            self.service.authorized = lambda job: job['principal'] == 'owner'
+            self.backend.stopping.clear()
+            row.pop('_deadline', None)
+            @contextmanager
+            def admitted(*args, **kwargs):
+                with original(*args, **kwargs):
+                    change()
+                    yield
+            with self.subTest(code=code), patch.object(governor, 'lease', admitted), patch('v14.repository_lifecycle.requests.request') as transport:
+                with self.assertRaises(RepositoryLifecycleError) as cancelled:
+                    self.lifecycle._api('/user', 'host-fixture-token', row=row)
+                self.assertEqual(code, cancelled.exception.code)
+                transport.assert_not_called()
+        self.backend.stopping.clear()
+        self.assertEqual([], self.receipts(row))
+
+    def test_deadline_after_durable_admission_records_cancellation_without_network_dispatch(self):
+        row = self.admitted()
+        original = self.lifecycle._request_started
+        def expired(*args):
+            original(*args)
+            row['_deadline'] = time.monotonic() - 1
+        with patch.object(self.lifecycle, '_request_started', expired), patch('v14.repository_lifecycle.requests.request') as transport:
+            with self.assertRaises(RepositoryLifecycleError) as stopped:
+                self.lifecycle._api('/user', 'host-fixture-token', row=row)
+            self.assertEqual('REPOSITORY_DEADLINE', stopped.exception.code)
+            transport.assert_not_called()
+        result = self.receipts(row)[0]['finished']
+        self.assertFalse(result['dispatched'])
+        self.assertFalse(result['success'])
+        self.assertIsNone(result['status'])
+
+    def test_retired_operation_after_governor_queue_never_dispatches_a_stale_mutation(self):
+        row = self.admitted(self.payload)
+        self.lifecycle._save(row, status='RUNNING', phase='CREATE_DISPATCHED', remote_write_started=True)
+        original = self.backend.github_governor.lease
+        reopened = RepositoryLifecycle(self.service, self.runner)
+        @contextmanager
+        def retired(*args, **kwargs):
+            with original(*args, **kwargs):
+                self.lifecycle._finish_owner(row['operation_id'])
+                observed = reopened.status('owner', row['operation_id'])
+                self.assertEqual('RECONCILE_REQUIRED', observed['status'])
+                yield
+        with patch.object(self.backend.github_governor, 'lease', retired), patch('v14.repository_lifecycle.requests.request') as transport:
+            with self.assertRaises(RepositoryLifecycleError) as fenced:
+                self.lifecycle._api('/user/repos', 'host-fixture-token', 'POST', {'name': 'copied'}, row=row)
+            self.assertEqual('REPOSITORY_OWNER_CHANGED', fenced.exception.code)
+            transport.assert_not_called()
+        self.assertEqual([], self.receipts(row))
+        self.assertEqual('RECONCILE_REQUIRED', reopened.status('owner', row['operation_id'])['status'])
+
+    def test_owner_takeover_after_start_journal_cannot_dispatch_or_record_mutation_success(self):
+        row = self.admitted(self.payload)
+        self.lifecycle._save(row, status='RUNNING', phase='DEFAULT_BRANCH_DISPATCHED', remote_write_started=True)
+        original = self.lifecycle._request_started
+        reopened = RepositoryLifecycle(self.service, self.runner)
+        def replaced(*args):
+            original(*args)
+            retained = reopened._get('owner', row['operation_id'])
+            reopened._save(retained, owner_instance=reopened.instance, status='RECONCILE_REQUIRED')
+        with patch.object(self.lifecycle, '_request_started', replaced), patch('v14.repository_lifecycle.requests.request') as transport:
+            with self.assertRaises(RepositoryLifecycleError) as fenced:
+                self.lifecycle._api('/repos/actor/copied', 'host-fixture-token', 'PATCH', {'default_branch': 'main'}, row=row)
+            self.assertEqual('REPOSITORY_OWNER_CHANGED', fenced.exception.code)
+            transport.assert_not_called()
+        receipt = self.receipts(row)[0]['finished']
+        self.assertFalse(receipt['dispatched'])
+        self.assertFalse(receipt['success'])
+        self.assertIsNone(receipt['status'])
+
+    def test_transport_decode_and_response_exit_failures_keep_sanitized_unsuccessful_receipts(self):
+        row = self.admitted()
+        malformed = self.response({})
+        malformed._content = b'private invalid json'
+        interrupted = self.response({'private': 'response contents'})
+        interrupted.close = Mock(side_effect=OSError('private close failure'))
+        failures = ((requests.Timeout('private token in transport failure'), requests.Timeout),
+                    (malformed, ValueError), (self.response([]), RepositoryLifecycleError), (interrupted, OSError))
+        for response, failure_type in failures:
+            kwargs = {'side_effect': response} if isinstance(response, Exception) else {'return_value': response}
+            with self.subTest(failure=failure_type), patch('v14.repository_lifecycle.requests.request', **kwargs) as transport:
+                with self.assertRaises(failure_type):
+                    self.lifecycle._api('/user', 'host-fixture-token', row=row)
+                self.assertEqual(1, transport.call_count)
+        rows = self.receipts(row)
+        self.assertEqual(4, len(rows))
+        self.assertTrue(all(not receipt['finished']['success'] for receipt in rows))
+        self.assertTrue(all(receipt['finished']['dispatched'] for receipt in rows))
+        self.assertIsNone(rows[0]['finished']['status'])
+        self.assertEqual([200, 200, 200], [receipt['finished']['status'] for receipt in rows[1:]])
+        self.assertNotIn('private', canonical(rows))
+        self.assertNotIn('host-fixture-token', canonical(rows))
+
+    def test_lost_create_response_remains_uncertain_and_never_replays_the_post(self):
+        self.lifecycle.lose_create_response = True
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http) as transport:
+            first = self.lifecycle.submit('owner', self.payload)
+            for _ in range(2):
+                self.assertEqual('RECONCILE_REQUIRED', self.lifecycle.submit('owner', self.payload)['status'])
+        self.assertEqual('RECONCILE_REQUIRED', first['status'], first)
+        self.assertTrue(self.destination.exists())
+        self.assertEqual(1, sum(call.args[0] == 'POST' for call in transport.call_args_list))
+        post = next(row for row in self.receipts(first) if row['started']['method'] == 'POST')
+        self.assertIsNone(post['finished']['status'])
+        self.assertFalse(post['finished']['success'])
+        self.assertFalse(any(call[0] == 'push' for call in self.runner.calls))
+
+    def test_lost_patch_response_needs_readback_and_keeps_the_failed_attempt(self):
+        self.lifecycle.default_branch = 'retained'
+        def interrupted(method, url, **kwargs):
+            response = self.http(method, url, **kwargs)
+            if method == 'PATCH':
+                raise requests.Timeout('private lost patch response')
+            return response
+        with patch('v14.repository_lifecycle.requests.request', side_effect=interrupted) as transport:
+            first = self.lifecycle.submit('owner', self.payload)
+        self.assertEqual('RECONCILE_REQUIRED', first['status'], first)
+        self.assertEqual(1, sum(call.args[0] == 'PATCH' for call in transport.call_args_list))
+        before = next(row for row in self.receipts(first) if row['started']['method'] == 'PATCH')
+        self.assertFalse(before['finished']['success'])
+        with patch('v14.repository_lifecycle.requests.request', side_effect=self.http) as transport:
+            verified = self.lifecycle.status('owner', first['operation_id'])
+        self.assertEqual('VERIFIED', verified['status'], verified)
+        self.assertTrue(all(call.args[0] == 'GET' for call in transport.call_args_list))
+        after = next(row for row in self.receipts(first) if row['started']['method'] == 'PATCH')
+        self.assertEqual(before, after)
+
+    def test_lost_post_receipt_cannot_promote_success_or_redispatch_the_mutation(self):
+        original = self.lifecycle._request_finished
+        def unavailable(row, *args):
+            if row['phase'] == 'CREATE_DISPATCHED':
+                raise OSError('private receipt storage failure')
+            return original(row, *args)
+        with patch.object(self.lifecycle, '_request_finished', unavailable), patch('v14.repository_lifecycle.requests.request', side_effect=self.http) as transport:
+            first = self.lifecycle.submit('owner', self.payload)
+            repeated = self.lifecycle.submit('owner', self.payload)
+        self.assertEqual('RECONCILE_REQUIRED', first['status'], first)
+        self.assertEqual('REPOSITORY_REQUEST_RECEIPT_UNAVAILABLE', first['error_code'])
+        self.assertEqual('RECONCILE_REQUIRED', repeated['status'])
+        self.assertEqual(1, sum(call.args[0] == 'POST' for call in transport.call_args_list))
+        post = next(row for row in self.receipts(first) if row['started']['method'] == 'POST')
+        self.assertIsNone(post['finished'])
+        self.assertFalse(post['completion_authority'])
+
+    def test_request_failure_survives_a_simultaneous_failure_to_record_its_result(self):
+        row = self.admitted()
+        original = requests.Timeout('private transport failure')
+        with patch.object(self.lifecycle, '_request_finished', side_effect=OSError('private disk error')):
+            with patch('v14.repository_lifecycle.requests.request', side_effect=original) as transport:
+                with self.assertRaises(requests.Timeout) as failed:
+                    self.lifecycle._api('/user/repos', 'host-fixture-token', 'POST', {'name': 'private-body'}, row=row)
+                self.assertIs(original, failed.exception)
+                self.assertEqual(1, transport.call_count)
+        self.assertIsNone(self.receipts(row)[0]['finished'])
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from release_identity import release_application_id, release_build_tools_version
-from release_evidence import artifact_inventory, certificate_sha, exact_check_evidence
+from release_evidence import artifact_inventory, certificate_sha, exact_check_evidence, verify_apk_signer
 
 artifacts = Path(sys.argv[1])
 sha = sys.argv[2]
@@ -32,6 +32,7 @@ apks = list(artifacts.glob("*.apk"))
 if not apks:
     raise SystemExit("No APKs to verify")
 for apk in apks:
+    verify_apk_signer(aapt.with_name("apksigner"), apk, signer)
     output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
     match = re.search(r"package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", output)
     if not match or match.groups() != (expected_id, expected_code, expected_name):

@@ -1,0 +1,260 @@
+{
+  "task_id": "diagnostic-d83-intelligence-2026-12-05",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "parent_pr": 2651,
+  "parent_head": "d6259e4acee530b5fd3f3d6bc023642f5373334a",
+  "captured_app_commit": "e4eceb0e1c57dd45cdb07f9c3fef3a4c5ea70baf",
+  "intent": "Implement D01-D18 from the d83ac0bd diagnostic audit, preserve concurrent work, qualify the current PR head, merge after required checks, qualify main, and verify signed Android and Gateway publication.",
+  "authorization": "User explicitly authorized every feature, draft PR, green checks, merge and publication.",
+  "status": "IMPLEMENTED_AWAITING_CURRENT_HEAD_CI",
+  "items": [
+    {
+      "id": "D01",
+      "scope": "Full serialized native-round schema admission",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D02",
+      "scope": "Smallest useful repository action",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D03",
+      "scope": "Typed no-evidence verification outcome",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D04",
+      "scope": "Immutable accepted criteria through fallback",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D05",
+      "scope": "Root failure and effective recovery continuity",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D06",
+      "scope": "Useful verifier retry prerequisites",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D07",
+      "scope": "Tools-disabled prerequisite before generation",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D08",
+      "scope": "Corrective preflight and all-exit terminal checkpoint",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D09",
+      "scope": "Rejected-round and component-origin receipts",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D10",
+      "scope": "Repairable derived FTS lifecycle",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D11",
+      "scope": "Complete native tool grammar qualification",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D12",
+      "scope": "Shared catalog and delivery budget",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D13",
+      "scope": "Failure-aware authority-bound replanning",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D14",
+      "scope": "Observed route, capacity, output and tool-mode visibility",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D15",
+      "scope": "Typed bounded warmup deferrals",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D16",
+      "scope": "Per-configuration MCP isolation and sync failure stages",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D17",
+      "scope": "Behavior regressions and exact-source qualification",
+      "status": "IMPLEMENTED"
+    },
+    {
+      "id": "D18",
+      "scope": "Separate incident, repair, tested, installed and device identities",
+      "status": "IMPLEMENTED"
+    }
+  ],
+  "validation": [
+    {
+      "kind": "android_local_compile",
+      "result": "NOT_STARTED",
+      "reason": "Production memory guard returned UNKNOWN; hosted Android gates retain the full compile and integration scope."
+    },
+    {
+      "kind": "canonical_fast",
+      "result": "PASS",
+      "tests": 1261,
+      "skipped": 7,
+      "revalidation": "The remote implementation tree exactly matches the local tree that passed canonical fast validation after the compiler, scanner, archive consumer, host EOL, and generated-reference repairs. Current-head Android and publication gates remain required.",
+      "source_revision": "6a7867486d7954745456d51e46db89416328fd7a"
+    },
+    {
+      "kind": "focused_native",
+      "result": "PASS",
+      "tests": 12,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-native/README.md",
+      "negative_controls": "Origin, complete envelope, failure learning and rejected snapshot mutants fail expected assertions."
+    },
+    {
+      "kind": "focused_verification",
+      "result": "PASS",
+      "tests": 12,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-verification/README.md"
+    },
+    {
+      "kind": "focused_health",
+      "result": "PASS",
+      "evidence": "docs/repairs/evidence/intelligence-d83-health-2026-12-05/README.md",
+      "scope": "Portable FTS SQLite, warmup and sync production boundaries; Android and transport integration remain hosted."
+    },
+    {
+      "kind": "focused_presentation",
+      "result": "PASS",
+      "tests": 13,
+      "scope": "Whole portable execution details, Gateway route and release readiness presentation sources."
+    },
+    {
+      "kind": "scanner_controls",
+      "result": "PASS",
+      "tests": 382,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-intelligence-2026-12-05/concurrent-ci-repair-controls.json"
+    },
+    {
+      "kind": "current_head_hosted_ci",
+      "result": "PENDING"
+    },
+    {
+      "kind": "merged_main_hosted_ci",
+      "result": "PENDING"
+    },
+    {
+      "kind": "tool_protocol_observations",
+      "result": "PASS",
+      "runner_tests": 7,
+      "serialization_tests": 2,
+      "expected_negative_failures": 3,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-tool-protocol-2026-12-05/README.md"
+    },
+    {
+      "kind": "round_start_observations",
+      "result": "PASS",
+      "tests": 4,
+      "negative_controls": "Eager start has3 expected failures; disabled single-generation gate has1 expected failure.",
+      "evidence": "docs/repairs/evidence/diagnostic-d83-native/round-observations/README.md"
+    },
+    {
+      "kind": "integrated_execution_details",
+      "result": "PASS",
+      "tests": 5,
+      "scope": "Whole observation projection and exact portable DTO slices; no full Android accounting claim."
+    },
+    {
+      "kind": "gateway_source_materialization",
+      "result": "PASS",
+      "tests": 7,
+      "source": "gateway/tests/test_gateway_source_materialization.py",
+      "negative_controls": "Raw transport regression, removed expansion bound, and removed member bound each fail their intended assertion.",
+      "exact_repository_replay": {
+        "revision": "c2d4fa4a76f97fdf117baa4bd525f66509d7f7f2",
+        "blobs_verified": 9529,
+        "content_bytes": 126701461,
+        "raw_archive_bytes": 134379520,
+        "compressed_archive_bytes": 35061641
+      },
+      "limits_unchanged": {
+        "transport_bytes": 134217728,
+        "expanded_bytes": 268435456,
+        "members": 100000
+      },
+      "hosted_scope": "Real Docker managed repository validation remains required."
+    },
+    {
+      "kind": "full_history_secret_scan",
+      "result": "PASS",
+      "config_sha256": "2f22eb784d8b52efb211656c517cb92570474766763aa77b487765d15e5dfaa1",
+      "commits_scanned": 7714,
+      "findings": 0,
+      "scope": "Observed full local Git history after reconciling concurrent receipt paths; current pushed-history workflow remains required."
+    },
+    {
+      "kind": "scanner_integrity_fixture_closure",
+      "result": "PASS",
+      "controls_per_valid_fixture": 382,
+      "missing_blob_exit": 128,
+      "history_findings": 0,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-verification/scanner-fixture-closure/result.json"
+    },
+    {
+      "kind": "gateway_profile_archive_validation",
+      "result": "PASS",
+      "tests": 40,
+      "skips": 0,
+      "dependency_policy": "Pinned gateway/requirements.txt installed with --require-hashes.",
+      "scope": "Actual Git/materialization to Python, Node and Android build contexts, archive bounds, and existing validation command/report boundary tests. Docker execution remains hosted."
+    },
+    {
+      "kind": "gateway_host_line_endings",
+      "result": "PASS",
+      "tests": 24,
+      "skips": 0,
+      "source": "gateway/tests/test_gateway_source_materialization.py and gateway/tests/test_gateway_workspace_profiles.py",
+      "contract": "Per-command host-neutral LF defaults preserve ordinary committed and explicit raw/binary bytes; explicit versioned Git archive export/EOL attributes remain honored.",
+      "negative_controls": {
+        "without_autocrlf_pin_failures": 5,
+        "without_eol_pin_failures": 2
+      },
+      "concurrent_test_oracle": "The committed Git-blob comparison from eecb160f6cb932b1eccee873fa506c34df9419bf is preserved.",
+      "hosted_scope": "Fresh current-head Windows, Docker, profile, and Android gates remain required."
+    }
+  ],
+  "publication": {
+    "status": "CI_REPAIR_PUSH_PENDING_CURRENT_HEAD_CI",
+    "qualified_sha": null,
+    "published_sha": null,
+    "planned_android_version": "0.9.66.19",
+    "planned_android_version_code": 153,
+    "planned_gateway_version": "18.1.6"
+  },
+  "preserved_concurrent_heads": [
+    "9b023902d3caedc874ddd4235f80bb31acf740fb",
+    "cefd285e79890eb9a969f341b05cc946e3e32e83",
+    "c2d4fa4a76f97fdf117baa4bd525f66509d7f7f2",
+    "ababafa786865cb0a466e3b4959ff4dafa6db87a",
+    "df1b4c4683ad6c792d60267726501c66dd213bc1",
+    "7765113518b349522f48967890c667a32edfea2f",
+    "c1bcff26716aa43f8bf8baa2e0a9b360f42de2cc",
+    "fc482af9a98a31993c9ea84b33437b8b01c21a09",
+    "eecb160f6cb932b1eccee873fa506c34df9419bf"
+  ],
+  "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction.",
+  "remote_implementation_commit": "6a7867486d7954745456d51e46db89416328fd7a",
+  "initial_remote_implementation_commit": "f654afc1b6445da6eac602bfad9017685c082e8c"
+}

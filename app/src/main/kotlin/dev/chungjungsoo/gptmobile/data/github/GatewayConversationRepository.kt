@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.matchesRequestedModel
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,7 +35,8 @@ class GatewayConversationRepository @Inject constructor(
     private val settings: SettingRepository,
     private val client: GatewayJobClient,
     private val jobs: GatewayJobRepository,
-    private val commands: GatewayConversationCommandClient
+    private val commands: GatewayConversationCommandClient,
+    private val gateway: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI? = null
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val attachmentLock = Mutex()
@@ -244,6 +246,61 @@ class GatewayConversationRepository @Inject constructor(
         val snapshot = json.decodeFromString<GatewayConversationSnapshot>(binding.snapshot)
         check(snapshot.model.isBlank() || snapshot.model == model) { "This saved conversation uses ${snapshot.model}. Restore its original model before sending." }
         return binding
+    }
+
+    /** Fresh server ownership plus a local task receipt; a conflict ID alone never grants recovery. */
+    suspend fun pendingClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String): dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? {
+        requireUnprotectedConversation(chatId)
+        reconcileOrdinaryAdmissions(chatId, profileUid, endpoint, forceRefresh = true)
+        val local = requestBinding(chatId, profileUid, endpoint, model) ?: return null
+        if (json.decodeFromString<GatewayConversationSnapshot>(local.snapshot).repository != null) return null
+        requireUnprotectedConversation(chatId)
+        val route = jobs.originalRoute(local.connectionProfileUid, local.endpoint, local.gatewayId, local.principalId)
+        val fresh = client.conversation(route.config, local.conversationId)
+        requireSameIdentity(fresh, local.gatewayId, local.principalId, local.conversationId)
+        check(fresh.profileId == profileUid && fresh.model == model && fresh.repository == null) { "The original Gateway conversation destination changed." }
+        check(jobs.originalRoute(local.connectionProfileUid, local.endpoint, local.gatewayId, local.principalId).config == route.config) { "The original Gateway credentials changed during reconciliation." }
+        requireUnprotectedConversation(chatId)
+        val jobId = fresh.activeJobId ?: return null
+        val owner = database.agentRunDao().getByChatId(chatId)
+            .filter { it.profileUid == profileUid && it.modelSnapshot == model && it.gatewayJobId == jobId && it.providerSnapshot == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA.name && it.gatewayBaseUrl?.let { saved -> dev.chungjungsoo.gptmobile.data.agent.sameGatewayEndpoint(endpoint, saved) } == true }
+            .maxWithOrNull(compareBy<AgentRun> { it.createdAt }.thenBy { it.ownershipFence }.thenBy { it.runId })
+        check(owner != null && owner.status != "CANCELED") { "GATEWAY_CONVERSATION_ACTIVE: The original Gateway job must be reconciled in its saved conversation before new work can start." }
+        val state = fresh.jobState?.lowercase(java.util.Locale.ROOT)
+        check(state in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) { "The original Gateway job's active state is unavailable." }
+        val history = database.agentPersistenceDao().getMessages(chatId)
+        val assistant = history.singleOrNull { it.id == owner.assistantMessageId && it.platformType == profileUid }
+        val prior = assistant?.timeline?.mapNotNull { it.recovery }?.firstOrNull { it.generationId == owner.runId }
+            ?: assistant?.revisions?.firstOrNull { it.runId == owner.runId }?.timeline?.mapNotNull { it.recovery }?.firstOrNull { it.generationId == owner.runId }
+        val users = history.filter { it.platformType == null && it.id <= owner.userMessageId }
+        val task = if (prior == null) dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(users) else dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(users, prior)
+        val sourceId = task?.sourceMessageId ?: owner.userMessageId
+        check(users.any { it.id == sourceId && dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(it.content) == null }) { "The original Gateway task identity is unavailable." }
+        return dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding(chatId, profileUid, local.endpoint, model, local.gatewayId, local.principalId, local.conversationId, fresh.revision, jobId, owner.runId, sourceId, owner.assistantMessageId, requireNotNull(state))
+    }
+
+    /** Only a live read of this exact original job releases the dependent instruction. */
+    suspend fun handoffSettled(saved: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding): Boolean {
+        requireUnprotectedConversation(saved.chatId)
+        val selected = settings.fetchPlatformV2s().singleOrNull { it.uid == saved.profileUid && it.enabled }
+        check(
+            selected != null &&
+                selected.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA &&
+                dev.chungjungsoo.gptmobile.data.agent.sameGatewayEndpoint(selected.apiUrl, saved.endpoint) &&
+                (dao.selectedModel(saved.chatId, saved.profileUid) ?: selected.model) == saved.model
+        ) { "Restore the queued instruction's original Gateway profile and model." }
+        val local = requestBinding(saved.chatId, saved.profileUid, saved.endpoint, saved.model)
+        check(local != null && local.gatewayId == saved.gatewayId && local.principalId == saved.principalId && local.conversationId == saved.conversationId) { "The queued instruction's original Gateway conversation changed." }
+        val owner = database.agentRunDao().getById(saved.runId)
+        check(owner?.gatewayJobId == saved.jobId && owner.profileUid == saved.profileUid && owner.modelSnapshot == saved.model && owner.chatId == saved.chatId) { "The queued instruction's original task receipt changed." }
+        val route = jobs.originalRoute(local.connectionProfileUid, local.endpoint, saved.gatewayId, saved.principalId)
+        val identity = client.identity(route.config)
+        check(identity.gatewayId == saved.gatewayId && identity.principalId == saved.principalId) { "The original Gateway account changed." }
+        val result = checkNotNull(gateway) { "Saved Gateway job reconciliation is unavailable." }.getJobResult(saved.jobId, route.config)
+        check(jobs.originalRoute(local.connectionProfileUid, local.endpoint, saved.gatewayId, saved.principalId).config == route.config) { "The original Gateway credentials changed during reconciliation." }
+        requireUnprotectedConversation(saved.chatId)
+        check(result != null && result.jobId == saved.jobId && (result.job?.jobId == null || result.job.jobId == saved.jobId) && result.matchesRequestedModel(saved.model)) { "The original Gateway job result could not be verified." }
+        return result.status.lowercase(java.util.Locale.ROOT) in setOf("completed", "failed", "cancelled", "canceled", "interrupted") && result.terminal != false
     }
 
     suspend fun boundSnapshot(chatId: Int, profileUid: String, model: String): Pair<GatewayConversationRecord, GatewayConversationSnapshot>? {
@@ -592,14 +649,29 @@ class GatewayConversationRepository @Inject constructor(
                 commands.instruction(route.config.withGatewayIdentity(identity), conversationId, command)
             }
         } catch (conflict: GatewayConversationConflict) {
-            database.withTransaction {
+            val accepted = database.withTransaction {
                 val accepted = acceptedInstructionReceipt(reservation)
                 if (accepted == null) {
                     dao.submission(commandId)?.takeIf { it.payload == reservation.payload && it.fingerprint == reservation.fingerprint && it.state == "PENDING_INSTRUCTION" }
                         ?.let { dao.saveSubmission(it.copy(state = "INSTRUCTION_CONFLICT")) }
                 }
                 accepted
-            } ?: throw conflict
+            }
+            if (accepted == null) {
+                // Refresh only authenticated state. The rejected command remains
+                // fenced; a new revision never silently resubmits its POST.
+                try {
+                    val refreshed = client.conversation(route.config, conversationId)
+                    requireSameIdentity(refreshed, local.gatewayId, local.principalId, local.conversationId)
+                    sync(local, refreshed)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Preserve the definite conflict if the recovery read is offline.
+                }
+                throw conflict
+            }
+            accepted
         }
         acceptInstruction(local, commandId, receipt, record.remoteJobId)
         try {

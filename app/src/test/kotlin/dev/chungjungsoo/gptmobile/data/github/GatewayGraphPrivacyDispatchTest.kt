@@ -293,7 +293,10 @@ class GatewayGraphPrivacyDispatchTest {
             coEvery { settings.fetchPlatformV2s() } returns listOf(ai, host)
             coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf(ai.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = host.uid)))
             coEvery { connections.getConnection(context.connectionUid) } returns ToolConnection("github", "GitHub", "github", "GITHUB", null, "NONE", null, null)
-            repository = GatewayGraphRepository(settings, connections, client, state)
+            val conditions = mockk<GatewayIndexSyncConditions> {
+                every { observe(any()) } returns GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.HARDWARE_UNKNOWN)
+            }
+            repository = GatewayGraphRepository(settings, connections, client, state, conditions)
         }
 
         suspend fun warmCapabilities() {

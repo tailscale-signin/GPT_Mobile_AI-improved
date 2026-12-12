@@ -6,10 +6,16 @@ import re
 from zipfile import ZipFile
 
 SCHEMA = "github.routing-replay.v1"
+FAILURE_SCHEMA = "github.routing-replay.v2"
+SCHEMAS = {SCHEMA, FAILURE_SCHEMA}
 SHA = re.compile("[0-9a-f]{40}")
 DIGEST = re.compile("[0-9a-f]{64}")
 POLICIES = {"recorded", "legacy", "shadow", "active", "read-each-range", "reuse-pinned-range"}
 ROUTES = {"cached-range", "lookup", "reviewer", "other"}
+FAILURE_CATEGORIES = {"transport", "permission", "quota", "budget", "validation", "verification", "unknown-outcome"}
+FAILURE_STAGES = {"admission", "discovery", "read", "mutation", "verification", "publication"}
+FAILURE_OUTCOMES = {"blocked", "partial", "failed", "recovered"}
+FAILURE_ACTIONS = {"retry-read", "request-authorization", "resume-checkpoint", "inspect-failure", "reconcile-remote-state", "stop"}
 LIMIT = 4096
 
 
@@ -31,6 +37,7 @@ def logical_rows(archive, name):
     pending = []
     digest = None
     offset = 0
+    count = characters = None
     with archive.open(name) as stream:
         for line in stream:
             row = json.loads(line)
@@ -41,15 +48,22 @@ def logical_rows(archive, name):
                 continue
             content = row["content"].encode("utf-8")
             current = row["recordSha256"]
-            check(row["chunkIndex"] == len(pending) and row["offsetUtf16"] == offset
-                  and row["recordId"] == "sha256:" + current and (not pending or current == digest)
+            chunk_count, record_characters = row["chunkCount"], row["recordCharacters"]
+            check(type(chunk_count) is int and chunk_count > len(pending)
+                  and type(record_characters) is int and record_characters > offset
+                  and type(row["chunkIndex"]) is int and row["chunkIndex"] == len(pending)
+                  and type(row["offsetUtf16"]) is int and row["offsetUtf16"] == offset
+                  and isinstance(current, str) and DIGEST.fullmatch(current)
+                  and row["recordId"] == "sha256:" + current
+                  and (not pending or (current, chunk_count, record_characters) == (digest, count, characters))
                   and row["chunkSha256"] == sha256(content).hexdigest(), "Invalid staged row chunk")
-            digest = current
+            digest, count, characters = current, chunk_count, record_characters
             pending.append(content)
             offset += len(row["content"].encode("utf-16-le")) // 2
-            if len(pending) == row["chunkCount"]:
+            check(offset <= characters, "Invalid staged row chunk")
+            if len(pending) == count:
                 data = b"".join(pending)
-                check(row["recordCharacters"] == offset and sha256(data).hexdigest() == digest, "Invalid staged row digest")
+                check(characters == offset and sha256(data).hexdigest() == digest, "Invalid staged row digest")
                 row = json.loads(data)
                 check(isinstance(row, dict), "Malformed staged row")
                 yield row
@@ -83,6 +97,9 @@ def workspace_payloads(rows):
         return value
 
     for record in rows:
+        if record.get("kind") == "database_capture_coverage":
+            check("rowId" not in record and "fields" not in record, "Conflicting workspace coverage record")
+            continue
         fields = record.get("fields", {})
         payload = fields.get("payload")
         if "payload_ref" in fields:
@@ -110,6 +127,7 @@ def staged_runs(path, revision):
     check(manifest.get("schema") == STAGED_SCHEMA, "Select one original staged diagnostic archive")
     check(isinstance(revision, str) and SHA.fullmatch(revision), "A 40-character repository revision is required")
     evidence, checkpoints, calls, runs = {}, {}, {}, {}
+    ambiguous_checkpoints = set()
     with ZipFile(path) as archive:
         check({"workspace.jsonl", "tool-receipts.jsonl", "runs.jsonl"} <= set(archive.namelist()), "Required diagnostic stages are missing")
         workspace = [r for r in logical_rows(archive, "workspace.jsonl") if r.get("table") == "workspace_records"]
@@ -127,6 +145,9 @@ def staged_runs(path, revision):
             if p.get("acceptance_ledger", {}).get("requirements") and natural(f.get("updatedAt")):
                 if run not in checkpoints or f["updatedAt"] > checkpoints[run][0]:
                     checkpoints[run] = (f["updatedAt"], p)
+                    ambiguous_checkpoints.discard(run)
+                elif f["updatedAt"] == checkpoints[run][0] and p != checkpoints[run][1]:
+                    ambiguous_checkpoints.add(run)
         for record in logical_rows(archive, "tool-receipts.jsonl"):
             f = record.get("fields", {})
             if record.get("table") == "tool_events" and isinstance(f.get("call_id"), str):
@@ -134,11 +155,14 @@ def staged_runs(path, revision):
         for record in logical_rows(archive, "runs.jsonl"):
             f = record.get("fields", {})
             if record.get("table") == "agent_runs":
-                runs[f.get("run_id")] = f
+                run_id = f.get("run_id")
+                check(run_id not in runs or runs[run_id] == f, "Conflicting run accounting")
+                runs[run_id] = f
     output = []
     for run, (_, checkpoint) in checkpoints.items():
         if run not in calls or run not in runs:
             continue
+        check(run not in ambiguous_checkpoints, "Conflicting latest acceptance checkpoints")
         identities, witnesses, projected = {}, {}, []
         for event in sorted(calls[run], key=lambda e: e["sequence"]):
             receipt = evidence.get((run, event["call_id"]), {})
@@ -151,9 +175,13 @@ def staged_runs(path, revision):
             start, end = event.get("started_at"), event.get("completed_at")
             elapsed = end - start if natural(start) and natural(end) and end >= start else None
             digest = receipt.get("source_result_sha256")
-            verified_pin = bool(pinned and isinstance(digest, str) and DIGEST.fullmatch(digest))
+            receipt_id = receipt.get("receipt_id")
+            verified_pin = bool(pinned and receipt.get("remote_mutation") is False
+                                and isinstance(receipt_id, str) and receipt_id
+                                and isinstance(digest, str) and DIGEST.fullmatch(digest))
             if verified_pin:
-                witnesses[receipt.get("receipt_id")] = len(projected)
+                check(receipt_id not in witnesses, "Duplicate pinned receipt identity")
+                witnesses[receipt_id] = len(projected)
             route = "cached-range" if receipt.get("evidence_origin") == "CACHED" and verified_pin else "lookup" if scoped and receipt.get("remote_mutation") is False else "other"
             projected.append(dict(key=key, route=route, elapsedMs=elapsed, result=digest if verified_pin else None))
         if not witnesses:
@@ -167,7 +195,8 @@ def staged_runs(path, revision):
             if row.get("required") is False:
                 continue
             ids = row.get("receipt_ids", [])
-            proof = [witnesses[i] for i in ids] if ids and all(i in witnesses for i in ids) else []
+            proof = [witnesses[i] for i in ids] if (isinstance(ids, list) and ids
+                    and all(isinstance(i, str) and i in witnesses for i in ids)) else []
             requirements.append(dict(key=sha256(canonical([task, row["id"]])).hexdigest(),
                                      witnesses=proof if row.get("state") == "PASS" else []))
         run_info = runs[run]
@@ -187,11 +216,14 @@ def staged_runs(path, revision):
 
 def validate(trace):
     check(isinstance(trace, dict) and set(trace) == {"schema", "revision", "task", "runs"}
-          and trace["schema"] == SCHEMA and SHA.fullmatch(trace["revision"]) and DIGEST.fullmatch(trace["task"]), "Invalid replay identity")
+          and trace["schema"] in SCHEMAS and SHA.fullmatch(trace["revision"]) and DIGEST.fullmatch(trace["task"]), "Invalid replay identity")
     check(isinstance(trace["runs"], list) and 1 <= len(trace["runs"]) <= 64, "Invalid replay run count")
     criteria = None
     for run in trace["runs"]:
-        check(isinstance(run, dict) and set(run) == {"policy", "calls", "requirements", "elapsedMs", "tokens", "completionVerified"}
+        expected = {"policy", "calls", "requirements", "elapsedMs", "tokens", "completionVerified"}
+        if trace["schema"] == FAILURE_SCHEMA:
+            expected.add("failures")
+        check(isinstance(run, dict) and set(run) == expected
               and type(run["completionVerified"]) is bool and run["policy"] in POLICIES and all(v is None or natural(v) for v in (run["elapsedMs"], run["tokens"])), "Invalid measured run")
         calls = run["calls"]
         check(isinstance(calls, list) and len(calls) <= LIMIT, "Invalid call count")
@@ -208,6 +240,26 @@ def validate(trace):
         keys = {row["key"] for row in rows}
         check(len(keys) == len(rows) and criteria in (None, keys), "Different or duplicated task obligations")
         criteria = keys
+        if trace["schema"] == FAILURE_SCHEMA:
+            failures = run["failures"]
+            check(isinstance(failures, list) and len(failures) <= LIMIT, "Invalid failure count")
+            failure_keys = set()
+            for failure in failures:
+                check(isinstance(failure, dict) and set(failure) == {
+                    "key", "category", "stage", "outcome", "receipt", "replayAllowed", "nextAction"
+                } and isinstance(failure["key"], str) and DIGEST.fullmatch(failure["key"])
+                  and failure["category"] in FAILURE_CATEGORIES and failure["stage"] in FAILURE_STAGES
+                  and failure["outcome"] in FAILURE_OUTCOMES and isinstance(failure["receipt"], str)
+                  and DIGEST.fullmatch(failure["receipt"]) and type(failure["replayAllowed"]) is bool
+                  and failure["nextAction"] in FAILURE_ACTIONS, "Invalid failure observation")
+                check(failure["key"] not in failure_keys, "Duplicated failure observation")
+                failure_keys.add(failure["key"])
+                if failure["category"] == "unknown-outcome":
+                    check(not failure["replayAllowed"] and failure["nextAction"] == "reconcile-remote-state",
+                          "Unknown outcomes require remote reconciliation")
+                if failure["replayAllowed"]:
+                    check(failure["category"] == "transport" and failure["stage"] == "read"
+                          and failure["nextAction"] == "retry-read", "Only an observed read transport failure may be replayed")
 
 
 def compare(trace):
@@ -217,13 +269,24 @@ def compare(trace):
         counts = Counter(c["key"] for c in run["calls"] if c["route"] == "lookup")
         verified = sum(bool(r["witnesses"]) for r in run["requirements"])
         completed = run["completionVerified"] and verified == len(run["requirements"])
-        results.append(dict(policy=run["policy"], requirements=len(run["requirements"]),
-                            verifiedRequirements=verified, completedTask=completed,
-                            tokensPerCompletedTask=run["tokens"] if completed else None,
-                            calls=len(run["calls"]), repeatedLookups=sum(n - 1 for n in counts.values()),
-                            cachedReads=sum(c["route"] == "cached-range" for c in run["calls"]),
-                            tokens=run["tokens"], elapsedMs=run["elapsedMs"]))
-    return dict(schema="github.routing-comparison.v1", revision=trace["revision"], task=trace["task"], runs=results)
+        result = dict(policy=run["policy"], requirements=len(run["requirements"]),
+                      verifiedRequirements=verified, completedTask=completed,
+                      tokensPerCompletedTask=run["tokens"] if completed else None,
+                      calls=len(run["calls"]), repeatedLookups=sum(n - 1 for n in counts.values()),
+                      cachedReads=sum(c["route"] == "cached-range" for c in run["calls"]),
+                      tokens=run["tokens"], elapsedMs=run["elapsedMs"])
+        if trace["schema"] == FAILURE_SCHEMA:
+            failures = run["failures"]
+            result.update(
+                failures=len(failures),
+                unresolvedFailures=sum(f["outcome"] != "recovered" for f in failures),
+                replayableFailures=sum(f["replayAllowed"] for f in failures),
+                failureCategories=dict(sorted(Counter(f["category"] for f in failures).items())),
+                nextActions=dict(sorted(Counter(f["nextAction"] for f in failures).items()))
+            )
+        results.append(result)
+    version = "v2" if trace["schema"] == FAILURE_SCHEMA else "v1"
+    return dict(schema=f"github.routing-comparison.{version}", revision=trace["revision"], task=trace["task"], runs=results)
 
 
 def load_traces(path, revision):
@@ -243,6 +306,7 @@ def replay(paths, revision=None, project=False):
         for trace in load_traces(path, revision):
             key = (trace["revision"], trace["task"])
             if key in grouped:
+                check(grouped[key]["schema"] == trace["schema"], "Compare only one replay schema for a task")
                 grouped[key]["runs"].extend(trace["runs"])
             else:
                 grouped[key] = trace

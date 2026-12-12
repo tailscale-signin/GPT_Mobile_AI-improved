@@ -7,6 +7,7 @@ from v14.engineering_workspace import act, load_file, view
 from v14.execution_binding import fingerprint
 from v14.workspace_process import identifier
 from v14.workspace_checkpoint import save as save_checkpoint
+from v14 import workspace_worker_contracts as contracts
 
 READS = {'paths', 'search', 'read', 'repo_search', 'glob', 'symbols', 'relationships', 'explore', 'instructions'}
 ROLES = {
@@ -20,6 +21,7 @@ ROLES = {
 }
 READ_ONLY_ROLES = {'investigator', 'retrieval', 'planner', 'reviewer'}
 EDIT_ROLES = {'editor', 'implementation worker'}
+RETIRED_STATES = {'COMPLETED', 'BUDGET_REACHED', 'ACTION_FAILED', 'CANCELLED', 'DEPENDENCY_FAILED'}
 
 
 def binding(job):
@@ -28,7 +30,8 @@ def binding(job):
                         'model': request.get('model'), 'binding': job.get('execution_binding'),
                         'execution_binding_id': request.get('execution_binding_id'),
                         'actor': data.get('actor_id'), 'permissions': data.get('permission_revision'),
-                        'policy': data.get('admission', {}).get('policy_sha256')})
+                        'policy': data.get('admission', {}).get('policy_sha256'),
+                        'objective_version': data.get('objective_version'), 'accepted_request': request})
 
 
 def admit(job, action):
@@ -53,12 +56,23 @@ def admit(job, action):
         if (not isinstance(dependencies, list) or len(dependencies) > 7 or
                 any(not isinstance(key, str) or key not in workers or key == name for key in dependencies) or len(set(dependencies)) != len(dependencies)):
             raise ValueError('Worker dependencies must name previously admitted workers')
+        deliverable = contracts.contract(action)
+        writes = list(paths) if paths else ['*']
+        # A writer waits for the earlier admitted owner of each overlapping
+        # resource. Unknown physical outcomes retain their ownership.
+        owners = [key for key, worker in workers.items() if role in EDIT_ROLES and worker['role'] in EDIT_ROLES
+                  and worker['state'] not in RETIRED_STATES
+                  and ('*' in writes or not worker.get('paths') or set(paths).intersection(worker['paths']))]
         saved = workers[name] = dict(role=role, objective=objective, budget=budget, calls=0,
                                     head_sha=parent['head_sha'], state='ACTIVE', paths=paths,
-                                    depends_on=dependencies, binding=binding(job), route_policy='PARENT_SELECTED_ONLY')
+                                    depends_on=dependencies, binding=binding(job), route_policy='PARENT_SELECTED_ONLY',
+                                    **deliverable)
+        if role in EDIT_ROLES:
+            saved['write_lease'] = dict(resources=writes, waits_for=owners, state='RESERVED',
+                                       lease_id=fingerprint([binding(job), name, writes]))
     if saved['head_sha'] != parent['head_sha'] or saved.get('binding', binding(job)) != binding(job):
         raise ValueError('Start a new worker after the source, owner, policy or selected route changes')
-    if any(key in action and saved.get(key, []) != action[key] for key in ('role', 'objective', 'budget', 'paths', 'depends_on')):
+    if any(key in action and saved.get(key, []) != action[key] for key in ('role', 'objective', 'budget', 'paths', 'depends_on', 'output_schema', 'stopping_condition', 'evidence_inputs')):
         raise ValueError('Worker objective, role, scope, dependencies and budget are fixed at admission')
     return name, saved
 
@@ -94,7 +108,7 @@ def _isolate_context(backend, local, saved):
     data.update(files={}, workspace_receipts=[], workspace_workers={}, active_instructions=[],
                 plan={'paths': list(paths), 'plan': saved['objective']})
     for key in ('changes', 'local_validation', 'repair_feedback', 'progress_notes', 'workflow',
-                'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries',
+                'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries', 'workspace_hypotheses',
                 'workspace_context_pack', 'workspace_next_edits', 'completion_verification',
                 'historical_memory', 'graph_context', 'conversation_context'):
         data.pop(key, None)
@@ -121,15 +135,64 @@ def _isolate_context(backend, local, saved):
     data['workspace_checks'] = checks
 
 
+def _parent_cancelled(backend, job):
+    cancellation = getattr(backend, 'cancellation', None)
+    return callable(cancellation) and cancellation(job).is_set()
+
+
+def retire(backend, job, name, state, **details):
+    workers = job['data']['workspace_workers']
+    saved = workers[name]
+    retired = dict(saved, state=state, **details)
+    if saved.get('write_lease'):
+        retired['write_lease'] = dict(saved['write_lease'], state='RELEASED')
+    save_checkpoint(backend, job, 'workspace_workers', retired, member=name)
+    workers[name] = retired
+    return projection(name, retired)
+
+
+def failed_dependencies(workers, name):
+    return [key for key in workers[name].get('depends_on', [])
+            if workers[key]['state'] in RETIRED_STATES and workers[key]['state'] != 'COMPLETED']
+
+
+def cancel(backend, job, worker_id):
+    """Retire a worker between calls. An unresolved call keeps its write lease."""
+    name = identifier(worker_id)
+    workers = job['data'].get('workspace_workers', {})
+    saved = workers.get(name)
+    if saved is None:
+        raise ValueError('Select an existing worker of this job')
+    if saved.get('binding') != binding(job):
+        raise ValueError('Worker no longer matches the admitted parent job')
+    if saved['state'] in RETIRED_STATES:
+        return projection(name, saved)
+    if saved['state'] != 'ACTIVE':
+        raise ValueError('Reconcile the pending worker call before releasing its lease')
+    return retire(backend, job, name, 'CANCELLED')
+
+
 def advance(backend, job, action):
     parent = job['data']
     name, saved = admit(job, action)
     if saved['state'] != 'ACTIVE':
         return projection(name, saved)
+    lease = saved.get('write_lease')
+    if _parent_cancelled(backend, job):
+        return retire(backend, job, name, 'CANCELLED')
+    workers = parent['workspace_workers']
+    if failed := failed_dependencies(workers, name):
+        return retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed)
     dependencies = saved.get('depends_on', [])
     if any(parent['workspace_workers'][key]['state'] != 'COMPLETED' for key in dependencies):
         return dict(projection(name, saved), waiting_for=[key for key in dependencies
                     if parent['workspace_workers'][key]['state'] != 'COMPLETED'])
+    if lease:
+        blocked = [key for key in lease['waits_for'] if parent['workspace_workers'][key]['state'] not in RETIRED_STATES]
+        if blocked:
+            save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
+            return dict(projection(name, saved), waiting_for_resources=blocked)
+        lease['state'] = 'ACTIVE'
     artifacts = backend.private_artifacts
     if artifacts is None:
         raise ValueError('Durable worker context requires the private artifact store')
@@ -140,6 +203,7 @@ def advance(backend, job, action):
     data = local['data']
     # Never inherit another worker's observed-source edit authority.
     _isolate_context(backend, local, saved)
+    evidence_inputs = contracts.inputs(backend, job, local, saved)
     role_profiles = {'planner': 'plan', 'retrieval': 'retrieve', 'investigator': 'retrieve',
                      'reviewer': 'review', 'editor': 'edit', 'implementation worker': 'edit', 'test worker': 'test'}
     data['workspace_tool_profile'] = {'profile': role_profiles[saved['role']], 'head_sha': data['head_sha'],
@@ -156,13 +220,18 @@ def advance(backend, job, action):
             if exposure:
                 target['source_exposure'] = exposure
     role = saved['role']
+    dependency_references = list(dict.fromkeys(ref for key in dependencies for ref in parent['workspace_workers'][key].get('evidence_refs', [])))
     evidence = view(data)
     evidence.update(worker_objective=saved['objective'], worker_role=role, scope_paths=paths,
                     acceptance_scope='WORKER_VIEW_ONLY', parent_completion_authority=False,
                     permitted_tools=sorted(ROLES[role]), route_policy='PARENT_SELECTED_ONLY',
                     remaining_calls=saved['budget'] - saved['calls'], candidate_check_id=saved.get('candidate_check_id'),
+                    output_schema=saved.get('output_schema', 'FINDINGS_V1'),
+                    stopping_condition=saved.get('stopping_condition', 'FINDINGS_OR_BUDGET'),
+                    input_evidence=evidence_inputs, evidence_authority='ORIGINAL_RECEIPTS_ONLY',
                     dependency_summaries=[{'worker_id': key, 'findings': parent['workspace_workers'][key].get('findings'),
-                        'receipt_sha256': parent['workspace_workers'][key].get('last_receipt')}
+                        'receipt_sha256': parent['workspace_workers'][key].get('last_receipt'),
+                        'evidence_refs': parent['workspace_workers'][key].get('evidence_refs', []), 'completion_authority': False}
                         for key in dependencies])
     # Logical attempts are bounded here. Physical model dispatches additionally
     # reserve the run-wide budget atomically in record_model_attempt.
@@ -171,6 +240,11 @@ def advance(backend, job, action):
     save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
     try:
         result = backend.model(local, 'workspace specialist', evidence)
+        if _parent_cancelled(backend, job) or saved.get('binding') != binding(job):
+            saved['state'] = 'CANCELLED'
+            raise InterruptedError('Worker parent objective or cancellation changed before accepting output')
+        if '_execution_lease' in job:
+            artifacts.store.assert_claim(job)
         saved['state'] = 'ACTIVE'
         if isinstance(result.get('workspace_action'), dict):
             tool = result['workspace_action']
@@ -195,6 +269,9 @@ def advance(backend, job, action):
                 key = receipt['check_id']
                 parent.setdefault('workspace_checks', {})[key] = data['workspace_checks'][key]
                 parent['workspace_check_executions'] = data.get('workspace_check_executions', 0)
+                recorder = getattr(backend, 'record_evidence', None)
+                if callable(recorder):
+                    recorder(job, {'workspace_receipt': receipt})
                 # Make the exact observation available to the parent's task
                 # evidence graph without copying this worker's source exposure.
                 known = {item.get('receipt_sha256') for item in parent.get('workspace_receipts', [])}
@@ -206,16 +283,19 @@ def advance(backend, job, action):
                        'instructions': data['active_instructions'], 'paths': {
                            path: source.get('source_exposure') for path, source in data['files'].items()}}
             saved['context_ref'] = artifacts.put_json(job, context, 'worker-context')
-        elif isinstance(result.get('findings'), str) and 0 < len(result['findings']) <= 3000:
-            saved.update(state='COMPLETED', findings=result['findings'])
+        elif isinstance(result.get('findings'), str):
+            saved.update(contracts.finish(backend, job, saved, result, dependency_references), state='COMPLETED')
         else:
             raise ValueError('Worker must request a permitted workspace action or report bounded findings')
     except BaseException:
-        saved['state'] = 'RECONCILIATION_REQUIRED' if saved['state'] == 'CALL_PENDING' else 'ACTION_FAILED'
+        if saved['state'] != 'CANCELLED':
+            saved['state'] = 'RECONCILIATION_REQUIRED' if saved['state'] == 'CALL_PENDING' else 'ACTION_FAILED'
         raise
     finally:
         if saved['state'] == 'ACTIVE' and saved['calls'] >= saved['budget']:
             saved['state'] = 'BUDGET_REACHED'
+        if lease and saved['state'] in RETIRED_STATES:
+            lease['state'] = 'RELEASED'
         save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
     return projection(name, saved)
 
@@ -234,8 +314,24 @@ def wave(backend, job, action):
         raise ValueError('A worker may occur only once in a wave')
     staged = copy.deepcopy(job)
     names = [admit(staged, row)[0] for row in rows]
+    for name in names:
+        isolated = copy.deepcopy(staged)
+        saved = staged['data']['workspace_workers'][name]
+        _isolate_context(backend, isolated, saved)
+        contracts.inputs(backend, staged, isolated, saved)
     job['data']['workspace_workers'] = staged['data']['workspace_workers']
     workers = job['data']['workspace_workers']
+    save_checkpoint(backend, job, 'workspace_workers', workers)
+    previous_calls = {name: workers[name]['calls'] for name in names}
+    # Dependency IDs must already exist at admission. Visit predecessors before
+    # their children, including when the caller supplies IDs in reverse order.
+    # JSON checkpoints can reorder mapping keys, so use the dependency edges.
+    while True:
+        blocked = [name for name in names if workers[name]['state'] == 'ACTIVE' and failed_dependencies(workers, name)]
+        if not blocked:
+            break
+        for name in blocked:
+            retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed_dependencies(workers, name))
     ready = [name for name in names if workers[name]['state'] == 'ACTIVE' and
              all(workers[key]['state'] == 'COMPLETED' for key in workers[name].get('depends_on', []))]
     parallel = [name for name in ready if workers[name]['role'] in READ_ONLY_ROLES]
@@ -261,8 +357,8 @@ def wave(backend, job, action):
     for name in ready:
         if name not in parallel:
             advance(backend, job, {'worker_id': name})
-    return dict(workers=[projection(name, workers[name]) for name in names],
-                admitted_count=len(names), advanced_count=len(ready),
+    return dict(workers=[projection(name, workers[name]) for name in names], disagreements=contracts.disagreements(job['data']),
+                admitted_count=len(names), advanced_count=sum(workers[name]['calls'] > previous_calls[name] for name in names),
                 parallel_read_workers=len(parallel), publication_authority=False,
                 route_policy='PARENT_SELECTED_ONLY', next_wave_required=any(workers[name]['state'] == 'ACTIVE' for name in names))
 

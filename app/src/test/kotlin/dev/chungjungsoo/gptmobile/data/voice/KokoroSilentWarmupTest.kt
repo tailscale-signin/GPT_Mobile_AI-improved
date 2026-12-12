@@ -2,10 +2,14 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.os.BatteryManager
 import android.os.Looper
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareGovernor
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -41,6 +45,7 @@ class KokoroSilentWarmupTest {
                 awaitSynthesis(fixture.output)
                 io.mockk.verify(exactly = 1) { fixture.models.acquireUse() }
                 io.mockk.verify(exactly = 1) { fixture.models.releaseUse() }
+                assertEquals(listOf("KokoroSynthesis"), fixture.runtimeLoads)
                 assertEquals(0, fixture.creations.get())
                 assertEquals(0, fixture.audioWrites.get())
             }
@@ -191,6 +196,21 @@ class KokoroSilentWarmupTest {
         }
     }
 
+    @Test fun missingHardwareTelemetrySkipsOptionalInferenceAndKeepsRealSpeechAvailable() {
+        withOutput(hardwareAvailable = false) { fixture ->
+            fixture.output.prewarm(KokoroVoice.HEART)
+            awaitSynthesis(fixture.output)
+            assertTrue(fixture.warmCalls.isEmpty())
+            val finished = CountDownLatch(1)
+            fixture.speak(finished)
+            awaitMain(finished)
+            assertTrue(fixture.failures.isEmpty())
+            assertEquals(1, fixture.liveCalls.get())
+            assertEquals(1, fixture.completions.get())
+            assertEquals(1, fixture.audioWrites.get())
+        }
+    }
+
     @Test fun nativeAcceleratorsGatewayAndOtherSdkBackendsNeverReceiveASilentInference() {
         listOf(
             VoiceSpeechBackend.QNN_GPU,
@@ -250,6 +270,7 @@ class KokoroSilentWarmupTest {
     private class Fixture(val context: Context, val directory: File, backend: VoiceSpeechBackend, provider: String) {
         var rate = 1f
         val creations = AtomicInteger()
+        val runtimeLoads = CopyOnWriteArrayList<String>()
         val liveCalls = AtomicInteger()
         val completions = AtomicInteger()
         val audioWrites = AtomicInteger()
@@ -269,6 +290,9 @@ class KokoroSilentWarmupTest {
         private val factory = object : VoicePhraseEngineFactory {
             override val identity = "silent-warmup-fixture-${backend.name}"
             override val selectedBackend = backend
+            override fun preloadRuntime() {
+                runtimeLoads += Thread.currentThread().name
+            }
             override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
                 creations.incrementAndGet()
                 val native = object : VoicePhraseEngine {
@@ -318,8 +342,27 @@ class KokoroSilentWarmupTest {
         }
     }
 
-    private fun withOutput(backend: VoiceSpeechBackend = VoiceSpeechBackend.CPU, provider: String = "cpu", test: (Fixture) -> Unit) {
+    @Suppress("DEPRECATION")
+    private fun withOutput(backend: VoiceSpeechBackend = VoiceSpeechBackend.CPU, provider: String = "cpu", hardwareAvailable: Boolean = true, test: (Fixture) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val power = shadowOf(requireNotNull(context.getSystemService(PowerManager::class.java)))
+        power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE)
+        power.setIsPowerSaveMode(false)
+        // Optional native work requires observed device telemetry. An absent
+        // Robolectric battery broadcast must not silently stand in for admission.
+        context.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+                if (hardwareAvailable) {
+                    putExtra(BatteryManager.EXTRA_LEVEL, 80)
+                    putExtra(BatteryManager.EXTRA_SCALE, 100)
+                    putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_CHARGING)
+                }
+            }
+        )
+        // Each fixture needs its own observed values even when Robolectric has
+        // reset the clock without recreating the cached application singleton.
+        DeviceHardwareGovernor::class.java.getDeclaredField("cachedHardwareState").apply { isAccessible = true }.set(DeviceHardwareGovernor, null)
+        assertEquals(hardwareAvailable, DeviceHardwareGovernor.inspectHardwareState(context).allowsOptionalWork)
         shadowOf(requireNotNull(context.getSystemService(AudioManager::class.java))).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val directory = Files.createTempDirectory("silent-warmup-test").toFile()
         File(directory, KokoroVoice.HEART.lexicon).writeText(

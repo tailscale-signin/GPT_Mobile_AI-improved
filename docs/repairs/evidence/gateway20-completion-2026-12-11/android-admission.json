@@ -1,0 +1,57 @@
+{
+  "scope": "Compiler admission observations only; no Android compilation started.",
+  "observations": [
+    {
+      "kind": "compile",
+      "observation": {
+        "availableBytes": null,
+        "cgroups": null,
+        "heapMiB": 6144,
+        "metaspaceMiB": 768,
+        "ram": {
+          "MemAvailable": 2025336832,
+          "MemTotal": 10451402752,
+          "SwapFree": 0,
+          "SwapTotal": 0
+        },
+        "requiredBytes": 9395240960,
+        "reserveMiB": 2048,
+        "schemaVersion": 1,
+        "status": "UNKNOWN",
+        "swapCountsAsHeadroom": false
+      },
+      "decision": "Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.",
+      "log_sha256": "65d252c459df9249ce525bb28587edcfece401b6f67024ab07c71e363361f46a"
+    },
+    {
+      "kind": "unit",
+      "observation": {
+        "availableBytes": null,
+        "cgroups": null,
+        "heapMiB": 6144,
+        "metaspaceMiB": 768,
+        "ram": {
+          "MemAvailable": 2025336832,
+          "MemTotal": 10451402752,
+          "SwapFree": 0,
+          "SwapTotal": 0
+        },
+        "requiredBytes": 9395240960,
+        "reserveMiB": 2048,
+        "schemaVersion": 1,
+        "status": "UNKNOWN",
+        "swapCountsAsHeadroom": false
+      },
+      "decision": "Isolated Debug unit compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.",
+      "log_sha256": "c992735a77657a6e56901c11e0941818baf1b07d7883ae084e9cff02e578088c"
+    }
+  ],
+  "guard_paths": [
+    "scripts/check_android_compile_memory.py",
+    "scripts/check_android_unit_compile_memory.py"
+  ],
+  "guard_sha256": {
+    "scripts/check_android_compile_memory.py": "303f7a984507cfc09ce6ea3cb61750f5b99a09d49830d0c2378c85bde7aa31a7",
+    "scripts/check_android_unit_compile_memory.py": "0827425c3e9dc33a1cc141c9b8dbb5c02ead5f9ee373b2e877e7b17783d70c2a"
+  }
+}

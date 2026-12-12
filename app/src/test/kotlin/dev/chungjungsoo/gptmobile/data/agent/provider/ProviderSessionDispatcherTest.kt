@@ -1,26 +1,128 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage
+import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
-import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProviderSessionDispatcherTest {
+    @Test fun acceptedNoToolsReachesEveryProviderBeforeItCanCaptureAnExecutor() = runBlocking {
+        val request = "Answer from the supplied text. Do not use any tools."
+        val root = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+        val child = root.child("Use every available tool", "worker", "DELEGATION")
+        val tool = fixtureTool("search", AgentToolCapability.WEB_SEARCH)
+        for (type in ClientType.entries) {
+            val seen = mutableListOf<Invocation>()
+            withContext(child) {
+                dispatcher(seen).openSession(turns, PlatformV2(name = "Selected", compatibleType = type), RequestConstraints(allowTools = true, allowGatewayLocalTools = true, nextToolResultReserveTokens = 128)) {
+                    LocalProviderSessionOptions(tools = listOf(tool), advertisedTools = listOf(tool.definition))
+                }.streamRound(listOf(tool.definition), emptyList()).toList()
+            }
+            val invocation = seen.single()
+            assertFalse(invocation.constraints.allowTools)
+            assertFalse(invocation.constraints.allowGatewayLocalTools)
+            assertEquals(0, invocation.constraints.nextToolResultReserveTokens)
+            if (type == ClientType.LITERT_LM) {
+                assertTrue(requireNotNull(invocation.options).tools.isEmpty())
+                assertTrue(requireNotNull(invocation.options?.advertisedTools).isEmpty())
+            }
+        }
+    }
+
+    @Test fun nativeSearchAndPageExclusionsStayDistinctWhileOpaqueGatewayToolsAreDenied() = runBlocking {
+        val tools = listOf(fixtureTool("search", AgentToolCapability.WEB_SEARCH), fixtureTool("page", AgentToolCapability.PAGE_READER))
+        for ((request, expected) in listOf("Do not search. Read the supplied URL." to "page", "Do not browse. Search for titles only." to "search")) {
+            val scope = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+            for (type in listOf(ClientType.LLAMA, ClientType.LITERT_LM)) {
+                val seen = mutableListOf<RequestConstraints>()
+                val schemas = mutableListOf<List<AgentToolDefinition>>()
+                var capturedTools = emptyList<AgentTool>()
+                val recordingSession = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
+                        schemas += tools
+                        return emptyFlow()
+                    }
+                }
+                val remote = RemoteProviderSessionFactory { _, _, constraints ->
+                    seen += constraints
+                    recordingSession
+                }
+                val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, constraints, options ->
+                    seen += constraints
+                    capturedTools = options.tools
+                    assertEquals(listOf(expected), options.advertisedTools?.map { it.name })
+                    recordingSession
+                }
+                val selected = dispatcher.openSession(turns, PlatformV2(name = "Selected", compatibleType = type), RequestConstraints(allowGatewayLocalTools = true), taskObjective = scope) {
+                    LocalProviderSessionOptions(tools = tools, advertisedTools = tools.map { it.definition })
+                }
+                selected.streamRound(tools.map { it.definition }, emptyList()).toList()
+                assertTrue(seen.single().allowTools)
+                assertFalse(seen.single().allowGatewayLocalTools)
+                assertEquals(listOf(expected), schemas.single().map { it.name })
+                if (type == ClientType.LITERT_LM) assertEquals(listOf(expected), capturedTools.map { it.definition.name })
+            }
+        }
+    }
+
+    @Test fun anAcceptedObjectiveCannotReenableTheUsersDisabledTools() = runBlocking {
+        val request = "Search for the answer."
+        val scope = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+        val tool = fixtureTool("search", AgentToolCapability.WEB_SEARCH)
+        val seen = mutableListOf<Invocation>()
+        dispatcher(seen).openSession(turns, PlatformV2(name = "Phone", compatibleType = ClientType.LITERT_LM), RequestConstraints(allowTools = false, allowGatewayLocalTools = false), taskObjective = scope) {
+            LocalProviderSessionOptions(tools = listOf(tool), advertisedTools = listOf(tool.definition))
+        }
+        assertFalse(seen.single().constraints.allowTools)
+        assertFalse(seen.single().constraints.allowGatewayLocalTools)
+        assertTrue(requireNotNull(seen.single().options).tools.isEmpty())
+    }
+
+    @Test fun savedProfileOffPrecedesEscalationAndExplicitOnSurvives() = runBlocking {
+        for (type in ClientType.entries.filterNot { it == ClientType.LLAMA }) {
+            val seen = mutableListOf<Invocation>()
+            val profile = PlatformV2(name = "Off", compatibleType = type, reasoning = false)
+            val automatic = RequestConstraints(maximizeReasoning = true, intelligenceEffort = IntelligenceEffort.PRO)
+            dispatcher(seen).openSession(turns, profile, automatic)
+            val admitted = seen.single().constraints
+            assertFalse(admitted.allowReasoning)
+            assertFalse(admitted.maximizeReasoning)
+            assertEquals(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, admitted.reasoningModeOverride)
+            seen.clear()
+            val on = automatic.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON)
+            dispatcher(seen).openSession(turns, profile, on)
+            assertEquals(on, seen.single().constraints)
+        }
+    }
+
     @Test fun everyProviderKeepsItsSelectedRouteAndExactRequest() = runBlocking {
         val routes = mapOf(
             ClientType.OPENAI to "responses",
@@ -42,13 +144,61 @@ class ProviderSessionDispatcherTest {
             val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = type, model = "unchanged-model", apiUrl = "http://selected.invalid", token = "fixture")
             val constraints = RequestConstraints(maxOutputTokens = 317, allowTools = false, allowReasoning = false, lockSelectedRoute = true, requestRole = "research-review", permissionRevision = "accepted-authority")
             val returned = dispatcher.openSession(turns, profile, constraints)
-            assertSame(session, returned)
+            if (type == ClientType.LITERT_LM) assertSame(session, returned)
+            assertEquals(session.handlesToolsInternally, returned.handlesToolsInternally)
+            assertTrue(returned.streamRound(emptyList(), emptyList()).toList().isEmpty())
             val invocation = seen.single()
             assertEquals(route, invocation.route)
             assertSame(turns, invocation.turns)
             assertSame(profile, invocation.profile)
             assertSame(constraints, invocation.constraints)
         }
+    }
+
+    @Test fun acceptedEffortReachesChildRequestsWithoutChangingTheirHardOrRoleSpecificPolicy() = runBlocking {
+        val roles = listOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
+        for (effort in IntelligenceEffort.entries) {
+            for (type in ClientType.entries) {
+                val profile = PlatformV2(name = "Selected", compatibleType = type)
+                for (role in roles) {
+                    val seen = mutableListOf<Invocation>()
+                    val original = RequestConstraints(maxOutputTokens = 317, allowTools = false, allowReasoning = false, requestRole = role, lockSelectedRoute = true)
+                    withContext(AcceptedIntelligenceEffortScope(effort)) {
+                        dispatcher(seen).openSession(turns, profile, original)
+                    }
+                    val admitted = seen.single()
+                    assertSame(profile, admitted.profile)
+                    assertEquals(original.copy(intelligenceEffort = effort), admitted.constraints)
+                    assertNull(admitted.constraints.preferredIntelligenceEffort())
+                }
+            }
+        }
+    }
+
+    @Test fun childEffortScopeIsIsolatedAndNeverOverridesExplicitOrUnrelatedRequests() = runBlocking {
+        suspend fun admitted(role: String?, effort: IntelligenceEffort? = null, translation: Boolean = false): RequestConstraints {
+            val seen = mutableListOf<Invocation>()
+            val constraints = RequestConstraints(requestRole = role, intelligenceEffort = effort, sourceTranslation = translation, allowTools = false, allowGatewayLocalTools = false)
+            dispatcher(seen).openSession(turns, PlatformV2(name = "Selected", compatibleType = ClientType.OPENAI), constraints)
+            return seen.single().constraints
+        }
+
+        withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.PRO)) {
+            for (role in listOf(null, "primary", "synthesis", "title", "benchmark", "benchmark-readiness", "unknown")) {
+                assertNull(role, admitted(role).intelligenceEffort)
+            }
+            assertEquals(IntelligenceEffort.FAST, admitted("delegate", IntelligenceEffort.FAST).intelligenceEffort)
+            assertNull(admitted("assist", translation = true).intelligenceEffort)
+            withContext(AcceptedIntelligenceEffortScope(null)) {
+                assertNull(admitted("delegate").intelligenceEffort)
+            }
+            val fast = async(AcceptedIntelligenceEffortScope(IntelligenceEffort.FAST)) { admitted("research-review").intelligenceEffort }
+            val deep = async(AcceptedIntelligenceEffortScope(IntelligenceEffort.DEEP)) { admitted("research-review").intelligenceEffort }
+            assertEquals(IntelligenceEffort.FAST, fast.await())
+            assertEquals(IntelligenceEffort.DEEP, deep.await())
+            assertEquals(IntelligenceEffort.PRO, admitted("delegate").intelligenceEffort)
+        }
+        assertNull(admitted("delegate").intelligenceEffort)
     }
 
     @Test fun remoteRequestsNeverPrepareLocalToolsOrReadLocalPreferences() = runBlocking {
@@ -62,8 +212,12 @@ class ProviderSessionDispatcherTest {
     }
 
     @Test fun localRequestPreservesAuthorizedAndAdvertisedToolsSeparately() = runBlocking {
-        val tools = listOf(mockk<AgentTool>())
-        val advertised = listOf(mockk<AgentToolDefinition>())
+        val toolDefinition = AgentToolDefinition("authorized", "Authorized local tool", kotlinx.serialization.json.JsonObject(emptyMap()))
+        val tools = listOf(object : AgentTool {
+            override val definition = toolDefinition
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult = error("Preparation cannot execute the tool")
+        })
+        val advertised = listOf(toolDefinition.copy(name = "advertised"))
         val options = LocalProviderSessionOptions(tools, "fallback", ProgressDeadlineSettings(firstProgressMillis = 1234), advertised, githubMode = true)
         var prepared = 0
         val seen = mutableListOf<Invocation>()
@@ -99,7 +253,41 @@ class ProviderSessionDispatcherTest {
         assertTrue(seen.isEmpty())
     }
 
+    @Test fun remoteFactorySessionOwnsOnlyEachCollectedRound() = kotlinx.coroutines.test.runTest {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finishRound = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val delegate = object : AgentProviderSession {
+            override val hasPreparedSearchEvidence = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow<ProviderEvent> {
+                started.complete(Unit)
+                finishRound.await()
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val remote = RemoteProviderSessionFactory { _, _, _ -> delegate }
+        val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, _, _ -> error("must remain remote") }
+        val selected = dispatcher.openSession(turns, PlatformV2(name = "Selected", compatibleType = ClientType.OPENROUTER, apiUrl = "https://selected.invalid"), RequestConstraints())
+        assertTrue(selected.hasPreparedSearchEvidence)
+        // Opening a retained session alone must not hold inference capacity.
+        dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { }
+        val round = async { selected.streamRound(emptyList(), emptyList()).toList() }
+        started.await()
+        var measurementRan = false
+        val benchmark = launch { dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { measurementRan = true } }
+        runCurrent()
+        assertEquals(false, measurementRan)
+        finishRound.complete(Unit)
+        assertEquals(listOf(ProviderEvent.Completed), round.await())
+        benchmark.join()
+        assertTrue(measurementRan)
+    }
+
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)
+
+    private fun fixtureTool(name: String, capability: AgentToolCapability) = object : AgentTool {
+        override val definition = AgentToolDefinition(name, "Fixture", JsonObject(emptyMap()), capabilities = setOf(capability))
+        override suspend fun execute(callId: String, arguments: JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult = error("Admission must not execute a tool")
+    }
 
     private fun dispatcher(seen: MutableList<Invocation>, failure: Exception? = null): ProviderSessionDispatcher {
         fun remote(route: String) = RemoteProviderSessionFactory { turns, profile, constraints ->

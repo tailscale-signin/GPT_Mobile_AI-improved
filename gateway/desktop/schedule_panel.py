@@ -90,6 +90,27 @@ def show_schedules(parent, root):
                 status.set('Could not remove schedule.')
             refresh()
 
+    def view_history():
+        if not table.selection():
+            return
+        try:
+            events = store.history(table.selection()[0])
+        except (ValueError, sqlite3.Error):
+            status.set('Schedule history is unavailable.')
+            return
+        if not events:
+            status.set('No schedule activity has been recorded.')
+            return
+        dialog = tk.Toplevel(window)
+        dialog.title('Schedule history')
+        details = tk.Text(dialog, width=72, height=16, wrap='word')
+        details.pack(fill='both', expand=True)
+        for event in events:
+            recorded = event['recorded_at']
+            stamp = datetime.fromtimestamp(recorded).strftime('%Y-%m-%d %H:%M:%S') if recorded is not None else 'Time unavailable'
+            details.insert('end', f"{stamp} · {event['status']}\n")
+        details.configure(state='disabled')
+
     def view_results():
         selected = table.selection()
         if not selected:
@@ -160,6 +181,7 @@ def show_schedules(parent, root):
     ttk.Button(body, text='Schedule', command=add).grid(row=5, column=0)
     ttk.Button(body, text='Remove selected', command=remove).grid(row=5, column=1)
     ttk.Button(body, text='View results…', command=view_results).grid(row=5, column=2)
+    ttk.Button(body, text='Run history…', command=view_history).grid(row=8, column=1, sticky='w')
     ttk.Button(body, text='Read alerts…', command=show_alerts).grid(row=8, column=0, sticky='w')
     body.columnconfigure(1, weight=1)
     body.rowconfigure(6, weight=1)

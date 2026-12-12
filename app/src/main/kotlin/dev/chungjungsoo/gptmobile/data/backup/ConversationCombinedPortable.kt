@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettingsSerializer
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
@@ -21,7 +22,8 @@ internal data class ConversationCombinedPortableSnapshot(
 internal data class PortableConversationCombinedSettings(
     val identity: String,
     val sourceChatId: Int,
-    val settings: ConversationCombinedSettings
+    val settings: ConversationCombinedSettings,
+    val intelligenceEffort: IntelligenceEffort? = null
 )
 
 /** Stable identity, never coincidental integer equality, owns a settings-only import. */
@@ -31,7 +33,7 @@ internal object ConversationCombinedPortable {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
-    private val ownedKeys = setOf("conversationCombined", "conversationIdentities", "combinedSettingsJournal", "combinedSettingsDeletions", "deferredConversationCombined")
+    private val ownedKeys = setOf("conversationCombined", "conversationIdentities", "combinedSettingsJournal", "combinedSettingsDeletions", "deferredConversationCombined", "conversationIntelligenceEffort")
 
     fun ensureIdentities(raw: String?, chatIds: Set<Int>): String {
         val root = root(raw)
@@ -46,11 +48,18 @@ internal object ConversationCombinedPortable {
         val root = root(raw)
         val identities = objectField(root, "conversationIdentities")
         val policies = objectField(root, "conversationCombined")
+        val efforts = objectField(root, "conversationIntelligenceEffort")
+        val deletions = objectField(root, "combinedSettingsDeletions")
         val entries = chatIds.sorted().map { id ->
             require(id > 0)
             val identity = (identities[id.toString()] as? JsonPrimitive)?.contentOrNull
             require(!identity.isNullOrBlank()) { "Conversation identity is missing." }
-            PortableConversationCombinedSettings(identity, id, policies[id.toString()]?.let { json.decodeFromJsonElement(ConversationCombinedSettingsSerializer, it) } ?: ConversationCombinedSettings())
+            PortableConversationCombinedSettings(
+                identity,
+                id,
+                policies[id.toString()]?.let { json.decodeFromJsonElement(ConversationCombinedSettingsSerializer, it) } ?: ConversationCombinedSettings(),
+                if (id.toString() in deletions) null else effortAt(efforts, id)
+            )
         }
         return ConversationCombinedPortableSnapshot(conversations = entries).also(::validate)
     }
@@ -79,6 +88,27 @@ internal object ConversationCombinedPortable {
         val policies = if (restoredIdMap != null) mutableMapOf() else objectField(current, "conversationCombined").toMutableMap()
         val deferred = (objectField(current, "deferredConversationCombined") + objectField(incoming, "deferredConversationCombined")).toMutableMap()
         val entries = snapshot?.conversations ?: legacyEntries(incoming, incomingRaw.orEmpty())
+        val incomingEfforts = objectField(incoming, "conversationIntelligenceEffort")
+        val incomingIdentities = objectField(incoming, "conversationIdentities")
+        val incomingDeletions = objectField(incoming, "combinedSettingsDeletions")
+        val currentDeletions = objectField(current, "combinedSettingsDeletions")
+        val efforts = if (restoredIdMap != null) {
+            mutableMapOf()
+        } else {
+            objectField(current, "conversationIntelligenceEffort").filterKeys { it.toIntOrNull() in existingChatIds }.toMutableMap()
+        }
+        fun incomingEffort(sourceId: Int, record: PortableConversationCombinedSettings?): IntelligenceEffort? {
+            if (sourceId.toString() in incomingDeletions) return null
+            record?.intelligenceEffort?.let { return it }
+            // Older snapshots may have the preference only in generic settings.
+            // When a snapshot is present, require the exact matching identity.
+            if (snapshot != null &&
+                (record == null || (incomingIdentities[sourceId.toString()] as? JsonPrimitive)?.contentOrNull != record.identity)
+            ) {
+                return null
+            }
+            return effortAt(incomingEfforts, sourceId)
+        }
         if (restoredIdMap != null) {
             require(restoredIdMap.keys.all { it > 0 } && restoredIdMap.values.all { it > 0 } && restoredIdMap.values.toSet().size == restoredIdMap.size)
             val byId = entries.associateBy { it.sourceChatId }
@@ -86,11 +116,26 @@ internal object ConversationCombinedPortable {
                 val record = byId[sourceId]
                 val identity = record?.identity ?: UUID.randomUUID().toString()
                 identities[targetId.toString()] = JsonPrimitive(identity)
+                incomingEffort(sourceId, record)?.let { efforts[targetId.toString()] = JsonPrimitive(it.name) }
                 val policy = record?.settings ?: ConversationCombinedSettings()
                 policies[targetId.toString()] = deferred.remove(identity) ?: json.encodeToJsonElement(ConversationCombinedSettingsSerializer, policy)
             }
             entries.filter { it.sourceChatId !in restoredIdMap }.forEach { deferred[it.identity] = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, it.settings) }
         } else {
+            // A settings-only restore may change a preference only for a live matching identity.
+            val effortIds = snapshot?.conversations?.map { it.sourceChatId } ?: incomingEfforts.keys.mapNotNull(String::toIntOrNull)
+            val byId = entries.associateBy { it.sourceChatId }
+            effortIds.forEach { sourceId ->
+                val record = byId[sourceId]
+                val identity = if (snapshot != null) record?.identity else (incomingIdentities[sourceId.toString()] as? JsonPrimitive)?.contentOrNull
+                if (identity.isNullOrBlank()) return@forEach
+                val target = identities.filter { (id, value) ->
+                    id.toIntOrNull() in existingChatIds &&
+                        id !in currentDeletions &&
+                        (value as? JsonPrimitive)?.contentOrNull == identity
+                }.keys.singleOrNull() ?: return@forEach
+                incomingEffort(sourceId, record)?.let { efforts[target] = JsonPrimitive(it.name) }
+            }
             entries.forEach { record ->
                 val matching = identities.filter { (id, value) -> id.toIntOrNull() in existingChatIds && (value as? JsonPrimitive)?.contentOrNull == record.identity }.keys.singleOrNull()
                 val encoded = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, record.settings)
@@ -115,6 +160,7 @@ internal object ConversationCombinedPortable {
             base.filterKeys { it !in ownedKeys } + mapOf(
                 "conversationCombined" to JsonObject(policies),
                 "conversationIdentities" to JsonObject(identities),
+                "conversationIntelligenceEffort" to JsonObject(efforts),
                 "deferredConversationCombined" to JsonObject(deferred),
                 "combinedSettingsJournal" to if (restoredIdMap == null && !replaceGlobalSettings) objectField(current, "combinedSettingsJournal") else JsonObject(emptyMap()),
                 "combinedSettingsDeletions" to if (restoredIdMap == null) objectField(current, "combinedSettingsDeletions") else JsonObject(emptyMap())
@@ -130,6 +176,11 @@ internal object ConversationCombinedPortable {
             val identity = (identities[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: "legacy:$digest:$id"
             PortableConversationCombinedSettings(identity, id, json.decodeFromJsonElement(ConversationCombinedSettingsSerializer, payload))
         }
+    }
+
+    private fun effortAt(efforts: JsonObject, id: Int): IntelligenceEffort? {
+        val name = (efforts[id.toString()] as? JsonPrimitive)?.contentOrNull
+        return IntelligenceEffort.entries.firstOrNull { it.name == name }
     }
 
     private fun root(raw: String?): JsonObject = json.parseToJsonElement(FeatureSettingsJson.normalize(raw ?: "{}")) as JsonObject

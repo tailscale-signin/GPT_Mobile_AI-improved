@@ -305,7 +305,7 @@ def validate_chat_request(payload):
 
 
 def compact_history(messages, emergency=False):
-    """Keep the original goal and recent turns; never split a tool exchange.
+    """Preserve every user instruction and the latest complete exchanges.
 
     Latest user/follow-up messages and their evidence remain verbatim. Hidden
     assistant reasoning from older turns is unnecessary for replay. No user text
@@ -323,19 +323,23 @@ def compact_history(messages, emergency=False):
     keep = 4 if emergency else 8
     retained = segments if len(segments) <= keep else [segments[0]] + segments[-(keep - 1):]
     omitted = len(segments) - len(retained)
-    # Preserve every instruction even if its user turn was omitted. Normalize
-    # the instruction prefix only after selecting whole tool exchanges.
-    selected_ids = {id(message) for segment in retained for message in segment}
-    latest_ids = {id(message) for message in (segments[-1] if segments else [])}
+    kept = {id(segment) for segment in retained}
     result = []
-    for message in source:
-        if id(message) not in selected_ids and message.get("role") not in {"system", "developer"}:
+    for segment in segments:
+        if id(segment) not in kept:
+            result.extend(message for message in segment if message.get("role") in {"system", "developer", "user"})
+            if any(message.get("role") in {"assistant", "tool"} for message in segment):
+                # Keep strict alternating-role templates valid without reproducing
+                # an old tool call, result or assistant assertion.
+                result.append({"role": "assistant", "content": "[Earlier response omitted during context compaction.]"})
             continue
-        if id(message) not in latest_ids and message.get("role") == "assistant":
-            message.pop("reasoning_content", None)
-            message.pop("reasoning", None)
-        result.append(message)
-    note = f"Context note: {omitted} older turns were omitted. The original goal and recent turns are preserved. Do not infer omitted evidence." if omitted else None
+        for message in segment:
+            if segment is not segments[-1] and message.get("role") == "assistant":
+                message.pop("reasoning_content", None)
+                message.pop("reasoning", None)
+            result.append(message)
+    note = (f"Responses from {omitted} older turns were omitted. User instructions and recent exchanges are retained. "
+            "Do not infer omitted evidence.") if omitted else None
     return normalize_backend_messages(result, instruction=note)
 
 

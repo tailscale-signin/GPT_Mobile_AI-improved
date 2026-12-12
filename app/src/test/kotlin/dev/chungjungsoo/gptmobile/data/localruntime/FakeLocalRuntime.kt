@@ -19,7 +19,7 @@ class FakeLocalRuntime : LocalRuntime {
         return capabilities
     }
     override var deviceRamGb: Long = 8L
-    var simulatedHardwareState: DeviceHardwareState = DeviceHardwareState()
+    var simulatedHardwareState: DeviceHardwareState = DeviceHardwareState(DeviceThermalState.NORMAL, 80, false, false)
 
     override fun getHardwareState(): DeviceHardwareState = simulatedHardwareState
 

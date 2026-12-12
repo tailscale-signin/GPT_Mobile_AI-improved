@@ -12,10 +12,13 @@ import kotlinx.serialization.json.put
 /** Each extraction is scoped to a small group of acceptance requirements. */
 internal object GitHubClaimBatches {
     const val REQUIREMENTS_PER_BATCH = 4
-    const val MAX_BATCHES = 8
+    const val MAX_BATCHES = 8 // per durable window, never a limit on accepted task criteria
     const val MAX_CLAIMS = 8
 
     data class Request(val payload: String, val requirementIds: Set<String>, val maxClaims: Int = MAX_CLAIMS)
+
+    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+    internal val invalidKinds = setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED")
 
     /** Encode arbitrary GitHub values as JSON text so strict providers can constrain every field. */
     fun responseSchemaJson(): String = wireSchema
@@ -108,10 +111,32 @@ internal object GitHubClaimBatches {
         val reduced = JsonObject(
             (parsed - "format_correction") + buildJsonObject {
                 put("claim_limit", limit)
+                if (limit == 1 && !invalidResponse) {
+                    if ("claim_selection" in parsed) put("claim_selection", "Return one short supported claim. Map only the criteria it answers. Leave other criteria open.")
+                    (parsed["candidate"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
+                        put("candidate", GitHubRepositorySession.utf8Prefix(it.content, 768))
+                    }
+                }
                 if (invalidResponse) put("format_correction", "Return 1 to $limit claims in total. Use only the supplied requirement IDs and zero-based indexes into this smaller claims array. Omit mappings without a supported claim. Encode source values in value_json and give each not_measured claim a subject.")
             }
         )
         return request.copy(payload = reduced.toString(), maxClaims = limit)
+    }
+
+    /** Repair syntax and mapping shape using closed diagnostics, never a guessed claim or source value. */
+    fun withSchemaCorrection(request: Request, kind: String?, stage: String?): Request {
+        val parsed = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject
+        val reason = when (stage?.takeIf(validationStages::contains)) {
+            "CLAIM_LIST", "CLAIM_COUNT" -> "The claims field must be a nonempty array with at most ${request.maxClaims} records."
+            "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
+            "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
+            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
+            "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
+            "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
+            else -> if (kind == "NON_OBJECT") "Return one JSON object, not an array or scalar." else "Return one complete JSON object without surrounding prose or additional JSON values."
+        }
+        val correction = "The preceding completed response failed local schema validation. $reason Return 1 to ${request.maxClaims} claims under the supplied strict schema. Preserve exact receipt IDs, pointers and source values from the catalog. Do not invent requirement mappings or treat the candidate draft as verified evidence. Leave unsupported requirements open."
+        return request.copy(payload = JsonObject(parsed + ("format_correction" to JsonPrimitive(correction))).toString())
     }
 
     fun validate(answer: JsonObject, request: Request, onValidationStage: (String) -> Unit = {}): JsonObject {
@@ -135,16 +160,21 @@ internal object GitHubClaimBatches {
         val coverage = (answer["requirement_claims"] as? JsonArray)?.let { rows ->
             entryMap(rows, "requirement_id") { it.getValue("claim_indexes") }
         } ?: objectField(answer, "requirement_claims")
+        onValidationStage("REQUIREMENT_IDS")
+        require(request.requirementIds.containsAll(coverage.keys))
+        onValidationStage("CLAIM_INDEXES")
+        coverage.values.forEach { value ->
+            val indexes = requireNotNull(value as? JsonArray)
+            require(indexes.all { entry -> (entry as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull?.let { it in entries.indices } == true })
+        }
+        onValidationStage("ACCEPTANCE_MAP")
         val acceptance = (answer["acceptance"] as? JsonArray)?.let { rows ->
             entryMap(rows, "requirement_id") { entry ->
                 entryMap(requireNotNull(entry["groups"] as? JsonArray), "role") { it.getValue("receipt_ids") }
             }
         } ?: objectField(answer, "acceptance")
-        require(request.requirementIds.containsAll(coverage.keys) && request.requirementIds.containsAll(acceptance.keys))
-        coverage.values.forEach { value ->
-            val indexes = requireNotNull(value as? JsonArray)
-            require(indexes.all { entry -> (entry as? JsonPrimitive)?.intOrNull?.let { it in entries.indices } == true })
-        }
+        require(request.requirementIds.containsAll(acceptance.keys))
+        onValidationStage("ACCEPTANCE_RECEIPTS")
         acceptance.values.forEach { value ->
             val mapping = requireNotNull(value as? JsonObject)
             require(mapping.values.all { ids -> ids is JsonArray && ids.size <= 32 && ids.all { it is JsonPrimitive && it.isString } })

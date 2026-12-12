@@ -51,7 +51,7 @@ class GitHubEvidenceRetentionTest {
 
     @Test fun manifestOffsetsLengthsAndChunkHashesMustAgreeBeforeRestorationOrPaging() = runBlocking {
         val id = "ev_" + GitHubEvidenceBook.digest("task|chunked").take(24)
-        val original = Json.parseToJsonElement("""{"receipt_id":"$id","call_id":"chunked","binding":"task","repository":"owner/repo","tool":"github_read","trusted":true,"success":true,"arguments":{},"result":{"head_sha":"$sha"}}""").jsonObject
+        val original = Json.parseToJsonElement("""{"receipt_id":"$id","call_id":"chunked","binding":"task","repository":"owner/repo","tool":"github_read","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"arguments":{},"result":{"head_sha":"$sha"}}""").jsonObject
         val text = original.toString()
         val hash = GitHubEvidenceBook.digest(text)
         val key = "original_${id}_${hash.take(24)}_0"
@@ -82,19 +82,106 @@ class GitHubEvidenceRetentionTest {
         valid.restore()
         assertTrue(valid.complete())
         assertNotNull(valid.originalPage(id, 0))
+        val claim = buildJsonObject {
+            put("receipt_id", id)
+            put("pointer", "/head_sha")
+            put("value", sha)
+        }
+        assertEquals(JsonPrimitive("VERIFIED"), GitHubEvidencePolicy.verify(claim, valid.snapshot().first, 1000, 0)["status"])
+        suspend fun assertExcluded(damaged: GitHubEvidenceBook) {
+            assertFalse(damaged.complete())
+            val receipts = damaged.snapshot().first
+            val receipt = receipts.getValue(id)
+            assertEquals(JsonPrimitive(false), receipt["verification_eligible"])
+            assertEquals(JsonPrimitive("ORIGINAL_RECEIPT_UNAVAILABLE"), receipt["exclusion_reason"])
+            assertEquals(JsonPrimitive("NOT_MEASURED"), GitHubEvidencePolicy.verify(claim, receipts, 1000, 0)["status"])
+        }
         for (mismatch in listOf("offset_utf16" to JsonPrimitive(1), "characters" to JsonPrimitive(text.length + 1))) {
             saved[id] = manifest(JsonObject(reference + mismatch))
             val damaged = book()
             damaged.restore()
-            assertFalse(damaged.complete())
+            assertExcluded(damaged)
             assertEquals(null, damaged.originalPage(id, 0))
         }
         saved[id] = manifest(reference)
         saved[key] = JsonObject(chunk + ("sha256" to JsonPrimitive("b".repeat(64))))
         val damagedHash = book()
         damagedHash.restore()
-        assertFalse(damagedHash.complete())
+        assertExcluded(damagedHash)
         assertEquals(null, damagedHash.originalPage(id, 0))
+        val repeated = book()
+        repeated.observe(
+            ProviderEvent.ToolCall("chunked", "github_read", JsonObject(emptyMap())),
+            AgentToolResult("chunked", ToolResultContent.Json(original), false)
+        )
+        assertExcluded(repeated)
+    }
+
+    @Test fun lazyOriginalPageRejectsBrokenManifestLayoutWithoutLoadingOtherChunks() = runBlocking {
+        val id = "ev_" + GitHubEvidenceBook.digest("task|layout").take(24)
+        val original = Json.parseToJsonElement("""{"receipt_id":"$id","call_id":"layout","binding":"task","repository":"owner/repo","tool":"github_read","trusted":true,"success":true,"arguments":{},"result":{"head_sha":"$sha"}}""").jsonObject
+        val text = original.toString()
+        val parts = listOf(text.take(40), text.drop(40))
+        val hash = GitHubEvidenceBook.digest(text)
+        val saved = linkedMapOf<String, JsonObject>()
+        val references = parts.mapIndexed { index, part ->
+            val key = "original_${id}_${hash.take(24)}_$index"
+            val offset = if (index == 0) 0 else parts[0].length
+            val digest = GitHubEvidenceBook.digest(part)
+            saved[key] = buildJsonObject {
+                put("schema", "github.evidence-chunk.v1")
+                put("binding", "task")
+                put("receipt_id", id)
+                put("index", index)
+                put("offset_utf16", offset)
+                put("sha256", digest)
+                put("text", part)
+            }
+            buildJsonObject {
+                put("id", key)
+                put("offset_utf16", offset)
+                put("characters", part.length)
+                put("sha256", digest)
+            }
+        }
+        val manifest = JsonObject(
+            original + buildJsonObject {
+                put("original_chunks", JsonArray(references))
+                put("original_receipt_sha256", hash)
+                put("original_receipt_characters", text.length)
+            }
+        )
+        val reads = mutableListOf<String>()
+        fun book() = GitHubEvidenceBook("task", "owner/repo", "main", setOf("github_read"), load = {
+            reads += it
+            saved[it]
+        }, retainedIds = { listOf(id) })
+        saved[id] = manifest
+        val valid = requireNotNull(book().originalPage(id, 1))
+        assertEquals(JsonPrimitive(true), valid["complete"])
+        assertEquals(JsonPrimitive(false), valid["original_digest_verified"])
+        assertEquals(listOf(id, references[1].getValue("id").jsonPrimitive.content), reads)
+        val first = references[0]
+        for (invalid in listOf(
+            JsonObject(manifest + ("original_receipt_characters" to JsonPrimitive(text.length + 1))),
+            JsonObject(manifest + ("original_receipt_sha256" to JsonPrimitive("not-a-digest"))),
+            JsonObject(manifest + ("original_chunks" to JsonPrimitive("not-an-array"))),
+            JsonObject(manifest + ("original_chunks" to JsonArray(listOf(JsonObject(first + ("characters" to JsonPrimitive(39))), references[1])))),
+            JsonObject(manifest + ("original_chunks" to JsonArray(listOf(JsonObject(first + ("offset_utf16" to JsonPrimitive(1))), references[1])))),
+            JsonObject(manifest + ("original_chunks" to JsonArray(List(65) { first })))
+        )) {
+            saved[id] = invalid
+            reads.clear()
+            assertEquals(null, book().originalPage(id, 1))
+            assertEquals(listOf(id), reads)
+            val damaged = book()
+            damaged.restore()
+            assertFalse(damaged.complete())
+        }
+        saved[id] = manifest
+        val validRestored = book()
+        validRestored.restore()
+        assertTrue(validRestored.complete())
     }
 
     @Test fun liveReadOnlyReconciliationGetsAnObservationTimeWithoutClaimingAnotherWrite() = runBlocking {

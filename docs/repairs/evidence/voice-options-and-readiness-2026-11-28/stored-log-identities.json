@@ -1,0 +1,57 @@
+{
+  "normalization": "Only trailing whitespace is removed and one final newline retained; source and stored identities are both recorded.",
+  "logs": {
+    "microphone-junit.log": {
+      "sourceSha256": "a7286751b150042dfcdf2fd9e6dfc33beed2e2afe7a057564a12995a0b0876fb",
+      "storedSha256": "022a081f530d6cbd4df5b6a51f53b6af15535b192800aaeaa64fbad236956c9f"
+    },
+    "preferences-junit.log": {
+      "sourceSha256": "350118f9f851fb282ccb4162573566fa605ade70f44640c60d79b58a577a16ec",
+      "storedSha256": "350118f9f851fb282ccb4162573566fa605ade70f44640c60d79b58a577a16ec"
+    },
+    "recognition-junit.log": {
+      "sourceSha256": "d21ba467cfb92d35967afbcf2d70147e740eb57df1c44c41a9afc1f8b59268f9",
+      "storedSha256": "e60c50c9101990e23b5268c5434193dda33d896efafd82d033c75c6cbe8d0322"
+    },
+    "activity-ui-junit.log": {
+      "sourceSha256": "6c0fc35e11c322db073ae3d6d8d7263b6a865770ac3fdb71be160d87b868af2e",
+      "storedSha256": "ffec4b3fb52266605d29caf9ef4b6aa265c7162ab30e0c6541f19fde38457cfb"
+    },
+    "volume-ui-junit.log": {
+      "sourceSha256": "66fe4d78716d1001408e53a19b8405dcd9edfb55b86ac058e19e259d566e7a37",
+      "storedSha256": "649b4f8aa31b7340b7723e7f8b23f2cd754f7022c2e5c75f04bf9087ef6c5f52"
+    },
+    "meter-routing-junit.log": {
+      "sourceSha256": "3310630ccf0ce3d26841dd7fc27abf7851d123470c44a2e4dffb039ad2757711",
+      "storedSha256": "3310630ccf0ce3d26841dd7fc27abf7851d123470c44a2e4dffb039ad2757711"
+    },
+    "playback-junit.log": {
+      "sourceSha256": "880b1c663c4e64e4e773fb2f64355b9c4bd75ea5cba66fb272a2df2ae1ce0832",
+      "storedSha256": "8c60129b8e8f12ce8c28f7409cab3bd9c058a41c7a585a2165c9bbd41efff8f7"
+    },
+    "android-memory-preflight.log": {
+      "sourceSha256": "230575bb83f8edb0212e2931f4d0df51df4c0d77e376fbb6741f66b165153fde",
+      "storedSha256": "230575bb83f8edb0212e2931f4d0df51df4c0d77e376fbb6741f66b165153fde"
+    },
+    "ktlint.log": {
+      "sourceSha256": "95472afe15fa6d7f11ca417a38950acc01199b2dcd2420032927ecc2e888b117",
+      "storedSha256": "95472afe15fa6d7f11ca417a38950acc01199b2dcd2420032927ecc2e888b117"
+    },
+    "host-fast.log": {
+      "sourceSha256": "4cc448c1dc78e20bad8bb081044e4184186d24e975666bcdace668d6fb9ca37c",
+      "storedSha256": "4cc448c1dc78e20bad8bb081044e4184186d24e975666bcdace668d6fb9ca37c"
+    },
+    "ktlint-generated.log": {
+      "sourceSha256": "1278192840ceba2332ceffcc322b7d91170303f3cbe0b7d6a031778564bfa76e",
+      "storedSha256": "1278192840ceba2332ceffcc322b7d91170303f3cbe0b7d6a031778564bfa76e"
+    },
+    "android-service-merge-junit.log": {
+      "sourceSha256": "97ef7e0f5627e9d55fb12ef5fdafb821d86dd66ac4637e3f6f660b2d48f75f69",
+      "storedSha256": "97ef7e0f5627e9d55fb12ef5fdafb821d86dd66ac4637e3f6f660b2d48f75f69"
+    },
+    "repository-checks.log": {
+      "sourceSha256": "2a8e7fcf49d4701f6e4d75e77099a5fc5fafa1406b921cc0af1494a86cefd252",
+      "storedSha256": "2a8e7fcf49d4701f6e4d75e77099a5fc5fafa1406b921cc0af1494a86cefd252"
+    }
+  }
+}

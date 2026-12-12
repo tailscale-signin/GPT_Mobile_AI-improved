@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentRedactor
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSource
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportMemory
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIncidentEnvelope
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticLogSnapshot
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageSink
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimeline
@@ -50,12 +51,7 @@ internal fun diagnosticCaptureIdentity(
 
 /** UI snapshots are small references; history comes from bounded database/file producers. */
 /** Select the existing bounded mode before history allocation on constrained ART heaps. */
-internal fun diagnosticCaptureUsesReducedMemory(requested: Boolean, memory: DiagnosticExportMemory): Boolean {
-    if (requested) return true
-    val mib = 1024L * 1024
-    val reserve = minOf(64L * mib, maxOf(32L * mib, memory.javaMaxBytes / 8))
-    return memory.javaHeadroomBytes < reserve
-}
+internal fun diagnosticCaptureUsesReducedMemory(requested: Boolean, memory: DiagnosticExportMemory): Boolean = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.reduced(requested, memory)
 
 internal suspend fun writeStagedChatDiagnostics(
     context: Context,
@@ -73,6 +69,7 @@ internal suspend fun writeStagedChatDiagnostics(
     fullHistory: Boolean = false,
     workspace: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository? = null,
     contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+    memorySampler: () -> DiagnosticExportMemory = AndroidDiagnosticExportMemory::sample,
     stillAuthorized: () -> Unit
 ): DiagnosticCaptureResult = DiagnosticExportGate.run {
     withContext(Dispatchers.IO) {
@@ -91,13 +88,14 @@ internal suspend fun writeStagedChatDiagnostics(
         val includeHistory = resumed?.third ?: fullHistory
         val identity = resumed?.second ?: diagnosticCaptureIdentity(room.id, includeHistory, contentMode)
         var sessionDirectory: File? = null
-        val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, AndroidDiagnosticExportMemory.sample())
+        val initialMemory = memorySampler()
+        val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, initialMemory)
         val automaticReducedMemory = useReducedMemory && !reducedMemory
         var releaseRedactionReuse: () -> Unit = {}
         val options = DiagnosticCaptureOptions(
             reducedMemory = useReducedMemory,
             minimumHeadroomBytes = if (useReducedMemory) 4L * 1024 * 1024 else 16L * 1024 * 1024,
-            memorySampler = AndroidDiagnosticExportMemory::sample,
+            memorySampler = memorySampler,
             guard = {
                 guard()
                 stillAuthorized()
@@ -110,8 +108,9 @@ internal suspend fun writeStagedChatDiagnostics(
             },
             resumable = !room.isTemporary,
             deferArchiveHandoff = !room.isTemporary,
-            cooperativeHeapRecovery = useReducedMemory,
+            cooperativeHeapRecovery = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.cooperative(initialMemory, useReducedMemory),
             releaseOptionalCaches = {
+                dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("diagnostic_export")
                 clearChatRenderingCaches()
                 releaseRedactionReuse()
             }
@@ -131,7 +130,15 @@ internal suspend fun writeStagedChatDiagnostics(
         } else {
             null
         }
-        releaseRedactionReuse = { redactionReuse?.clear() }
+        val protectedReuse = if (contentMode == DiagnosticContentMode.REDACTED) {
+            dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse(redactor::redact, maximumWeightBytes = if (useReducedMemory) 128 * 1024 else 512 * 1024)
+        } else {
+            null
+        }
+        releaseRedactionReuse = {
+            redactionReuse?.clear()
+            protectedReuse?.clear()
+        }
         val logs = mutableMapOf<Boolean, DiagnosticLogSnapshot>()
         var publishedFile: File? = null
         fun authorized() {
@@ -215,11 +222,16 @@ internal suspend fun writeStagedChatDiagnostics(
                     authorized()
                     sink.checkBudget()
                 }) { line, next ->
-                    sink.emit(
+                    // The immutable snapshot is already bounded, content-redacted
+                    // and checksum-verified under this capture's consent identity.
+                    // Re-redacting its JSON wrapper reparses every retained line.
+                    authorized()
+                    sink.redactedRecord(
                         buildJsonObject {
                             put("source", source.name)
                             put("line", line)
-                        }
+                        },
+                        maximumCharacters
                     )
                     if (++batch >= sink.sourcePageSize) {
                         sink.checkpoint(boundary(index, next))
@@ -232,8 +244,23 @@ internal suspend fun writeStagedChatDiagnostics(
         }
         val stages = mutableListOf(
             DiagnosticCaptureStage("latest_state", "latest-state.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, refreshOnResume = true) { sink ->
-                sink.emit(
-                    database.latestFailureSummary(
+                // Keep the existing stage plan and database cursor format so previously
+                // captured parts remain resumable. Commit the small causal preamble
+                // before any optional snapshot or large workspace hydration can defer.
+                val incidentBoundary = buildJsonObject {
+                    put("schema", 1)
+                    put("section", "latest_state")
+                    put("chatId", room.id)
+                    put("tables", JsonObject(emptyMap()))
+                }
+                database.causalRunIndex(room.id, {
+                    authorized()
+                    sink.checkBudget()
+                }) { index ->
+                    sink.emit(index, evidence = false)
+                    sink.checkpoint(incidentBoundary)
+                    val runId = (index["run_id"] as JsonPrimitive).content
+                    val summary = database.latestFailureSummary(
                         room.id,
                         BuildConfig.VERSION_NAME,
                         BuildConfig.VERSION_CODE,
@@ -242,13 +269,37 @@ internal suspend fun writeStagedChatDiagnostics(
                             authorized()
                             sink.checkBudget()
                         },
-                        { sink.omit(it) }
-                    ),
-                    evidence = false
+                        { sink.omit(it) },
+                        selectedRunId = runId,
+                        maximumEvidenceBytes = DiagnosticIncidentEnvelope.MAXIMUM_EVIDENCE_BYTES
+                    )
+                    // Commit the selected cause before another guarded read. The
+                    // receipt index may still be unavailable under growing pressure.
+                    sink.emit(summary)
+                    sink.checkpoint(incidentBoundary)
+                    val receipts = database.incidentReceiptIndex(room.id, runId) {
+                        authorized()
+                        sink.checkBudget()
+                    }
+                    sink.emit(DiagnosticIncidentEnvelope.record(index, summary, receipts, memorySampler()))
+                    sink.checkpoint(incidentBoundary)
+                }
+                val latestFailure = database.latestFailureSummary(
+                    room.id,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                    BuildConfig.APP_COMMIT,
+                    {
+                        authorized()
+                        sink.checkBudget()
+                    },
+                    { sink.omit(it) }
                 )
+                sink.emit(latestFailure, evidence = false)
                 sink.emit(
                     buildJsonObject {
                         put("kind", "latest_state_projection")
+                        sessionDirectory?.name?.let { put("captureId", it) }
                         put("scope", "Latest retained run verdict, provider retry deadline, accepted policy fragments, tool receipt, pending work, and GitHub verification/review/budget/output/task checkpoints.")
                         put("version", BuildConfig.VERSION_NAME)
                         put("build", BuildConfig.VERSION_CODE)
@@ -280,6 +331,8 @@ internal suspend fun writeStagedChatDiagnostics(
                     },
                     evidence = false
                 )
+                val latestRunId = (latestFailure["run_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                sink.emit(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCausalIndex.project(latestRunId, reportCorrelations), evidence = false)
                 reportCorrelations.orEmpty().forEach { correlation ->
                     authorized()
                     sink.checkBudget()
@@ -288,7 +341,7 @@ internal suspend fun writeStagedChatDiagnostics(
                 database.capture(room.id, "latest_state", maximumCharacters, {
                     authorized()
                     sink.checkBudget()
-                }, { sink.emit(it, projected = true) }, { sink.omit(it) }, maximumSourceBytes = maximumSourceCharacters, metadata = { sink.emit(it, evidence = false, projected = true) }, resumeCursor = sink.resumeCursor, checkpoint = sink::checkpoint, sourceRecord = sink::sourceRecord, sourcePageSize = sink.sourcePageSize, timings = sink.phaseTimings, currentPageSize = { sink.sourcePageSize })
+                }, { sink.emit(it, projected = true) }, { sink.omit(it) }, maximumSourceBytes = maximumSourceCharacters, metadata = { sink.emit(it, evidence = false, projected = true) }, resumeCursor = sink.resumeCursor, checkpoint = sink::checkpoint, sourceRecord = sink::sourceRecord, sourcePageSize = sink.sourcePageSize, timings = sink.phaseTimings, currentPageSize = { sink.sourcePageSize }, protectedReuse = protectedReuse, contentMode = contentMode, fragmentRedactor = redactor::redact)
             },
             DiagnosticCaptureStage("critical_logs", "critical-app-logs.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, emptyReason = "NO_RETAINED_CRITICAL_LOGS") { captureLogs(it, critical = true) },
             DiagnosticCaptureStage("capture_context", "capture-context.jsonl", lowMemorySafe = true, content = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageContent.CONFIGURATION) { sink ->
@@ -304,6 +357,7 @@ internal suspend fun writeStagedChatDiagnostics(
                         put("representation", "Independent JSONL sections; database field names and bounded decoded storage values. Combined text is retained as durable blocks.")
                         put("consistency", "Each stage has its own timestamp and table high-watermark. Live changes and resumed stages are not a transaction snapshot.")
                         put("recordChunking", "diagnostic_record_chunk records reassemble by recordId/chunkIndex; verify each chunkSha256 and the recordSha256 over concatenated UTF-8 content before parsing JSON.")
+                        put("fieldFragmentation", "Full forensic oversized run JSON fields use diagnostic_field_fragment plus diagnostic_field_commit. Group by fieldId within the capture; require complete=true, consecutive fragmentIndex, matching valueSha256/fragmentSha256 and the chain initialized to 64 zeroes and advanced with SHA256(previousChain + fragmentSha256). Rebuild OBJECT/ARRAY/VALUE nodes at JSON pointers in order, using REDACTED_VALUE as a leaf; serialize the reconstructed tree back to the original text field. The credential-redacted semantic tree is retained, not original JSON whitespace. Missing or incomplete commits are partial; source SHA describes observed UTF-8 bytes, not a transactional snapshot. Private scalar, encoded, depth or source limits remain explicit field omissions.")
                         put("captureParts", "All chunks of a logical record stay in one archive part. Resume advances frozen database table cursors and references earlier archive/section digests; retain previous parts to reconstruct complete captured history.")
                         put("timelineKeys", "Journal eventId/runId/invocationId and database run_id/parentRunId/call_id join source records. Sequence orders each journal stream; stage intervals qualify cross-section comparisons.")
                         put("issueReportCorrelation", "latest-state.jsonl retains public reportId values independently of app-log recording. Context IDs use SHA256 of UTF-8 gptmobile.issue-context.v1:<kind>:<raw-id>, where kind is run, invocation, call, or job. activeJobIdHash identifies a blocker, not ownership. Context source and unavailableFields distinguish retained evidence from absent facts; MANUAL_REPORT time is report creation, not an inferred incident time.")
@@ -349,7 +403,7 @@ internal suspend fun writeStagedChatDiagnostics(
             },
             DiagnosticCaptureStage("tool_catalog", "tool-catalog.jsonl", lowMemorySafe = true, refreshOnResume = true) { sink ->
                 sink.emit(
-                    database.latestPolicyReferences(room.id) {
+                    database.policyReferences(room.id, includeHistory) {
                         authorized()
                         sink.checkBudget()
                     },
@@ -394,7 +448,7 @@ internal suspend fun writeStagedChatDiagnostics(
                 database.capture(room.id, section, maximumCharacters, {
                     authorized()
                     sink.checkBudget()
-                }, { sink.emit(it, projected = true) }, { sink.omit(it) }, maximumSourceBytes = maximumSourceCharacters, metadata = { sink.emit(it, evidence = false, projected = true) }, resumeCursor = sink.resumeCursor, checkpoint = sink::checkpoint, sourceRecord = sink::sourceRecord, sourcePageSize = sink.sourcePageSize, timings = sink.phaseTimings, currentPageSize = { sink.sourcePageSize })
+                }, { sink.emit(it, projected = true) }, { sink.omit(it) }, maximumSourceBytes = maximumSourceCharacters, metadata = { sink.emit(it, evidence = false, projected = true) }, resumeCursor = sink.resumeCursor, checkpoint = sink::checkpoint, sourceRecord = sink::sourceRecord, sourcePageSize = sink.sourcePageSize, timings = sink.phaseTimings, currentPageSize = { sink.sourcePageSize }, protectedReuse = protectedReuse, contentMode = contentMode, fragmentRedactor = redactor::redact)
             }
         }
         stages += DiagnosticCaptureStage("live_messages", "live-messages.jsonl") { sink ->
@@ -556,6 +610,7 @@ internal suspend fun writeStagedChatDiagnostics(
             }
         } finally {
             redactionReuse?.clear()
+            protectedReuse?.clear()
             logs.values.forEach { it.close() }
             // Ordinary coroutine cancellation retains checkpoints. A privacy/context
             // invalidation must also remove files created during the final clear race.

@@ -137,7 +137,7 @@ def expected(backend, job):
     from v14.engineering_backend import blob_sha
     sha, branch = job['data']['merge_sha'], job['request']['base']
     root = backend.root(job)
-    commit = backend.api(root + '/commits/' + sha, job=job)
+    commit = backend.api(root + '/git/commits/' + sha, job=job)
     if commit.get('sha') != sha or not commit.get('parents'):
         raise WorkflowContractError('Merge parent is unavailable')
     parents = commit['parents']
@@ -146,22 +146,32 @@ def expected(backend, job):
     # a lost write response: only a confirmed squash result or exact two-parent
     # merge identity supplies this boundary.
     ordinary_merge = len(parents) == 2 and parents[1]['sha'] == job['data']['head_sha']
-    confirmed_squash = len(parents) == 1 and job['data'].get('merge_method_receipt') == {'method': 'squash', 'merge_sha': sha, 'confirmed': True}
+    receipt = job['data'].get('merge_method_receipt') or {}
+    confirmed_squash = (len(parents) == 1 and receipt.get('method') == 'squash'
+                        and receipt.get('merge_sha') == sha and receipt.get('confirmed') is True)
     if not ordinary_merge and not confirmed_squash:
         raise WorkflowContractError('The complete merge push-before revision is not proved')
     parent = parents[0]['sha']
-    diff = backend.api(root + '/compare/' + parent + '...' + sha, job=job)
-    if diff.get('status') != 'ahead' or diff.get('merge_base_commit', {}).get('sha') != parent or 'files' not in diff or len(diff['files']) >= 300:
+    if not isinstance(parent, str) or not re.fullmatch('[0-9a-f]{40}', parent):
+        raise WorkflowContractError('Invalid merge parent')
+    before = backend.api(root + '/git/commits/' + parent, job=job)
+    if before.get('sha') != parent:
+        raise WorkflowContractError('Merge parent identity changed')
+    previous = backend.reconciliation_tree(job, (before.get('tree') or {}).get('sha'))
+    tree = backend.reconciliation_tree(job, (commit.get('tree') or {}).get('sha'))
+    if previous is None or tree is None:
         raise WorkflowContractError('Complete merge path coverage is unavailable')
-    changed = [row['filename'] for row in diff['files']]
-    changed.extend(row['previous_filename'] for row in diff['files'] if row.get('previous_filename'))
-    tree = backend.tree(job, sha)
+    # Comparing full path entries includes deleted paths, both ends of a rename,
+    # executable-bit changes and gitlinks. GitHub compare returns at most 300 files.
+    changed = [path for path in previous.keys() | tree.keys() if previous.get(path) != tree.get(path)]
     paths = sorted(path for path in tree if re.fullmatch(r'\.github/workflows/[^/]+\.ya?ml', path))
     if not paths or len(paths) > 100:
         raise WorkflowContractError('Workflow source inventory is unavailable or exceeds its bound')
     result = []
     for path in paths:
-        blob = tree[path]['sha']
+        kind, mode, blob = tree[path]
+        if kind != 'blob' or mode not in {'100644', '100755'}:
+            raise WorkflowContractError('Workflow source is not a regular file')
         response = backend.api(root + '/git/blobs/' + blob, job=job)
         if response.get('encoding') != 'base64' or response.get('size', 0) > 128 * 1024:
             raise WorkflowContractError('Workflow source exceeds its read bound')
@@ -172,4 +182,6 @@ def expected(backend, job):
             result.append({'path': path, 'blob_sha': blob, 'event': 'push', 'branch': branch})
     if not result:
         raise WorkflowContractError('No applicable push workflow contract was found')
-    return {'merge_sha': sha, 'branch': branch, 'workflows': result, 'source': 'PINNED_WORKFLOW_TRIGGERS'}
+    return {'merge_sha': sha, 'branch': branch, 'workflows': result, 'source': 'PINNED_WORKFLOW_TRIGGERS',
+            'parent_sha': parent, 'before_tree': before['tree']['sha'], 'after_tree': commit['tree']['sha'],
+            'changed_path_count': len(changed)}

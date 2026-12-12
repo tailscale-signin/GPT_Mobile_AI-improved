@@ -30,8 +30,10 @@ def workspace_readiness(root):
 
 def schedules(root, action, args):
     store = OperatorSchedule(root / 'data')
+    policy = {name: args[key] for key, name in (('recurrence', 'recurrence'), ('timezone', 'timezone_name'),
+              ('local_time', 'local_time'), ('weekdays', 'weekdays'), ('missed_run_policy', 'missed_run_policy')) if key in args}
     if action == 'schedule-add':
-        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'))
+        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'), **policy)
         return {'id': key}
     if action == 'schedule-list':
         return {'items': store.rows()}
@@ -39,7 +41,9 @@ def schedules(root, action, args):
     if not isinstance(key, str) or not re.fullmatch('[a-f0-9]{32}', key):
         raise ValueError('Select a schedule.')
     if action == 'schedule-change':
-        return store.change(key, args.get('revision'), enabled=args.get('enabled'), title=args.get('title'), period_hours=args.get('hours'))
+        return store.change(key, args.get('revision'), enabled=args.get('enabled'), title=args.get('title'), period_hours=args.get('hours'), **policy)
+    if action == 'schedule-cancel':
+        return store.cancel(key, args.get('revision'))
     if action == 'schedule-remove':
         store.remove(key)
     elif action == 'schedule-ack':
@@ -47,7 +51,8 @@ def schedules(root, action, args):
             raise ValueError('Open the alerts first.')
         store.acknowledge(key, args['through'])
     elif action == 'schedule-results':
-        return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key)}
+        return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key),
+                'occurrences': store.occurrences(key), 'history': store.history(key), 'history_limit': store.HISTORY_LIMIT}
     else:
         raise ValueError('Unknown schedule operation.')
     return {'id': key}
@@ -194,12 +199,13 @@ def dispatch(root, name, args):
     if action.startswith('repo'):
         return repositories(root, action, args)
     if action.startswith('github-'):
+        from desktop.control_store import github_credentials_suspended
         from desktop.github_setup import configured_connection, test_connection
         from desktop.github_credentials import save_token, remove_token
         cfg = configuration.load(root)
         if action == 'github-connect':
             token = args.get('token', '')
-            note = test_connection(token, args.get('repository', ''))
+            note = test_connection(token, args.get('repository', ''), root=root)
             save_token(root, token)
             return {'message': note}
         if action == 'github-remove':
@@ -207,17 +213,24 @@ def dispatch(root, name, args):
             record_check(root, 'repository', None)
         if action == 'github-copilot':
             configuration.save_copilot_enabled(root, args.get('enabled'))
+        suspended = github_credentials_suspended(root)
+        if suspended and action != 'github-test':
+            # Status and token removal remain local while no credential source
+            # may be opened, resolved, or substituted for a suspended connection.
+            return {'source': 'Suspended by this host', 'configured': False, 'suspended': True,
+                    'public_maps': configuration.public_repository_maps(root),
+                    'copilot': configuration.copilot_enabled(root)}
         source, token = configured_connection(root, cfg)
         if action == 'github-test':
             repo = args.get('repository', '')
             try:
-                note = test_connection(token, repo)
+                note = test_connection(token, repo, root=root)
             except (ValueError, OSError):
                 record_check(root, 'repository', False, repo[:201])
                 raise
             record_check(root, 'repository', True if repo else None, repo)
             return {'message': note}
-        return {'source': source, 'configured': bool(token), 'public_maps': configuration.public_repository_maps(root),
+        return {'source': source, 'configured': bool(token), 'suspended': False, 'public_maps': configuration.public_repository_maps(root),
                 'copilot': configuration.copilot_enabled(root)}
     if action.startswith('addons-'):
         from desktop.addons import load_addons, save_addons

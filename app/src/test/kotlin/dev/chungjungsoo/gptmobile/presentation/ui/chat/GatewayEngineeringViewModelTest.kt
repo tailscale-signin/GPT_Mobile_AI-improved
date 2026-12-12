@@ -11,8 +11,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,12 +44,57 @@ class GatewayEngineeringViewModelTest {
         coEvery { repository.bindings(first.chatId) } returns listOf(first)
         coEvery { repository.bindings(second.chatId) } returns listOf(second)
         coEvery { repository.options() } returns GatewayEngineeringSettings()
+        coEvery { repository.retainedOutputDownloads(any()) } returns emptyMap()
         model = GatewayEngineeringViewModel(repository, dispatcher)
     }
 
     @After fun tearDown() {
         model.viewModelScope.cancel()
         Dispatchers.resetMain()
+    }
+
+    @Test fun lateDownloadMetadataCannotEnterAnotherConversation() = runTest(dispatcher) {
+        val ready = CompletableDeferred<Unit>()
+        val retained = dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus("original-output", 65536, 140000, verified = false)
+        coEvery { repository.retainedOutputDownloads(first.chatId) } coAnswers {
+            withContext(NonCancellable) { ready.await() }
+            mapOf(retained.key to retained)
+        }
+        model.bind(first.chatId)
+        runCurrent()
+        model.bind(second.chatId)
+        runCurrent()
+        ready.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(second), model.state.value.bindings)
+        assertTrue(model.state.value.outputDownloads.isEmpty())
+        assertNull(model.state.value.error)
+    }
+
+    @Test fun pendingDownloadMetadataDoesNotHideCachedJobsOrOverwriteNewerObservations() = runTest(dispatcher) {
+        val ready = CompletableDeferred<Unit>()
+        val retained = dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus("original-output", 65536, 140000, verified = false)
+        coEvery { repository.retainedOutputDownloads(first.chatId) } coAnswers {
+            ready.await()
+            mapOf(retained.key to retained)
+        }
+        model.bind(first.chatId)
+        runCurrent()
+        assertEquals(listOf(first), model.state.value.bindings)
+        val updated = first.copy(seenRevision = 42)
+        coEvery { repository.bindings(first.chatId) } returns listOf(updated)
+        coEvery { repository.observe(first.request.requestId) } returns updated
+        model.setVisible("download-fixture", first.chatId, true)
+        try {
+            runCurrent()
+            assertEquals(listOf(updated), model.state.value.bindings)
+            ready.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(updated), model.state.value.bindings)
+            assertEquals(mapOf(retained.key to retained), model.state.value.outputDownloads)
+        } finally {
+            model.setVisible("download-fixture", first.chatId, false)
+        }
     }
 
     @Test fun queuedCheckpointsCannotPublishIntoAnotherChatAndDuplicateTapsRemainReserved() = runTest(dispatcher) {

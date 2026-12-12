@@ -1,0 +1,21 @@
+{
+  "scope": "Post-execution source comparison only; this check is not a new test execution or live qualification.",
+  "checked_at_utc": "2026-12-12T03:57:07.534689+00:00",
+  "source_revision": "0fb461a060a9f7f77ca1ad1f67a638ab7f3d4e41",
+  "checks": [
+    {
+      "receipt": "observability/receipt.json",
+      "source_entries_checked": 50,
+      "current_sources_match_recorded_execution": true,
+      "runner_matches": true
+    },
+    {
+      "receipt": "history/receipt.json",
+      "source_entries_checked": 37,
+      "current_sources_match_recorded_execution": true,
+      "runner_matches": true
+    }
+  ],
+  "lint_sources_checked": 16,
+  "lint_sources_match": true
+}

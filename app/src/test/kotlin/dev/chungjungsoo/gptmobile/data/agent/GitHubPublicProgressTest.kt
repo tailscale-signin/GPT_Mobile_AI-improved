@@ -93,6 +93,32 @@ class GitHubPublicProgressTest {
         assertEquals(listOf("a".repeat(2400), "Small finding."), published)
     }
 
+    @Test fun explicitlyRequestedStructuredTextKeepsLiteralProgressTagsAcrossStreamingChunks() = runBlocking {
+        val published = mutableListOf<String>()
+        val progress = GitHubPublicProgress { text, _ -> published += text }
+        progress.preserveStructuredText()
+        val source = "```xml\n<progress_update>Literal example.</progress_update>\n```"
+        val answer = StringBuilder()
+        source.chunked(3).forEach { answer.append(progress.accept(ProviderEvent.TextDelta(it, model))) }
+        answer.append(progress.finish())
+        assertEquals(source, answer.toString())
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun completedPlansPublishOnlyWithTheirKnownModelOwnerAndLeaveTheAnswer() = runBlocking {
+        val published = mutableListOf<Pair<String, OutputLineage>>()
+        val progress = GitHubPublicProgress { text, lineage -> published += text to lineage }
+        val source = "I'll start by reading the saved context.\n\nA source observation."
+        assertEquals("A source observation.", progress.completedAnswer(source, model, "Inspect the issue"))
+        assertEquals(listOf("I'll start by reading the saved context." to model), published)
+        published.clear()
+        assertEquals("A source observation.", progress.completedAnswer(source, OutputLineage(OutputOrigin.UNKNOWN)))
+        assertTrue(published.isEmpty())
+        assertEquals(source, progress.completedAnswer(source, OutputLineage(OutputOrigin.APPLICATION_REPORT)))
+        assertEquals(source, progress.completedAnswer(source, model, "Explain your plan"))
+        assertTrue(published.isEmpty())
+    }
+
     @Test fun legacyParserConsumersKeepTheSameTextSegmentsWithoutBoundarySentinels() {
         val parser = PublicProgressParser()
         assertEquals(

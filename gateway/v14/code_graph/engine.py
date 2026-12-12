@@ -1,6 +1,8 @@
 """Bounded graph traversal, provenance, architecture analysis, and encrypted snapshots."""
 import collections
 import base64
+import hashlib
+import hmac
 import json
 import re
 import time
@@ -11,9 +13,13 @@ from urllib.parse import quote
 
 from v14.engineering_crypto import EngineeringCipher
 from . import SCHEMA_VERSION, EXTRACTOR_VERSION
-from .extract import identity, compact_fragment
+from .extract import identity
+from . import fragments as fragment_storage
+from .hierarchy import CODEOWNERS_FILES, summarize
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
+MAX_PULL_INVENTORY_BYTES = 16 * 1024 * 1024
+MAX_IMPACT_NODES = 10000
 
 
 def encoded(value):
@@ -27,15 +33,80 @@ def scope(principal, actor, repository, branch):
 class GraphStore:
     def __init__(self, store):
         self.store = store
+        self.last_storage_write = None
 
     @staticmethod
     def schema(db):
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_snapshots (scope TEXT NOT NULL, sha TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,sha))')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_snapshot_summaries (scope TEXT NOT NULL, sha TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,sha))')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_notes (scope TEXT NOT NULL, id TEXT NOT NULL, created REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,id))')
+        # Derived lookup metadata contains only opaque note IDs, keyed terms and
+        # bounded weights. Authenticated encrypted notes remain the source of truth.
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_index (scope TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, supersedes TEXT, PRIMARY KEY(scope,id))')
+        db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_supersession ON code_graph_note_index(scope,supersedes)')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_terms (scope TEXT NOT NULL, id TEXT NOT NULL, term TEXT NOT NULL, weight INTEGER NOT NULL, PRIMARY KEY(scope,id,term))')
+        db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_term_lookup ON code_graph_note_terms(scope,term)')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_metrics (scope TEXT NOT NULL, operation TEXT NOT NULL, count INTEGER NOT NULL, total_ms REAL NOT NULL, output_bytes INTEGER NOT NULL, PRIMARY KEY(scope,operation))')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_pull_inventories (scope TEXT NOT NULL, id TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,id))')
+        fragment_storage.schema(db)
 
-    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False):
+    def save_pull_inventory(self, namespace, inventory_id, value):
+        raw = encoded(value)
+        if len(raw.encode()) > MAX_PULL_INVENTORY_BYTES or value.get('inventory_id') != inventory_id:
+            raise ValueError('Pull request inventory exceeds its storage boundary')
+        def write(db):
+            self.schema(db)
+            payload = EngineeringCipher.encrypt(db, 'graph-pull-inventory:' + namespace + ':' + inventory_id, raw)
+            db.execute('INSERT OR REPLACE INTO code_graph_pull_inventories VALUES(?,?,?,?)',
+                       (namespace, inventory_id, time.time(), payload))
+            db.execute('DELETE FROM code_graph_pull_inventories WHERE scope=? AND id NOT IN '
+                       '(SELECT id FROM code_graph_pull_inventories WHERE scope=? ORDER BY updated DESC LIMIT 8)',
+                       (namespace, namespace))
+        self.store.tx(write)
+
+    def pull_inventory(self, namespace, inventory_id):
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_pull_inventories WHERE scope=? AND id=?',
+                             (namespace, inventory_id)).fetchone()
+            if row is None:
+                return None
+            value = json.loads(EngineeringCipher.decrypt(
+                db, 'graph-pull-inventory:' + namespace + ':' + inventory_id, row[0]))
+            if value.get('inventory_id') != inventory_id:
+                raise ValueError('Pull request inventory identity changed')
+            return value
+        return self.store.tx(read)
+
+    @staticmethod
+    def _decode_root(db, namespace, revision, payload):
+        decoded = json.loads(EngineeringCipher.decrypt(db, 'graph:' + namespace + ':' + revision, payload))
+        if decoded.get('compression') == 'zlib':
+            decompressor = zlib.decompressobj()
+            raw = decompressor.decompress(base64.b64decode(decoded['data'], validate=True), MAX_GRAPH_BYTES + 1)
+            if len(raw) > MAX_GRAPH_BYTES or not decompressor.eof or decompressor.unused_data:
+                raise ValueError('Compressed graph exceeds its storage boundary')
+            value = json.loads(raw)
+        else:
+            value = decoded
+        return value
+
+    def manifest_entry(self, namespace, revision, path):
+        """Read one pinned tree entry without restoring repository-wide source fragments."""
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_snapshots WHERE scope=? AND sha=?',
+                             (namespace, revision)).fetchone()
+            if not row:
+                return None
+            root = self._decode_root(db, namespace, revision, row[0])
+            snapshot = root['snapshot'] if root.get('storage_version') == 2 else root
+            if snapshot.get('sha') != revision or snapshot.get('schema_version') != SCHEMA_VERSION:
+                raise ValueError('Invalid graph snapshot identity')
+            return snapshot['manifest'].get(path)
+        return self.store.tx(read)
+
+    def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False, retained=None, rebuild_guard=None):
         def read(db):
             self.schema(db)
             selectors = ((' AND sha=?', sha) if sha else (' AND sha<>?', exclude_sha) if exclude_sha else ('', None))
@@ -43,20 +114,32 @@ class GraphStore:
                              (namespace, selectors[1]) if selectors[0] else (namespace,)).fetchone()
             if not row:
                 return None
-            decoded = json.loads(EngineeringCipher.decrypt(db, 'graph:' + namespace + ':' + row[0], row[1]))
-            if decoded.get('compression') == 'zlib':
-                decompressor = zlib.decompressobj()
-                raw = decompressor.decompress(base64.b64decode(decoded['data'], validate=True), MAX_GRAPH_BYTES + 1)
-                if len(raw) > MAX_GRAPH_BYTES or not decompressor.eof or decompressor.unused_data:
-                    raise ValueError('Compressed graph exceeds its storage boundary')
-                value = json.loads(raw)
-            else:
-                value = decoded
+            value = self._decode_root(db, namespace, row[0], row[1])
+            metadata = value.get('snapshot') if value.get('storage_version') == 2 else value
+            if rebuild_guard is not None and isinstance(metadata, dict) and metadata.get('derived_rebuild'):
+                from .recovery import checkpoint
+                rebuild_guard.update(checkpoint(db, namespace, row[0], MAX_GRAPH_BYTES))
+            if value.get('storage_version') == 2:
+                value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES, retained)
             if value.get('schema_version') != SCHEMA_VERSION:
                 raise ValueError('Unsupported graph schema; rebuild required')
-            # A parser change invalidates old fragments even at the same commit.
-            value['fragments'] = {path: fragment for path, fragment in value['fragments'].items()
-                                  if fragment.get('version') == EXTRACTOR_VERSION}
+            # v5 expanded the manifest. v6 changes only Python syntax-error
+            # handling, so keep validated blobs for all unaffected languages.
+            compatible = {}
+            for path, fragment in value['fragments'].items():
+                version = fragment.get('version')
+                if version == EXTRACTOR_VERSION:
+                    compatible[path] = fragment
+                elif EXTRACTOR_VERSION == 8 and version in (4, 5, 6, 7) and path not in CODEOWNERS_FILES:
+                    if (version < 6 and path.lower().endswith('.py') and fragment.get('status') == 'failed' and
+                            any(warning in {'SyntaxError: source could not be fully parsed',
+                                            'IndentationError: source could not be fully parsed',
+                                            'TabError: source could not be fully parsed'} for warning in fragment.get('warnings', []))):
+                        continue
+                    compatible[path] = dict(fragment, version=EXTRACTOR_VERSION)
+            value['fragments'] = compatible
+            # v8 admits CODEOWNERS at GitHub-recognized paths. Refresh the tree even
+            # when all existing file fragments can be reused.
             if refresh_summary:
                 self._save_summary(db, namespace, value, row[2])
             return value
@@ -73,37 +156,55 @@ class GraphStore:
     @staticmethod
     def _save_summary(db, namespace, snapshot, updated):
         snapshot = dict(snapshot, fragments={p: f for p, f in snapshot['fragments'].items() if f.get('version') == EXTRACTOR_VERSION})
-        remaining = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
+        cursor = index_cursor(namespace, snapshot)
         value = {'extractor_version': EXTRACTOR_VERSION, 'snapshot_fingerprint': snapshot_fingerprint(snapshot), 'graph': snapshot_metadata(snapshot),
-                 'has_more': bool(remaining), 'index_cursor': identity(namespace, snapshot['sha'], *remaining) if remaining else None,
+                 'has_more': bool(cursor) or snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION,
+                 'index_cursor': cursor,
                  'sync_index_receipts': snapshot.get('sync_index_receipts', []),
                  'issues': [{'path': p, 'status': f['status'], 'warnings': f['warnings']} for p, f in snapshot['fragments'].items() if f['status'] != 'indexed'][:50]}
         payload = EngineeringCipher.encrypt(db, 'graph-summary:' + namespace + ':' + snapshot['sha'], encoded(value))
         db.execute('INSERT OR REPLACE INTO code_graph_snapshot_summaries VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))
 
-    def summary(self, namespace, sha):
-        def read(db):
-            self.schema(db)
-            row = db.execute('SELECT s.payload FROM code_graph_snapshot_summaries s JOIN code_graph_snapshots g '
-                             'ON g.scope=s.scope AND g.sha=s.sha AND g.updated=s.updated WHERE s.scope=? AND s.sha=?', (namespace, sha)).fetchone()
-            if not row:
-                return None
+    def _summary(self, db, namespace, sha):
+        self.schema(db)
+        row = db.execute('SELECT s.payload FROM code_graph_snapshot_summaries s JOIN code_graph_snapshots g '
+                         'ON g.scope=s.scope AND g.sha=s.sha AND g.updated=s.updated WHERE s.scope=? AND s.sha=?', (namespace, sha)).fetchone()
+        if row:
             value = json.loads(EngineeringCipher.decrypt(db, 'graph-summary:' + namespace + ':' + sha, row[0]))
-            return value if value.get('extractor_version') == EXTRACTOR_VERSION else None
-        value = self.store.tx(read)
+            if value.get('extractor_version') == EXTRACTOR_VERSION:
+                return value
+        return None
+
+    def summary(self, namespace, sha):
+        value = self.store.tx(lambda db: self._summary(db, namespace, sha))
         if value is None and self.load(namespace, sha, refresh_summary=True) is not None:
-            value = self.store.tx(read)
+            value = self.store.tx(lambda db: self._summary(db, namespace, sha))
         return value
 
-    def save(self, namespace, snapshot):
-        for fragment in snapshot['fragments'].values():
-            compact_fragment(fragment)
-        raw = encoded(snapshot)
-        if len(raw.encode()) > MAX_GRAPH_BYTES:
-            raise ValueError('Graph storage limit reached; narrow the repository scope')
+    def completed_index(self, namespace, sha, receipt):
+        def read(db):
+            saved = self._summary(db, namespace, sha)
+            if (not saved or saved.get('has_more') is not False or saved['graph'].get('processing_complete') is not True
+                    or receipt and receipt not in saved.get('sync_index_receipts', [])):
+                return None
+            # Legacy roots, missing payloads, or extra reference rows require
+            # normal reconstruction. Check ownership without reading ciphertext.
+            refs, payloads = db.execute('SELECT count(r.digest),count(f.digest) FROM code_graph_fragment_refs r '
+                                        'LEFT JOIN code_graph_fragments f ON r.scope=f.scope AND r.digest=f.digest '
+                                        'WHERE r.scope=? AND r.sha=?', (namespace, sha)).fetchone()
+            if refs == payloads == saved['graph']['processed_files']:
+                return saved['graph']
+            return None
+        return self.store.tx(read)
+
+    def save(self, namespace, snapshot, *, retained=None, rebuild_guard=None):
         def write(db):
             self.schema(db)
-            compressed = encoded({'compression': 'zlib', 'data': base64.b64encode(zlib.compress(raw.encode())).decode()})
+            if rebuild_guard is not None:
+                from .recovery import require_unchanged
+                require_unchanged(db, namespace, snapshot['sha'], rebuild_guard, MAX_GRAPH_BYTES)
+            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES, retained,
+                                                           replace_existing=rebuild_guard is not None)
             payload = EngineeringCipher.encrypt(db, 'graph:' + namespace + ':' + snapshot['sha'], compressed)
             updated = time.time()
             db.execute('INSERT OR REPLACE INTO code_graph_snapshots VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))
@@ -115,7 +216,49 @@ class GraphStore:
                 db.execute("""DELETE FROM code_graph_metrics WHERE scope GLOB 'public:*' AND scope NOT IN (
                     SELECT scope FROM code_graph_snapshots WHERE scope GLOB 'public:*')""")
             db.execute('DELETE FROM code_graph_snapshot_summaries WHERE (scope,sha) NOT IN (SELECT scope,sha FROM code_graph_snapshots)')
-        self.store.tx(write)
+            fragment_storage.collect(db)
+            if rebuild_guard is not None:
+                from .recovery import require_key
+                require_key(db, rebuild_guard)
+            return observation
+        self.last_storage_write = self.store.tx(write)
+
+    @staticmethod
+    def _note_term(key, namespace, term):
+        return hmac.new(key, ('graph-note-term-v1:' + namespace + ':' + term).encode(), hashlib.sha256).hexdigest()
+
+    @staticmethod
+    def _note_weight(term):
+        return 4 if re.search(r'[0-9_]', term) else 1
+
+    @staticmethod
+    def _decode_note(db, namespace, identity_key, payload):
+        raw = EngineeringCipher.decrypt(db, 'graph-note:' + namespace + ':' + identity_key, payload)
+        if identity(raw) != identity_key:
+            raise ValueError('Graph note identity mismatch')
+        return json.loads(raw)
+
+    @classmethod
+    def _index_note(cls, db, namespace, identity_key, value, key):
+        terms = history_terms(value.get('content', '') + ' ' + ' '.join(value.get('sources', {})))
+        # Prefer distinctive error signatures before ordinary search words.
+        words = sorted(terms, key=lambda term: (-cls._note_weight(term), term))[:512]
+        db.execute('DELETE FROM code_graph_note_terms WHERE scope=? AND id=?', (namespace, identity_key))
+        db.executemany('INSERT INTO code_graph_note_terms VALUES(?,?,?,?)',
+                       [(namespace, identity_key, cls._note_term(key, namespace, term), cls._note_weight(term)) for term in words])
+        db.execute('INSERT OR REPLACE INTO code_graph_note_index VALUES(?,?,?,?)',
+                   (namespace, identity_key, value['kind'], value.get('supersedes')))
+
+    def has_note(self, namespace, identity_key):
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_notes WHERE scope=? AND id=?',
+                             (namespace, identity_key)).fetchone()
+            if row is None:
+                return False
+            self._decode_note(db, namespace, identity_key, row[0])
+            return True
+        return self.store.tx(read)
 
     def note(self, namespace, value):
         raw = encoded(value)
@@ -130,31 +273,79 @@ class GraphStore:
                 raise ValueError('Graph note capacity reached')
             payload = EngineeringCipher.encrypt(db, 'graph-note:' + namespace + ':' + key, raw)
             db.execute('INSERT INTO code_graph_notes VALUES(?,?,?,?)', (namespace, key, time.time(), payload))
+            self._index_note(db, namespace, key, value, EngineeringCipher.key(db))
         self.store.tx(write)
         return key
 
     def notes(self, namespace, snapshot, query='', *, relevant_only=False, kind=None):
+        # Only note contents and source paths supply search terms; IDs and
+        # evidence envelopes never qualify a historical observation.
+        terms = history_terms(query)
+
         def read(db):
             self.schema(db)
-            rows = db.execute('SELECT id,payload FROM code_graph_notes WHERE scope=? ORDER BY created DESC LIMIT 512', (namespace,)).fetchall()
-            return [dict(json.loads(EngineeringCipher.decrypt(db, 'graph-note:' + namespace + ':' + key, payload)), id=key) for key, payload in rows]
-        rows = self.store.tx(read)
-        superseded = {row.get('supersedes') for row in rows}
-        # Only note contents and their source paths can connect two symptoms.
-        # IDs, receipt envelopes and generated labels are never retrieval terms.
-        terms = history_terms(query)
+            count = db.execute('SELECT COUNT(*) FROM code_graph_notes WHERE scope=?', (namespace,)).fetchone()[0]
+            if not count:
+                return [], set(), 0
+            key = EngineeringCipher.key(db)
+            # Upgrade legacy records incrementally without dropping ciphertext.
+            unindexed = ('FROM code_graph_notes n LEFT JOIN code_graph_note_index i '
+                         'ON n.scope=i.scope AND n.id=i.id WHERE n.scope=? AND i.id IS NULL')
+            deadline = time.monotonic() + .1
+            for note_id, payload in db.execute('SELECT n.id,n.payload ' + unindexed +
+                                                ' ORDER BY n.created,n.id LIMIT 16', (namespace,)).fetchall():
+                value = self._decode_note(db, namespace, note_id, payload)
+                self._index_note(db, namespace, note_id, value, key)
+                if time.monotonic() >= deadline:
+                    break
+            pending = db.execute('SELECT COUNT(*) ' + unindexed, (namespace,)).fetchone()[0]
+            words = sorted(terms, key=lambda term: (-self._note_weight(term), term))[:64]
+            hashes = [self._note_term(key, namespace, term) for term in words]
+            ranked = []
+            if hashes:
+                marks = ','.join('?' for _ in hashes)
+                ranked = db.execute(
+                    'SELECT n.id,n.payload FROM code_graph_notes n '
+                    'JOIN (SELECT id,SUM(weight) score FROM code_graph_note_terms WHERE scope=? AND term IN (' + marks + ') GROUP BY id) t ON n.id=t.id '
+                    'JOIN code_graph_note_index i ON i.scope=n.scope AND i.id=n.id '
+                    'WHERE n.scope=? AND (? IS NULL OR i.kind=?) ORDER BY t.score DESC,n.created DESC,n.id LIMIT 64',
+                    (namespace, *hashes, namespace, kind, kind)).fetchall()
+            recent = db.execute(
+                'SELECT n.id,n.payload FROM code_graph_notes n LEFT JOIN code_graph_note_index i ON n.scope=i.scope AND n.id=i.id '
+                'WHERE n.scope=? AND (? IS NULL OR i.kind=? OR i.id IS NULL) ORDER BY n.created DESC,n.id LIMIT 64',
+                (namespace, kind, kind)).fetchall()
+            rows = [dict(self._decode_note(db, namespace, note_id, payload), id=note_id)
+                    for note_id, payload in dict(ranked + recent).items()]
+            superseded = {row.get('supersedes') for row in rows}
+            # Resolve supersession outside the returned search window. Reopen
+            # the encrypted successor before using a derived index link.
+            for row in rows:
+                if row['id'] in superseded:
+                    continue
+                successor = db.execute(
+                    'SELECT n.id,n.payload FROM code_graph_note_index i JOIN code_graph_notes n ON n.scope=i.scope AND n.id=i.id '
+                    'WHERE i.scope=? AND i.supersedes=? ORDER BY n.created DESC,n.id LIMIT 1',
+                    (namespace, row['id'])).fetchone()
+                if successor and self._decode_note(db, namespace, *successor).get('supersedes') == row['id']:
+                    superseded.add(row['id'])
+            return rows, superseded, pending
+
+        rows, superseded, pending = self.store.tx(read)
         selected = []
         for row in rows:
             row['superseded'] = row['id'] in superseded
+            row['supersession_verified'] = row['superseded'] or pending == 0
+            row['history_index_pending'] = pending
             row['historical'] = True
-            row['review_required'] = any(snapshot['manifest'].get(path, {}).get('sha') != blob for path, blob in row.get('sources', {}).items())
+            row['review_required'] = not row['supersession_verified'] or any(
+                snapshot['manifest'].get(path, {}).get('sha') != blob for path, blob in row.get('sources', {}).items())
             row['same_commit'] = row.get('sha') == snapshot['sha']
             if kind and row['kind'] != kind:
                 continue
             matched = terms & history_terms(row.get('content', '') + ' ' + ' '.join(row.get('sources', {})))
             if relevant_only and (row['superseded'] or not matched):
                 continue
-            row['retrieval_score'] = sum(4 if re.search(r'[0-9_]', term) else 1 for term in matched)
+            row['retrieval_score'] = sum(self._note_weight(term) for term in matched)
             selected.append(row)
         return sorted(selected, key=lambda row: (not row['superseded'], row['retrieval_score']), reverse=True)[:32]
 
@@ -176,11 +367,23 @@ class GraphStore:
 def snapshot_metadata(snapshot):
     counts = collections.Counter(f['status'] for f in snapshot['fragments'].values())
     pending = max(0, len(snapshot['manifest']) - len(snapshot['fragments']))
-    complete = not pending and not any(counts[k] for k in ('partial', 'failed', 'unsupported'))
+    manifest_refresh = snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION
+    discovered = not manifest_refresh and not snapshot.get('tree_frontier') and not snapshot.get('session_subset')
+    complete = discovered and not pending and not any(counts[k] for k in ('partial', 'failed', 'unsupported'))
+    languages, directories = {}, {}
+    for path in snapshot['manifest']:
+        for groups, key in ((languages, path.rsplit('.', 1)[-1].lower()), (directories, path.split('/', 1)[0] if '/' in path else '.')):
+            values = groups.setdefault(key, [0, 0])
+            values[0] += 1
+            values[1] += int(path in snapshot['fragments'])
     return {'schema_version': SCHEMA_VERSION, 'repository': snapshot['repository'], 'branch': snapshot['branch'],
             'commit_sha': snapshot['sha'], 'expected_files': len(snapshot['manifest']),
             'processed_files': len(snapshot['fragments']), 'file_statuses': dict(counts), 'pending_files': pending,
-            'complete': complete, 'processing_complete': not pending, 'coverage_complete': complete,
+            'complete': complete, 'processing_complete': discovered and not pending, 'coverage_complete': complete,
+            'tree_complete': discovered, 'manifest_refresh_required': manifest_refresh,
+            'pending_directories': len(snapshot.get('tree_frontier', [])),
+            'coverage_groups': {'columns': ['discovered', 'processed'], 'extension': dict(sorted(languages.items())[:32]),
+                                'directory': dict(sorted(directories.items())[:16]), 'directory_groups': len(directories)},
             'retryable_files': sum(f['status'] == 'failed' or f.get('retryable') is True for f in snapshot['fragments'].values()),
             'retryable_unsupported_files': sum(f['status'] == 'unsupported' and f.get('retryable') is True for f in snapshot['fragments'].values()),
             'excluded_files': snapshot.get('excluded_files', 0), 'nodes': None, 'edges': None,
@@ -189,13 +392,24 @@ def snapshot_metadata(snapshot):
             'limitations': ['Dynamic dispatch and reflection may be unresolved', 'An empty result is not proof of absence',
                             'Processed files are not proof of complete relationship coverage',
                             'Graph links and suggested tests do not establish runtime correctness'],
-            'index_metrics': snapshot.get('index_metrics', {})}
+            'index_metrics': snapshot.get('index_metrics', {}),
+            **({'derived_rebuild': snapshot['derived_rebuild']} if snapshot.get('derived_rebuild') else {})}
 
 
 def snapshot_fingerprint(snapshot):
-    return identity(snapshot['sha'], EXTRACTOR_VERSION,
+    fingerprint = identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('manifest_extractor'), snapshot.get('tree_frontier', []),
                     [(p, snapshot['manifest'][p]['sha'], f.get('version'), f['status'], len(f['nodes']), len(f['references']))
                      for p, f in sorted(snapshot['fragments'].items())])
+    return identity(fingerprint, snapshot['derived_rebuild']['generation']) if snapshot.get('derived_rebuild') else fingerprint
+
+
+def index_cursor(namespace, snapshot):
+    if snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION:
+        return None
+    remaining = sorted(snapshot['manifest'].keys() - snapshot['fragments'].keys())
+    frontier = snapshot.get('tree_frontier', [])
+    return identity(namespace, snapshot['sha'], *remaining, frontier) if frontier else (
+        identity(namespace, snapshot['sha'], *remaining) if remaining else None)
 
 
 def search_terms(text):
@@ -263,10 +477,7 @@ class Graph:
                         parent = target.rpartition('/')[0]
                         targets = {p for p in file_nodes if p.rsplit('.', 1)[0] in {parent, parent + '/__init__'}}
                 elif name.startswith('./') or name.startswith('../'):
-                    target = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
-                    if target.rsplit('.', 1)[-1] in {'js', 'mjs', 'jsx', 'ts', 'tsx', 'py'}:
-                        target = target.rsplit('.', 1)[0]
-                    targets = modules.get(target.replace('/', '.'), set()) | modules.get((target + '/index').replace('/', '.'), set())
+                    targets = {candidate for candidate in relative_module_paths(path, name) if candidate in file_nodes}
                 else:
                     targets = ({n['path'] for n in declarations.get(name, [])} or
                                (packages.get(name[:-2], set()) if name.endswith('.*') else set()) or
@@ -286,6 +497,42 @@ class Graph:
                 if not source:
                     continue
                 target_name = ref['name'].rsplit('.', 1)[-1]
+                if ref['relation'].startswith('cmake_'):
+                    if ref['relation'] in {'cmake_build_source', 'cmake_includes_build'}:
+                        candidate = file_nodes.get(ref['name'])
+                        candidates = [candidate] if candidate else []
+                    else:
+                        # Do not join equally named targets from unrelated native
+                        # projects. Included files in the same directory may
+                        # augment a single literal declaration.
+                        candidates = [n for n in by_name.get(ref['name'], []) if n['kind'] == 'build_target'
+                                      and posixpath.dirname(n['path']) == posixpath.dirname(path)]
+                    if len(candidates) == 1:
+                        self.edges.append(dict(source=ref['source'], target=candidates[0]['id'], relation=ref['relation'],
+                                               confidence='INFERRED', path=path, line=ref['line'], method='literal_build_candidate'))
+                    else:
+                        self.unresolved.append(dict(ref, confidence='AMBIGUOUS' if candidates else 'UNRESOLVED',
+                                                    candidates=[n['id'] for n in candidates[:12]]))
+                    continue
+                if ref['relation'] in {'invokes_bridge', 'binds_handler'}:
+                    if ref['relation'] == 'invokes_bridge':
+                        candidates = [n for n in by_name.get(target_name, []) if n['kind'] == 'bridge_command'
+                                      and n['path'].endswith('/native_bridge.py')]
+                        if not candidates:
+                            candidates = [n for n in self.nodes.values() if n['kind'] == 'bridge_prefix'
+                                          and n['path'].endswith('/native_bridge.py') and target_name.startswith(n['name'])]
+                    else:
+                        candidates = [n for n in by_name.get(target_name, []) if n['kind'] == 'function'
+                                      and n['path'].endswith('.cs') and
+                                      (snapshot['fragments'][n['path']].get('package', '') + '.' +
+                                       n['qualified'].rpartition('.')[0]).strip('.') == fragment.get('code_behind')]
+                    if len(candidates) == 1:
+                        self.edges.append(dict(source=ref['source'], target=candidates[0]['id'], relation=ref['relation'],
+                                               confidence='INFERRED', path=path, line=ref['line'], method='unique_literal_binding'))
+                    else:
+                        self.unresolved.append(dict(ref, confidence='AMBIGUOUS' if candidates else 'UNRESOLVED',
+                                                    candidates=[n['id'] for n in candidates[:12]]))
+                    continue
                 aliases = [i for i in fragment['imports'] if i.get('alias') == target_name and i.get('symbol') not in {None, '*'}]
                 names = {i['symbol'] for i in aliases} or {target_name}
                 candidates = [n for name in names for n in by_name.get(name, []) if n['kind'] in {'function', 'class', 'interface'}]
@@ -317,7 +564,8 @@ class Graph:
                             snapshot['fragments'][n['path']].get('package') == fragment['package'] and '.' not in n['qualified']) or
                             any(n['path'] in import_targets[(path, i['name'])] and
                                 (i.get('alias') == target_name and i.get('symbol') in {n['name'], 'default'} or
-                                 i.get('wildcard') or import_matches(path, i['name'], n['path'], n['name'])) for i in fragment['imports'])]
+                                 i.get('wildcard') or fragment.get('language') not in {'javascript', 'typescript', 'tsx'}
+                                 and import_matches(path, i['name'], n['path'], n['name'])) for i in fragment['imports'])]
                 if len(candidates) == 1:
                     self.edges.append({'source': ref['source'], 'target': candidates[0]['id'], 'relation': ref['relation'],
                                        'confidence': 'INFERRED', 'path': path, 'line': ref['line'], 'method': 'unique_static_candidate'})
@@ -464,18 +712,38 @@ class Graph:
         return {'status': 'NO_PATH_IN_INDEX', 'visited_nodes': len(seen), 'hop_limit': max_hops}
 
     def impact(self, paths, depth=2):
-        seeds = {key for key, n in self.nodes.items() if n['path'] in paths}
-        distances = {key: 0 for key in seeds}
-        frontier = set(seeds)
+        requested = set(paths)
+        seeds = sorted((key for key, n in self.nodes.items() if n['path'] in requested),
+                       key=lambda key: (self.nodes[key]['path'], self.nodes[key]['line'], key))
+        distances = {key: 0 for key in seeds[:MAX_IMPACT_NODES]}
+        frontier = list(distances)
+        truncated = len(seeds) > len(frontier)
+        # Expand only nodes actually admitted under the cap. An omitted frontier
+        # must never become a new traversal root or silently disappear from coverage.
         for step in range(1, min(depth, 6) + 1):
-            following = set()
+            if truncated or not frontier:
+                break
+            following = []
             for key in frontier:
-                for edge in self.incoming[key] + self.out[key]:
-                    if edge['relation'] != 'contains':
-                        following.update([edge['source'], edge['target']])
-            frontier = following - distances.keys()
-            for key in sorted(frontier)[:max(0, 10000 - len(distances))]:
-                distances[key] = step
+                # Reverse dependencies first: callers and affected tests are more
+                # useful for impact inspection than unrelated outgoing branches.
+                for edges in (self.incoming[key], self.out[key]):
+                    for edge in edges:
+                        if edge['relation'] == 'contains':
+                            continue
+                        other = edge['source'] if edge['target'] == key else edge['target']
+                        if other in distances or other not in self.nodes:
+                            continue
+                        if len(distances) >= MAX_IMPACT_NODES:
+                            truncated = True
+                            break
+                        distances[other] = step
+                        following.append(other)
+                    if truncated:
+                        break
+                if truncated:
+                    break
+            frontier = following
         files = {}
         for key, distance in distances.items():
             path = self.nodes[key]['path']
@@ -483,8 +751,15 @@ class Graph:
         tests = [{'path': path, 'distance': distance, 'reason': 'Indexed dependency path', 'execution_status': 'NOT_RUN'}
                  for path, distance in sorted(files.items(), key=lambda pair: (pair[1], pair[0])) if is_test(path)]
         return {'paths': [{'path': p, 'distance': d} for p, d in sorted(files.items(), key=lambda pair: (pair[1], pair[0]))],
-                'tests': tests, 'unindexed_paths': sorted(set(paths) - {n['path'] for n in self.nodes.values()}),
-                'max_depth': depth, 'required_ci_unchanged': True, 'runtime_verified': False}
+                'tests': tests, 'unindexed_paths': sorted(requested - {n['path'] for n in self.nodes.values()}),
+                'max_depth': depth, 'visited_nodes': len(distances), 'seed_nodes': len(seeds),
+                'truncated': truncated, 'confidence': 'SOURCE_CANDIDATES',
+                'required_ci_unchanged': True, 'runtime_verified': False}
+
+    def hierarchy(self):
+        if not hasattr(self, '_hierarchy'):
+            self._hierarchy = summarize(self)
+        return self._hierarchy
 
     def architecture(self):
         dependencies = collections.defaultdict(set)
@@ -551,7 +826,7 @@ class Graph:
 
     def diagnose(self, log):
         locations = [(match.group(1).replace('\\', '/'), int(match.group(2))) for pattern in
-                     (r'([\w./\\-]+\.(?:py|kt|kts|java|jsx?|tsx?)):(\d+)', r'File "([^"]+)", line (\d+)')
+                     (r'([\w./\\-]+\.(?:py|kt|kts|java|jsx?|tsx?|[cm][jt]s)):(\d+)', r'File "([^"]+)", line (\d+)')
                      for match in list(re.finditer(pattern, log))[:100]]
         rows = []
         for node in self.nodes.values():
@@ -593,32 +868,112 @@ class Graph:
                 'suggested_review_order': [row['number'] for row in ranked], 'order_reason': 'Smaller indexed impact first; inspect overlapping changes together',
                 'merge_authorized': False, 'revalidate_after_each_merge': True}
 
-    def wiki(self):
-        architecture = self.architecture()
-        lines = ['# Repository architecture', '', self.snapshot['repository'] + ' at `' + self.snapshot['sha'] + '`', '',
-                 'Generated from indexed source relationships. This is not runtime or test evidence.', '']
-        for group in architecture['communities'][:20]:
-            lines.extend(['## ' + group['name'].replace('\n', ' '), ''])
-            for path in group['files'][:25]:
-                nodes = [n for n in self.nodes.values() if n['path'] == path and n['kind'] != 'file']
-                first = next((n for n in self.nodes.values() if n['path'] == path), None)
-                if first:
-                    lines.append('- [' + path.replace('[', '').replace(']', '') + '](' + first['url'] + '): ' + ', '.join(n['name'] for n in nodes[:6]))
-            lines.append('')
-        links = [(a, b) for a, targets in architecture['dependencies'].items() for b in targets][:30]
-        labels = sorted({p for link in links for p in link})
-        lines += ['## Dependency paths', '', '```mermaid', 'flowchart TD']
-        for i, path in enumerate(labels):
-            safe = path.replace('"', '').replace('\n', '').replace('`', '')
-            lines.append(f'  n{i}["{safe}"]')
-        for a, b in links:
-            lines.append(f'  n{labels.index(a)} --> n{labels.index(b)}')
-        lines += ['```', '']
-        return {'markdown': '\n'.join(lines), 'partial_document': len(architecture['communities']) > 20 or len(labels) >= 30}
+    def wiki(self, limit=30, budget_bytes=16000, *, envelope=None):
+        """Render a bounded Docs preview of the canonical paged hierarchy."""
+        if type(limit) is not int or not 1 <= limit <= 100 or type(budget_bytes) is not int or not 2048 <= budget_bytes <= 64000:
+            raise ValueError('Invalid repository summary bound')
+        summary = self.hierarchy()
+        metadata = summary['coverage']
+        records, total = summary['records'], len(summary['records'])
+        dependencies = collections.defaultdict(set)
+        for edge in self.edges:
+            source, target = self.nodes[edge['source']]['path'], self.nodes[edge['target']]['path']
+            if source != target and edge['relation'] != 'contains':
+                dependencies[source].add(target)
+
+        def label(value):
+            text = re.sub(r'[\x00-\x1f\x7f]', ' ', str(value))
+            return re.sub(r'([\\`*_[\]<>])', r'\\\1', text)
+
+        def document(rows, reason):
+            omitted = total - len(rows)
+            omitted_files = summary['totals'].get('file', 0) - sum(row['kind'] == 'file' for row in rows)
+            hierarchy = {'schema': 'repository.hierarchy.v1', 'repository': self.snapshot['repository'],
+                         'commit_sha': self.snapshot['sha'], 'extractor_version': EXTRACTOR_VERSION,
+                         'entries': rows, 'total_entries': total, 'repository_totals': summary['totals'],
+                         'omitted_entries': omitted, 'display_complete': not omitted,
+                         'tree_complete': metadata['tree_complete'], 'coverage_complete': metadata['coverage_complete'],
+                         'source_level_only': True, 'runtime_verified': False, 'grants_authority': False}
+            lines = ['# Repository summary', '', label(self.snapshot['repository']) + ' at `' + self.snapshot['sha'] + '`', '',
+                     f"{metadata['expected_files']} known files; {metadata['processed_files']} processed; {metadata['pending_files']} pending.",
+                     'Tree discovery: ' + ('complete.' if metadata['tree_complete'] else 'incomplete; undiscovered paths may remain.'),
+                     'Source coverage: ' + ('complete for the permitted index.' if metadata['coverage_complete'] else 'incomplete; partial, failed or unread source remains.'),
+                     'Summaries describe indexed source, not executed behavior or test results.', '', '## Hierarchy', '']
+            # Canonical records already contain counts, memberships and source
+            # identities. Reorder their displayed directory tree without
+            # inventing another package or build-boundary interpretation.
+            children = collections.defaultdict(list)
+            for row in rows:
+                if row['kind'] in {'directory', 'file'}:
+                    children[row['parent_id']].append(row)
+            pending = [(row, 0) for row in reversed(children[None])]
+            while pending:
+                row, depth = pending.pop()
+                pending.extend((child, depth + 1) for child in reversed(children[row['id']]))
+                if row['kind'] == 'directory':
+                    lines += ['', '#' * min(depth + 2, 6) + ' ' + label(row['path']), '',
+                              f"{row['file_count']} files; {row['symbol_count']} observed symbols; " +
+                              ', '.join(f'{count} {status}' for status, count in sorted(row['file_statuses'].items())) + '.']
+                else:
+                    provenance = row['source']
+                    lines.append('- [' + label(row['path'].rsplit('/', 1)[-1]) + '](' + provenance['url'] + '): ' +
+                                 row['status'] + '; blob `' + provenance['blob_sha'] + '`; ' +
+                                 str(row['symbol_count']) + ' observed symbols')
+            containers = [row for row in rows if row['kind'] in {'module', 'package'}]
+            if containers:
+                lines += ['', '## Build and package summaries', '',
+                          'Build boundaries are source candidates. Package membership retains its recorded basis; neither grants execution authority.']
+                for row in containers:
+                    name = row['path'] if row['kind'] == 'module' else row['name']
+                    basis = row['confidence'] if row['kind'] == 'module' else row['basis']
+                    lines += ['', '### ' + row['kind'].title() + ' ' + label(name), '',
+                              f"{row['file_count']} files; {row['symbol_count']} observed symbols; " + basis + '.']
+                    sources = row.get('boundary_sources', row.get('source_samples', []))
+                    for item in sources:
+                        lines.append('- [' + label(item['path']) + '](' + item['url'] + '), blob `' + item['blob_sha'] + '`')
+            if omitted:
+                lines += ['', f'{omitted} hierarchy entries omitted ({reason}), including {omitted_files} file entries. '
+                          'Counts cover the known manifest; use the hierarchy action for complete bounded pages.']
+            sampled = any(row.get('omitted_symbols', 0) or row.get('omitted_sources', 0) or row.get('omitted_evidence', 0) for row in rows)
+            if sampled:
+                lines += ['', 'Symbol, package-source or relationship samples are bounded; their exact omission counts remain in the hierarchy records.']
+            selected = {row['path'] for row in rows if row['kind'] == 'file'}
+            links = [(source, target) for source in sorted(selected)
+                     for target in sorted(dependencies[source] & selected)][:12]
+            omitted_links = sum(len(targets) for targets in dependencies.values()) - len(links)
+            if links:
+                names = sorted({path for pair in links for path in pair})
+                lines += ['', '## Selected indexed dependencies', '', 'Up to 12 source relationships among displayed files.', '', '```mermaid', 'flowchart TD']
+                for index, path in enumerate(names):
+                    safe = path.replace('"', '').replace('\n', '').replace('\r', '').replace('`', '')
+                    lines.append(f'  n{index}["{safe}"]')
+                lines.extend(f'  n{names.index(source)} --> n{names.index(target)}' for source, target in links)
+                lines.append('```')
+            return dict(envelope or {}, hierarchy=hierarchy, markdown='\n'.join(lines) + '\n',
+                        partial_document=bool(omitted or omitted_links) or sampled or not metadata['coverage_complete'],
+                        omitted_file_entries=omitted_files, hierarchy_action='hierarchy',
+                        omitted_dependency_paths=omitted_links,
+                        summary_limit_reason=reason if omitted else None)
+
+        rows, reason = [], 'entry limit'
+        result = document(rows, reason)
+        if len(encoded(result).encode()) > budget_bytes:
+            return dict(envelope or {}, status='SUMMARY_BUDGET_TOO_SMALL', partial_document=True,
+                        minimum_budget_bytes=len(encoded(result).encode()), next_action='wiki', hierarchy_action='hierarchy')
+        for row in records:
+            if len(rows) >= limit:
+                break
+            candidate = document(rows + [row], reason)
+            if len(encoded(candidate).encode()) > budget_bytes:
+                result = document(rows, 'byte limit')
+                break
+            rows.append(row)
+            result = candidate
+        return result
 
 
 def is_test(path):
-    return bool(re.search(r'(^|/)(tests?|androidTest)/|(^|/)(test_|Test)|(?:Test|Tests|Spec)\.|\.(?:test|spec)\.', path))
+    return bool(re.search(r'(^|/)(tests?|androidTest|testHost)/|(^|/)(test_|Test)|(?:Test|Tests|Spec)\.|\.(?:test|spec)\.|_test\.(?:c|cc|cpp|cxx)$', path))
 
 
 def python_import_target(source_path, imported):
@@ -627,6 +982,21 @@ def python_import_target(source_path, imported):
     if levels > len(package):
         return None
     return '/'.join(package[:len(package) - levels + 1] + imported.lstrip('.').split('.'))
+
+
+def relative_module_paths(source_path, imported):
+    target = posixpath.normpath(posixpath.join(posixpath.dirname(source_path), imported))
+    if target == '..' or target.startswith(('../', '/')):
+        return ()
+    extensions = ('.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts')
+    if target.endswith(extensions):
+        if source_path.endswith(('.ts', '.tsx', '.mts', '.cts')) and target.endswith(('.mjs', '.cjs')):
+            return (target, target[:-2] + 'ts')
+        if source_path.endswith(('.ts', '.tsx', '.mts', '.cts')) and target.endswith(('.js', '.jsx')):
+            stem = target.rsplit('.', 1)[0]
+            return (target, stem + '.ts', stem + '.tsx')
+        return (target,)
+    return tuple(base + extension for base in (target, target + '/index') for extension in extensions)
 
 
 def import_matches(source_path, imported, target_path, symbol=None):
@@ -638,10 +1008,7 @@ def import_matches(source_path, imported, target_path, symbol=None):
         parent, _, name = target.rpartition('/')
         return module in {target, target + '/__init__'} or module in {parent, parent + '/__init__'} and (symbol is None or name == symbol)
     if imported.startswith('./') or imported.startswith('../'):
-        target = posixpath.normpath(posixpath.join(posixpath.dirname(source_path), imported))
-        if target.rsplit('.', 1)[-1] in {'js', 'mjs', 'jsx', 'ts', 'tsx', 'py'}:
-            target = target.rsplit('.', 1)[0]
-        return module == target or module == target + '/index'
+        return target_path in relative_module_paths(source_path, imported)
     dotted = module.replace('/', '.')
     if dotted == imported or dotted.endswith('.' + imported):
         return True

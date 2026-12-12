@@ -14,9 +14,73 @@ import github_routing_replay as replay
 from replay_conversation_debug import STAGED_SCHEMA
 
 FIXTURE = Path(__file__).parent / "fixtures/github-routing-pr-2568.json"
+FAILURE_FIXTURE = Path(__file__).parent / "fixtures/github-engineering-failure-replay.json"
 
 
 class RoutingReplayTest(unittest.TestCase):
+    def test_chunk_metadata_is_consistent_across_the_whole_logical_record(self):
+        value = {"text": "\U0001f600 payload"}
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        split = encoded.index("\U0001f600") + 1
+        parts = [encoded[:split], encoded[split:]]
+        digest = hashlib.sha256(encoded.encode()).hexdigest()
+        chunks = [
+            dict(kind="diagnostic_record_chunk", content=part, recordSha256=digest,
+                 recordId="sha256:" + digest, chunkSha256=hashlib.sha256(part.encode()).hexdigest(),
+                 chunkIndex=index, offsetUtf16=len("".join(parts[:index]).encode("utf-16-le")) // 2,
+                 chunkCount=2, recordCharacters=len(encoded.encode("utf-16-le")) // 2)
+            for index, part in enumerate(parts)
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chunks.zip"
+
+            def decode(records):
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("records.jsonl", "".join(json.dumps(row) + "\n" for row in records))
+                with ZipFile(path) as archive:
+                    return list(replay.logical_rows(archive, "records.jsonl"))
+
+            self.assertEqual([value, {"plain": True}, value], decode(chunks + [{"plain": True}] + chunks))
+            for index, field, replacement in (
+                (0, "chunkCount", 3),
+                (0, "recordCharacters", 100),
+                (0, "chunkIndex", False),
+                (0, "offsetUtf16", False),
+                (1, "chunkCount", 2.0),
+                (1, "recordCharacters", float(chunks[1]["recordCharacters"])),
+            ):
+                with self.subTest(index=index, field=field):
+                    invalid = copy.deepcopy(chunks)
+                    invalid[index][field] = replacement
+                    with self.assertRaisesRegex(ValueError, "Invalid staged row chunk"):
+                        decode(invalid)
+
+    def test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work(self):
+        first = replay.replay([FAILURE_FIXTURE])
+        second = replay.replay([FAILURE_FIXTURE])
+        self.assertEqual(first, second)
+        self.assertEqual("github.routing-comparison.v2", first["schema"])
+        run = first["runs"][0]
+        self.assertEqual((1, 1, 0), (run["failures"], run["unresolvedFailures"], run["replayableFailures"]))
+        self.assertEqual({"quota": 1}, run["failureCategories"])
+        self.assertEqual({"resume-checkpoint": 1}, run["nextActions"])
+        self.assertFalse(run["completedTask"])
+
+        trace = json.loads(FAILURE_FIXTURE.read_bytes())
+        failure = trace["runs"][0]["failures"][0]
+        failure["replayAllowed"] = True
+        with self.assertRaisesRegex(ValueError, "Only an observed read transport failure"):
+            replay.validate(trace)
+        failure.update(category="unknown-outcome", stage="mutation", replayAllowed=False, nextAction="retry-read")
+        with self.assertRaisesRegex(ValueError, "Unknown outcomes require remote reconciliation"):
+            replay.validate(trace)
+        failure.update(nextAction="reconcile-remote-state")
+        replay.validate(trace)
+        trace["runs"][0]["failures"].append(copy.deepcopy(failure))
+        with self.assertRaisesRegex(ValueError, "Duplicated failure observation"):
+            replay.validate(trace)
+
     def test_workspace_body_references_preserve_envelopes_and_require_prior_verified_bodies(self):
         body = {"checks": [{"state": "PASS", "id": n} for n in range(100)]}
         def ref(row_id, pointer, value):
@@ -39,6 +103,17 @@ class RoutingReplayTest(unittest.TestCase):
         invalid["fields"]["payload"]["capability_states"] = {"state": "FAILED"}
         with self.assertRaisesRegex(ValueError, "overwrites current evidence"):
             list(replay.workspace_payloads([first, invalid]))
+
+    def test_table_coverage_footer_is_separate_from_workspace_evidence(self):
+        item = dict(table="workspace_records", rowId=5, fields=dict(payload={"version": 1}))
+        coverage = dict(kind="database_capture_coverage", table="workspace_records", tableHighWatermark=5, emittedRows=1)
+        self.assertEqual([(item, {"version": 1})], list(replay.workspace_payloads([item, coverage])))
+        for field in (dict(fields=item["fields"]), dict(rowId=5)):
+            with self.assertRaisesRegex(ValueError, "Conflicting workspace coverage"):
+                list(replay.workspace_payloads([item, {**coverage, **field}]))
+        for malformed in ([item, item], [{"table": "workspace_records", "fields": item["fields"]}]):
+            with self.assertRaisesRegex(ValueError, "Duplicate or invalid"):
+                list(replay.workspace_payloads(malformed))
 
     def test_cli_compares_actual_run_metrics_and_rejects_unpaired_task(self):
         cli = SCRIPTS / "replay_conversation_debug.py"
@@ -101,7 +176,7 @@ class RoutingReplayTest(unittest.TestCase):
                         target.writestr(filename, encoded)
                         inventory.append(dict(id=name.replace("-", "_"), fileName=filename, status="COMPLETED", critical=True,
                                               bytes=len(encoded), records=len(rows), evidenceRecords=len(rows), sha256=hashlib.sha256(encoded).hexdigest()))
-                    target.writestr("manifest.json", json.dumps(dict(schema=STAGED_SCHEMA, stages=inventory, usefulRecords=4,
+                    target.writestr("manifest.json", json.dumps(dict(schema=STAGED_SCHEMA, stages=inventory, usefulRecords=sum(item["evidenceRecords"] for item in inventory),
                                                                       capturedFully=False, captureCompleted=True, criticalEvidenceAvailable=True,
                                                                       emptyCriticalEvidence=False, retryRecommended=False)))
             archive()
@@ -114,6 +189,68 @@ class RoutingReplayTest(unittest.TestCase):
             measured = replay.replay([path], revision)["runs"][0]
             self.assertEqual(321, measured["tokens"])
             self.assertIsNone(measured["tokensPerCompletedTask"])
+            # Identical observations are harmless; conflicting latest records
+            # must not select a winner based on archive order.
+            same = copy.deepcopy(stages["workspace"][1])
+            same["rowId"] = 10
+            stages["workspace"].append(same)
+            archive()
+            self.assertEqual(1, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            same["fields"]["payload"]["acceptance_ledger"]["requirements"][0]["state"] = "BLOCKED"
+            for order in (False, True):
+                if order:
+                    stages["workspace"][1], stages["workspace"][2] = stages["workspace"][2], stages["workspace"][1]
+                archive()
+                with self.assertRaisesRegex(ValueError, "Conflicting latest acceptance checkpoints"):
+                    replay.replay([path], revision)
+            newer = copy.deepcopy(stages["workspace"][2])
+            newer["rowId"] = 11
+            newer["fields"]["updatedAt"] = 3
+            stages["workspace"].append(newer)
+            archive()
+            self.assertEqual(1, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            stages["workspace"].pop()
+            stages["workspace"].pop(1)
+            repeated = copy.deepcopy(stages["runs"][0])
+            repeated["rowId"] = 12
+            stages["runs"].append(repeated)
+            archive()
+            self.assertEqual(321, replay.replay([path], revision)["runs"][0]["tokens"])
+            repeated["fields"]["total_tokens"] = 322
+            for order in (False, True):
+                if order:
+                    stages["runs"].reverse()
+                archive()
+                with self.assertRaisesRegex(ValueError, "Conflicting run accounting"):
+                    replay.replay([path], revision)
+            stages["runs"].pop(0)
+            # Malformed receipt identities or a mutation cannot witness a pinned read.
+            for identity, remote_mutation in ((None, False), ("", False), (1, False),
+                                              ("r", True), ("r", None)):
+                with self.subTest(identity=identity, remote_mutation=remote_mutation):
+                    receipt.update(receipt_id=identity, remote_mutation=remote_mutation)
+                    ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = [identity]
+                    archive()
+                    with self.assertRaisesRegex(ValueError, "No bound task"):
+                        replay.replay([path], revision)
+            receipt.update(receipt_id="r", remote_mutation=False)
+            ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = "r"
+            archive()
+            self.assertEqual(0, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            ledger["acceptance_ledger"]["requirements"][0]["receipt_ids"] = ["r"]
+            duplicate = copy.deepcopy(stages["workspace"][0])
+            duplicate["rowId"] = 8
+            duplicate["fields"]["payload"]["call_id"] = "second"
+            stages["workspace"].append(duplicate)
+            second = copy.deepcopy(stages["tool-receipts"][0])
+            second["rowId"] = 9
+            second["fields"].update(call_id="second", sequence=2)
+            stages["tool-receipts"].append(second)
+            archive()
+            with self.assertRaisesRegex(ValueError, "Duplicate pinned receipt identity"):
+                replay.replay([path], revision)
+            stages["workspace"].pop()
+            stages["tool-receipts"].pop()
             receipt["immutable"] = False
             archive()
             with self.assertRaisesRegex(ValueError, "No bound task"):

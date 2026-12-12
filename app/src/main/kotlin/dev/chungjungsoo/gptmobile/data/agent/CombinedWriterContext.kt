@@ -17,9 +17,25 @@ data class CombinedWriterContext(
     val history: List<CombinedWriterHistoryTurn>,
     val current: MessageV2,
     val attachmentScopeAccepted: Boolean = false,
-    val attachmentPaths: Set<String> = emptySet()
+    val attachmentPaths: Set<String> = emptySet(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val currentSourceArtifactDigests: Set<String> = emptySet(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val currentSourceArtifactTextDigest: String? = null
 ) {
-    fun turns(prompt: String): List<ConversationTurn> = history.map { ConversationTurn(it.user, it.assistant, false) } + ConversationTurn(current.copy(content = prompt), null, true)
+    fun turns(prompt: String): List<ConversationTurn> {
+        val materialized = prompt == current.content ||
+            runCatching {
+                val value = (Json.parseToJsonElement(prompt) as? JsonObject)?.get("accepted_document_context") as? JsonPrimitive
+                value?.isString == true &&
+                    value.content.isNotBlank() &&
+                    currentSourceArtifactTextDigest != null &&
+                    combinedDigest(value.content) == currentSourceArtifactTextDigest &&
+                    current.content.endsWith("\n\n" + value.content)
+            }.getOrDefault(false)
+        val sources = if (materialized) currentSourceArtifactDigests else emptySet()
+        return history.map { ConversationTurn(it.user, it.assistant, false, it.sourceArtifactDigests, it.sourceArtifactTextDigest) } + ConversationTurn(current.copy(content = prompt), null, true, sources, currentSourceArtifactTextDigest.takeIf { materialized })
+    }
 
     fun historyText(): List<String> = history.flatMap { listOf(it.user.content, it.assistant?.content.orEmpty()) }
 
@@ -39,11 +55,17 @@ data class CombinedWriterContext(
         fun fromTurns(turns: List<ConversationTurn>, attachmentScopeAccepted: Boolean = false): CombinedWriterContext {
             val current = requireNotNull(turns.singleOrNull { it.isCurrentTurn }) { "COMBINED_WRITER_CONTEXT_CURRENT_UNAVAILABLE" }
             require(current === turns.last() && current.assistantMessage == null) { "COMBINED_WRITER_CONTEXT_CURRENT_CHANGED" }
-            return CombinedWriterContext(turns.dropLast(1).map { CombinedWriterHistoryTurn(it.userMessage, it.assistantMessage) }, current.userMessage, attachmentScopeAccepted)
+            return CombinedWriterContext(
+                turns.dropLast(1).map { CombinedWriterHistoryTurn(it.userMessage, it.assistantMessage, it.sourceArtifactDigests.toSortedSet(), it.sourceArtifactTextDigest) },
+                current.userMessage,
+                attachmentScopeAccepted,
+                currentSourceArtifactDigests = current.sourceArtifactDigests.toSortedSet(),
+                currentSourceArtifactTextDigest = current.sourceArtifactTextDigest
+            )
         }
 
         fun capture(history: List<MessageV2>, replies: List<List<MessageV2>>, current: MessageV2, writer: PlatformV2): CombinedWriterContext = fromTurns(
-            ContextBuilder().build(history + current, replies + listOf(emptyList()), writer, ProviderContextPolicy(recentTurnWindow = Int.MAX_VALUE, historicalImageTurnWindow = Int.MAX_VALUE, maxHistoryCharBudget = Int.MAX_VALUE)),
+            ContextBuilder().build(history + current, replies + listOf(emptyList()), writer, ProviderContextPolicy(recentTurnWindow = Int.MAX_VALUE, historicalImageTurnWindow = Int.MAX_VALUE, maxHistoryCharBudget = Int.MAX_VALUE), diagnosticHistory = dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.requiresHistoryDiagnostics(current.content)),
             (history + replies.flatten() + current).any { it.attachments.isNotEmpty() }
         ).copy(attachmentPaths = (history + replies.flatten() + current).flatMap { it.attachments }.mapTo(linkedSetOf()) { it.filePathForDisplay })
 
@@ -52,4 +74,11 @@ data class CombinedWriterContext(
 }
 
 @Serializable
-data class CombinedWriterHistoryTurn(val user: MessageV2, val assistant: MessageV2? = null)
+data class CombinedWriterHistoryTurn(
+    val user: MessageV2,
+    val assistant: MessageV2? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceArtifactDigests: Set<String> = emptySet(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceArtifactTextDigest: String? = null
+)

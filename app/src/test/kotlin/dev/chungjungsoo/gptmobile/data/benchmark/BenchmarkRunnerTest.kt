@@ -5,6 +5,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.localruntime.GgufNativeProgress
+import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -27,6 +30,63 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BenchmarkRunnerTest {
+    @Test fun remoteCutoffRetiresTheCurrentRoundOnlyWhenTheProviderConfirmsTermination() = runTest {
+        for (transportComplete in listOf(true, false)) {
+            val runner = BenchmarkRunner({ _, _ ->
+                session(
+                    flowOf(
+                        ProviderEvent.TextDelta("Retained partial answer"),
+                        ProviderEvent.Usage(inputTokens = 570, outputTokens = 880, finishReason = "max_tokens", reasoningTokens = 772),
+                        ProviderEvent.Failed("Output cap reached", errorCode = "OUTPUT_LIMIT", transportComplete = transportComplete)
+                    )
+                )
+            })
+            val sample = runner.run(BenchmarkCase("readiness-visible-answer-0", "Visible answer", "speed", "Reply READY", "READY"), false)
+            val round = sample.rounds.single()
+            assertEquals(transportComplete, sample.terminalReceived)
+            assertEquals(transportComplete, round.terminalReceived)
+            assertEquals(772, round.reasoningTokens)
+            assertEquals("Retained partial answer", sample.canonicalAnswer)
+            assertFalse(sample.completed)
+        }
+    }
+
+    @Test fun aCurrentNativeOutputLimitRetainsPartialTextWithoutMaskingOtherFailures() = runTest {
+        for ((matchingTerminal, failureCode, expected) in listOf(
+            Triple(true, null, BENCHMARK_OUTPUT_BUDGET_EXHAUSTED),
+            Triple(false, null, "EXECUTION_FAILED"),
+            Triple(true, "AUTHENTICATION_FAILED", "AUTHENTICATION_FAILED"),
+            Triple(true, "TRANSPORT_ERROR", "TRANSPORT_ERROR")
+        )) {
+            var receipt: RuntimeExecutionReceipt? = null
+            val runner = BenchmarkRunner(
+                openSession = { _, _ ->
+                    session(
+                        flow {
+                            emit(ProviderEvent.PhaseChanged(LocalInferencePhase.PREFILL, GgufNativeProgress(17, "NATIVE_ENTRY")))
+                            emit(ProviderEvent.TextDelta("Retained partial answer"))
+                            receipt = RuntimeExecutionReceipt(
+                                runtimeRequestId = "request", physicalAttemptId = "physical", workerGenerationId = "worker", engineInstanceId = "engine",
+                                nativeOperationId = if (matchingTerminal) 17 else 18, nativeEntered = true, nativeReturned = true,
+                                terminalKind = "output_limit", observedAtElapsedMs = testScheduler.currentTime
+                            )
+                            emit(ProviderEvent.Usage(finishReason = "length"))
+                            emit(ProviderEvent.Failed("Output cap reached", errorCode = failureCode))
+                        }
+                    )
+                },
+                now = { testScheduler.currentTime },
+                observeRuntime = { receipt }
+            )
+            val result = runner.run(BenchmarkCase("native-limit", "Native limit", "task", "Reply READY", "READY"), false)
+            assertEquals(expected, result.failureCategory)
+            assertEquals(if (expected == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED) BenchmarkOutcome.PARTIAL else BenchmarkOutcome.ERROR, result.outcome)
+            assertEquals("Retained partial answer", result.canonicalAnswer)
+            assertFalse(result.completed)
+            assertEquals(matchingTerminal, result.runtimeExecutions.isNotEmpty())
+        }
+    }
+
     @Test fun policyDenialAfterAToolRoundRetainsEarlierDispatchAndStopsFurtherCases() = runTest {
         var rounds = 0
         val runner = BenchmarkRunner({ _, _ ->
@@ -624,6 +684,124 @@ class BenchmarkRunnerTest {
     }
 
     @Test
+    fun overBudgetFixtureRoundRetainsTerminalAndRejectsWithoutDispatch() = runTest {
+        val fixture = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).first()
+        var rounds = 0
+        val result = BenchmarkRunner({ _, supplied ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    rounds++
+                    repeat(11) { index ->
+                        emit(ProviderEvent.ToolCall("over-$index", supplied.single { it.definition.name == "benchmark_github_workflow" }.definition.name, buildJsonObject { put("action", "read") }))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        }).run(fixture, true)
+        assertEquals(1, rounds)
+        assertEquals(11, result.toolCalls)
+        assertEquals(0, result.successfulToolCalls)
+        assertEquals(1, result.rounds.size)
+        assertEquals(true, result.terminalReceived)
+        assertEquals(true, result.fixtureRoundRetired)
+        assertEquals(BENCHMARK_TOOL_CALL_LIMIT, result.failureCategory)
+        assertTrue(result.fixtureCallReceipts.all { it.disposition == "REJECTED_BUDGET" })
+        assertEquals(BenchmarkRecoveryAction.STOP_PROFILE, result.recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.copy(cleanupReceipt = "not_required").recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.QUARANTINE_RUNTIME, result.copy(cleanupReceipt = "cleanup_unconfirmed_local_blocked").recoveryAction())
+    }
+
+    @Test
+    fun assistedFormattingNeedsVerifiedWorkflowAndExactLabel() {
+        val fixture = BenchmarkCapabilitySuiteV2.cases(0).single { it.id == "diagnostic-call-limit" }
+        val expected = "PKG-test"
+        val prefixed = "FINAL_PARCEL_CODE=$expected"
+        val result = benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, true)!!
+        assertTrue(result.correctedFormat)
+        assertTrue(result.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, prefixed, expected, false, true, true)!!.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, "$prefixed extra", expected, true, true, true)!!.deliveredAnswerMatches)
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, false, true))
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, false))
+    }
+
+    @Test
+    fun assistedReplayOnlyProjectsRepeatedUnexecutedErrors() {
+        val body = "FIXTURE_SCHEMA_INVALID: " + "correct the exact declared fields. ".repeat(12)
+        fun exchange(id: String, dispatched: Boolean) = AgentToolExchange(
+            listOf(ProviderEvent.ToolCall(id, "benchmark_lookup", buildJsonObject {})),
+            listOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(id, ToolResultContent.Text(body), true, errorCode = "FIXTURE_SCHEMA_INVALID", dispatched = dispatched))
+        )
+        val original = listOf(exchange("a", false), exchange("b", true), exchange("c", false))
+        val replay = benchmarkFixtureReplay(original, 3)
+        assertEquals(1, replay.receipt?.projectedResults)
+        assertEquals(original.map { it.calls }, replay.exchanges.map { it.calls })
+        assertEquals(original[1], replay.exchanges[1])
+        assertEquals(original[2], replay.exchanges[2])
+        assertEquals(body, (original.first().results.single().content as ToolResultContent.Text).text)
+        assertTrue((replay.exchanges.first().results.single().content as ToolResultContent.Text).text.length < body.length)
+    }
+
+    @Test
+    fun engineeringProgressGuardCanonicalizesArgumentsAndAllowsExpectedProgress() {
+        val guard = BenchmarkFixtureProgressGuard(2)
+        val first = buildJsonObject {
+            put("action", "read")
+            put("path", "missing")
+        }
+        val reordered = buildJsonObject {
+            put("path", "missing")
+            put("action", "read")
+        }
+        guard.recordFailure("benchmark_github_workflow", first)
+        assertTrue(guard.repeatedFailure("benchmark_github_workflow", reordered))
+        assertFalse(guard.finishRound(false))
+        assertFalse(guard.finishRound(false))
+        assertTrue(guard.finishRound(false))
+        assertFalse(guard.finishRound(true))
+        assertFalse(guard.repeatedFailure("benchmark_github_workflow", reordered))
+    }
+
+    @Test
+    fun exhaustedEngineeringCaseSkipsOnlyItsDependentAndRetainsIndependentCase() = runTest {
+        val first = BenchmarkCase("engineering", "Engineering", "tools", "fixture")
+        val dependent = BenchmarkCase("dependent", "Dependent", "task", "fixture", dependsOn = setOf(first.id))
+        val independent = BenchmarkCase("speed", "Speed", "speed", "fixture")
+        val invoked = mutableListOf<String>()
+        val retained = mutableListOf<BenchmarkSample>()
+        val reason = runBenchmarkSuite(
+            listOf(first, dependent, independent),
+            { _, fixture ->
+                invoked.add(fixture.id)
+                if (fixture.id == first.id) {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.ERROR, failureCategory = BENCHMARK_TOOL_NO_PROGRESS, terminalReceived = true, fixtureRoundRetired = true, cleanupReceipt = "not_required", failure = BenchmarkFailure(BENCHMARK_TOOL_NO_PROGRESS, "fixture_tools", "No progress", eventId = "root"))
+                } else {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED, terminalReceived = true)
+                }
+            },
+            { retained.add(it) }
+        )
+        assertNull(reason)
+        assertEquals(listOf(first.id, independent.id), invoked)
+        assertTrue(retained[1].dispositionOnly)
+        assertEquals(false, retained[1].requestDispatched)
+        assertEquals("root", retained[1].causedByEventId)
+        assertEquals(BenchmarkOutcome.PASSED, retained.last().outcome)
+    }
+
+    @Test
+    fun fixtureDispatchFenceDoesNotAdmitDuplicateOrOverBudgetCalls() {
+        val fence = BenchmarkFixtureDispatchGate(2)
+        assertTrue(fence.reserve("first"))
+        assertFalse(fence.reserve("first"))
+        assertTrue(fence.reserve("second"))
+        assertFalse(fence.reserve("third"))
+        assertTrue(fence.wasAdmitted("first"))
+        assertFalse(fence.wasAdmitted("third"))
+        assertTrue(fence.wasDenied("third"))
+    }
+
+    @Test
     fun githubFixtureToolRoundExhaustionIsGradedAsModelFailureNotGatewayFailure() = runTest {
         val test = GitHubProfileAuditSuite.cases(allActions = false).first()
         val fixture = requireNotNull(GitHubProfileAuditSuite.fixture(test))
@@ -643,7 +821,142 @@ class BenchmarkRunnerTest {
         assertEquals(3, result.toolCalls)
         assertEquals(0, result.successfulToolCalls)
         assertEquals(BenchmarkOutcome.FAILED, result.outcome)
-        assertEquals("MODEL_TOOL_ROUND_LIMIT", result.failureCategory)
+        assertEquals("MODEL_TOOL_SCHEMA_INVALID", result.failureCategory)
+        assertEquals("tool_round_limit", result.completionKind)
         assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.recoveryAction())
+    }
+
+    @Test
+    fun channelArrivalDistinguishesProgressFromFinalAnswerAndMissingEvidence() {
+        val raw = "<progress_update>Working</progress_update>READY"
+        val output = benchmarkOutputView(raw)
+        val split = raw.indexOf("READY")
+        val arrivals = listOf(BenchmarkTextArrival(0, split, 100), BenchmarkTextArrival(split, raw.length, 500))
+        assertEquals(100L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.PUBLIC_PROGRESS))
+        assertEquals(500L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.FINAL_ANSWER, split))
+        assertNull(benchmarkChannelArrival(raw, output.parts, arrivals.take(1), BenchmarkOutputChannel.FINAL_ANSWER, split))
+    }
+
+    @Test fun malformedDependenciesFailBeforeAnyDispatch() = runTest {
+        val first = BenchmarkCase("first", "First", "task", "Reply READY", "READY")
+        val second = BenchmarkCase("second", "Second", "task", "Reply OK", "OK", dependsOn = setOf("first"))
+        val malformed = listOf(
+            listOf(first, first),
+            listOf(second),
+            listOf(second, first),
+            listOf(first.copy(dependsOn = setOf("second")), second)
+        )
+        malformed.forEach { suite ->
+            var dispatches = 0
+            val reason = runBenchmarkSuite(
+                suite,
+                { _, test ->
+                    dispatches++
+                    BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED)
+                },
+                {}
+            )
+            assertTrue(reason.orEmpty().startsWith("FIXTURE_INVALID:"))
+            assertEquals(0, dispatches)
+        }
+        assertNull(benchmarkManifestIssue(listOf(first, second)))
+        assertNull(benchmarkManifestIssue(UnifiedProfileBenchmarkSuite.cases(0)))
+        assertNull(benchmarkManifestIssue(BenchmarkSuiteRegistry.full))
+    }
+
+    @Test fun wholeCaseConfirmationRequiresOneMatchingOwnerForEveryRetiredRequest() {
+        fun round(index: Int) = BenchmarkRoundMetrics(
+            index,
+            1,
+            1,
+            false,
+            "stop",
+            true,
+            settingsConfirmedByProvider = true,
+            settingsConfirmationOwner = BenchmarkSettingsConfirmationOwner(benchmarkHash("invocation-$index"), benchmarkHash("physical-$index"))
+        )
+        val first = round(1)
+        val second = round(2)
+        val sample = BenchmarkSample(
+            "settings",
+            "Settings",
+            "tools",
+            BenchmarkOutcome.PASSED,
+            rounds = listOf(first, second),
+            physicalRequestIds = listOf("physical-1", "physical-2"),
+            invocationIds = listOf("invocation-1", "invocation-2")
+        )
+        assertTrue(sample.withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(settingsConfirmationOwner = null))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(terminalReceived = false))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(settingsConfirmationOwner = first.settingsConfirmationOwner))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(physicalRequestIds = sample.physicalRequestIds + "physical-retry").withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(invocationIds = listOf("invocation-1", "unrelated")).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+    }
+
+    @Test fun providerConfirmationKeepsItsPhysicalOwnerAndRejectsConflictingOwners() = runTest {
+        fun confirmation(attempt: String, advisory: String? = null) = ProviderEvent.Usage(
+            effectiveSettingsConfirmed = true,
+            invocationId = "invocation",
+            reasoningControlReceipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt(
+                false,
+                null,
+                false,
+                "UNVERIFIED",
+                physicalAttemptId = attempt
+            ),
+            advisoryRole = advisory
+        )
+        val expected = BenchmarkSettingsConfirmationOwner(benchmarkHash("invocation"), benchmarkHash("physical"))
+        for ((frames, owner) in listOf(
+            listOf(confirmation("physical"), confirmation("advisory", "reviewer")) to expected,
+            listOf(confirmation("physical"), confirmation("other")) to null
+        )) {
+            val runner = BenchmarkRunner({ _, _ ->
+                session(
+                    flow {
+                        frames.forEach { emit(it) }
+                        emit(ProviderEvent.TextDelta("READY"))
+                        emit(ProviderEvent.Completed)
+                    }
+                )
+            })
+            val sample = runner.run(BenchmarkCase("settings", "Settings", "task", "Return READY", "READY"), false)
+            assertEquals(true, sample.rounds.single().settingsConfirmedByProvider)
+            assertEquals(owner, sample.rounds.single().settingsConfirmationOwner)
+            val retained = sample.copy(physicalRequestIds = listOf("physical"), invocationIds = listOf("invocation"))
+            assertEquals(owner != null, retained.withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        }
+    }
+
+    @Test fun adapterSettingsAreRetainedPerRoundWithoutClaimingProviderConfirmation() = runTest {
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(ProviderEvent.RequestConfigured(requestedOutputTokens = 2048, effectiveOutputTokens = 1024, advertisedToolCount = tools.size))
+                    emit(ProviderEvent.RequestConfigured(serializedOutputTokens = 512))
+                    emit(ProviderEvent.Usage(inputTokens = 17, outputTokens = 2, cachedPromptTokens = 0))
+                    if (exchanges.isEmpty()) {
+                        emit(ProviderEvent.ToolCall("first", "benchmark_lookup", buildJsonObject { put("key", "parcel") }))
+                    } else {
+                        val result = exchanges.last().results.single().content as ToolResultContent.Text
+                        emit(ProviderEvent.TextDelta(result.text))
+                        emit(ProviderEvent.Usage(effectiveSettingsConfirmed = true, cachedPromptTokens = 7))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val result = runner.run(BenchmarkCase("tool", "Tool", "tools", "Look up parcel"), true)
+        assertEquals(BenchmarkOutcome.PASSED, result.outcome)
+        assertEquals(2, result.rounds.size)
+        assertEquals(2, result.rounds[0].requestSettings.size)
+        assertEquals("1024", result.rounds[0].requestSettings.first().fields["effectiveOutputTokens"])
+        assertEquals("512", result.rounds[0].requestSettings.last().fields["serializedOutputTokens"])
+        assertNull(result.rounds[0].settingsConfirmedByProvider)
+        assertEquals(true, result.rounds[1].settingsConfirmedByProvider)
+        assertNull(result.rounds[1].settingsConfirmationOwner)
+        assertFalse(result.effectiveSettingsConfirmed)
+        assertEquals(listOf(0, 7), result.rounds[1].cacheObservations.map { it.cachedPromptTokens })
     }
 }

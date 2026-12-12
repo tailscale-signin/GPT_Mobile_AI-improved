@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.diagnostics.ParsedMetadataObservation
+import dev.chungjungsoo.gptmobile.data.diagnostics.ParsedMetadataObservation.Outcome
+import dev.chungjungsoo.gptmobile.data.diagnostics.ParsedMetadataObservation.Source
 import dev.chungjungsoo.gptmobile.data.llama.LlamaMetadataFailure
 import dev.chungjungsoo.gptmobile.data.llama.llamaMetadataFailure
 import dev.chungjungsoo.gptmobile.data.network.LocalEndpointConnectionPolicy
@@ -20,6 +23,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.prepareGet
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -35,22 +39,32 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+
+/** A successful fresh metadata response contradicted the previously observed loaded runtime. */
+private class ServingRuntimeRevalidationException :
+    IllegalStateException(
+        "REQUEST_IDENTITY_CHANGED: Fresh metadata no longer confirms the selected loaded model; prepare the request again."
+    )
 
 /** Metadata stays on the configured route, with autoload disabled. No slot contents are requested. */
 internal class LlamaCapacityRepository(
     private val client: () -> io.ktor.client.HttpClient,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val evictIdleConnections: suspend () -> Unit = {},
-    private val readClient: () -> io.ktor.client.HttpClient = client
+    private val readClient: () -> io.ktor.client.HttpClient = client,
+    private val captureDiagnostic: () -> Long? = AppLogRecorder::operationCaptureEpoch,
+    private val recordMetadata: (Long, ParsedMetadataObservation) -> Unit = AppLogRecorder::recordParsedMetadata
 ) {
     constructor(client: NetworkClient, now: () -> Long = { System.nanoTime() / 1_000_000 }) : this({ client() }, now, client::evictIdleConnections, client::gatewayReadClient)
-    private data class Metadata(val capacity: CapacitySnapshot, val template: String, val buildKnown: Boolean, val reportedModel: String?)
+    private data class Metadata(val capacity: CapacitySnapshot, val template: String, val buildKnown: Boolean, val reportedModel: String?, val templates: JsonObject)
     private val cache = RouteCapabilityCache<Metadata>(now)
     private val metadataFailures = linkedMapOf<String, LlamaMetadataFailure>()
     private val reasoningCache = RouteCapabilityCache<ReasoningTemplateControl>(now)
     private val schemaCache = RouteCapabilityCache<Boolean>(now, negativeTtl = 60_000L)
+    private val servingTokens = LlamaServingTokenCounter(now)
     private val gatewayCache = RouteCapabilityCache<GatewayModelCapabilityObservation>(now, positiveTtl = 15_000L, valueTtl = {
         if (it.capacity != null) (20_000L - (it.observationAgeMillis ?: 0)).coerceIn(1L, 15_000L) else 15_000L
     })
@@ -79,8 +93,10 @@ internal class LlamaCapacityRepository(
     private suspend fun gatewayMetadata(config: ProviderRequestConfig, model: String): GatewayModelCapabilityObservation? {
         if (GatewayClientDiagnostics.runtimeEpoch(config) == "unobserved" || model.isBlank() || model.length > 512) return null
         if (GatewaySurfacePolicy.shared.rememberedStatus(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.CAPABILITIES) != null) return null
-        return gatewayCache.getOrLoad(researchHash(routeRevision(config, model))) {
-            try {
+        val epoch = captureDiagnostic()
+        val identity = researchHash(routeRevision(config, model))
+        return gatewayCache.getOrLoad(identity) {
+            val observation = try {
                 withTimeoutOrNull(6_000L) {
                     val endpoint = config.buildEndpoint("gateway/capabilities")
                     LocalEndpointConnectionPolicy.probe(endpoint, evictIdleConnections) {
@@ -115,21 +131,41 @@ internal class LlamaCapacityRepository(
                     }
                 } ?: GatewayModelCapabilityObservation(failureCode = "GATEWAY_CAPABILITY_TIMEOUT", retryable = true)
             } catch (cancelled: CancellationException) {
+                reportMetadata(epoch, Source.GATEWAY_SELECTED_MODEL, identity, Outcome.CANCELLED)
                 throw cancelled
             } catch (failure: Exception) {
                 val health = LocalServiceHealth.classify(failure)
                 GatewayModelCapabilityObservation(failureCode = "GATEWAY_CAPABILITY_TRANSPORT_FAILURE", failureCategory = health.name, retryable = health in setOf(dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.DNS_FAILED, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.ROUTE_UNAVAILABLE, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.CONNECTION_REFUSED, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.CONNECT_TIMEOUT, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.STREAM_INTERRUPTED, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.STREAM_IDLE_TIMEOUT, dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.REQUEST_TIMEOUT))
             }
+            val outcome = when {
+                observation.failureCode == "GATEWAY_CAPABILITY_TIMEOUT" -> Outcome.TIMED_OUT
+                observation.failureCode == "GATEWAY_CAPABILITY_TRANSPORT_FAILURE" -> Outcome.READ_FAILED
+                observation.failureCode == "GATEWAY_CAPABILITY_IDENTITY_MISMATCH" -> Outcome.IDENTITY_MISMATCH
+                observation.httpStatus != null && observation.httpStatus != 200 -> Outcome.HTTP_REJECTED
+                observation.capacity != null && observation.failureCode == null && observation.reasonCode == null && observation.observationAgeMillis != null -> Outcome.CAPACITY_VALIDATED
+                else -> Outcome.UNVERIFIED
+            }
+            reportMetadata(epoch, Source.GATEWAY_SELECTED_MODEL, identity, outcome, observation.httpStatus) {
+                // Times describe freshness, not a changed semantic value. Stale or
+                // unreported freshness cannot enter the validated coalescing path.
+                gatewayMetadataValueHash(observation)
+            }
+            observation
         }?.fresh(now())
     }
 
-    private suspend fun metadata(config: ProviderRequestConfig, model: String): Metadata? {
+    private suspend fun metadata(config: ProviderRequestConfig, model: String, forceRefresh: Boolean = false): Metadata? {
         if (GatewaySurfacePolicy.shared.rememberedStatus(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.PROPS) != null) return null
         val route = config.apiUrl.trim().trimEnd('/')
         val identity = researchHash(routeRevision(config, model))
-        return cache.getOrLoad(identity) {
+        val epoch = captureDiagnostic()
+        // Issue reporting has its own opt-in and may remain enabled without app logs.
+        val rejectionEpoch = AppLogRecorder.diagnosticCaptureEpoch()
+        return cache.getOrLoad(identity, forceRefresh = forceRefresh) {
             synchronized(metadataFailures) { metadataFailures.remove(identity) }
-            try {
+            var outcome = Outcome.TIMED_OUT
+            var httpStatus: Int? = null
+            val metadata = try {
                 withTimeoutOrNull(5000L) {
                     val uri = URI(route)
                     require(uri.scheme in setOf("http", "https") && uri.host != null && uri.rawQuery == null && uri.rawFragment == null && uri.userInfo == null)
@@ -144,6 +180,7 @@ internal class LlamaCapacityRepository(
                                 parameter("autoload", "false")
                                 if (LocalEndpointConnectionPolicy.freshConnection(config.apiUrl)) header(HttpHeaders.Connection, "close")
                             }
+                            httpStatus = response.status.value
                             GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
                             val body = try {
                                 response.boundedMetadata(if (response.status.value == 200) 1_000_000 else 16 * 1024)
@@ -160,27 +197,79 @@ internal class LlamaCapacityRepository(
                     val error = document?.get("error") as? JsonObject
                     GatewaySurfacePolicy.shared.observe(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.PROPS, response.status.value, (error?.get("code") as? JsonPrimitive)?.contentOrNull)
                     if (response.status.value != 200) {
+                        outcome = Outcome.HTTP_REJECTED
                         val failure = llamaMetadataFailure(response.status.value, document, requestId)
                         synchronized(metadataFailures) {
                             if (metadataFailures.size >= 128 && identity !in metadataFailures) metadataFailures.remove(metadataFailures.keys.first())
                             metadataFailures[identity] = failure
                         }
-                        AppLogRecorder.recordEvent("LocalConnection", "LLAMA_METADATA_REJECTED", failure.diagnosticFields() + ("route" to identity), "W")
+                        AppLogRecorder.recordCapturedEvent(rejectionEpoch, "LocalConnection", "LLAMA_METADATA_REJECTED", failure.diagnosticFields() + ("route" to identity), "W")
                         return@withTimeoutOrNull null
                     }
-                    val capacity = parseLlamaCapacity(body, config, model, now()) ?: return@withTimeoutOrNull null
-                    val root = Json.parseToJsonElement(body) as JsonObject
-                    val reportedModel = (root["model_alias"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                        ?: (root["model"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                    Metadata(capacity, (root["chat_template"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (root["build_info"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true, reportedModel)
+                    val capacity = parseLlamaCapacity(body, config, model, now())
+                    val reportedModel = (document?.get("model_alias") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                        ?: (document?.get("model") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    if (forceRefresh && (capacity == null || reportedModel != model)) {
+                        // HTTP 200 with a replaced/sleeping model, missing allocation or
+                        // missing exact model proof is not optional transport unavailability.
+                        // Discard the earlier positive observation before rejecting admission.
+                        cache.invalidate()
+                        servingTokens.invalidate()
+                        throw ServingRuntimeRevalidationException()
+                    }
+                    if (capacity == null) {
+                        outcome = Outcome.UNVERIFIED
+                        return@withTimeoutOrNull null
+                    }
+                    val root = requireNotNull(document)
+                    outcome = if (reportedModel == model) Outcome.CAPACITY_VALIDATED else Outcome.UNVERIFIED
+                    Metadata(capacity, (root["chat_template"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (root["build_info"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true, reportedModel, LlamaServingTokenCapability.templateProperties(root))
                 }
             } catch (cancelled: CancellationException) {
+                reportMetadata(epoch, Source.LLAMA_PROPS, identity, Outcome.CANCELLED, httpStatus)
                 throw cancelled
+            } catch (changed: ServingRuntimeRevalidationException) {
+                reportMetadata(epoch, Source.LLAMA_PROPS, identity, Outcome.RUNTIME_CHANGED, httpStatus)
+                throw changed
             } catch (_: Exception) {
+                outcome = Outcome.READ_FAILED
                 null
             }
+            reportMetadata(epoch, Source.LLAMA_PROPS, identity, outcome, httpStatus) {
+                metadata?.let {
+                    researchHash(
+                        buildJsonObject {
+                            put("capacity", Json.encodeToJsonElement(it.capacity.copy(observedAtMillis = 0)))
+                            put("exactModelProof", it.reportedModel == model)
+                            put("buildKnown", it.buildKnown)
+                        }.toString()
+                    )
+                }
+            }
+            metadata
         }
     }
+
+    private fun reportMetadata(epoch: Long?, source: Source, scopeHash: String, outcome: Outcome, httpStatus: Int? = null, valueHash: () -> String? = { null }) {
+        if (epoch == null) return
+        // Diagnostic publication cannot replace a provider result or swallow cancellation.
+        runCatching { recordMetadata(epoch, ParsedMetadataObservation(source, scopeHash, outcome, valueHash(), httpStatus)) }
+    }
+
+    private fun gatewayMetadataValueHash(observation: GatewayModelCapabilityObservation): String = researchHash(
+        buildJsonObject {
+            put("capacity", observation.capacity?.let { Json.encodeToJsonElement(it.copy(observedAtMillis = 0)) } ?: JsonNull)
+            observation.diagnosticFields().filterKeys { it !in setOf("capabilityObservedAtMillis", "capabilityObservationAgeMillis") }.forEach { (key, value) ->
+                put(key, value?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
+            }
+            put("reasoningControl", observation.reasoningControl?.name ?: "UNVERIFIED")
+            observation.reasoningProbe?.let { probe ->
+                put("probeOutcome", probe.outcome.name)
+                put("probeAttempts", probe.attempts)
+                put("probeCandidates", JsonObject(probe.candidateOutcomes.toSortedMap().mapValues { JsonPrimitive(it.value.name) }))
+            }
+        }.toString()
+    )
 
     fun metadataFailure(config: ProviderRequestConfig, model: String): LlamaMetadataFailure? =
         synchronized(metadataFailures) { metadataFailures[researchHash(routeRevision(config, model))] }
@@ -194,6 +283,49 @@ internal class LlamaCapacityRepository(
             metadata(config, model)?.let { it.capacity.fingerprint == capacity.fingerprint && it.reportedModel == model } == true
         }
     }
+
+    /** Count the actual final chat body only on an observed direct private llama.cpp runtime. */
+    suspend fun measureRequest(payload: String, config: ProviderRequestConfig, model: String, capacity: CapacitySnapshot?, authorize: suspend () -> Unit): ServingTokenMeasurement? {
+        if (config.providerType != "LLAMA" || capacity == null || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved") return null
+        val observed = metadata(config, model) ?: return null
+        check(observed.capacity.fingerprint == capacity.fingerprint) { "REQUEST_IDENTITY_CHANGED: The observed serving runtime changed before token measurement; prepare the request again." }
+        val capability = LlamaServingTokenCapability.verified(config.apiUrl, model, capacity, observed.reportedModel, observed.templates, observed.buildKnown, knownGateway = false) ?: return null
+        val revision = routeRevision(config, model)
+        return servingTokens.measure(
+            capability,
+            payload,
+            authorize = {
+                authorize()
+                check(routeRevision(config, model) == revision) { "REQUEST_IDENTITY_CHANGED: The selected route changed during token measurement." }
+            },
+            post = { endpoint, body ->
+                gatewayClientExchange(config, "other", safeRead = true, method = "POST", knownGateway = false) { headers ->
+                    client().preparePost(endpoint) {
+                        config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                        headers.forEach { (name, value) -> header(name, value) }
+                        parameter("model", model)
+                        parameter("autoload", "false")
+                        contentType(ContentType.Application.Json)
+                        setBody(body)
+                        timeout {
+                            connectTimeoutMillis = 750
+                            requestTimeoutMillis = 1500
+                            socketTimeoutMillis = 1500
+                        }
+                    }.execute { response ->
+                        GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                        if (response.status.value == 200) response.boundedMetadata(16 * 1024) else null
+                    }
+                }
+            },
+            currentRuntime = { metadata(config, model, forceRefresh = true)?.capacity?.fingerprint },
+            scopeRevision = revision
+        )
+    }
+
+    /** Exact-route proof from an earlier probe; no network or refresh on the fast path. */
+    fun cachedReasoningControl(config: ProviderRequestConfig, model: String, capacity: CapacitySnapshot): ReasoningTemplateControl? =
+        reasoningCache.freshValue(researchHash("${routeRevision(config, model)}|${capacity.fingerprint}"))
 
     suspend fun reasoningControl(config: ProviderRequestConfig, model: String, capacity: CapacitySnapshot): ReasoningTemplateControl? {
         if (capacity.fingerprint.templateRevision.startsWith("gateway:")) {
@@ -325,6 +457,7 @@ internal class LlamaCapacityRepository(
         cache.invalidate()
         reasoningCache.invalidate()
         schemaCache.invalidate()
+        servingTokens.invalidate()
         gatewayCache.invalidate()
         synchronized(metadataFailures) { metadataFailures.clear() }
     }
@@ -369,7 +502,7 @@ internal fun parseLlamaCapacity(body: String, config: ProviderRequestConfig, mod
     if (template.isBlank() && resolved == null) return null
     val revision = researchHash(listOf(root["model_path"], root["build_info"], root["runtime_epoch"]).joinToString("|"))
     return CapacitySnapshot(
-        RuntimeFingerprint(config.profileUid ?: "unbound", "sha256:${researchHash(config.apiUrl.trim().trimEnd('/'))}", researchHash(config.token.orEmpty()), model, resolved ?: model, revision, researchHash(template), "n_ctx=$allocation;slots=${root["total_slots"]}"),
+        RuntimeFingerprint(config.profileUid ?: "unbound", "sha256:${researchHash(config.apiUrl.trim().trimEnd('/'))}", researchHash(config.token.orEmpty()), model, resolved ?: model, revision, LlamaServingTokenCapability.templateRevision(root), "n_ctx=$allocation;slots=${root["total_slots"]}"),
         allocation,
         outputTokens = (root["max_output_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }?.coerceAtMost(allocation),
         provenance = CapacityProvenance.VERIFIED_ROUTE,

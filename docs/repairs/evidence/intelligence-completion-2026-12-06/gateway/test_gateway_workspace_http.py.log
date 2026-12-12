@@ -1,0 +1,10 @@
+/workspace/scratch/9c85f625932e/intake/gateway-deps/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_authenticated_board_source_and_queue_are_reachable_in_both_routes (test_gateway_workspace_http.WorkspaceHTTPTests.test_authenticated_board_source_and_queue_are_reachable_in_both_routes) ... ok
+test_missing_action_marker_foreign_principal_and_stale_source_do_not_write (test_gateway_workspace_http.WorkspaceHTTPTests.test_missing_action_marker_foreign_principal_and_stale_source_do_not_write) ... ok
+test_repository_revocation_blocks_saved_source_and_draft_readback (test_gateway_workspace_http.WorkspaceHTTPTests.test_repository_revocation_blocks_saved_source_and_draft_readback) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.626s
+
+OK

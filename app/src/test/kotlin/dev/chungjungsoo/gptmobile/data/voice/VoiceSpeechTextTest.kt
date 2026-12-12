@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechTextTest {
+    @Test fun nativeVisualJsonStaysOnScreenDuringStreamingAndReplay() {
+        for (language in listOf("gpt-ui", "gptmobile-visual")) {
+            val input = "There were no failures.\n```$language\n{\"version\":1,\"type\":\"metrics\",\"title\":\"Results\",\"columns\":[\"Metric\",\"Value\"],\"rows\":[[\"Failed\",\"0\"]]}\n```\nReady."
+            assertEquals("There were no failures. Data is available in the chat. Ready.", words(VoiceSpeechText.project(input)))
+            assertAllSnapshots(input)
+        }
+    }
+
     @Test fun aPlainOpeningQuestionProjectsAtItsMarkAndHiddenOrIncompleteSourcesStillWait() {
         assertEquals("Ready?", VoiceSpeechText.forPlayback("Ready?", final = false))
         assertEquals("Ça va ?", VoiceSpeechText.forPlayback("Ça va ?", final = false))

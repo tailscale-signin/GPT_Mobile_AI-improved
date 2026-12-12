@@ -39,7 +39,15 @@ internal object MemoryRecallPolicy {
     fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap()): List<VaultFact> {
         val policy = settings.normalized()
         val history = requestsHistory(query)
-        val eligible = facts.filter { (it.enabled || history && it.supersededBy != null) && !it.awaitingReview && (history || it.supersededBy == null) && (it.validFromMillis == null || it.validFromMillis <= now) && (it.validUntilMillis == null || it.validUntilMillis > now) }
+        val currentStyle = MemoryInstructionPrecedence.requestedStyle(query)
+        val eligible = facts.filter {
+            (it.enabled || history && it.supersededBy != null) &&
+                !it.awaitingReview &&
+                (history || it.supersededBy == null) &&
+                (it.validFromMillis == null || it.validFromMillis <= now) &&
+                (it.validUntilMillis == null || it.validUntilMillis > now) &&
+                !MemoryInstructionPrecedence.conflicts(currentStyle, it)
+        }
         val ranked = rank(query, eligible, previousContext, policy.rankByRecency, policy.rankByFrequency, now, semanticScores)
         val neighbors = if (policy.meaningAwareMemory) MemoryGraphRecall.expand(ranked.take(3), eligible).filterNot { neighbor -> ranked.any { it.id == neighbor.id } } else emptyList()
         val prioritized = (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors

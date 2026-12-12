@@ -48,7 +48,8 @@ data class GatewayEngineeringUiState(
     val workspaceTreeQuery: String = "",
     val workspaceSource: GatewayWorkspaceSource? = null,
     val workspaceReceipt: GatewayWorkspaceCommandReceipt? = null,
-    val workspaceNotice: String? = null
+    val workspaceNotice: String? = null,
+    val outputDownloads: Map<String, dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus> = emptyMap()
 )
 
 @HiltViewModel
@@ -71,7 +72,7 @@ class GatewayEngineeringViewModel @Inject constructor(
             if (chat == chatId) return
             chat = chatId
             epoch.incrementAndGet().also {
-                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
+                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null, outputDownloads = emptyMap()) }
             }
         }
         polling?.cancel()
@@ -81,6 +82,8 @@ class GatewayEngineeringViewModel @Inject constructor(
                 val saved = repository.bindings(chatId)
                 val options = repository.options()
                 updateForEpoch(selectedEpoch) { it.copy(bindings = saved, options = options) }
+                val downloads = repository.retainedOutputDownloads(chatId)
+                updateForEpoch(selectedEpoch) { it.copy(outputDownloads = downloads) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -164,16 +167,35 @@ class GatewayEngineeringViewModel @Inject constructor(
         updateForEpoch(selectedEpoch) { it.copy(evidencePreview = text, candidateCursor = null) }
     }
 
-    fun exportOutput(binding: GatewayEngineeringBinding, output: kotlinx.serialization.json.JsonObject, context: android.content.Context, uri: android.net.Uri) = action {
-        val temporary = java.io.File.createTempFile("gateway-output-", null, context.cacheDir)
+    fun outputDownloadKey(binding: GatewayEngineeringBinding, output: JsonObject): String? = runCatching { repository.outputDownload(binding, output).key }.getOrNull()
+
+    fun exportOutput(binding: GatewayEngineeringBinding, output: JsonObject, context: android.content.Context, uri: android.net.Uri) = action { selectedEpoch ->
+        val key = requireNotNull(outputDownloadKey(binding, output))
         try {
-            temporary.outputStream().use { repository.exportOutput(binding.request.requestId, output, it) }
-            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "The selected document could not be opened for writing." }.use { destination ->
-                temporary.inputStream().use { it.copyTo(destination) }
-            }
+            repository.exportOutput(
+                binding.request.requestId,
+                output,
+                openDestination = {
+                    check(epoch.get() == selectedEpoch && chat == binding.chatId) { "The conversation changed. Return to the original output to finish saving it." }
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "The selected document could not be opened for writing. The verified download is retained for retry." }
+                },
+                progress = { status -> updateForEpoch(selectedEpoch) { it.copy(outputDownloads = if (status == null) it.outputDownloads - key else it.outputDownloads + (key to status)) } }
+            )
         } finally {
-            temporary.delete()
+            val retained = repository.retainedOutputDownloads(binding.chatId)
+            updateForEpoch(selectedEpoch) { it.copy(outputDownloads = retained) }
         }
+    }
+
+    fun discardOutputDownload(binding: GatewayEngineeringBinding, output: JsonObject) = action { selectedEpoch ->
+        repository.discardOutputDownload(binding.request.requestId, output)
+        val retained = repository.retainedOutputDownloads(binding.chatId)
+        updateForEpoch(selectedEpoch) { it.copy(outputDownloads = retained) }
+    }
+
+    fun discardOutputDownloads(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
+        repository.discardOutputDownloadsForChat(binding.chatId)
+        updateForEpoch(selectedEpoch) { it.copy(outputDownloads = emptyMap()) }
     }
 
     fun queuePlanEdit(binding: GatewayEngineeringBinding, text: String, commandId: String) = action {

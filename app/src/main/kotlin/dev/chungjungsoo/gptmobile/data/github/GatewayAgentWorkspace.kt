@@ -58,7 +58,7 @@ data class GatewayAgentWorkspace(
 }
 
 internal object GatewayWorkspaceAction {
-    val names = setOf("worker_wave", "worker_status", "task_plan", "task_plan_status", "task_plan_complete", "context_pack", "context_summary", "tool_profile", "integration_status", "integration_call", "next_edit", "next_edit_validate", "agent_start", "agent_status", "agent_events", "agent_artifacts", "agent_steer", "agent_cancel", "agent_import", "agent_qualify", "agent_compare", "agent_approve_plan", "review_draft", "environment_qualify", "candidate_rank")
+    val names = setOf("worker_wave", "worker_status", "worker_cancel", "task_plan", "task_plan_status", "task_plan_complete", "context_pack", "context_summary", "tool_profile", "integration_status", "integration_call", "next_edit", "next_edit_validate", "agent_start", "agent_status", "agent_events", "agent_artifacts", "agent_steer", "agent_cancel", "agent_import", "agent_qualify", "agent_compare", "agent_approve_plan", "review_draft", "environment_qualify", "candidate_rank")
     val maintenance = setOf("environment_qualify", "integration_status", "agent_qualify", "agent_status", "agent_events", "agent_artifacts", "agent_cancel", "review_draft")
 }
 

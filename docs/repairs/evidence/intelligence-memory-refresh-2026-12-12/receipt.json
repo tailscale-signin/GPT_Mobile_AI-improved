@@ -1,0 +1,173 @@
+{
+  "schema": "portable-memory-source-refresh.v1",
+  "recorded_at_utc": "2026-12-12T02:41:21.857674+00:00",
+  "scope": "Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
+  "limitations": "Repeat the December 6 whole-owner portable memory scope on current sources.\n\nOnly javax.inject annotations are stubbed. This does not run Android persistence,\nFactVaultRepository dispatch, a live embedding backend, or a full Android build.\nThe existing 8960 MiB full-Android admission requirement remains unchanged.\n",
+  "source_revision": "e4df2d51144c4722974a64d1720e079d65af63fd",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/KnowledgeGraphEngine.kt": "42edf62d1398fb1262095f23e814c733a816580093a239164312a1442ad42d0c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGraphRecall.kt": "55a8144e793f6dc488e3b86025883140f0ae2a6796e1554381a5cad9eecc4a30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/RecurringTopicLearning.kt": "60f3a6ebf9b147a13ebc12151b6935dfca213081d133be22933441e5e5948c19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt": "7604865b49c0910a49b1a6ecf8a04ec1d6a204f64254c6180b5ea125f557a368",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt": "79b331b81f82f2d40bd8503da0dec413b2504687659e20d3e2b6c84540944d54",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt": "ac6a53917225404baf7887dcaaa9464207c6c3118a7e0aa920a736a594330cf2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt": "1f7934ab6b7332bfccbc51cdc0dac60a3f2caf2f80132dedb840e7f215373dc9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt": "a11d8bb725a2ac7db6a2c2770c7bb4ca40873ad6e96a7458e5f3452e28297eb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySelectionTest.kt": "51989cc77cf76a4bb9a0b00f16dc664fdb6bb76125a349833ae7555fd975e421"
+  },
+  "compiled_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/KnowledgeGraphEngine.kt": "42edf62d1398fb1262095f23e814c733a816580093a239164312a1442ad42d0c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGraphRecall.kt": "55a8144e793f6dc488e3b86025883140f0ae2a6796e1554381a5cad9eecc4a30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/RecurringTopicLearning.kt": "60f3a6ebf9b147a13ebc12151b6935dfca213081d133be22933441e5e5948c19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt": "7604865b49c0910a49b1a6ecf8a04ec1d6a204f64254c6180b5ea125f557a368",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt": "79b331b81f82f2d40bd8503da0dec413b2504687659e20d3e2b6c84540944d54",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt": "ac6a53917225404baf7887dcaaa9464207c6c3118a7e0aa920a736a594330cf2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt": "1f7934ab6b7332bfccbc51cdc0dac60a3f2caf2f80132dedb840e7f215373dc9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt": "a11d8bb725a2ac7db6a2c2770c7bb4ca40873ad6e96a7458e5f3452e28297eb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySelectionTest.kt": "51989cc77cf76a4bb9a0b00f16dc664fdb6bb76125a349833ae7555fd975e421"
+  },
+  "historical_receipt": {
+    "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/receipt.json",
+    "sha256": "fafd095a86de4dc94868cd3481a4da1f93aa3cbb8ae5f16151a0913a672410a7"
+  },
+  "historical_runner": {
+    "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/run_memory.py",
+    "sha256": "1dca9cc1eae54c69b1a9941072851ed52529a2f584b094c815958b38b54b9f80"
+  },
+  "runner_sha256": "b624316b1720b1fdb240120242926b49f66faf8d38e732ec2ebc046322e9213c",
+  "ports": {
+    "Injection.kt": {
+      "sha256": "ad333e973206e9a8546878dc3234430bd1cf4a7683e64c60ca867ef697366b05",
+      "contents": "package javax.inject\nannotation class Inject\nannotation class Singleton\n"
+    }
+  },
+  "dependencies": {
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+  },
+  "dependency_pins_sha256": "121554011a47d5f422229683fa32d25df206d56ebe4c07b475510544ebc14c90",
+  "toolchain_note": "Uses the current pinned cache with Kotlin 2.4.20 and JUnit 4.13.2. JetBrains annotations are 23.0.0; the historical invocation listed 13.0 and unused daemon/build-tools jars. Production and test compilation scope is unchanged.",
+  "test_cases": {
+    "MemoryRecallSafetyTest": [
+      "detailedCurrentInstructionOverridesPinnedHighlySimilarConcisePreference",
+      "conciseCurrentInstructionOverridesDetailedDefaultButQuotedCommandsDoNot",
+      "avoidanceAndNonStylePreferencesKeepTheirMeaning",
+      "failedSimilarityStillRecallsAuthorizedLocalFactsAndCancellationPropagates",
+      "recallCarriesRevisionOriginAndValidityWithoutPromotingInferenceToInstruction"
+    ],
+    "MemoryMeaningBehaviorTest": [
+      "explicitDecisionKeepsItsStatedReason",
+      "temporalSinceDoesNotBecomeAnInventedReason",
+      "genericWordsQuotesQuestionsAndSecretsDoNotBecomeEpisodes",
+      "requirementsPreserveNegationAndQuantity",
+      "intentPreservesGoalSensitivityAndDoesNotDuplicateExistingFacts",
+      "correctionsLinkOnlyOneOlderSubjectInSameScope",
+      "paraphraseRetrievesRequirementInLexicalFallback",
+      "denseScoreCanRetrieveWithoutSharedWords",
+      "reasonTypeAloneCannotAdmitUnrelatedMemory",
+      "graphExpansionIsOneHopAndNeverUsesUserHub",
+      "invalidAndSupersededMemoriesCannotWinEvenWithPerfectScores",
+      "legacyPayloadAndMeaningRoundTrip",
+      "changedMeaningInvalidatesPreparedRecallAndOldValuesStayOutOfPrompt",
+      "tokenBudgetIsAHardLimit",
+      "sharedEligibilityEnforcesCloudLocalOnlyChatAndReviewGates",
+      "explicitHistoryCanRecallSupersededButNotDisabledOrDeletedRecords",
+      "evaluationDistinguishesFallbackFromNativeResults",
+      "localEnrichmentCanProposeNewWordingButCannotInventEvidence"
+    ],
+    "MemorySelectionTest": [
+      "selectionCollapsesEquivalentUnicodeAndWhitespaceButKeepsDifferentQuantities",
+      "pinnedPreferenceAppliesOnlyToRelevantMemories",
+      "oversizedMemoryCannotCrowdOutFittingRelevantMemory"
+    ]
+  },
+  "commands": [
+    [
+      "java",
+      "-Xmx600m",
+      "-cp",
+      "/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "17",
+      "-Xplugin=/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "-classpath",
+      "/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "-d",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/classes",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/Injection.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryInstructionPrecedence.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemorySimilarityFallback.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryModels.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/KnowledgeGraphEngine.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryRecallPolicy.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryGraphRecall.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/RecurringTopicLearning.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryLearning.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryMeaningPolicy.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryCapturePolicy.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryEligibility.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryGoldenEvaluation.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/TextTokenEstimate.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryRecallSafetyTest.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemoryMeaningBehaviorTest.kt",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/source/MemorySelectionTest.kt"
+    ],
+    [
+      "java",
+      "-ea",
+      "-Xmx256m",
+      "-cp",
+      "/workspace/scratch/143e4fdb8e15/validation/intelligence-memory-refresh-2026-12-12/classes:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/143e4fdb8e15/validation/pinned-jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "org.junit.runner.JUnitCore",
+      "dev.chungjungsoo.gptmobile.data.rag.MemoryRecallSafetyTest",
+      "dev.chungjungsoo.gptmobile.data.rag.MemoryMeaningBehaviorTest",
+      "dev.chungjungsoo.gptmobile.data.rag.MemorySelectionTest"
+    ]
+  ],
+  "android": "NOT_RUN",
+  "device": "NOT_RUN",
+  "live_embedding_backend": "NOT_RUN",
+  "full_android_admission_required_mib": 8960,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17\nOpenJDK Runtime Environment (build 21.0.13.1+2-1-deb13u1-Debian)\nOpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-deb13u1-Debian, mixed mode, sharing)",
+  "compile_exit": 0,
+  "test_exit": 0,
+  "test_output": "JUnit version 4.13.2\n..........................\nTime: 0.434\n\nOK (26 tests)\n\n",
+  "test_count": 26,
+  "changed_sources_during_run": [],
+  "result": "PASS",
+  "logs_sha256": {
+    "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test.log": "fecab9d7f034dea35446e09b9cc329a488ae89d0200e77829ca66498af3cb96e"
+  },
+  "raw_logs_sha256": {
+    "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test.log": "f86554e47766bb19ec0514f8c382c443c37e12fce40801d3b292d69e1071b58f"
+  },
+  "retained_log_normalization": "Removed trailing blank lines from test.log for repository whitespace policy. Original complete test output is preserved in test_output and raw_logs_sha256; diagnostic and result content is unchanged."
+}

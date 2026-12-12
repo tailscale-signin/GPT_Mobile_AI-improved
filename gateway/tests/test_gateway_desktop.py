@@ -122,12 +122,40 @@ class SettingsTests(unittest.TestCase):
                 save_token(temp, 'credential-fixture-one')
                 self.assertEqual('credential-fixture-one', read_token(temp))
                 self.assertIsNone(read_token(other))
-                save_token(temp, 'credential-fixture-two')
-                self.assertEqual('credential-fixture-two', read_token(temp))
+                token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+                save_token(temp, token)
+                self.assertEqual(token, read_token(temp))
             finally:
                 remove_token(temp)
             self.assertIsNone(read_token(temp))
             self.assertEqual([], list(Path(temp).iterdir()))
+
+    def test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit(self):
+        import ctypes
+        from desktop.github_credentials import Credential, save_token, token_bytes
+
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        self.assertEqual(520, len(token))
+        for value in (token, 'ghs_' + 'A' * 36, 'ghp_' + 'A' * 36, 'github_pat_' + 'A_' * 30,
+                      'ghs_' + 'A' * (2560 - 4)):
+            with self.subTest(length=len(value)):
+                self.assertEqual(value.encode('ascii'), token_bytes(value))
+        for value in (None, 123, '', 'has space', 'line\nfeed', 'tab\tvalue', 'null\x00value', 'delete\x7f',
+                      'unicode-\u00e9', token + '\r\n', 'ghs_' + 'A' * (2561 - 4)):
+            with self.subTest(kind=type(value).__name__), self.assertRaises(ValueError):
+                token_bytes(value)
+
+        captured, records = [], []
+        def write(pointer, flags):
+            record = ctypes.cast(pointer, ctypes.POINTER(Credential)).contents
+            captured.append(ctypes.string_at(record.CredentialBlob, record.CredentialBlobSize))
+            records.append(pointer._obj)
+            return True
+        with tempfile.TemporaryDirectory() as directory, patch('desktop.github_credentials.windows_credentials',
+                return_value=SimpleNamespace(CredWriteW=write)):
+            save_token(directory, token)
+        self.assertEqual([token.encode('ascii')], captured)
+        self.assertEqual(b'\x00' * len(token), ctypes.string_at(records[0].CredentialBlob, records[0].CredentialBlobSize))
 
     def test_debug_mode_is_explicit_and_persists_only_inside_managed_log_directory(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {'GATEWAY_DEBUG_LOG': '/arbitrary/file', 'GATEWAY_DEBUG_MODE': 'true'}):
@@ -760,7 +788,125 @@ class StopRecoveryTests(unittest.TestCase):
         manager.child.terminate.assert_not_called()
 
 
+class InstallerStopSmokeTests(unittest.TestCase):
+    def test_stop_smoke_retries_matching_refusal_with_original_command_budget(self):
+        from desktop import smoke_windows
+        clock = [0.0]
+        request = Mock(side_effect=[
+            smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR}),
+            {'accepted': True, 'id': 'confirmed'},
+        ])
+        with patch.object(smoke_windows, 'request', request), patch('time.monotonic', side_effect=lambda: clock[0]), \
+                patch('time.sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+            self.assertEqual({'accepted': True, 'id': 'confirmed'}, smoke_windows.request_stop_when_idle('fixture'))
+        self.assertEqual(2, request.call_count)
+        self.assertEqual([50, 49.75], [call.kwargs['timeout'] for call in request.call_args_list])
+
+    def test_stop_smoke_persistent_refusal_keeps_idle_window(self):
+        from desktop import smoke_windows
+        clock = [0.0]
+        request = Mock(side_effect=smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR}))
+        with patch.object(smoke_windows, 'request', request), patch('time.monotonic', side_effect=lambda: clock[0]), \
+                patch('time.sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+            with self.assertRaises(smoke_windows.ManagerRequestError):
+                smoke_windows.request_stop_when_idle('fixture')
+        self.assertEqual(2, clock[0])
+        self.assertEqual(8, request.call_count)
+
+    def test_stop_smoke_never_replays_unknown_outcome_or_other_refusal(self):
+        from desktop import smoke_windows
+        for failure in (TimeoutError('unknown'), smoke_windows.ManagerRequestError({'error': 'Other refusal'})):
+            with self.subTest(failure=type(failure)):
+                request = Mock(side_effect=failure)
+                with patch.object(smoke_windows, 'request', request), patch('time.sleep') as sleep:
+                    with self.assertRaises(type(failure)):
+                        smoke_windows.request_stop_when_idle('fixture')
+                request.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_stop_smoke_retains_failure_receipt_before_raising(self):
+        from desktop import smoke_windows
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / 'output'
+            child = Mock()
+            child.poll.return_value = None
+            atomic_json(root / 'status.json', {'state': 'running', 'version': VERSION})
+            with patch.object(smoke_windows, 'request_stop_when_idle',
+                              side_effect=smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR})):
+                with self.assertRaises(AssertionError) as raised:
+                    smoke_windows.stop_checked(root, child, 'fixture stop', output)
+            self.assertIsInstance(raised.exception.__cause__, smoke_windows.ManagerRequestError)
+            child.wait.assert_not_called()
+            receipt = json.loads((output / 'smoke-failure.json').read_text(encoding='utf-8'))
+            self.assertEqual('fixture stop', receipt['phase'])
+            self.assertFalse(receipt['stopAcknowledged'])
+            self.assertTrue(receipt['stopRequestRefusedBusy'])
+            self.assertEqual('ManagerRequestError', receipt['stopRequestErrorType'])
+            self.assertEqual('running', receipt['supervisorState'])
+
+
 class MaintenanceTests(unittest.TestCase):
+    def prepare_when_idle(self, http, url, headers):
+        # A resumed engine may be inside a physical repository-maintenance tick.
+        # Keep the original two-second budget and wait for the real drain fence.
+        deadline = time.monotonic() + 2
+        while True:
+            remaining = deadline - time.monotonic()
+            self.assertGreater(remaining, 0, 'Engine did not become idle within the preparation budget')
+            response = http.post(url, headers=headers, json={'action': 'prepare'}, timeout=remaining)
+            if response.status_code == 200:
+                self.assertTrue(response.json()['accepted'])
+                self.assertTrue(response.json()['service']['draining'])
+                return
+            self.assertEqual(409, response.status_code)
+            self.assertEqual({'error': 'work_in_progress'}, response.json())
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(.05, remaining))
+
+    def test_prepare_wait_retries_only_busy_then_requires_confirmed_draining(self):
+        http = Mock()
+        http.post.side_effect = [
+            Mock(status_code=409, json=lambda: {'error': 'work_in_progress'}),
+            Mock(status_code=200, json=lambda: {'accepted': True, 'service': {'draining': True}})
+        ]
+        with patch('time.sleep'):
+            self.prepare_when_idle(http, 'maintenance', {'X-Gateway-Management': 'test-secret'})
+        self.assertEqual(2, http.post.call_count)
+        for call in http.post.call_args_list:
+            self.assertEqual({'action': 'prepare'}, call.kwargs['json'])
+            self.assertGreater(call.kwargs['timeout'], 0)
+            self.assertLessEqual(call.kwargs['timeout'], 2)
+
+    def test_prepare_wait_does_not_retry_other_failures_or_accept_unconfirmed_draining(self):
+        for status, body in [
+            (401, {'error': 'unauthorized'}),
+            (409, {'error': 'prepare_required'}),
+            (200, {'accepted': False, 'service': {'draining': True}}),
+            (200, {'accepted': True, 'service': {'draining': False}})
+        ]:
+            with self.subTest(status=status, body=body):
+                http = Mock()
+                http.post.return_value = Mock(status_code=status, json=lambda: body)
+                with self.assertRaises(AssertionError):
+                    self.prepare_when_idle(http, 'maintenance', {})
+                self.assertEqual(1, http.post.call_count)
+
+    def test_prepare_wait_keeps_original_total_budget_when_busy(self):
+        clock = [0.0]
+        def consume_budget(*args, **kwargs):
+            clock[0] += kwargs['timeout']
+            return Mock(status_code=409, json=lambda: {'error': 'work_in_progress'})
+        http = Mock()
+        http.post.side_effect = consume_budget
+        with patch('time.monotonic', side_effect=lambda: clock[0]), patch('time.sleep') as sleep:
+            with self.assertRaisesRegex(AssertionError, 'preparation budget'):
+                self.prepare_when_idle(http, 'maintenance', {})
+        self.assertEqual(2, clock[0])
+        self.assertEqual(1, http.post.call_count)
+        sleep.assert_not_called()
+
     def test_prepare_does_not_cancel_requests_workers_or_persisted_work(self):
         state=ServiceState();runtime=SimpleNamespace(gateway_draining=False)
         engineering=SimpleNamespace(store=Mock())
@@ -842,7 +988,7 @@ class MaintenanceTests(unittest.TestCase):
                     self.assertEqual(401,http.get(url,headers=dict(headers,Origin=f'http://127.0.0.1:{port}'),timeout=2).status_code)
                     self.assertEqual(200,http.post(url,headers=headers,json={'action':'resume'},timeout=2).status_code)
                     self.assertEqual(409,http.post(url,headers=headers,json={'action':'shutdown'},timeout=2).status_code)
-                    self.assertEqual(200,http.post(url,headers=headers,json={'action':'prepare'},timeout=2).status_code)
+                    self.prepare_when_idle(http,url,headers)
                     self.assertEqual(200,http.post(url,headers=headers,json={'action':'shutdown'},timeout=2).status_code)
                     self.assertEqual(0,child.wait(timeout=15))
                 finally:

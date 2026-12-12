@@ -16,15 +16,72 @@ class GitHubSelfTestGraphTest {
     private val sha = "a".repeat(40)
     private val tool = AgentToolDefinition("repository_graph__selected", "Graph", json("""{"type":"object","required":["action"],"additionalProperties":false,"properties":{"action":{"enum":["status","index","architecture","query","node","callers","callees","path","impact","contracts","diff","diagnose","notes","requirements","wiki","metrics","prs","note","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string"},"symbol":{"type":"string"},"options":{"type":"object"}}}"""))
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
-    private fun status() = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
+    private fun status() = json("""{"binding":"task","repository":"owner/repo","workspace_branch":"main","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
     private fun graph(action: String, root: String, options: String = "", head: String = sha, scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"${tool.name}","arguments":{"action":"$action"$options},"result":{$root,"graph":{"repository":"$scope","branch":"main","commit_sha":"$head"}}}"""
     )
+
+    @Test fun reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence() {
+        val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]}"""
+        fun result(path: String, blob: String, status: String = "ANALYZED") =
+            graph("unreachable", """"status":"$status","path":"$path","blob_sha":"$blob","commit_sha":"$sha","has_more":false,"stale":false""", options)
+
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/other.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", "missing")))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha, "PARTIAL")))
+    }
+
+    @Test fun reachabilityContinuationRequiresTheRetainedPathBlobAndCursorChain() {
+        fun page(input: String?, next: String?, blob: String = sha): JsonObject {
+            val cursor = input?.let { ""","result_cursor":"$it"""" }.orEmpty()
+            val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]$cursor}"""
+            val continuation = next?.let { ""","next_cursor":"$it"""" }.orEmpty()
+            return graph("unreachable", """"status":"ANALYZED","path":"src/app.py","blob_sha":"$blob","commit_sha":"$sha","has_more":${next != null},"stale":false$continuation""", options)
+        }
+        val first = page(null, "cursor_A")
+        val second = page("cursor_A", "cursor_B")
+        val terminal = page("cursor_B", null)
+        val selectedTool = tool.copy(inputSchema = json("""{"type":"object","required":["action"],"properties":{"action":{"enum":["unreachable"]},"options":{"type":"object"},"map_source":{"type":"string"}}}"""))
+        val prepared = graph("index", """"has_more":false""", ""","map_source":"gateway"""")
+        fun planned(vararg pages: JsonObject) = GitHubSelfTestGraph.available(listOf(selectedTool), listOf(status(), prepared) + pages)
+        val next = planned(first).single().arguments.getValue("options").jsonObject
+        assertEquals(JsonPrimitive("cursor_A"), next["result_cursor"])
+        assertEquals(Json.parseToJsonElement("""["src/app.py"]"""), next["paths"])
+        assertEquals(JsonPrimitive("cursor_B"), planned(first, second).single().arguments.getValue("options").jsonObject["result_cursor"])
+        assertTrue(planned(second).isEmpty())
+        assertTrue(planned(first, second, terminal).isEmpty())
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, page("cursor_A", "cursor_B", "b".repeat(40)))))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", page("cursor_B", null, "b".repeat(40)), listOf(first, second)))
+    }
+
     private fun missing() = graph("status", """"status":"NOT_INDEXED","next_action":"index"""")
     private fun indexed() = graph("index", """"has_more":false""")
     private fun calls(vararg receipts: JsonObject) = GitHubSelfTestGraph.available(listOf(tool), listOf(status()) + receipts)
     private fun JsonObject.fromSource(source: String) = JsonObject(this + ("arguments" to JsonObject(getValue("arguments").jsonObject + ("map_source" to JsonPrimitive(source)))))
     private fun pendingGateway() = json("""{"tool":"${tool.name}","binding":"task","repository":"owner/repo","branch":"main","trusted":true,"call_id":"index-call","arguments":{"action":"index"},"execution":{"schema":"gptmobile.repository-graph.v1","call_id":"index-call","action":"index","phase":"UNKNOWN_OUTCOME","index_outcome_unknown":true,"graph_index_attempt_hash":"${"a".repeat(64)}"}}""")
+
+    @Test fun sourceSharingRejectionBlocksOnlyItsExactRevisionAndDoesNotInventAnIndexAttempt() {
+        val denied = JsonObject(
+            missing().fromSource("gateway") + mapOf(
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE),
+                "execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"$sha","map_source":"gateway"}""")
+            )
+        )
+        val receipts = listOf(status(), denied)
+        assertTrue(GitHubSelfTestGraph.sourceSharingBlocked(receipts))
+        assertTrue(calls(denied).isEmpty())
+        assertEquals(listOf(GatewayGraphSharing.GUIDANCE), GitHubSelfTestGraph.requiredInputs("query", receipts))
+        val unrelated = JsonObject(denied + ("execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"${"b".repeat(40)}","map_source":"gateway"}""")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), unrelated)))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), denied.fromSource("phone"))))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + missing().fromSource("gateway")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + indexed().fromSource("phone")))
+    }
 
     @Test fun pendingIndexUsesTheOriginalConnectionAndAttemptOncePerContinue() {
         val hash = "a".repeat(64)
@@ -386,8 +443,21 @@ class GitHubSelfTestGraphTest {
         assertEquals(JsonPrimitive("CONTINUATION_REQUIRED"), row["blocker_code"])
         assertEquals(JsonPrimitive("PARTIAL"), row["inventory_status"])
         assertEquals(json("""{"action":"index","options":{"index_cursor":"next"}}"""), (row["next_call"] as? JsonObject)?.get("arguments"))
-        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 2))
-        assertEquals(JsonPrimitive("index"), GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 3)?.arguments?.get("action"))
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 0))
+        val continuation = json("""{"action":"index","options":{"index_cursor":"next"}}""")
+        assertEquals(continuation, GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 2)?.arguments)
+        val staged = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_write","arguments":{},"result":{"status":"STAGED","stage_id":"graph-proof","committed":false}}""")
+        val observed = receipts + ("staged" to staged)
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Run validation tests"]}""")
+        val budget = GitHubChecklistBudget.checkpoint(observed, current = 3, acceptedContract = contract)
+        assertEquals(JsonPrimitive(GitHubChecklistBudget.VERIFICATION_RESERVE), budget["verification_reserve"])
+        val reserve = (budget.getValue("verification_reserve") as JsonPrimitive).content.toInt()
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), observed, remainingToolCalls = reserve, verificationReserve = reserve))
+        assertEquals(continuation, GitHubTestChecklist.nextCall("test all tools", listOf(tool), observed, remainingToolCalls = reserve + 1, verificationReserve = reserve)?.arguments)
+        val withoutSelected = receipts - "selected"
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected, remainingToolCalls = 3))
+        val cachedSelected = JsonObject(status() + ("evidence_origin" to JsonPrimitive("CACHED")))
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected + ("selected" to cachedSelected), remainingToolCalls = 3))
         assertTrue(GitHubSelfTestGraph.incomplete("query", graph("query", """"status":"NOT_INDEXED"""")))
         assertFalse(GitHubSelfTestGraph.incomplete("status", missing()))
         val before = GitHubTestChecklist.rows(mapOf("selected" to status(), "graph" to missing()), listOf(tool), "test all tools").filterIsInstance<JsonObject>().single { it["id"] == JsonPrimitive("repository_graph:query") }

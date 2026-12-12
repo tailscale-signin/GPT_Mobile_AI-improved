@@ -1,9 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
 import java.net.URI
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** Catalog hints are not confirmation of the eventual routed server settings. */
 internal object OpenRouterCatalogLimits {
+    enum class ObservationStatus { AVAILABLE, NOT_OPENROUTER, CUSTOM_ENDPOINT, CATALOG_MISSING, CATALOG_STALE, MODEL_UNKNOWN, ROUTING_OVERRIDE }
+
+    data class Observation(val status: ObservationStatus, val limits: Limits?, val observedAtMillis: Long?)
     data class Limits(
         val context: Int?,
         val output: Int?,
@@ -66,12 +71,29 @@ internal object OpenRouterCatalogLimits {
                 (!requiresTools || capability.toolsSupported)
         }
 
-    fun forRequest(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Limits? {
-        if (provider != "OPENROUTER" || !officialEndpoint(url)) return null
+    fun forRequest(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Limits? = observation(provider, url, model, routing, monotonicMillis).limits
+
+    /** The reason for a missing hint is retained without widening its route authority. */
+    fun observation(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Observation {
+        if (provider != "OPENROUTER") return Observation(ObservationStatus.NOT_OPENROUTER, null, null)
+        if (!officialEndpoint(url)) return Observation(ObservationStatus.CUSTOM_ENDPOINT, null, null)
         val current = snapshot
-        if (monotonicMillis - current.time !in 0..MAX_AGE_MILLIS) return null
-        val limits = current.models[model] ?: return null
+        if (current.observedAtMillis <= 0) return Observation(ObservationStatus.CATALOG_MISSING, null, null)
+        if (monotonicMillis - current.time !in 0..MAX_AGE_MILLIS) return Observation(ObservationStatus.CATALOG_STALE, null, current.observedAtMillis)
+        val limits = current.models[model] ?: return Observation(ObservationStatus.MODEL_UNKNOWN, null, current.observedAtMillis)
         // The aggregate context is a ceiling; top-provider output is only a default-route hint.
-        return if (routing.isNullOrBlank() || routing == "{}") limits else limits.copy(output = null, reasoningControlAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null)
+        return if (generationOptionsOnly(routing)) {
+            Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
+        } else {
+            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null), current.observedAtMillis)
+        }
+    }
+
+    /** Sampling/output overrides do not select a different provider; unknown options remain conservative. */
+    internal fun generationOptionsOnly(options: String?): Boolean {
+        if (options.isNullOrBlank()) return true
+        val value = runCatching { Json.parseToJsonElement(options) as? JsonObject }.getOrNull() ?: return false
+        val generation = setOf("stream", "max_tokens", "temperature", "top_p", "top_k", "seed", "repetition_penalty", "frequency_penalty", "presence_penalty")
+        return value.all { (key, field) -> key in generation || key == "provider" && field is JsonObject && field.isEmpty() }
     }
 }

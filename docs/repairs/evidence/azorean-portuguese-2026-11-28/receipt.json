@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "implementationParent": "d8f21619252ccd47ff88999f0772656700166dec",
+  "remoteParent": "e940b244af75e5d870a9a380cb7de5d25920d0b7",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "scope": "Portugal/Azores requested locale, regional and island preferences, text-only output/continuation, exact translation/replay language, dictionary migration, CPU Pocket candidate tooling and supplied-corpus ASR evaluation. Earlier uninterrupted caption/audio, volume, strict ASR defaults, microphone readiness and activity changes are retained.",
+  "focusedTests": {
+    "corePreferencesAndSession": 185,
+    "nativePromptAdapter": 28,
+    "playbackSelection": 26,
+    "composeUi": 56,
+    "pocketCandidateWorkflow": 22,
+    "asrEvaluation": 10
+  },
+  "sourceBindings": {
+    "core-session": {
+      "sourceFileIdentities": 104,
+      "changedSourceFileIdentities": []
+    },
+    "native-prompts": {
+      "sourceFileIdentities": 11,
+      "changedSourceFileIdentities": []
+    },
+    "playback-selection": {
+      "sourceFileIdentities": 8,
+      "changedSourceFileIdentities": []
+    },
+    "compose-ui": {
+      "sourceFileIdentities": 31,
+      "changedSourceFileIdentities": []
+    },
+    "pocket-candidate": {
+      "sourceFileIdentities": 5,
+      "changedSourceFileIdentities": []
+    },
+    "asr-evaluation": {
+      "sourceFileIdentities": 3,
+      "changedSourceFileIdentities": []
+    }
+  },
+  "artifactsSha256": {
+    "core-session/manifest.json": "a7d60e33922abaf5a6a9f2dc9125bdb87cd822b020fbb7cb98d7d0a7472b7f34",
+    "core-session/qualification.json": "af0515f78773f9a908d15a117c26f645469f4d099bfa63abf1053635b9d96a94",
+    "core-session/production-compile.log": "8d9dd4e164318d067e39d648841fca06feebf1d460c0d3c551d58e6f8c88cf27",
+    "core-session/tests-compile.log": "796afc02e8275cd10daf4d748aaa6dfd5dc9c785979cf983357ff48721fd0fdd",
+    "core-session/junit.log": "56b5c857c2aee5b666350ded7cce3c22559213dbf67cb5f444a81d3bce1dca30",
+    "native-prompts/manifest.json": "eed8fd14daa9a412cd31b2785379ad8e583736f4ce91b5fac6ae585054b5ecda",
+    "native-prompts/qualification.json": "26abfa8bed37b075ba4acbcde08115ae076d906e9a3be91731a9bbebcca6b98b",
+    "native-prompts/compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-prompts/junit.log": "47a51c93ffae99c951f22ba6fc40771923dc43fea2fdf040e0ceab25e0c7033d",
+    "playback-selection/manifest.json": "fbd5b831b6b86db865e2a5e7356deecc047879993760a5a6ff0af167d30d7f61",
+    "playback-selection/compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "playback-selection/junit.log": "cf65dacaca1f515adc4088a6dc0bf5d61ee7652e22a62dc255146dfcc0e40309",
+    "compose-ui/manifest.json": "ed58ad423d88115fb1f8e8092a2b56c5b43408a4b4b04f4e4a52bd9a9fd0b7b2",
+    "compose-ui/source-reconciliation.json": "bff4f50b3ee864f167c3fbd7061d533d00f3c5301359a8e7021b2c2f7480cb3d",
+    "compose-ui/production-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compose-ui/test-compile.log": "db7e80f293381601ef771ee58ccb280c0af659f7be49f616b8ec432f2573cb46",
+    "compose-ui/junit.log": "7646e17aa13d609c9a12096fc43887b9102fb7d1c167251bc9ac08e7bde6c459",
+    "pocket-candidate/manifest.json": "2fb3725762327262733e1d0a06a4aa9f5437d02944d4707814bec6067d9de227",
+    "pocket-candidate/unittest.log": "b3a0c84e16be01496f229f045408ee75a68a69e01ee38bec0354d5f9ce249fd9",
+    "pocket-candidate/syntax.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "pocket-candidate/cli-help.log": "eac7e18a2766fdfdd89780e00af3a038283e679bb323e29181a1ca5f7cbbb5b7",
+    "pocket-dependencies/upstream-source-verification.json": "6a4d98309b16d27927a72a0a9157ba6acbef3ea2d57068aed34c52948fdb80de",
+    "pocket-dependencies/upstream-config.log": "7a9b571084ebea13ab68d57dc8068161923127888aa6e8a084bff082321d453a",
+    "pocket-dependencies/dependency-dry-run.log": "e7677f1887e4c335dce66ede18bcba9c2393bf221a5f65dc7ace6d884dc90f0d",
+    "asr-evaluation/receipt.json": "99e8c09e096ced31b84ad75f6e3ae9bcd4de92bf1e4a7507133fc85c70ba495c",
+    "asr-evaluation/unittest.log": "d9b8041bef6c8f34a57cfda66f509cad3e51c18c43df59c23e29d66b4ee30fcc",
+    "host-fast.log": "91706a2abdd69ace0fedadad2f6b57dd61d2a49730d6ad2c8a3aecdbb4f8df98",
+    "ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "screenBoundary": "VoiceChatScreen orchestration changes were reviewed; only exact helper/settings declarations were compiled in the Compose harness. Whole current VoiceConversationContent, language/settings presenter, live caption render helpers and named core sources were compiled/tested. Full Android/navigation host is unqualified.",
+  "supportJarBoundary": "Final playback selection and Compose scopes reuse the current 185-test core/session jar. Whole source identities and exact extracted declarations are bound to their receipts; external ports and whole-screen exclusions remain explicit.",
+  "fullAndroidCompile": {
+    "executed": false,
+    "preflightExitCode": 1,
+    "requiredMiB": 8960,
+    "status": "Blocked by unchanged RAM/cgroup headroom preflight; no build attempt or memory override"
+  },
+  "canonicalHostValidation": {
+    "status": "passed on final implementation",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testCases": 999,
+    "passed": 992,
+    "skipped": 7,
+    "skips": {
+      "nativeCmakeConfigurationFixtures": 6,
+      "unconfiguredRealJvmCompilerIndexFixture": 1
+    },
+    "otherChecks": [
+      "CI policy",
+      "generated architecture/reference/inventory freshness",
+      "dependency catalog",
+      "Gateway package schema",
+      "secret scan",
+      "Android regex",
+      "resources/icon/QNN source provenance",
+      "diff whitespace"
+    ],
+    "initialFailureResolved": "The first run found two new release-scope limitations not present verbatim in release notes; only disclosure text was corrected. The unchanged focused regression and canonical rerun pass."
+  },
+  "acousticQualification": false,
+  "physicalDeviceQualification": false,
+  "actualPocketModelInference": false,
+  "artistReferences": "Jorge Ferreira and Starlight/Tony de Melo interview pages guide São Miguel/diaspora evaluation metadata only; no artist audio was analyzed, conditioned, bundled or offered as a preset.",
+  "logNormalization": [
+    {
+      "path": "compose-ui/junit.log",
+      "rawSha256": "3e32087629139eed0c6760eec8e83a7aadb0a508db55dfc699cd502f7598bc24",
+      "storedSha256": "7646e17aa13d609c9a12096fc43887b9102fb7d1c167251bc9ac08e7bde6c459",
+      "change": "Trim extra terminal blank lines only; test output unchanged"
+    },
+    {
+      "path": "native-prompts/junit.log",
+      "rawSha256": "0df3f5280cc7dc4729473dcf84495df5afa3c6021932f2c555e28a3d26113708",
+      "storedSha256": "47a51c93ffae99c951f22ba6fc40771923dc43fea2fdf040e0ceab25e0c7033d",
+      "change": "Trim extra terminal blank lines only; test output unchanged"
+    },
+    {
+      "path": "playback-selection/junit.log",
+      "rawSha256": "8cd89e24522887e55956928026940d6cced7d64a1d2ac4969c198b2d11e61f13",
+      "storedSha256": "cf65dacaca1f515adc4088a6dc0bf5d61ee7652e22a62dc255146dfcc0e40309",
+      "change": "Trim extra terminal blank lines only; test output unchanged"
+    }
+  ],
+  "ktlint": {
+    "version": "1.3.1",
+    "exitCode": 0,
+    "files": 35,
+    "finalRefinementFiles": 2
+  },
+  "postValidationChanges": "Only final validation outcome/receipt metadata was updated after the successful canonical run; all app and test sources remain frozen.",
+  "remoteHeadRecheckedBeforeCommit": "e940b244af75e5d870a9a380cb7de5d25920d0b7"
+}

@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+.....E.E......
+Time: 0.383
+There were 2 failures:
+1) optionalReceiptCompactionCannotDowngradeAnUnknownNativeOutcome(dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptToolBridgeTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptToolBridgeTest.optionalReceiptCompactionCannotDowngradeAnUnknownNativeOutcome(LocalPromptToolBridgeTest.kt:69)
+2) guidanceMetadataAndEscapedResultSpendTheSameHardEnvelopeAllowance(dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptToolBridgeTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptToolBridgeTest.guidanceMetadataAndEscapedResultSpendTheSameHardEnvelopeAllowance(LocalPromptToolBridgeTest.kt:40)
+
+FAILURES!!!
+Tests run: 12,  Failures: 2

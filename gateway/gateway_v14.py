@@ -51,8 +51,10 @@ from v14.batch import install_batch
 from v14.catalog import install_catalog_cache
 from v14.browser import BOOTSTRAP_PATH, LANDING_PATHS, gateway_landing, install_browser_proxy
 from v14.service import ServiceState, LoadGuard
+from v14.state_lock import state_to_thread
 from v14.activity import ActivityTracker, ActivityMiddleware, desktop_snapshot, client_snapshot
 from v14.mcp import install_mcp_resilience
+from v14.signed_mcp_manifest import install_signed_manifests
 from v14.health import readiness, diagnostics
 from v14.backend_observation import model_response, backend_root
 from v14.debug import DebugLogStore, DebugMiddleware, lifecycle as debug_lifecycle, install_routes as install_debug_routes
@@ -92,6 +94,7 @@ def approved_mcp_config():
 
 
 runtime.load_mcp_config = approved_mcp_config
+install_signed_manifests(runtime)
 install_catalog_cache(runtime)
 install_exact_routing(runtime)
 install_mcp_resilience(runtime)
@@ -139,17 +142,21 @@ debug_log.configure_identity(gatewayVersion=VERSION, sourceCommit=build_identity
                                                                    'mode': config.mode, 'durableJobs': runtime.GATEWAY_DURABLE_JOBS}),
                              startupReason=os.getenv('GATEWAY_STARTUP_REASON', 'process_start'))
 model_preparation = ModelPreparationService(engineering.capabilities)
+runtime.gateway_model_preparation = model_preparation
 benchmarks = BenchmarkService(runtime, engineering)
 runtime.gateway_benchmarks = benchmarks
 voice = VoiceService.from_env()
-app = FastAPI(title="Private Gateway 17", version=VERSION, lifespan=voice.lifecycle(schedule_lifespan(benchmarks.lifecycle(model_preparation.lifecycle(debug_lifecycle(debug_log, engineering.lifecycle(service.lifespan(runtime, config.shutdown_grace))))), os.getenv("GATEWAY_DESKTOP_ROOT"), runtime.GATEWAY_JOB_DB_PATH)),
+owned_services = voice.lifecycle(schedule_lifespan(benchmarks.lifecycle(model_preparation.lifecycle(
+    debug_lifecycle(debug_log, engineering.lifecycle(service.lifespan(runtime, config.shutdown_grace)), state=service))),
+    os.getenv("GATEWAY_DESKTOP_ROOT"), runtime.GATEWAY_JOB_DB_PATH, state=service))
+app = FastAPI(title="Private Gateway 17", version=VERSION, lifespan=service.ownership_lifespan(runtime, owned_services),
               docs_url="/gateway/docs", openapi_url="/gateway/openapi.json")
 app.add_middleware(LoadGuard, config=config, state=service)
 app.add_middleware(ActivityMiddleware, tracker=activity)
 app.add_middleware(Admission, config=config)
 app.add_middleware(DebugMiddleware, store=debug_log, instance_id=service.instance_id)
 install_private_inference(app, runtime)
-install_debug_routes(app, debug_log)
+install_debug_routes(app, debug_log, state=service)
 install_engineering_routes(app, engineering)
 install_conversation_routes(app, runtime.gateway_conversations, engineering, service, lambda: runtime.device_store)
 install_model_preparation_routes(app, model_preparation, runtime.gateway_conversations.gateway_id)
@@ -163,26 +170,26 @@ install_control_settings(app, runtime, service, engineering, config)
 
 @app.get("/gateway/admin/dashboard")
 async def dashboard_snapshot():
-    return await asyncio.to_thread(desktop_snapshot, runtime, service, activity)
+    return await state_to_thread(service, desktop_snapshot, runtime, service, activity)
 
 
 @app.get("/gateway/dashboard")
 @app.get("/v1/gateway/dashboard")
-async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int | None = None, inventory_cursor: str | None = None, inventory_preview: bool = False):
+async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int | None = None, inventory_cursor: str | None = None, inventory_preview: bool = False, inventory_contracts: bool = False):
     principal = request.state.principal
     if inventory_page_size is not None or inventory_cursor is not None:
         if 'tools' not in principal.scopes:
             raise HTTPException(403, 'Tool discovery requires the tools scope.')
         from v14.capability_inventory import capability_inventory, InventoryChanged
         try:
-            page = await asyncio.to_thread(capability_inventory, runtime, activity, principal.id,
-                                           page_size=inventory_page_size, cursor=inventory_cursor)
+            page = await state_to_thread(service, capability_inventory, runtime, activity, principal.id,
+                                           page_size=inventory_page_size, cursor=inventory_cursor, include_contracts=inventory_contracts)
         except InventoryChanged as error:
             raise HTTPException(409, str(error)) from error
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         return {'capabilityInventory': page}
-    return await asyncio.to_thread(client_snapshot, runtime, service, activity, principal, device_store, inventory_preview=inventory_preview)
+    return await state_to_thread(service, client_snapshot, runtime, service, activity, principal, device_store, inventory_preview=inventory_preview)
 
 
 @app.post("/v1/chat/completions")
@@ -205,6 +212,10 @@ async def chat(request: Request):
         if request_id and len(request_id) <= 256:
             error["request_id"] = request_id
         return JSONResponse({"error": error}, status_code=status)
+
+    async def recorded_rejection(error, status):
+        from v14.generation_outcomes import rejected_generation
+        return await rejected_generation(runtime, admission_context.get() if context_token is not None else None, error, status)
     try:
         payload = await request.json()
         if isinstance(payload, dict) and not payload.get('model') and getattr(runtime, 'gateway_default_model', ''):
@@ -264,11 +275,12 @@ async def chat(request: Request):
         response.headers['Access-Control-Expose-Headers'] = response.headers.get('Access-Control-Expose-Headers', '') + ', X-Gateway-ID, X-Gateway-Principal-ID, X-Gateway-Conversation-ID, X-Gateway-Command-ID, X-Gateway-Detach-Safe'
         return response
     except ExecutionBindingError as error:
-        return rejected(error.code, str(error), error.status)
-    except QueueFull:
-        return JSONResponse({'error': {'code': 'queue_full', 'retryable': True, 'dispatch_state': 'not_dispatched'}}, status_code=429)
+        response = rejected(error.code, str(error), error.status)
+        return await recorded_rejection(json.loads(response.body)['error'], error.status)
+    except QueueFull as error:
+        return await recorded_rejection(dict(error.payload(), dispatch_state='not_dispatched'), 429)
     except ConversationConflict as error:
-        return JSONResponse({'error': error.error_payload()}, status_code=409)
+        return await recorded_rejection(error.error_payload(), 409)
     except DurableCommitError:
         return JSONResponse({"error": {"code": "durable_commit_failed", "failureCode": "persistence_failed",
                                          "message": "The gateway could not durably commit this run.", "retryable": True}}, status_code=503)
@@ -292,7 +304,10 @@ async def chat(request: Request):
             stage = "model_execution"
         elif exc.code.startswith(("client_tool_", "terminal_job_")):
             stage = "tool_continuation"
-        return rejected(exc.code, str(exc), exc.status, details=exc.details)
+        response = rejected(exc.code, str(exc), exc.status, details=exc.details)
+        if exc.status in {400, 403, 409, 412, 422, 429}:
+            return await recorded_rejection(json.loads(response.body)['error'], exc.status)
+        return response
     except ValueError:
         # Unknown exception text may contain prompt content. Preserve location and
         # identifiers without exposing raw input or misclassifying it as verification.
@@ -402,7 +417,7 @@ def capabilities(model=""):
 async def v14_capabilities(request: Request, model: str = ""):
     if len(model) > 512 or model != model.strip() or any(ord(c) < 32 for c in model):
         return JSONResponse({'error': {'code': 'invalid_model_identifier'}}, status_code=400)
-    result = await asyncio.to_thread(capabilities, model)
+    result = await state_to_thread(service, capabilities, model)
     result["principal_id"] = request.state.principal.id
     return result
 
@@ -429,7 +444,7 @@ async def ready(model: str = "", required_tools: str = ""):
     required = required_tools.split(',') if required_tools else []
     if len(required) > 64 or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', name) for name in required):
         return JSONResponse({'error': {'code': 'invalid_required_tools'}}, status_code=400)
-    result = await asyncio.to_thread(readiness, runtime, service, model)
+    result = await state_to_thread(service, readiness, runtime, service, model)
     if required:
         result['taskReadiness'] = runtime.gateway_catalogue.task_readiness(required)
         if not result['taskReadiness']['ready']:
@@ -442,7 +457,7 @@ async def ready(model: str = "", required_tools: str = ""):
 @app.get('/models')
 @app.get('/v1/models')
 async def observed_models():
-    status, body = await asyncio.to_thread(model_response, runtime)
+    status, body = await state_to_thread(service, model_response, runtime)
     return JSONResponse(body, status_code=status, headers={'Cache-Control': 'no-store'})
 
 
@@ -484,7 +499,7 @@ def desktop_search(payload: dict):
 
 @app.get('/gateway/admin/status')
 async def admin_status():
-    return await asyncio.to_thread(diagnostics, runtime, service)
+    return await state_to_thread(service, diagnostics, runtime, service)
 
 
 @app.get("/gateway/connections")
@@ -496,7 +511,7 @@ def connections():
         {"serviceId": name, "connectionUid": "gateway:" + name, "owner": "gateway", "kind": "pc-managed-mcp",
          "enabled": value.get("enabled", True), "supportedActions": ["configure-locally"],
          "health": observed.get(name, {}).get('state', 'NOT_DISCOVERED'), **observed.get(name, {})}
-        for name, value in sorted(approved_mcp_config().items())]}
+        for name, value in sorted(runtime.load_mcp_config().items())]}
 
 
 @app.api_route("/mcp", methods=["GET", "POST", "DELETE"])
@@ -519,7 +534,7 @@ def disabled_service_worker():
 async def local_doctor(model: str = ''):
     if len(model) > 512:
         return JSONResponse({'error': {'code': 'invalid_model_identifier'}}, status_code=400)
-    return await asyncio.to_thread(doctor, model)
+    return await state_to_thread(service, doctor, model)
 
 
 async def browser_entry(request: Request):

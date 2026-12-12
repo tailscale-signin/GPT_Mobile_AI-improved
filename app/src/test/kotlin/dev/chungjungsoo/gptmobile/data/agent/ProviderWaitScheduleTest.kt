@@ -31,6 +31,29 @@ class ProviderWaitScheduleTest {
     private val profile = PlatformV2(uid = "limited", name = "Limited", apiUrl = provider.apiUrl, model = "model", token = "credential-b", compatibleType = ClientType.FREE)
     private val codec = Json { encodeDefaults = true }
 
+    @Test fun transportProjectionIgnoresPaidAndFreeProviderCooldownsAndKeepsItsExactOwner() {
+        val prior = row()
+        val saved = codec.decodeFromString<ProviderWaitCheckpoint>(prior.checkpoint)
+        val reference = dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint("a".repeat(64), "b".repeat(64), 60_000)
+        val decision = requireNotNull(saved.decision).copy(scope = reference.key, category = "DNS_RESOLUTION_FAILED", knownNotAccepted = false, checkpointContinuationAllowed = true, retrySource = "GITHUB_TOOL_TRANSPORT", gitHubTransportCheckpoint = reference)
+        val transport = prior.copy(scope = decision.scope, checkpoint = codec.encodeToString(saved.copy(mode = ProviderWaitMode.GITHUB_TRANSPORT, decision = decision)))
+        val projected = ProviderWaitSchedule.prepare(transport, listOf(profile)).project(
+            paidDeadline = { error("A GitHub read must not consult paid generation quota") },
+            freeDeadline = { error("A GitHub read must not consult Free generation quota") }
+        )
+        assertEquals(ProviderWaitKind.GITHUB_TRANSPORT, projected.kind)
+        assertEquals(transport.runId, projected.runId)
+        assertEquals(transport.fence, projected.fence)
+        assertEquals(transport.retryAt, projected.effectiveRetryAt)
+        assertNull(projected.scheduledRetryAt)
+        val unknown = ProviderWaitSchedule.prepare(transport.copy(checkpoint = "unavailable"), emptyList()).project(
+            paidDeadline = { error("An unproven tool wait must not become a provider wait") },
+            freeDeadline = { error("No provider request was saved") }
+        )
+        assertEquals(ProviderWaitKind.UNKNOWN, unknown.kind)
+        assertEquals(transport.retryAt, unknown.effectiveRetryAt)
+    }
+
     private fun row(retryAt: Long = 30_156, scope: String = "free-quota:saved", admitted: PlatformV2 = profile, captured: PlatformV2 = admitted): ProviderWait {
         val revision = ConfiguredDispatchAuthority.profileRevision(admitted)
         val authority = CapturedProviderAuthority(

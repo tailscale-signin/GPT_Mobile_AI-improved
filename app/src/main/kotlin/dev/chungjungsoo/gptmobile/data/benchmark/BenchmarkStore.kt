@@ -94,6 +94,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     val batches = mutableBatches.asStateFlow()
     private var mirrorJob: kotlinx.coroutines.Job? = null
     private var scoreJob: kotlinx.coroutines.Job? = null
+    private val bookkeeping = linkedMapOf<String, BenchmarkBookkeepingSummary>()
     private val mutex = Mutex()
     private var activeRevisions: Map<String, String>? = null
     private var enrollmentLoaded = false
@@ -255,12 +256,38 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     suspend fun save(run: BenchmarkRun) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            dao.insertRuns(listOf(BenchmarkRunRecord(run.id, run.startedAt, json.encodeToString(run))))
+            val retained = withBookkeeping(run)
+            val persistenceStarted = System.nanoTime()
+            val revoked = database.withTransaction {
+                val revoked = revokeRetainedSetupLocked(retained)
+                dao.insertRuns(listOf(BenchmarkRunRecord(retained.id, retained.startedAt, json.encodeToString(retained))))
+                revoked
+            }
+            observeBookkeeping(retained.id, "canonical_persistence", persistenceStarted)
             // Publish canonical state before any optional mirror or score work.
-            mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
-            if (run.finished) publishBestEffort(mutableHistory.value)
+            val publicationStarted = System.nanoTime()
+            mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, revoked + withBookkeeping(retained))
+            observeBookkeeping(retained.id, "state_publication", publicationStarted)
+            if (retained.finished) {
+                publishBestEffort(mutableHistory.value)
+                flushBookkeepingLocked(retained.id)
+            }
             scheduleMirror()
         }
+    }
+
+    /** Must share the transaction that records the invalidating canary or schema result. */
+    private suspend fun revokeRetainedSetupLocked(run: BenchmarkRun): List<BenchmarkRun> {
+        if (!run.invalidatesRetainedSetup()) return emptyList()
+        val bindings = setOfNotNull(run.readinessBinding, run.readiness?.reuse?.bindingDigest)
+        if (bindings.isEmpty()) return emptyList()
+        // Avoid decoding unrelated full run/sample ledgers at every failure checkpoint.
+        // The database prefilter is not authority: exact profile/binding checks follow.
+        val revoked = bindings.flatMap { dao.possibleSetupBindings(it, run.startedAt, run.id) }.distinctBy { it.id }.map { json.decodeFromString<BenchmarkRun>(it.payload) }
+            .filter { it.id != run.id && it.profileUid == run.profileUid && it.startedAt <= run.startedAt && it.readinessBinding in bindings }
+            .map { it.copy(readinessBinding = null) }
+        dao.insertRuns(revoked.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+        return revoked
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
@@ -273,6 +300,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 check(run?.samples?.any { it.engineeringCleanupPending() } != true) {
                     "Remote benchmark work must be reconciled before this saved result can be deleted."
                 }
+                if (run != null) revokeRetainedSetupLocked(if (run.finished) run else run.copy(stoppedReason = "An unfinished setup-reuse owner was deleted."))
                 dao.deleteRun(id)
             }
             mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
@@ -308,6 +336,15 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 } else {
                     batch
                 }
+                if (saved != null && (saved.targetedRetestOfRunId != null || accepted.targetedRetestOfRunId != null)) {
+                    require(
+                        saved.targetedRetestOfRunId == accepted.targetedRetestOfRunId &&
+                            saved.caseManifest == accepted.caseManifest &&
+                            saved.fixtureRotationSeed == accepted.fixtureRotationSeed &&
+                            saved.executionPolicy == accepted.executionPolicy
+                    ) { "The accepted targeted retest scope cannot change." }
+                }
+                require(run == null || run.targetedRetestOfRunId == accepted.targetedRetestOfRunId) { "The run must retain its targeted retest lineage." }
                 if (saved?.engineeringPlan != null) {
                     val before = saved.engineeringPlan
                     val after = requireNotNull(accepted.engineeringPlan) { "The accepted engineering plan cannot be removed." }
@@ -326,13 +363,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                     require(before.id == after.id && before.startedAtEpochMs == after.startedAtEpochMs && before.schemaVersion == after.schemaVersion && before.catalogVersion == after.catalogVersion && before.lineCoverageAvailable == after.lineCoverageAvailable && before.plan == after.plan && before.catalogHash == after.catalogHash && before.options == after.options && before.limits == after.limits && before.sourceInventoryDigest == after.sourceInventoryDigest && before.sourceCommit == after.sourceCommit && before.buildVersion == after.buildVersion && before.buildVariant == after.buildVariant && before.sourceFileCount == after.sourceFileCount && before.sourceLineCount == after.sourceLineCount && before.sourceAreas == after.sourceAreas) { "The accepted app audit manifest cannot change." }
                     require(after.executedProbes >= before.executedProbes && after.networkProbesDispatched >= before.networkProbesDispatched && after.results.take(before.results.size) == before.results) { "Committed app audit evidence and budgets cannot be replaced." }
                 }
-                val effectiveBatch = if (event.startsWith("AUDIT_") || event in setOf("CASE_STARTED", "CASE_FINISHED", "CASE_NOT_ADMITTED", "CASE_INTERRUPTED", "PREFLIGHT", "PREFLIGHT_CLEANUP", "PREFLIGHT_INTERRUPTED", "READINESS_CHECKPOINT", "READINESS_FINISHED")) accepted.copy(stopOrigin = saved?.stopOrigin ?: accepted.stopOrigin) else accepted
+                val effectiveBatch = if (event.startsWith("AUDIT_") || event.startsWith("PREPARATION_") || event in setOf("CASE_STARTED", "CASE_FINISHED", "CASE_NOT_ADMITTED", "CASE_INTERRUPTED", "CASE_DEPENDENCY_SKIPPED", "CASE_CAPABILITY_SKIPPED", "PREFLIGHT", "PREFLIGHT_CLEANUP", "PREFLIGHT_INTERRUPTED", "READINESS_CHECKPOINT", "READINESS_FINISHED")) accepted.copy(stopOrigin = saved?.stopOrigin ?: accepted.stopOrigin) else accepted
                 // A run records one logical result per case. Repeated physical attempts
                 // have their own retained attempt receipts; duplicate case rows must not
                 // inflate coverage, exports or overwrite one canonical attempt in storage.
                 var effectiveRun = run?.copy(
                     samples = run.samples.distinctBy { it.testId }.map { sample ->
-                        sample.copy(attemptId = sample.attemptId ?: "${run.id}:${sample.testId}:0")
+                        if (sample.dispositionOnly) sample else sample.copy(attemptId = sample.attemptId ?: "${run.id}:${sample.testId}:0")
                     }
                 )
                 val existing = dao.attempts(batch.id).map { json.decodeFromString<BenchmarkAttempt>(it.payload) }.associateBy { it.id }.toMutableMap()
@@ -347,9 +384,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 }
                 val finalizedRun = effectiveRun
                 effectiveRun?.samples?.forEachIndexed { index, sample ->
+                    if (sample.dispositionOnly) return@forEachIndexed
                     val id = checkNotNull(sample.attemptId)
                     val ownerRun = checkNotNull(finalizedRun)
-                    val started = existing[id] ?: BenchmarkAttempt(id, batch.id, ownerRun.queueOrdinal ?: 0, ownerRun.id, sample.testId, index, ownerRun.startedAt, 0)
+                    val started = existing[id] ?: BenchmarkAttempt(
+                        id, batch.id, ownerRun.queueOrdinal ?: 0, ownerRun.id, sample.testId, index, 0, 0,
+                        recordKind = if (sample.outcome == BenchmarkOutcome.SKIPPED && sample.requestDispatched == false) "SYNTHETIC_DISPOSITION" else "RESULT_WITHOUT_START_RECEIPT"
+                    )
                     val terminal = started.copy(
                         state = when (sample.outcome) {
                             BenchmarkOutcome.SKIPPED -> "SKIPPED"
@@ -385,17 +426,27 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     private suspend fun checkpointLocked(batch: BenchmarkBatch, run: BenchmarkRun?, attempts: List<BenchmarkAttempt>, event: String) {
+        val retained = run?.let(::withBookkeeping)
+        val persistenceStarted = System.nanoTime()
         val sequence = dao.nextSequence(batch.id)
-        dao.checkpoint(
-            BenchmarkBatchRecord(batch.id, batch.createdAt, batch.state.name, json.encodeToString(batch)),
-            batch.items.map { BenchmarkQueueRecord(batch.id, it.ordinal, it.runId, it.state.name, json.encodeToString(it)) },
-            run?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
-            attempts.map { BenchmarkAttemptRecord(it.id, it.batchId, it.ordinal, it.caseId, json.encodeToString(it)) },
-            BenchmarkEventRecord(batch.id, sequence, json.encodeToString(BenchmarkBatchEvent(batch.id, sequence, event, System.currentTimeMillis(), run?.id, attempts.lastOrNull()?.id)))
-        )
+        val revoked = database.withTransaction {
+            val revoked = retained?.let { revokeRetainedSetupLocked(it) }.orEmpty()
+            dao.checkpoint(
+                BenchmarkBatchRecord(batch.id, batch.createdAt, batch.state.name, json.encodeToString(batch)),
+                batch.items.map { BenchmarkQueueRecord(batch.id, it.ordinal, it.runId, it.state.name, json.encodeToString(it)) },
+                retained?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
+                attempts.map { BenchmarkAttemptRecord(it.id, it.batchId, it.ordinal, it.caseId, json.encodeToString(it)) },
+                BenchmarkEventRecord(batch.id, sequence, json.encodeToString(BenchmarkBatchEvent(batch.id, sequence, event, System.currentTimeMillis(), run?.id, attempts.lastOrNull()?.id)))
+            )
+            revoked
+        }
+        retained?.let { observeBookkeeping(it.id, "canonical_persistence", persistenceStarted) }
+        val publicationStarted = System.nanoTime()
         mutableBatches.value = (listOf(batch) + mutableBatches.value.filterNot { it.id == batch.id }).sortedByDescending { it.createdAt }
-        if (run != null) mutableHistory.value = (listOf(run) + mutableHistory.value.filterNot { it.id == run.id }).sortedByDescending { it.startedAt }
+        mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, revoked + listOfNotNull(retained?.let(::withBookkeeping)))
+        retained?.let { observeBookkeeping(it.id, "state_publication", publicationStarted) }
         if (run?.finished == true) {
+            flushBookkeepingLocked(run.id)
             scoreJob?.cancel()
             scoreJob = scope.launch {
                 delay(100)
@@ -452,6 +503,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         }
     }
 
+    internal suspend fun attemptsForBatch(id: String): List<BenchmarkAttempt> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            dao.attempts(id).map { json.decodeFromString<BenchmarkAttempt>(it.payload) }
+        }
+    }
+
     internal suspend fun recoverBatches() {
         load()
         batches.value.filter { it.state in setOf(BenchmarkBatchState.RUNNING, BenchmarkBatchState.QUEUED) || it.audit?.activeProbeId != null || it.items.any { item -> item.state == BenchmarkQueueState.RUNNING } }.forEach { old ->
@@ -461,7 +519,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
             }
             val savedAttempts = dao.attempts(old.id).map { json.decodeFromString<BenchmarkAttempt>(it.payload) }
             val active = old.items.firstOrNull { it.state == BenchmarkQueueState.RUNNING }
-            val savedRun = active?.let { item -> history.value.firstOrNull { it.id == item.runId } }
+            val savedRun = active?.let { item -> history.value.firstOrNull { it.id == item.runId } }?.let { it.withInterruptedPreparation(old.stopOrigin ?: it.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION) }
             if (old.engineeringPlan != null) {
                 val retained = savedRun?.let { benchmarkEngineeringInterruptedRun(it, savedAttempts) }
                 val reason = if (retained?.samples?.any { it.engineeringCleanupPending() } == true) ENGINEERING_RECONCILIATION_MESSAGE else "Execution was interrupted. Committed candidates are retained; only unattempted tasks may resume."
@@ -474,6 +532,31 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 checkpoint(recovered, retained, savedAttempts.filter { it.state == "STARTED" }.map { it.copy(state = "INTERRUPTED", dispatchUncertain = true) }, "ENGINEERING_RECOVERED")
                 return@forEach
             }
+            if (active != null && savedRun != null && benchmarkCanResumeCommittedCases(old, active, savedRun, savedAttempts, dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT)) {
+                val now = System.currentTimeMillis()
+                val retained = savedRun.copy(
+                    finished = true,
+                    state = "INTERRUPTED",
+                    cancellationOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                    endedAt = now,
+                    stoppedReason = "Committed case checkpoint retained. Resume remaining cases explicitly."
+                )
+                val paused = old.copy(
+                    state = BenchmarkBatchState.INTERRUPTED,
+                    activeOrdinal = null,
+                    stopOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                    endedAt = now,
+                    items = old.items.map {
+                        if (it.ordinal == active.ordinal) {
+                            it.copy(state = BenchmarkQueueState.QUEUED, endedAt = null, activeCaseId = null, resumeCommittedCases = true)
+                        } else {
+                            it
+                        }
+                    }
+                )
+                checkpoint(paused, retained, event = "FIXTURE_CHECKPOINT_RECOVERED")
+                return@forEach
+            }
             // A crash after the final case transaction must not turn a fully recorded profile into a replay.
             val allCasesCommitted = savedRun != null &&
                 savedRun.plannedTrials > 0 &&
@@ -482,6 +565,8 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 savedAttempts.none { it.runId == savedRun.id && it.state == "STARTED" } &&
                 savedRun.samples.none { it.outcome == BenchmarkOutcome.CANCELED }
             val terminal = when {
+                savedRun?.preparation?.failure?.code in setOf("USER_STOP", "SERVICE_INTERRUPTION", "PROCESS_INTERRUPTION") -> BenchmarkQueueState.INTERRUPTED
+                savedRun?.preparation?.failure != null -> if (old.stopOrigin == BenchmarkStopOrigin.USER_SKIP) BenchmarkQueueState.SKIPPED else BenchmarkQueueState.BLOCKED
                 !allCasesCommitted -> BenchmarkQueueState.INTERRUPTED
                 old.stopOrigin == BenchmarkStopOrigin.USER_SKIP -> BenchmarkQueueState.SKIPPED
                 savedRun!!.samples.any { it.recoveryAction(old.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1") !in setOf(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, BenchmarkRecoveryAction.SKIP_DEPENDENTS) } -> BenchmarkQueueState.FAILED
@@ -489,7 +574,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
             }
             val now = System.currentTimeMillis()
             val retainedFailure = savedRun?.samples?.firstOrNull { it.outcome in setOf(BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL) || it.executionFailure() || it.runtimeCleanup?.safeForSuccessor == false }
-            val recoveredRun = savedRun?.takeIf { allCasesCommitted }?.copy(finished = true, state = if (terminal == BenchmarkQueueState.COMPLETED && retainedFailure != null) "COMPLETED_WITH_FAILURES" else terminal.name, canceled = false, cancellationOrigin = if (terminal == BenchmarkQueueState.SKIPPED) BenchmarkStopOrigin.USER_SKIP else null, endedAt = now, stoppedReason = if (terminal == BenchmarkQueueState.COMPLETED) null else savedRun.samples.firstOrNull { it.executionFailure() }?.error)
+            val recoveredRun = savedRun?.copy(finished = true, state = if (terminal == BenchmarkQueueState.COMPLETED && retainedFailure != null) "COMPLETED_WITH_FAILURES" else terminal.name, canceled = savedRun.canceled || old.stopOrigin == BenchmarkStopOrigin.USER_STOP, cancellationOrigin = old.stopOrigin ?: savedRun.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION.takeUnless { allCasesCommitted }, endedAt = now, stoppedReason = if (terminal == BenchmarkQueueState.COMPLETED) null else savedRun.preparation?.failure?.message ?: savedRun.samples.lastOrNull { it.executionFailure() }?.error ?: "Benchmark interrupted when Android stopped the app.")
             val recovered = old.copy(
                 state = if (old.state == BenchmarkBatchState.STORAGE_PAUSED) {
                     old.state
@@ -501,7 +586,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 activeOrdinal = null,
                 endedAt = now,
                 stopOrigin = old.stopOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION,
-                items = old.items.map { if (it.state == BenchmarkQueueState.RUNNING) it.copy(state = terminal, endedAt = now, activeCaseId = null, completedCases = savedRun?.samples?.size ?: it.completedCases, failure = if (allCasesCommitted) retainedFailure?.let { sample -> sample.failure ?: BenchmarkFailure(sample.failureCategory ?: "MODEL_QUALITY", sample.runtimeStage ?: "validation", sample.error ?: "A case did not meet its fixture requirements.", scope = "request", failureScope = BenchmarkFailureScope.REQUEST) } else BenchmarkFailure("PROCESS_INTERRUPTION", "unknown", "Android interrupted this profile; an in-flight request may have reached its provider.")) else it }
+                items = old.items.map { if (it.state == BenchmarkQueueState.RUNNING) it.copy(state = terminal, endedAt = now, activeCaseId = null, completedCases = savedRun?.let { benchmarkCoverage(it).executed } ?: it.completedCases, failure = savedRun?.preparation?.failure ?: if (allCasesCommitted) retainedFailure?.let { sample -> sample.failure ?: BenchmarkFailure(sample.failureCategory ?: "MODEL_QUALITY", sample.runtimeStage ?: "validation", sample.error ?: "A case did not meet its fixture requirements.", scope = "request", failureScope = BenchmarkFailureScope.REQUEST) } else BenchmarkFailure("PROCESS_INTERRUPTION", "unknown", "Android interrupted this profile; an in-flight request may have reached its provider.")) else it }
             )
             val interrupted = savedAttempts.filter { it.state == "STARTED" }.map { it.copy(state = "INTERRUPTED", dispatchUncertain = true) }
             checkpoint(recovered.copy(state = recovered.completionState()), recoveredRun, interrupted, "RECOVERED")
@@ -511,21 +596,25 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     internal suspend fun markInterruptedRuns() = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            val recovered = mutableHistory.value.map { run ->
-                if (run.finished || run.engineeringPlan != null) {
+            val recovered = mutableHistory.value.mapNotNull { run ->
+                val origin = mutableBatches.value.firstOrNull { it.id == run.batchId }?.stopOrigin ?: run.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION
+                val next = if (run.engineeringPlan != null) {
                     run
+                } else if (run.finished) {
+                    run.withInterruptedPreparation(origin)
                 } else {
                     run.copy(
                         finished = true,
-                        canceled = false,
+                        canceled = origin == BenchmarkStopOrigin.USER_STOP,
                         state = "INTERRUPTED",
-                        cancellationOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                        cancellationOrigin = origin,
                         endedAt = System.currentTimeMillis(),
                         stoppedReason = run.stoppedReason ?: "Benchmark interrupted when Android stopped the app."
-                    )
+                    ).withInterruptedPreparation(origin)
                 }
+                next.takeUnless { it == run }
             }
-            if (recovered != mutableHistory.value) persist(recovered)
+            if (recovered.isNotEmpty()) persist(recovered)
             val interrupted = mutableRuntimeTrials.value.filterNot { it.finished }.map { it.copy(finished = true, completed = false, failure = "Benchmark interrupted before its completion record was saved") }
             if (interrupted.isNotEmpty()) {
                 dao.insertRuntimeTrials(interrupted.map { RuntimeTrialRecord(it.id, it.timestamp, json.encodeToString(it)) })
@@ -546,12 +635,70 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
 
     private suspend fun publish(runs: List<BenchmarkRun>, prepared: BenchmarkScoreSnapshot? = null) {
         val previous = dao.current()?.generation ?: 0L
+        val aggregationStarted = System.nanoTime()
         val next = prepared?.copy(generation = previous + 1) ?: withContext(Dispatchers.Default) {
             DynamicScoreEngine.snapshot(runs, previous + 1, System.currentTimeMillis(), activeRevisions)
         }
+        val latest = runs.maxByOrNull { it.startedAt }
+        if (prepared == null) latest?.let { observeBookkeeping(it.id, "score_aggregation", aggregationStarted) }
         if (next.rows == mutableSnapshot.value?.rows && next.policy == mutableSnapshot.value?.policy && next.enrollment == mutableSnapshot.value?.enrollment) return
-        dao.publish(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) }, BenchmarkSnapshotRecord(next.generation, next.createdAt, json.encodeToString(next)))
+        // Canonical run mutations have already committed; score publication never rewrites history.
+        val persistenceStarted = System.nanoTime()
+        dao.publish(emptyList(), BenchmarkSnapshotRecord(next.generation, next.createdAt, json.encodeToString(next)))
+        latest?.let { observeBookkeeping(it.id, "canonical_persistence", persistenceStarted) }
+        val publicationStarted = System.nanoTime()
         mutableSnapshot.value = next
+        latest?.let {
+            observeBookkeeping(it.id, "state_publication", publicationStarted)
+            if (it.finished) flushBookkeepingLocked(it.id)
+        }
+    }
+
+    private fun withBookkeeping(run: BenchmarkRun): BenchmarkRun {
+        if (run.suiteVersion >= 16) bookkeeping.putIfAbsent(run.id, run.bookkeeping ?: mutableHistory.value.firstOrNull { it.id == run.id }?.bookkeeping ?: BenchmarkBookkeepingSummary())
+        return run.copy(bookkeeping = bookkeeping[run.id] ?: mutableHistory.value.firstOrNull { it.id == run.id }?.bookkeeping ?: run.bookkeeping)
+    }
+
+    private fun observeBookkeeping(runId: String, phase: String, startedNanos: Long) {
+        if (runId !in bookkeeping && mutableHistory.value.firstOrNull { it.id == runId }?.suiteVersion?.let { it >= 16 } != true) return
+        val current = bookkeeping.remove(runId) ?: mutableHistory.value.firstOrNull { it.id == runId }?.bookkeeping ?: BenchmarkBookkeepingSummary()
+        bookkeeping[runId] = current.observe(phase, (System.nanoTime() - startedNanos).coerceAtLeast(0) / 1_000_000.0)
+        while (bookkeeping.size > 32) bookkeeping.remove(bookkeeping.keys.first())
+    }
+
+    private suspend fun flushBookkeepingLocked(runId: String) {
+        val run = mutableHistory.value.firstOrNull { it.id == runId } ?: return
+        val measured = withBookkeeping(run)
+        if (measured.bookkeeping == run.bookkeeping) return
+        try {
+            dao.insertRuns(listOf(BenchmarkRunRecord(measured.id, measured.startedAt, json.encodeToString(measured))))
+            // Receipt persistence is not recursively measured; UI timing never emits another state.
+            mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, listOf(measured))
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            loadWarning = "Results are saved. Some bookkeeping timing observations could not be retained."
+        }
+    }
+
+    internal suspend fun recordResultPresentation(runId: String?, elapsedMs: Double) = withContext(Dispatchers.IO) {
+        if (runId == null) return@withContext
+        mutex.withLock {
+            val run = mutableHistory.value.firstOrNull { it.id == runId } ?: return@withLock
+            if (run.suiteVersion < 16) return@withLock
+            val current = bookkeeping.remove(runId) ?: run.bookkeeping ?: BenchmarkBookkeepingSummary()
+            bookkeeping[runId] = current.observe("result_presentation", elapsedMs)
+            while (bookkeeping.size > 32) bookkeeping.remove(bookkeeping.keys.first())
+            if (run.finished) {
+                // No StateFlow emission here: recording the UI's own work must not trigger it again.
+                val measured = run.copy(bookkeeping = bookkeeping[runId])
+                try {
+                    dao.insertRuns(listOf(BenchmarkRunRecord(measured.id, measured.startedAt, json.encodeToString(measured))))
+                } catch (failure: Exception) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    loadWarning = "Results are saved. Presentation timing could not be retained."
+                }
+            }
+        }
     }
 
     fun close() {
@@ -693,6 +840,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                                         BenchmarkBatch.serializer(),
                                         benchmarkExportJson.decodeFromJsonElement(BenchmarkBatch.serializer(), original)
                                     )
+                                BenchmarkExportTable.ATTEMPTS -> normalizeBenchmarkExportAttempt(original)
                                 else -> null
                             }
                         add(if (normalized == null) original else preserveBenchmarkExportUnknown(original, normalized))
@@ -827,18 +975,21 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 loadWarning = retainedBeforeLoad.notice
                 return@withLock BenchmarkBackupImportOutcome.RETAINED_PENDING_OWNERSHIP
             }
-            val restoredRuns = bundle.runs.distinctBy { it.id }.map { run ->
-                if (run.finished) run else run.copy(finished = true, canceled = false, state = "INTERRUPTED", cancellationOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION, stoppedReason = run.stoppedReason ?: "Benchmark was in progress at export; restored without replaying requests.")
+            val restoredRuns = bundle.runs.distinctBy { it.id }.map { imported ->
+                // Imported measurements remain historical; they cannot grant setup-cache reuse.
+                val run = imported.copy(readinessBinding = null)
+                val origin = bundle.batches.firstOrNull { it.id == run.batchId }?.stopOrigin ?: run.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION
+                if (run.finished) run.withInterruptedPreparation(origin) else run.copy(finished = true, canceled = origin == BenchmarkStopOrigin.USER_STOP, state = "INTERRUPTED", cancellationOrigin = origin, stoppedReason = run.stoppedReason ?: "Benchmark was in progress at export; restored without replaying requests.").withInterruptedPreparation(origin)
             }.sortedByDescending { it.startedAt }
             val trials = bundle.runtimeTrials.map { it.copy(historical = true, finished = true, completed = it.finished && it.completed, failure = if (it.finished) it.failure else "Benchmark interrupted at backup time") }
             val qualifications = bundle.runtimeQualifications.map { it.copy(status = QualificationStatus.HISTORICAL, actualBackendConfirmed = false, reason = "Restored evidence requires local verification") }
             val restoredBatches = bundle.batches.map { batch ->
                 if (batch.state in setOf(BenchmarkBatchState.RUNNING, BenchmarkBatchState.QUEUED) || batch.items.any { it.state == BenchmarkQueueState.RUNNING }) {
                     batch.copy(
-                        state = BenchmarkBatchState.INTERRUPTED,
+                        state = if (batch.stopOrigin == BenchmarkStopOrigin.USER_STOP) BenchmarkBatchState.STOPPED else BenchmarkBatchState.INTERRUPTED,
                         activeOrdinal = null,
                         endedAt = System.currentTimeMillis(),
-                        stopOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                        stopOrigin = batch.stopOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION,
                         items = batch.items.map { if (it.state == BenchmarkQueueState.RUNNING) it.copy(state = BenchmarkQueueState.INTERRUPTED, endedAt = System.currentTimeMillis()) else it }
                     )
                 } else {
@@ -917,13 +1068,20 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     private fun decodeBackup(payload: String): BenchmarkBackupPayload = try {
-        val decoded = json.parseToJsonElement(payload)
+        val parsed = json.parseToJsonElement(payload)
+        val decoded = try {
+            if (parsed is JsonObject) benchmarkDeduplicateBackupRecords(restoreBenchmarkNormalizedExport(parsed)) else parsed
+        } catch (_: IllegalArgumentException) {
+            // Reference/identity validation is part of decoding. Give malformed
+            // normalized exports the same sanitized boundary as serializer errors.
+            throw SerializationException("Invalid benchmark backup structure.")
+        }
         val bundle = if (decoded is JsonObject) {
             // Shareable exports represent a redacted endpoint as null. The frozen
             // profile has a non-null URL and its default represents an absent URL.
             val batches = decoded["batches"]
             val normalized = if (batches is JsonArray) {
-                val diagnosticExport = decoded["format"] == JsonPrimitive("gptmobile.benchmarks.v2")
+                val diagnosticExport = decoded["format"] in setOf(JsonPrimitive("gptmobile.benchmarks.v2"), JsonPrimitive("gptmobile.benchmarks.v3"))
                 JsonObject(decoded + ("batches" to JsonArray(batches.map { restoreRedactedBatch(it, diagnosticExport) })))
             } else {
                 decoded
@@ -1036,8 +1194,15 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         }
     }
 
-    private suspend fun persist(runs: List<BenchmarkRun>) {
-        dao.insertRuns(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+    private suspend fun persist(recovered: List<BenchmarkRun>) {
+        database.withTransaction {
+            dao.insertRuns(recovered.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+            // Recovery may precede the first readiness receipt. Revoke after writing
+            // every recovered record so an older in-memory copy cannot restore proof.
+            // Unchanged history is already canonical; replaying its invalidators would
+            // repeatedly decode revoked audit ledgers that retain the binding digest.
+            recovered.forEach { revokeRetainedSetupLocked(it) }
+        }
         mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
         publishBestEffort(mutableHistory.value)
         scheduleMirror()
@@ -1047,9 +1212,12 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         // Do not overwrite the damaged source when its independent recovery copy failed.
         if (mirrorRecoveryBlocked) return
         mirrorJob?.cancel()
+        if (!benchmarkMirrorMayRun(mutableBatches.value)) return
         mirrorJob = scope.launch {
             delay(750)
             mutex.withLock {
+                if (!benchmarkMirrorMayRun(mutableBatches.value)) return@withLock
+                val mirrorStarted = System.nanoTime()
                 writingMirror = true
                 try {
                     if (!preferences.edit().putString("history", json.encodeToString(mutableHistory.value)).putLong("snapshot_generation", mutableSnapshot.value?.generation ?: 0).commit()) {
@@ -1060,6 +1228,10 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                     loadWarning = "Results are saved. The optional backup mirror could not be updated."
                 } finally {
                     writingMirror = false
+                    mutableHistory.value.maxByOrNull { it.startedAt }?.let {
+                        observeBookkeeping(it.id, "backup_mirror", mirrorStarted)
+                        flushBookkeepingLocked(it.id)
+                    }
                 }
             }
         }

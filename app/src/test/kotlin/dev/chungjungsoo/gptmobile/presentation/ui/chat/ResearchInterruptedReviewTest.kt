@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -49,6 +50,11 @@ class ResearchInterruptedReviewTest {
         }
         compose.onNodeWithText("Retry research").assertIsNotEnabled().performClick()
         assertEquals(0, retries)
+        compose.onNodeWithTag("task_progress_outcome").assertIsDisplayed()
+        compose.onNodeWithTag("research_activity_receipts").assertDoesNotExist()
+        compose.onNodeWithTag("research_activity_history").performClick()
+        compose.onNodeWithTag("research_activity_receipts").assertIsDisplayed()
+        compose.onNodeWithText("Retry research").assertIsNotEnabled()
         compose.onNodeWithText("Review interrupted requests").assertIsDisplayed().performClick()
         assertEquals(1, reviews)
         assertEquals(0, retries)

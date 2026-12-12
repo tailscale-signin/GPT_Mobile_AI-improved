@@ -32,7 +32,9 @@ data class BenchmarkCase(
     val engineeringLane: BenchmarkEngineeringLane? = null,
     val engineeringTaskId: String? = null,
     val engineeringFamilyId: String? = null,
-    val engineeringBudget: BenchmarkEngineeringBudget? = null
+    val engineeringBudget: BenchmarkEngineeringBudget? = null,
+    /** Missing persisted values preserve the historical fixture contract. */
+    val fixtureExecutionPolicy: String = "fixture-execution-v2"
 ) {
     val requestCategory: String get() = if (engineeringBudget != null) {
         "engineering_tools_output_${engineeringBudget.outputTokensPerGeneration}"
@@ -83,7 +85,8 @@ class BenchmarkRunner(
     private val timeoutMs: Long = STANDARD_BENCHMARK_DEADLINE_MS,
     private val allowReconnect: Boolean = false,
     private val onInterrupted: (BenchmarkSample) -> Unit = {},
-    private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = { null }
+    private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = { null },
+    private val allowAssistedFinalRepair: Boolean = false
 ) {
     suspend fun run(test: BenchmarkCase, supportsTools: Boolean): BenchmarkSample {
         val first = runOnce(test, supportsTools, timeoutMs)
@@ -95,9 +98,16 @@ class BenchmarkRunner(
         if (first.outcome != BenchmarkOutcome.ERROR || !transient || first.outputCharacters > 0 || first.outputTokens > 0 || first.toolCalls > 0 || first.runtimeExecutions.any { it.knownDispatched } || first.phaseIntervals.any { it.nativeStage == "NATIVE_ENTRY" } || remaining <= 0) return first
         // One new session, within the original deadline, only before any text/tool activity.
         val retry = runOnce(test, supportsTools, remaining)
+        val retryOffset = if (first.measurementStartedMonotonicMs != null && retry.measurementStartedMonotonicMs != null) {
+            (retry.measurementStartedMonotonicMs - first.measurementStartedMonotonicMs).takeIf { it >= 0 }
+        } else {
+            null
+        }
         return retry.copy(
             durationMs = first.durationMs + retry.durationMs,
             firstTextMs = retry.firstTextMs?.plus(first.durationMs),
+            firstPublicProgressMs = retry.firstPublicProgressMs?.plus(first.durationMs),
+            firstFinalAnswerMs = retry.firstFinalAnswerMs?.plus(first.durationMs),
             lastTextMs = retry.lastTextMs?.plus(first.durationMs),
             inputTokens = first.inputTokens + retry.inputTokens,
             outputTokens = first.outputTokens + retry.outputTokens,
@@ -107,14 +117,22 @@ class BenchmarkRunner(
             runtimeExecutions = first.runtimeExecutions + retry.runtimeExecutions,
             localSegments = first.localSegments + retry.localSegments,
             rounds = first.rounds + retry.rounds,
+            measurementStartedMonotonicMs = first.measurementStartedMonotonicMs,
+            phaseIntervals = if (retryOffset == null) emptyList() else first.phaseIntervals + retry.phaseIntervals.map { it.copy(startedElapsedMs = it.startedElapsedMs + retryOffset) },
+            phaseElapsedMs = (first.phaseElapsedMs.keys + retry.phaseElapsedMs.keys).associateWith { first.phaseElapsedMs.getOrDefault(it, 0) + retry.phaseElapsedMs.getOrDefault(it, 0) },
+            phaseIntervalsTruncated = retryOffset == null || first.phaseIntervalsTruncated || retry.phaseIntervalsTruncated,
             generationDurationMs = benchmarkNativeGenerationDuration(first.runtimeExecutions + retry.runtimeExecutions)
         )
     }
 
     private suspend fun runOnce(test: BenchmarkCase, supportsTools: Boolean, limitMs: Long): BenchmarkSample {
-        if (test.category == "json" || test.id.startsWith("intelligence-batch-")) {
-            val expected = test.expected ?: "{\"status\":\"ready\",\"count\":3,\"items\":[\"red\",\"green\",\"blue\"]}"
-            if (runCatching { Json.parseToJsonElement(expected) }.isFailure) return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, error = "FIXTURE_INVALID: Expected JSON cannot be parsed; no model request was sent.", failureCategory = "FIXTURE_INVALID", requestDispatched = false, workload = test.workload)
+        benchmarkFixtureSchemaIssue(test)?.let { issue ->
+            return BenchmarkSample(
+                test.id, test.label, test.category, BenchmarkOutcome.ERROR,
+                error = issue, failureCategory = "FIXTURE_INVALID", runtimeStage = "fixture_validation",
+                requestDispatched = false, requestAdmitted = false, workload = test.workload,
+                failure = BenchmarkFailure("FIXTURE_INVALID", "fixture_validation", issue, owner = "benchmark", scope = "request", failureScope = BenchmarkFailureScope.REQUEST, recoveryAction = BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES)
+            )
         }
         if (test.imageCode != null && test.attachments.none { it.mimeType.startsWith("image/") }) {
             return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, error = "Required diagnostic image was not prepared; no provider request sent.", failureCategory = "FIXTURE_INPUT", requestDispatched = false, workload = test.workload)
@@ -133,7 +151,8 @@ class BenchmarkRunner(
                 workload = test.workload
             )
         }
-        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test).run(limitMs)
+        val assisted = kotlinx.coroutines.currentCoroutineContext()[BenchmarkRequestContext]?.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted, allowAssistedFinalRepair).run(limitMs)
     }
 }
 
@@ -151,6 +170,40 @@ internal fun benchmarkInfrastructureFailure(sample: BenchmarkSample): Boolean {
     ).any { detail.contains(it, ignoreCase = true) }
 }
 
+/** Frozen order is authoritative; missing, duplicate or forward prerequisites are invalid. */
+internal fun benchmarkManifestIssue(suite: List<BenchmarkCase>): String? {
+    val ids = suite.map { it.id }
+    if (ids.any { it.isBlank() } || ids.distinct().size != ids.size) return "FIXTURE_INVALID: Blank or duplicate case identity."
+    val seen = mutableSetOf<String>()
+    val all = ids.toSet()
+    for (test in suite) {
+        benchmarkFixtureSchemaIssue(test)?.let { return it }
+        if (test.engineeringBudget?.valid() == false) return "FIXTURE_INVALID: Invalid engineering budget."
+        if (test.dependsOn.any { it !in all }) return "FIXTURE_INVALID: A required predecessor is missing."
+        if (test.dependsOn.any { it !in seen }) return "FIXTURE_INVALID: Case order contains a forward or cyclic dependency."
+        seen.add(test.id)
+    }
+    return null
+}
+
+/** A missing or incomplete predecessor produces a manifest disposition, never a fabricated request. */
+internal fun benchmarkUnmetDependency(test: BenchmarkCase, samples: Collection<BenchmarkSample>): BenchmarkSample? {
+    val predecessor = test.dependsOn.firstOrNull { dependencyId ->
+        samples.none { it.testId == dependencyId && it.completed && it.terminalReceived != false && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") }
+    } ?: return null
+    val previous = samples.firstOrNull { it.testId == predecessor }
+    val cause = BenchmarkFailure(
+        "SKIPPED_DEPENDENCY",
+        "not_started",
+        "Required predecessor $predecessor did not complete.",
+        owner = "benchmark",
+        scope = "dependency",
+        failureScope = BenchmarkFailureScope.DEPENDENCY,
+        eventId = previous?.failure?.eventId ?: previous?.causedByEventId
+    )
+    return benchmarkUnattemptedDisposition(test, cause)
+}
+
 /** Preserve completed samples, but do not send the rest of a suite to a blocked provider. */
 suspend fun runBenchmarkSuite(
     suite: List<BenchmarkCase>,
@@ -158,10 +211,10 @@ suspend fun runBenchmarkSuite(
     onSample: suspend (BenchmarkSample) -> Unit,
     stopOnError: Boolean = true
 ): String? {
+    benchmarkManifestIssue(suite)?.let { return it }
     val saved = mutableMapOf<String, BenchmarkSample>()
     for ((index, test) in suite.withIndex()) {
-        val dependency = test.dependsOn.mapNotNull(saved::get).firstOrNull { !it.completed }
-        val sample = if (dependency == null) runCase(index, test) else BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.SKIPPED, error = "Required predecessor ${dependency.testId} did not complete.", failureCategory = "SKIPPED_DEPENDENCY", requestDispatched = false, warmup = test.warmup, workload = test.workload)
+        val sample = benchmarkUnmetDependency(test, saved.values) ?: runCase(index, test)
         saved[test.id] = sample
         onSample(sample)
         val action = sample.recoveryAction()
@@ -172,8 +225,9 @@ suspend fun runBenchmarkSuite(
             else -> null
         }
         if (reason != null) {
+            val cause = sample.failure ?: BenchmarkFailure(sample.failureCategory ?: "EXECUTION_FAILED", "request", reason, failureScope = BenchmarkFailureScope.PROFILE)
             for (remaining in suite.drop(index + 1)) {
-                onSample(BenchmarkSample(remaining.id, remaining.label, remaining.category, BenchmarkOutcome.SKIPPED, error = reason, failureCategory = "SKIPPED_DEPENDENCY", tokenBasis = ReferenceTextTokenizer.VERSION, warmup = remaining.warmup, workload = remaining.workload, requestDispatched = false))
+                onSample(benchmarkUnattemptedDisposition(remaining, cause))
             }
             return reason
         }
@@ -192,8 +246,10 @@ internal fun invalidBenchmarkEnvelope(answer: String): Boolean {
 
 internal fun validBenchmarkSpeedAnswer(test: BenchmarkCase, answer: String): Boolean {
     if (invalidBenchmarkEnvelope(answer) || answer.length < 100) return false
+    if (test.validatorVersion in setOf(BENCHMARK_RAIN_VALIDATOR, BENCHMARK_RAIN_ASSERTION_VALIDATOR) && !benchmarkSpeedHeadingValid(test, answer)) return false
+    if (benchmarkRainContradictions(test, answer).isNotEmpty()) return false
     val words = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
-    if ("180 to 220" in test.prompt && (words !in 180..220 || listOf("evaporation", "condensation", "cloud", "precipitation").any { !answer.contains(it, true) })) return false
+    if ("180 to 220" in test.prompt && (words !in 180..220 || benchmarkRainGradeConcepts(test, answer).containsValue(false))) return false
     if ("about 120 words" in test.prompt && words !in 90..150) return false
     return true
 }

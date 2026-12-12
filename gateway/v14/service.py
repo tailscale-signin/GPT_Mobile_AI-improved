@@ -1,5 +1,6 @@
 """Bounded admission and worker accounting, independent of model/tool policy."""
 import asyncio
+import contextvars
 import json
 import os
 import sqlite3
@@ -10,7 +11,12 @@ from contextlib import asynccontextmanager
 
 from fastapi.responses import JSONResponse
 from v14.deadlines import DeadlineExceeded, request_deadline
-from v14.state_lock import StateDirectoryLock
+from v14.state_lock import PhysicalStateCall, StateDirectoryLock, current_state_owner, state_to_thread
+from v14.execution_lanes import ExecutionLane, controls
+
+
+_ownership_scope = contextvars.ContextVar('gateway_state_ownership_scope', default=None)
+_retained_state_locks = set()
 
 
 class ServiceState:
@@ -22,13 +28,113 @@ class ServiceState:
         self.capacity = threading.Condition(self.lock)
         self.pending = {}
         self.recovery_tasks = set()
+        self.recovering_jobs = set()
+        self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
+        self.recovery_controls = ExecutionLane(1, 'gateway-recovery-control')
         self.draining = False
         self.workers = {}
         self.active_requests = 0
         self.maintenance_generation = 0
         self.rejected = 0
         self.runtime = None
+        self.physical_calls = set()
+        self.state_closing = False
         self.authorized = lambda principal: True
+
+    def _track_state_call(self, call):
+        with self.lock:
+            if self.state_closing and self.draining:
+                raise RuntimeError('Gateway state ownership is retiring; no new writer may start')
+            self.physical_calls.add(call)
+
+    def _untrack_state_call(self, call):
+        with self.lock:
+            self.physical_calls.discard(call)
+
+    def _physical_writers_active(self, runtime):
+        # This check never reads SQLite or waits for a writer's application
+        # lock. Contention is an active writer, not evidence of quiescence.
+        if not self.lock.acquire(blocking=False):
+            return True
+        try:
+            if self.workers or self.pending or self.physical_calls or self.active_requests:
+                return True
+        finally:
+            self.lock.release()
+        if not controls.idle() or not self.recovery_lane.idle() or not self.recovery_controls.idle():
+            return True
+        engineering = getattr(runtime, 'gateway_engineering', None)
+        preparation = getattr(runtime, 'gateway_model_preparation', None)
+        components = [engineering, getattr(engineering, 'copilot', None),
+                      getattr(runtime, 'gateway_debug', None), getattr(runtime, 'gateway_benchmarks', None)]
+        components.extend(getattr(getattr(engineering, name, None), '_index_jobs', None) for name in ('graph', 'public_graph'))
+        threads = [getattr(component, 'thread', None) for component in components]
+        threads.append(getattr(preparation, 'observation_thread', None))
+        repository = getattr(engineering, 'repository_lifecycle', None)
+        threads.append(getattr(repository, 'heartbeat', None))
+        if any(isinstance(thread, threading.Thread) and thread.is_alive() for thread in threads):
+            return True
+        for component, attribute in ((repository, 'active'), (preparation, 'running')):
+            guard = getattr(component, 'lock', None)
+            if guard is not None:
+                if not guard.acquire(blocking=False):
+                    return True
+                try:
+                    if getattr(component, attribute, None):
+                        return True
+                finally:
+                    guard.release()
+        return False
+
+    def _retire_state_lock(self, runtime, state_lock):
+        if state_lock is None:
+            return
+        # A process-owned reference survives a cancelled/closed asyncio loop.
+        # Shutdown stays bounded; only this physical reaper releases ownership.
+        _retained_state_locks.add(state_lock)
+        def release_when_finished():
+            while True:
+                try:
+                    active = self._physical_writers_active(runtime)
+                except BaseException:
+                    return  # Unknown completion retains the lock until exit.
+                if not active:
+                    state_lock.release()
+                    _retained_state_locks.discard(state_lock)
+                    return
+                time.sleep(.02)
+        if not self._physical_writers_active(runtime):
+            state_lock.release()
+            _retained_state_locks.discard(state_lock)
+        else:
+            threading.Thread(target=release_when_finished, name='gateway-state-retirement', daemon=True).start()
+
+    def ownership_lifespan(self, runtime, existing):
+        """Own state before nested services start and through their finalizers."""
+        @asynccontextmanager
+        async def owned(app):
+            state_lock = None
+            database_path = getattr(runtime, 'GATEWAY_JOB_DB_PATH', None)
+            if database_path:
+                state_lock = StateDirectoryLock(database_path)
+                # File acquisition is nonblocking; do not orphan a successful
+                # background acquisition when its asyncio observer is cancelled.
+                state_lock.acquire()
+            with self.lock:
+                self.state_closing = False
+            marker = _ownership_scope.set(self)
+            work_marker = current_state_owner.set(self)
+            try:
+                async with existing(app):
+                    yield
+            finally:
+                self.begin_drain()
+                with self.lock:
+                    self.state_closing = True
+                _ownership_scope.reset(marker)
+                current_state_owner.reset(work_marker)
+                self._retire_state_lock(runtime, state_lock)
+        return owned
 
     def snapshot(self):
         with self.lock:
@@ -151,13 +257,16 @@ class ServiceState:
         journal = getattr(runtime, 'gateway_conversations', None)
         if not journal or not runtime.GATEWAY_DURABLE_JOBS:
             return
-        rows = await asyncio.to_thread(journal.pending_generation)
+        # A saturated HTTP control pool must not delay journal recovery. Keep
+        # both SQLite reads off the event loop and fence the physical call.
+        def owned_rows():
+            return [row for row in journal.pending_generation()
+                    if runtime.device_store.owns(row['job_id'], row['principal'])]
+        rows = await self.recovery_controls.call_state(self, owned_rows)
         from gateway_security import current_device
         from v14.conversations import admission_context
         for row in rows:
             job_id = row['job_id']
-            if not runtime.device_store.owns(job_id, row['principal']):
-                continue
             payload = json.loads(row['payload_json'])
             payload['_gateway_job_id'] = job_id
             cancel, hard = threading.Event(), threading.Event()
@@ -165,6 +274,10 @@ class ServiceState:
                 job = runtime.job_registry.get(job_id)
                 if job is None or job.get('status') != 'queued':
                     continue
+                with self.lock:
+                    if job_id in self.recovering_jobs:
+                        continue
+                    self.recovering_jobs.add(job_id)
                 if job.get('cancellation_requested'):
                     hard.set()
                 job.update(_cancel_event=cancel, _hard_cancel_event=hard, _durable_background_admitted=True)
@@ -182,14 +295,19 @@ class ServiceState:
                 finally:
                     admission_context.reset(context_token)
                     current_device.reset(token)
-            task = asyncio.create_task(asyncio.to_thread(run))
-            self.recovery_tasks.add(task)
-            worker_entry = {'task': task, 'cancel_event': cancel, 'hard_cancel_event': hard,
+            worker_entry = {'cancel_event': cancel, 'hard_cancel_event': hard,
                 'clients': 0, 'created_at': row['accepted_at'], 'finished_at': None, 'job_mode': 'interactive'}
-            with runtime.singleflight_lock:
-                runtime.singleflight_workers[job_id] = worker_entry
-            def completed(task, job_id=job_id, worker_entry=worker_entry):
+            physical_call = PhysicalStateCall(self, run)
+            def completed(task, job_id=job_id, worker_entry=worker_entry, physical_call=physical_call):
+                physical_call.abandon()
+                if task.cancelled() and worker_entry.get('physical_submitted') and not worker_entry.get('physical_finished'):
+                    # Observer cancellation does not retire the physical worker's
+                    # ownership or permit a second recovery of the queued row.
+                    worker_entry['hard_cancel_event'].set()
+                    return
                 self.recovery_tasks.discard(task)
+                with self.lock:
+                    self.recovering_jobs.discard(job_id)
                 if not task.cancelled():
                     # A recovered worker owns its outcome just like an HTTP-
                     # admitted worker. Retain a failed final commit so a later
@@ -198,6 +316,19 @@ class ServiceState:
                 runtime.mark_singleflight_worker_finished(job_id, task)
                 if worker_entry.get('persistence_error') is not None:
                     runtime.logger.error('Retained queued job finalization failed: %s', job_id)
+            def physical_done(future, worker_entry=worker_entry, completed=completed):
+                worker_entry['physical_finished'] = True
+                worker_entry['persistence_error'] = future.exception() if not future.cancelled() else RuntimeError('Physical recovery was cancelled')
+                task = worker_entry['task']
+                if task.cancelled():
+                    completed(task)
+            task = asyncio.create_task(self.recovery_lane.call(physical_call,
+                _on_submitted=lambda entry=worker_entry: entry.update(physical_submitted=True),
+                _on_physical_done=physical_done))
+            worker_entry['task'] = task
+            self.recovery_tasks.add(task)
+            with runtime.singleflight_lock:
+                runtime.singleflight_workers[job_id] = worker_entry
             task.add_done_callback(completed)
 
     def begin_drain(self):
@@ -214,26 +345,23 @@ class ServiceState:
     def lifespan(self, runtime, grace):
         @asynccontextmanager
         async def lifecycle(app):
-            state_lock = None
+            # Direct users retain the same ownership contract. The production
+            # composition wraps the entire nested service tree in this owner.
+            if _ownership_scope.get() is not self:
+                async with self.ownership_lifespan(runtime, lifecycle)(app):
+                    yield
+                return
             with self.lock:
                 self.draining = os.getenv("GATEWAY_START_QUIESCED") == "1"
                 runtime.gateway_draining = self.draining
             # Database validation and recovery must finish before HTTP admission.
             try:
-                database_path = getattr(runtime, "GATEWAY_JOB_DB_PATH", None)
-                if database_path:
-                    state_lock = StateDirectoryLock(database_path)
-                    await asyncio.to_thread(state_lock.acquire)
-                await asyncio.to_thread(runtime.start_gateway_background_services)
+                await state_to_thread(self, runtime.start_gateway_background_services)
                 await self.recover_queued(runtime)
             except BaseException:
                 runtime.startup_services_started = False
                 self.begin_drain()
-                try:
-                    await asyncio.to_thread(runtime.close_all_mcp_sessions)
-                finally:
-                    if state_lock is not None:
-                        await asyncio.to_thread(state_lock.release)
+                await state_to_thread(self, runtime.close_all_mcp_sessions)
                 raise
             try:
                 yield
@@ -243,11 +371,9 @@ class ServiceState:
                 while self.snapshot()['activeWorkers'] and time.monotonic() < deadline:
                     await asyncio.sleep(0.05)
                 try:
-                    await asyncio.to_thread(runtime.close_all_mcp_sessions)
+                    await state_to_thread(self, runtime.close_all_mcp_sessions)
                 finally:
                     runtime.startup_services_started = False
-                    if state_lock is not None:
-                        await asyncio.to_thread(state_lock.release)
         return lifecycle
 
 
@@ -258,6 +384,13 @@ class LoadGuard:
         self.active = 0  # ASGI event-loop owned; no await between check and increment.
 
     async def __call__(self, scope, receive, send):
+        marker = current_state_owner.set(self.state)
+        try:
+            return await self._call(scope, receive, send)
+        finally:
+            current_state_owner.reset(marker)
+
+    async def _call(self, scope, receive, send):
         if scope['type'] != 'http' or scope.get('method') in {'GET', 'HEAD', 'OPTIONS'} or scope.get('path') in {'/gateway/admin/maintenance', '/gateway/admin/settings'}:
             return await self.app(scope, receive, send)
         trace = uuid.uuid4().hex

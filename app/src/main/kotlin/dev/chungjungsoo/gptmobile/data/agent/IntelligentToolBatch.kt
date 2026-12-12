@@ -1,21 +1,32 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
+import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** Scheduling metadata is local policy, never authority supplied by a model or a repository. */
 internal data class ToolBatchNode(
     val call: ProviderEvent.ToolCall,
     val dependencies: Set<String>,
     val parallelRead: Boolean,
-    val failureDependencies: Set<String> = dependencies
+    val failureDependencies: Set<String> = dependencies,
+    val schedulingLane: String = "default",
+    val schedulesChildBatches: Boolean = false
 )
 
 data class ToolBatchProgress(val completed: Int, val total: Int, val active: Int, val failed: Int, val concurrency: Int, val elapsedMillis: Long) {
@@ -38,7 +49,7 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
     require(calls.map { it.callId }.distinct().size == calls.size)
     val nodes = mutableListOf<ToolBatchNode>()
     var barrier: String? = null
-    var firstContextBarrier: String? = null
+    var firstContext: ProviderEvent.ToolCall? = null
     var lastWorkspaceBarrier: String? = null
     fun action(call: ProviderEvent.ToolCall) = (call.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(call.name)) {
         "github_read" -> "ranges"
@@ -58,23 +69,23 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
             action(call) in setOf("resolve", "default")
         barrier?.let(dependencies::add)
         if (!read) dependencies += nodes.map { it.call.callId }
-        // Registering a watch changes its subscription, not the workspace used by a
-        // separate GitHub read. Keep serial order and any earlier workspace barrier.
-        val independentOfWatch = read &&
+        // Watches and local catalog selection do not change the workspace used by
+        // an already-admitted read. Keep ordering and any earlier workspace barrier.
+        val independentOfSelection = read &&
             barrier != lastWorkspaceBarrier &&
-            GitHubOperationTool.operationName(call.name) != null &&
+            (GitHubOperationTool.operationName(call.name) != null || GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)) &&
             "view_cursor" !in call.arguments &&
             "evidence_id" !in call.arguments
-        val readBarrier = if (independentOfWatch) lastWorkspaceBarrier else barrier
-        if (independentOfWatch) readBarrier?.let(dependencies::add)
+        val readBarrier = if (independentOfSelection) lastWorkspaceBarrier else barrier
+        if (independentOfSelection) readBarrier?.let(dependencies::add)
         val required = when {
             discovery || initialContext -> mutableSetOf()
             read &&
                 readBarrier != null &&
-                readBarrier == firstContextBarrier &&
-                GitHubOperationTool.immutableRead(call.name, call.arguments) &&
+                readBarrier == firstContext?.callId &&
+                (GitHubOperationTool.immutableRead(call.name, call.arguments) || independentlyScopedRuns(call, requireNotNull(firstContext), tools)) &&
                 "evidence_id" !in call.arguments -> mutableSetOf()
-            independentOfWatch -> listOfNotNull(readBarrier).toMutableSet()
+            independentOfSelection -> listOfNotNull(readBarrier).toMutableSet()
             else -> dependencies.toMutableSet()
         }
         tool?.definition?.workflowLinks.orEmpty().filter { it.action == action(call) }.forEach { link ->
@@ -83,16 +94,37 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
                 required += it.call.callId
             }
         }
-        // Keep scheduling order for context selection. Only a source read with
-        // its own immutable revision can proceed independently of that selection.
-        nodes += ToolBatchNode(call, dependencies, read, required)
-        if (initialContext) firstContextBarrier = call.callId
+        // Preserve ordering even for reads that carry their own target.
+        nodes += ToolBatchNode(call, dependencies, read, required, toolExecutionLane(call, tool), schedulesChildBatches = tool?.coordinatesChildWork == true && tool.definition.schedulesChildBatches)
+        if (initialContext) firstContext = call
         if (!read) {
             barrier = call.callId
-            if (tool == null || GitHubOperationTool.operationName(call.name) != "github_watch_checks") lastWorkspaceBarrier = call.callId
+            if (tool == null || !discovery && GitHubOperationTool.operationName(call.name) != "github_watch_checks") lastWorkspaceBarrier = call.callId
         }
     }
     return nodes
+}
+
+/** An explicitly addressed live run inventory can still execute after an initial context lookup fails. */
+private fun independentlyScopedRuns(call: ProviderEvent.ToolCall, context: ProviderEvent.ToolCall, tools: Map<String, AgentTool>): Boolean {
+    val args = call.arguments
+    if (GitHubOperationTool.operationName(call.name) != "github_ci" || args["action"] != JsonPrimitive("runs") || "view_cursor" in args) return false
+    val head = GitHubInventoryQuery.commitSha(args["head_sha"]) ?: return false
+    if (listOf("commit_sha", "ref").any { it in args && GitHubInventoryQuery.commitSha(args[it]) != head }) return false
+    if (call.name.substringAfter("__", "") != context.name.substringAfter("__", "")) return false
+    val repository = tools[call.name]?.definition?.githubSelectedRepository ?: return false
+    if (!repository.equals(tools[context.name]?.definition?.githubSelectedRepository, ignoreCase = true)) return false
+    val owner = (args["owner"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return false
+    val repo = (args["repo"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return false
+    if (!repository.equals("${owner.content}/${repo.content}", ignoreCase = true)) return false
+    return context.arguments.all { (key, value) ->
+        when (key) {
+            "action" -> value == JsonPrimitive("resolve")
+            "owner", "repo", "branch" -> args[key] == value
+            "ref", "commit_sha" -> GitHubInventoryQuery.commitSha(value) == head
+            else -> false
+        }
+    }
 }
 
 /** Revalidate a previously successful selection when a new read actually depends on it. */
@@ -130,6 +162,98 @@ internal fun contextRefreshPrerequisite(
     return null
 }
 
+/** A local revision rejection never dispatched a read. Re-open it once only after a later,
+ * directly observed status confirms the bound repository and immutable SHA on the same connection. */
+internal fun recoveredPinnedRead(
+    nodes: List<ToolBatchNode>,
+    admission: ToolBatchPlan,
+    used: Map<String, Int>,
+    exchanges: List<AgentToolExchange>,
+    repositoryFor: (String) -> String?
+): String? {
+    val node = nodes.singleOrNull() ?: return null
+    val call = node.call
+    if (!node.parallelRead || node.dependencies.isNotEmpty() || call.callId !in admission.perToolSuppressedIds) return null
+    if (GitHubOperationTool.operationName(call.name) !in setOf("github_read", "github_context", "github_ci", "github_search")) return null
+    val key = toolRepeatKey(call)
+    val limit = admission.repeatLimitSnapshots[call.callId]?.snapshot ?: return null
+    if (limit.batchAdmissions != 0 || limit.priorAdmissions != limit.limit || used[key] != limit.limit) return null
+    if ("view_cursor" in call.arguments || "evidence_id" in call.arguments) return null
+    val pinFields = when (GitHubOperationTool.operationName(call.name) to call.arguments["action"]) {
+        "github_context" to JsonPrimitive("checks") -> listOf("commit_sha", "ref")
+        "github_ci" to JsonPrimitive("runs") -> {
+            if ("head_sha" !in call.arguments && "commit_sha" !in call.arguments) return null
+            listOf("commit_sha", "head_sha", "ref")
+        }
+        else -> listOf("commit_sha")
+    }
+    val pins = pinFields.filter(call.arguments::containsKey).map { field ->
+        GitHubInventoryQuery.commitSha(call.arguments[field]) ?: return null
+    }
+    val head = pins.distinct().singleOrNull() ?: return null
+    val repository = repositoryFor(call.name)?.takeIf { it.isNotBlank() } ?: return null
+    val parts = repository.split('/')
+    if (parts.size != 2 || parts.any(String::isBlank)) return null
+    if (listOf("owner", "repo").zip(parts).any { (field, value) -> field in call.arguments && !(call.arguments[field] as? JsonPrimitive)?.content.equals(value, true) }) return null
+    val contextName = "github_context" + call.name.substringAfter("__", "").takeIf(String::isNotBlank)?.let { "__$it" }.orEmpty()
+    if (!repository.equals(repositoryFor(contextName), true)) return null
+    var rejected = 0
+    var confirmed = false
+    val seen = mutableSetOf<String>()
+    for (exchange in exchanges) {
+        val prior = exchange.calls.filter { it.name == call.name && it.arguments == call.arguments }
+        for (attempt in prior) {
+            val result = exchange.results.singleOrNull { it.callId == attempt.callId } ?: return null
+            if (attempt.callId == call.callId ||
+                !seen.add(attempt.callId) ||
+                !result.isError ||
+                result.dispatched ||
+                result.sharedResult ||
+                result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
+                result.errorCode !in setOf("GITHUB_REF_UNAVAILABLE", "GITHUB_REPOSITORY_UNAVAILABLE")
+            ) {
+                return null
+            }
+            rejected++
+            confirmed = false
+        }
+        if (confirmed &&
+            exchange.calls.any {
+                it.name.substringAfter("__", "") == call.name.substringAfter("__", "") &&
+                    (!GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) || it.name == contextName && it.arguments["action"] == JsonPrimitive("resolve"))
+            }
+        ) {
+            confirmed = false
+        }
+        // Ordering within a parallel round cannot prove a rejection preceded a repair.
+        if (prior.isNotEmpty() || rejected != limit.limit || exchange.calls.size != 1) continue
+        val refresh = exchange.calls.single()
+        if (refresh.name != contextName || refresh.arguments["action"] !in setOf(JsonPrimitive("status"), JsonPrimitive("resolve"))) continue
+        confirmed = false
+        val response = exchange.results.singleOrNull { it.callId == refresh.callId } ?: continue
+        val proof = response.executionReceipt ?: continue
+        if (response.isError ||
+            !response.dispatched ||
+            response.sharedResult ||
+            response.outputBudgetExhausted ||
+            proof["schema"] != JsonPrimitive("github.dispatch.v1") ||
+            proof["phase"] != JsonPrimitive("OBSERVED") ||
+            proof["parent_result_successful"] != JsonPrimitive(true) ||
+            proof["mutation_requests"] != JsonPrimitive(0) ||
+            (proof["read_response_observations"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } != true ||
+            listOf("call_id", "saved_view_source_call_id").any { it in proof && proof[it] != JsonPrimitive(refresh.callId) }
+        ) {
+            continue
+        }
+        val scope = proof["resource_context"] as? JsonObject ?: continue
+        if (!listOf("owner", "repo").zip(parts).all { (field, value) -> (scope[field] as? JsonPrimitive)?.content.equals(value, true) }) continue
+        val raw = ((response.retainedContent ?: response.content) as? ToolResultContent.Json)?.value as? JsonObject ?: continue
+        val data = GitHubSemanticSummary.data(raw)
+        confirmed = GitHubInventoryQuery.commitSha(data["commit_sha"]) == head && raw["observationTruncated"] != JsonPrimitive(true) && data["observationTruncated"] != JsonPrimitive(true)
+    }
+    return call.callId.takeIf { confirmed && rejected == limit.limit }
+}
+
 /** One collection owns one window; feedback survives rounds without crossing runs or profiles. */
 internal class AdaptiveBatchScope(maximum: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<AdaptiveBatchScope>
@@ -142,6 +266,38 @@ internal class AdaptiveBatchWindow(maximum: Int) {
     var concurrency = minOf(5, this.maximum)
         private set
     private var healthy = 0
+    private data class Lane(var concurrency: Int, var healthy: Int = 0, var latency: Double = 0.0, var samples: Int = 0)
+    private val lanes = linkedMapOf<String, Lane>()
+    private fun lane(key: String): Lane = lanes.getOrPut(key) {
+        if (lanes.size >= 128) lanes.remove(lanes.keys.first())
+        Lane(minOf(5, maximum))
+    }
+
+    fun capacity(key: String): Int = if (key == "default") concurrency else lane(key).concurrency
+
+    fun observe(key: String, result: AgentToolResult, elapsedMillis: Long) {
+        if (result.sharedResult) return
+        val state = lane(key)
+        val congestion = result.errorCode in setOf(
+            "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_SERVER", "GITHUB_RATE_LIMITED", "RATE_LIMITED",
+            "PROVIDER_RATE_LIMITED", "SERVICE_UNAVAILABLE", "NETWORK_TIMEOUT", "READ_DEADLINE", "TIMEOUT"
+        )
+        // Invalid arguments, authorization denials and domain failures say nothing
+        // about service capacity. They cannot slow unrelated reads or train latency.
+        if ((!result.dispatched || result.isError) && !congestion) return
+        val slow = state.samples >= 3 && elapsedMillis > maxOf(2_000.0, state.latency * 3)
+        if (congestion || slow) {
+            state.concurrency = maxOf(1, state.concurrency / 2)
+            state.healthy = 0
+        } else if (++state.healthy >= state.concurrency) {
+            state.concurrency = minOf(maximum, state.concurrency + 1)
+            state.healthy = 0
+        }
+        if (!result.isError) {
+            state.latency = if (state.samples++ == 0) elapsedMillis.toDouble() else state.latency * .8 + elapsedMillis * .2
+        }
+        if (key == "default") concurrency = state.concurrency
+    }
     fun observe(failed: Boolean, elapsedMillis: Long) {
         if (failed || elapsedMillis >= 15_000) {
             concurrency = maxOf(1, concurrency / 2)
@@ -151,6 +307,32 @@ internal class AdaptiveBatchWindow(maximum: Int) {
             healthy = 0
         }
     }
+}
+
+/** Alias identity comes from the admitted tool; endpoint partitioning grants no authority. */
+internal fun toolExecutionLane(call: ProviderEvent.ToolCall, tool: AgentTool?): String {
+    val admitted = tool?.definition?.name ?: return "unknown"
+    val family = GitHubOperationTool.operationName(admitted)
+    if (family != null || admitted == "github") {
+        return "github:${admitted.substringAfter("__", "native")}:${family ?: "native"}"
+    }
+    if (admitted == "read_url") {
+        val host = runCatching { java.net.URI((call.arguments["url"] as? JsonPrimitive)?.content.orEmpty()).host?.lowercase() }.getOrNull()
+        return "read_url:${host.orEmpty().take(253)}"
+    }
+    return admitted
+}
+
+/** An exempt coordinator's local children must use the same scheduler, including writes and unknown tools. */
+internal class ChildBatchSchedulingScope : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ChildBatchSchedulingScope>
+}
+
+/** Bound live work; only coordinators whose children re-enter this scheduler leave its permits to those children. */
+private object ToolExecutionCapacity {
+    private val permits = Semaphore(20)
+    suspend fun <T> run(schedulesChildBatches: Boolean, block: suspend () -> T): T =
+        if (schedulesChildBatches) withContext(ChildBatchSchedulingScope()) { block() } else permits.withPermit { block() }
 }
 
 /** Completion callbacks run on the collecting coroutine, never concurrently in child workers. */
@@ -177,7 +359,7 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
         data class Completion(val node: ToolBatchNode, val result: AgentToolResult, val elapsed: Long)
         val receipts = restored.filterKeys { it in ids }.toMutableMap()
         val pending = nodes.filterNot { it.call.callId in receipts }.toMutableList()
-        val active = hashSetOf<String>()
+        val active = linkedMapOf<String, String>()
         val channel = Channel<Completion>(window.maximum)
         val started = now()
         suspend fun report() = progress(ToolBatchProgress(receipts.size, nodes.size, active.size, receipts.values.count { it.isError }, window.concurrency, (now() - started).coerceAtLeast(0)))
@@ -194,13 +376,16 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                         completed(node.call, result)
                         continue
                     }
-                    if (active.size >= window.concurrency || active.any { it in barriers } || !node.parallelRead && active.isNotEmpty()) continue
+                    if (active.size >= window.maximum || active.values.count { it == node.schedulingLane } >= window.capacity(node.schedulingLane) || active.keys.any { it in barriers } || !node.parallelRead && active.isNotEmpty()) continue
                     pending.remove(node)
-                    active += node.call.callId
+                    active[node.call.callId] = node.schedulingLane
                     launch {
                         try {
-                            val start = now()
-                            channel.send(Completion(node, dispatch(node.call), (now() - start).coerceAtLeast(0)))
+                            val completion = ToolExecutionCapacity.run(node.schedulesChildBatches) {
+                                val start = now()
+                                Completion(node, dispatch(node.call), (now() - start).coerceAtLeast(0))
+                            }
+                            channel.send(completion)
                         } catch (cancelled: CancellationException) {
                             // A child cancelling itself does not cancel a coroutineScope.
                             // End the collector too; it cannot wait for this receipt.
@@ -216,9 +401,9 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                     break
                 }
                 val next = channel.receive()
-                active -= next.node.call.callId
+                active.remove(next.node.call.callId)
                 receipts[next.node.call.callId] = next.result
-                if (next.node.parallelRead && !next.result.sharedResult) window.observe(next.result.isError, next.elapsed)
+                if (next.node.parallelRead) window.observe(next.node.schedulingLane, next.result, next.elapsed)
                 completed(next.node.call, next.result)
                 report()
             }

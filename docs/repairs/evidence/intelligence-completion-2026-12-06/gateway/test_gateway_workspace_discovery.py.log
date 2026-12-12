@@ -1,0 +1,9 @@
+test_editor_and_test_profiles_expose_only_their_approved_check_workflow (test_gateway_workspace_discovery.WorkspaceDiscoveryTests.test_editor_and_test_profiles_expose_only_their_approved_check_workflow) ... ok
+test_moved_source_does_not_reuse_a_stale_profile (test_gateway_workspace_discovery.WorkspaceDiscoveryTests.test_moved_source_does_not_reuse_a_stale_profile) ... ok
+test_review_and_retrieval_do_not_disclose_execution_controls (test_gateway_workspace_discovery.WorkspaceDiscoveryTests.test_review_and_retrieval_do_not_disclose_execution_controls) ... ok
+test_specialist_prompt_does_not_add_hidden_parent_history_graph_or_agent_context (test_gateway_workspace_discovery.WorkspaceDiscoveryTests.test_specialist_prompt_does_not_add_hidden_parent_history_graph_or_agent_context) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.341s
+
+OK

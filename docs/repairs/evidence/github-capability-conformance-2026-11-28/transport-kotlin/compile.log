@@ -1,0 +1,9 @@
+/workspace/scratch/a6bbf8bde403/validation/transport-kotlin/sources/GitHubDispatchAccounting.kt:316:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("NOT_ENROLLED_OR_INACCESSIBLE") -> "ABSENT_OR_INACCESSIBLE"
+                              ^^
+/workspace/scratch/a6bbf8bde403/validation/transport-kotlin/sources/GitHubDispatchAccounting.kt:317:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("ENROLLED") && liveObserved && readHttpFailures == 0 -> "ENROLLED"
+                              ^^
+/workspace/scratch/a6bbf8bde403/validation/transport-kotlin/sources/GitHubDispatchAccountingTest.kt:44:63: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("omitted_api_observations"))
+                                                              ^^

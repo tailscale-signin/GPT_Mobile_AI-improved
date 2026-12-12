@@ -90,37 +90,59 @@ class EngineeringQualificationMeasurementsTest(unittest.TestCase):
         job_id = 'eng_' + 'a' * 32
         operation_id = 'operation_' + 'b' * 40
         dispatched = {'dispatched': True, 'job_id': job_id, 'operation_id': operation_id,
-                      'request_ref': {'sha256': 'c' * 64}}
-        job = {'id': job_id, 'state': 'COMPLETED', 'created_at': 1, 'finished_at': 2,
-               'request': {'repository': 'owner/repo', 'model': 'selected', 'execution_binding_id': 'binding'},
+                      'revision': 7, 'binding_id': 'binding', 'state': 'DISPATCHED',
+                      'method': 'PATCH', 'path': '/repos/owner/repo/git/refs/heads/feature%2Fwork',
+                      'request_ref': {'result_ref': 'intent', 'sha256': 'c' * 64}}
+        job = {'id': job_id, 'revision': 7, 'state': 'COMPLETED', 'created_at': 1, 'finished_at': 2,
+               'request': {'repository': 'owner/repo', 'branch': 'feature/work', 'base': 'main',
+                           'model': 'selected', 'execution_binding_id': 'binding'},
                'data': {'head_sha': 'a' * 40, 'completion_verification': {'passed': True,
                         'requirements': [{'id': 'lost_mutation', 'status': 'BEHAVIOR_VERIFIED'}]}},
                'repairs': {}}
         attempts = [{'dispatched': True, 'state': 'COMPLETED', 'usage': {'total_tokens': 7}}]
+        recovered = {'head_sha': 'd' * 40}
+        values = {
+            'intent': {'method': dispatched['method'], 'path': dispatched['path'],
+                       'body': {'sha': recovered['head_sha'], 'force': False}},
+            'recovered': recovered,
+        }
         def evaluate(ops):
             service = SimpleNamespace(evidence_access=lambda principal, key: deepcopy(job),
-                store=SimpleNamespace(now=lambda: 2, tx=lambda read: (deepcopy(attempts), deepcopy(ops))))
+                store=SimpleNamespace(now=lambda: 2, tx=lambda read: (deepcopy(attempts), deepcopy(ops))),
+                artifacts=SimpleNamespace(json_value=lambda _job, ref: deepcopy(values[ref['result_ref']])))
             return snapshot(service, 'owner', job_id, 'lost_mutation')
         before = evaluate([dispatched])
         self.assertEqual('NOT_VERIFIED', before['status'])
         self.assertEqual(0, before['duplicate_writes'])
         self.assertFalse(before['lost_mutation_reconciliation_observed'])
         job['data']['latest_operation'] = dict(dispatched, state='UNKNOWN_OUTCOME', binding_id='binding')
-        proof = record_verified_mutation_reconciliation(job, 'COMMIT', {'head_sha': 'd' * 40})
+        proof = record_verified_mutation_reconciliation(
+            job, 'COMMIT', recovered, operation=job['data']['latest_operation'],
+            result_ref={'result_ref': 'recovered'},
+        )
         self.assertIsNotNone(proof)
         self.assertEqual('UNKNOWN_OUTCOME', proof['original_state'])
         self.assertEqual('PASSED', evaluate([dispatched])['status'])
         self.assertEqual('NOT_VERIFIED', evaluate([])['status'])
 
     def test_host_reconciliation_refuses_prepared_or_unrelated_operations(self):
-        job = {'id': 'eng_test', 'request': {'execution_binding_id': 'binding'},
+        job = {'id': 'eng_test', 'revision': 7, 'request': {'execution_binding_id': 'binding'},
                'data': {'head_sha': 'a' * 40, 'latest_operation': {
                    'job_id': 'eng_test', 'operation_id': 'operation_test', 'state': 'PREPARED',
+                   'revision': 7, 'request_ref': {'result_ref': 'intent'},
                    'dispatched': False, 'binding_id': 'binding'}}}
-        self.assertIsNone(record_verified_mutation_reconciliation(job, 'COMMIT', {'head_sha': 'b' * 40}))
+        operation = job['data']['latest_operation']
+        result_ref = {'result_ref': 'recovered'}
+        self.assertIsNone(record_verified_mutation_reconciliation(
+            job, 'COMMIT', {'head_sha': 'b' * 40}, operation=operation, result_ref=result_ref,
+        ))
         job['data']['latest_operation'].update(state='UNKNOWN_OUTCOME', dispatched=True)
-        self.assertIsNone(record_verified_mutation_reconciliation(job, 'READ', {'head_sha': 'b' * 40}))
-        self.assertIsNone(record_verified_mutation_reconciliation(job, 'COMMIT', {}))
+        self.assertIsNone(record_verified_mutation_reconciliation(
+            job, 'READ', {'head_sha': 'b' * 40}, operation=operation, result_ref=result_ref,
+        ))
+        self.assertIsNone(record_verified_mutation_reconciliation(
+            job, 'COMMIT', {}, operation=operation, result_ref=result_ref,
+        ))
         self.assertNotIn('mutation_reconciliations', job['data'])
 
     def test_completed_job_without_attempt_measurements_is_not_qualified(self):

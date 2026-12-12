@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "kind": "azorean-dialect-bridge-runtime-audit",
+  "verifiedAtUtc": "2026-11-29",
+  "repositoryHeadAtStart": "b5b40d058ee5de5eb5e3bd7932ed60aa71cd7f4a",
+  "platform": "CPython 3.12 / Linux x86_64 / glibc 2.28+",
+  "method": "Downloaded exact wheels and model assets; matched wheels against official PyPI release SHA-256/size, ONNX against Hugging Face LFS SHA-256/size, text assets against published Git blob identity/size; SHA-256 pinned for all local reuse.",
+  "packages": [
+    {
+      "name": "flatbuffers",
+      "version": "25.12.19",
+      "wheel": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+      "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+      "bytes": 26661,
+      "url": "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl",
+      "publisherMetadata": "https://pypi.org/pypi/flatbuffers/25.12.19/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.5",
+      "wheel": "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
+      "bytes": 15720599,
+      "url": "https://files.pythonhosted.org/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "publisherMetadata": "https://pypi.org/pypi/numpy/2.5.5/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "onnxruntime",
+      "version": "1.32.0",
+      "wheel": "onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "sha256": "99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8",
+      "bytes": 27780211,
+      "url": "https://files.pythonhosted.org/packages/a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "publisherMetadata": "https://pypi.org/pypi/onnxruntime/1.32.0/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "wheel": "packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "bytes": 140049,
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "publisherMetadata": "https://pypi.org/pypi/packaging/26.4/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "pathvalidate",
+      "version": "3.3.1",
+      "wheel": "pathvalidate-3.3.1-py3-none-any.whl",
+      "sha256": "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f",
+      "bytes": 24305,
+      "url": "https://files.pythonhosted.org/packages/9a/70/875f4a23bfc4731703a5835487d0d2fb999031bd415e7d17c0ae615c18b7/pathvalidate-3.3.1-py3-none-any.whl",
+      "publisherMetadata": "https://pypi.org/pypi/pathvalidate/3.3.1/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "piper-tts",
+      "version": "1.8.0",
+      "wheel": "piper_tts-1.8.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "25b4d3f31ff70c8fa7151908e00aaa5650cbdf16bca8fcf21299f3941b89a7d3",
+      "bytes": 34131442,
+      "url": "https://files.pythonhosted.org/packages/84/81/0112a7d510911f33018dc24023d1655bb772f84a4e95fe7f0180f66bbd17/piper_tts-1.8.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl",
+      "publisherMetadata": "https://pypi.org/pypi/piper-tts/1.8.0/json",
+      "publisherIdentityMatched": true
+    },
+    {
+      "name": "protobuf",
+      "version": "7.36.2",
+      "wheel": "protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+      "sha256": "89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2",
+      "bytes": 343223,
+      "url": "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+      "publisherMetadata": "https://pypi.org/pypi/protobuf/7.36.2/json",
+      "publisherIdentityMatched": true
+    }
+  ],
+  "model": {
+    "id": "rhasspy/piper-voices:pt_PT-tugão-medium",
+    "repository": "rhasspy/piper-voices",
+    "revision": "7d1912925c997866f80a3948d2122926c87a6058",
+    "locale": "pt-PT",
+    "speakerCount": 1,
+    "sampleRateHz": 22050,
+    "onnxFile": "pt_PT-tugão-medium.onnx",
+    "configFile": "pt_PT-tugão-medium.onnx.json",
+    "publisherTree": "https://huggingface.co/api/models/rhasspy/piper-voices/tree/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium?recursive=false&expand=true",
+    "assets": [
+      {
+        "file": "MODEL_CARD",
+        "path": "pt/pt_PT/tugão/medium/MODEL_CARD",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/MODEL_CARD",
+        "bytes": 459,
+        "sha256": "81ef346f74b0f33b176435437bc345ab22efde5dccd87acf6f44afc0bc7a034d",
+        "publisherIdentity": {
+          "type": "gitBlobSha1",
+          "value": "d1925ef85f1ecc4870bc21535dc3508310b70187"
+        },
+        "publisherIdentityMatched": true
+      },
+      {
+        "file": "pt_PT-tugão-medium.onnx",
+        "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium.onnx",
+        "bytes": 63221984,
+        "sha256": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219",
+        "publisherIdentity": {
+          "type": "lfsSha256",
+          "value": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219"
+        },
+        "publisherIdentityMatched": true
+      },
+      {
+        "file": "pt_PT-tugão-medium.onnx.json",
+        "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx.json",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium.onnx.json",
+        "bytes": 6280,
+        "sha256": "511b014b3baeeb7dabc0c96b35ebdc1a039e9436f6912ec94cd85e6a7a6a533e",
+        "publisherIdentity": {
+          "type": "gitBlobSha1",
+          "value": "881952d13357386f2013d3aa421bc30f90d9a54a"
+        },
+        "publisherIdentityMatched": true
+      }
+    ],
+    "licensing": {
+      "engine": "GPL-3.0-or-later (Piper)",
+      "dataset": "CC0 according to pinned model card",
+      "modelCardFile": "MODEL_CARD",
+      "scope": "Development CPU experiment; no Android packaging or distribution qualification."
+    },
+    "phonemeCoverage": {
+      "evidence": "phoneme_counts in pinned config; vocabulary presence alone does not establish learned realization",
+      "frontRoundedY": {
+        "symbol": "y",
+        "id": 37,
+        "reportedTrainingOccurrences": 0,
+        "introducedTargetPhoneAllowed": false
+      },
+      "policy": "Reject unknown symbols in either arm. Reject newly introduced candidate symbols without positive reported training counts. Record baseline zero-count symbols without reclassifying them as verified target sounds."
+    }
+  },
+  "runtime": {
+    "provider": "CPUExecutionProvider",
+    "noiseScale": 0.0,
+    "noiseWidthScale": 0.0,
+    "seedDefault": 20261128,
+    "determinism": "Zero stochastic scales; record actual first-baseline repeat comparison in each trial. Seed is set before ONNX session construction, not claimed to reset individual kernel streams.",
+    "baselineProsody": {
+      "lengthScale": 1.0,
+      "sentenceSilenceSeconds": 0.2
+    },
+    "output": "PCM16 mono with same per-pair gain; no pitch shifting or speaker prompt."
+  },
+  "limits": [
+    "No reference audio is loaded or uploaded.",
+    "No authentic São Miguel accent, learned [y], natural prosody, preserved perceived voice identity, or Android compatibility is established by successful synthesis.",
+    "This package lock is for the stated Linux/CPython platform; no other platform is claimed verified."
+  ]
+}

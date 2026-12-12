@@ -17,8 +17,10 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /** Installed databases use a device key. Portable backup snapshots use their own format. */
-internal class EncryptedChatDatabase(context: Context) : SupportSQLiteOpenHelper.Factory {
-    private val vault = AndroidSecretVault(context.applicationContext, "gptmobile_chat_database_v1", "chat-database-keys")
+internal class EncryptedChatDatabase(
+    context: Context,
+    private val vault: SecretVault = AndroidSecretVault(context.applicationContext, "gptmobile_chat_database_v1", "chat-database-keys")
+) : SupportSQLiteOpenHelper.Factory {
 
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper =
         object : SupportSQLiteOpenHelper {

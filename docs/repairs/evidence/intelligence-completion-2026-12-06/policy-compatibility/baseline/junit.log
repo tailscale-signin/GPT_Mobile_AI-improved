@@ -1,0 +1,12 @@
+JUnit version 4.13.2
+....E......
+Time: 0.249
+There was 1 failure:
+1) historicalV4PoliciesStillMatchTheirAcceptedOriginalRequest(dev.chungjungsoo.gptmobile.data.agent.PolicyCompatibilityProbeTest)
+java.lang.IllegalArgumentException: The saved answer contract changed.
+	at dev.chungjungsoo.gptmobile.data.agent.PolicyCompatibilityProbeTestKt.validatePolicy(PolicyCompatibilityProbeTest.kt:14)
+	at dev.chungjungsoo.gptmobile.data.agent.PolicyCompatibilityProbeTestKt.access$validatePolicy(PolicyCompatibilityProbeTest.kt:1)
+	at dev.chungjungsoo.gptmobile.data.agent.PolicyCompatibilityProbeTest.historicalV4PoliciesStillMatchTheirAcceptedOriginalRequest(PolicyCompatibilityProbeTest.kt:34)
+
+FAILURES!!!
+Tests run: 10,  Failures: 1

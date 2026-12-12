@@ -11,6 +11,26 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DiagnosticTimelineTest {
+    @Test fun typedUsefulObservationRetainsOnlyValidatedMetadataInLiveAndCapturedTimelines() {
+        val progress = TaskProgressObservation(TaskProgressSource.GITHUB_SOURCE_OBSERVATION, "a".repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64))
+        val event = RunDiagnosticEvent(
+            eventId = "finding", processSession = "process", runId = "run", streamId = "process:run", sequence = 2,
+            capturedAtMillis = 123, monotonicNanos = 456_000_000, kind = RunDiagnosticKind.USEFUL_FINDING, role = RunDiagnosticRole.PRIMARY, taskProgress = progress
+        )
+        val live = DiagnosticTimeline.journal(event)
+        val encoded = kotlinx.serialization.json.Json.parseToJsonElement(kotlinx.serialization.json.Json.encodeToString(RunDiagnosticEvent.serializer(), event)) as kotlinx.serialization.json.JsonObject
+        val captured = requireNotNull(DiagnosticTimeline.journal(encoded))
+        assertEquals(live, captured)
+        assertEquals(progress.json(), captured["taskProgress"])
+        assertEquals(JsonPrimitive("ADMITTED_SOURCE_OBSERVATION"), captured["measurementScope"])
+        assertEquals(JsonPrimitive(false), captured["executionAuthority"])
+        assertEquals(JsonPrimitive(false), captured["finalAnswerEvidence"])
+        val tampered = kotlinx.serialization.json.JsonObject(encoded + ("taskProgress" to kotlinx.serialization.json.JsonObject(progress.json() + ("rawPrompt" to JsonPrimitive("private content")))))
+        assertFalse(requireNotNull(DiagnosticTimeline.journal(tampered)).containsKey("taskProgress"))
+        val mismatched = kotlinx.serialization.json.JsonObject(encoded + ("kind" to JsonPrimitive("FIRST_PROGRESS")))
+        assertFalse(requireNotNull(DiagnosticTimeline.journal(mismatched)).containsKey("taskProgress"))
+    }
+
     @Test fun capturedDrawRetainsItsRunClockAndPartWithoutInventingProviderOrDisplayTiming() {
         val draw = buildJsonObject {
             put("eventId", "draw")

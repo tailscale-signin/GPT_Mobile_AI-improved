@@ -22,15 +22,29 @@ internal object GitHubOperationArguments {
         return JsonArray(
             listOf(
                 buildJsonObject {
-                    put("type", "object")
-                    put("properties", buildJsonObject { put("view_cursor", presence) })
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("view_cursor", presence)
+                            if ("view_query" in properties) put("view_query", presence)
+                        }
+                    )
                     put("required", JsonArray(listOf(JsonPrimitive("view_cursor"))))
                     put("additionalProperties", false)
                 },
                 buildJsonObject {
-                    put("type", "object")
-                    put("properties", JsonObject((properties - "view_cursor").mapValues { presence }))
-                    put("additionalProperties", false)
+                    // The root still validates every remote field and rejects unknown keys.
+                    // Express only the two exclusions here instead of duplicating its field map.
+                    put(
+                        "not",
+                        buildJsonObject {
+                            if ("view_query" in properties) {
+                                put("anyOf", JsonArray(listOf("view_cursor", "view_query").map { field -> buildJsonObject { put("required", JsonArray(listOf(JsonPrimitive(field)))) } }))
+                            } else {
+                                put("required", JsonArray(listOf(JsonPrimitive("view_cursor"))))
+                            }
+                        }
+                    )
                 }
             )
         )
@@ -89,8 +103,15 @@ internal object GitHubOperationArguments {
                 listOf("reply") to listOf("pull_number", "comment_id", "body", "expected_head_sha"),
                 dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions.toList() to listOf("pull_number", "expected_head_sha")
             )
-            "github_issue" -> listOf(listOf("list") to emptyList(), listOf("headers", "context", "comments", "history") to listOf("issue_number"), listOf("create") to listOf("title"), listOf("update") to listOf("issue_number", "expected_updated_at"), dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toList() to listOf("issue_number", "expected_updated_at"))
-            "github_ci" -> listOf(listOf("failure", "workflows", "definitions", "runs", "status") to emptyList(), listOf("run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel", "jobs") to listOf("run_id"), listOf("job", "logs", "jobs") to listOf("job_id"), listOf("dispatch") to listOf("workflow_id", "ref", "expected_head_sha"))
+            "github_issue" -> listOf(listOf("list") to emptyList(), listOf("headers", "context", "comments", "history") to listOf("issue_number"), listOf("create") to listOf("title"), listOf("update") to listOf("issue_number", "expected_updated_at"), dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toList() to listOf("issue_number", "expected_updated_at")) +
+                dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.requiredFields.map { (action, required) -> listOf(action) to required }
+            "github_ci" -> listOf(
+                listOf("failure", "workflows", "definitions", "runs", "status") to emptyList(),
+                listOf("run", "artifacts", "jobs") to listOf("run_id"),
+                listOf("rerun", "rerun_failed_jobs", "rerun_all", "cancel") to listOf("run_id", "run_attempt", "expected_head_sha"),
+                listOf("job", "logs", "jobs") to listOf("job_id"),
+                listOf("dispatch") to listOf("workflow_id", "ref", "expected_head_sha")
+            )
             else -> return null
         }
         val default = when (operation) {
@@ -216,6 +237,16 @@ internal object GitHubOperationArguments {
             }
             "github_context" -> {
                 if (text("action") == "repositories") required("query")
+                if (text("action") == "organization_repositories") {
+                    required("organization")
+                    if (!text("organization").matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"))) errors += "organization must be the exact selected organization login"
+                    if ((text("page").toIntOrNull() ?: 1) > 1) required("expected_account_id", "expected_organization_id", "expected_account_binding")
+                    positive("expected_account_id")
+                    positive("expected_organization_id")
+                    unused("query", "owner", "repo", "ref", "branch", "commit_sha", "base_sha", "stage_id")
+                } else {
+                    unused("organization", "expected_account_id", "expected_organization_id", "expected_account_binding")
+                }
                 if ("engineering_task_id" in args) {
                     if (text("action") != "recovery") errors += "engineering_task_id is only used by read-only native approval recovery"
                     unused("fixture_plan", "ref", "stage_id", "branch", "base_sha", "commit_sha")
@@ -265,6 +296,8 @@ internal object GitHubOperationArguments {
                     "branch" -> {
                         required("branch", "expected_head_sha")
                         unused("stage_id", "message")
+                        if (("fixture_resources" in args || "fixture_workflow" in args) && text("fixture_plan") != dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN) errors += "fixture_resources requires the explicit content fixture plan"
+                        if ("fixture_workflow" in args) required("fixture_resources")
                     }
                     "delete_branch" -> {
                         required("branch", "expected_head_sha")
@@ -276,6 +309,7 @@ internal object GitHubOperationArguments {
                     }
                     else -> required("stage_id", "expected_head_sha", "branch", "message")
                 }
+                if (text("action") != "branch") unused("fixture_resources", "fixture_workflow")
                 if ("expected_head_sha" in args && !text("expected_head_sha").matches(Regex("[a-fA-F0-9]{40}"))) errors += "expected_head_sha must be the current 40-character branch head"
             }
             "github_stage_patch" -> {
@@ -313,7 +347,8 @@ internal object GitHubOperationArguments {
                     }
                 }
                 when (text("action")) {
-                    "run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> required("run_id")
+                    "run", "artifacts" -> required("run_id")
+                    "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> required("run_id", "run_attempt", "expected_head_sha")
                     "job", "logs" -> required("job_id")
                     "jobs" -> if ("run_id" !in args && "job_id" !in args) ciError(CiRule.MISSING_SELECTOR, setOf("run_id", "job_id"), "jobs requires run_id to list jobs, or job_id to inspect one job; obtain IDs from action=runs")
                     "dispatch" -> {
@@ -340,6 +375,16 @@ internal object GitHubOperationArguments {
                 val action = (dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity.canonicalArguments(operation, args)["action"] as? JsonPrimitive)?.content.orEmpty().ifBlank { "context" }
                 if (action in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions) required("pull_number", "expected_head_sha")
                 positive("pull_number")
+                if ("review_inventory" in args && action != "context") unused("review_inventory")
+                if ("inventory_after_page" in args) {
+                    if (args["review_inventory"] != JsonPrimitive(true)) unused("inventory_after_page")
+                    val cursor = args["inventory_after_page"] as? JsonPrimitive
+                    if (cursor == null || cursor.isString || cursor.content.toIntOrNull() !in 1..59) errors += "inventory_after_page must identify a completed nonterminal review page"
+                }
+                if (args["review_inventory"] == JsonPrimitive(true)) {
+                    required("pull_number", "expected_head_sha", "expected_base_sha")
+                    unused("page", "per_page", "check_page", "include_health", "include_checks", "include_files", "include_patches")
+                }
                 positive("comment_id")
                 if (action != "list") unused("sort", "direction")
                 val copilotFields = arrayOf("request_id", "task_id", "gateway_job_id", "prompt", "base_ref", "head_ref", "model", "custom_agent", "create_pull_request")
@@ -365,7 +410,7 @@ internal object GitHubOperationArguments {
                     "copilot_tasks" -> unused(*copilotFields, "expected_base_sha", "expected_head_sha")
                     "create" -> {
                         required("title", "head", "base")
-                        unused("pull_number", "comment_id", "event", "comments", "state")
+                        unused("pull_number", "comment_id", "event", "comments", "state", "expected_updated_at")
                         if (text("head").isNotBlank() && text("head") == text("base")) errors += "head and base must differ; discover branches and existing pull requests before creating a PR"
                     }
                     "update" -> {
@@ -427,6 +472,11 @@ internal object GitHubOperationArguments {
                 }
             }
             "github_issue" -> {
+                dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.nativeActions[text("action")]?.let { native ->
+                    runCatching { dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.validate(native, args) }.exceptionOrNull()?.let {
+                        errors += it.message ?: "Invalid issue management arguments."
+                    }
+                }
                 if (text("action") in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions) required("issue_number", "expected_updated_at")
                 positive("issue_number")
                 when (text("action")) {

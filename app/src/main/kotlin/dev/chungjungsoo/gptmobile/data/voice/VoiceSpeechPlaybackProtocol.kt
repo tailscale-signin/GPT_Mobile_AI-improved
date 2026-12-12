@@ -43,9 +43,10 @@ internal data class VoiceSpeechPlaybackPlan(
     val arrivalIntervalMs: Long = 0,
     val cancellationTarget: VoiceSpeechCancellationTarget? = null,
     val prewarmMode: VoiceSpeechPrewarmMode? = null,
-    val recoveryAfter: VoiceSpeechCancellationTarget? = null
+    val recoveryAfter: VoiceSpeechCancellationTarget? = null,
+    val protocolVersion: Int = VoiceSpeechPlaybackProtocol.VERSION
 ) {
-    val manifest: VoiceSpeechCaptionManifest = VoiceSpeechCaptionManifest.from(segments)
+    val manifest: VoiceSpeechCaptionManifest = VoiceSpeechCaptionManifest.from(segments, VoiceSpeechPlaybackProtocol.captionManifestVersion(protocolVersion))
     val identity: String get() = "${scenario.name}:$repeat:${cancellationTarget?.name ?: "NONE"}"
 }
 
@@ -53,25 +54,45 @@ internal data class VoiceSpeechCaptionSpan(val segment: Int, val first: Int, val
 
 internal data class VoiceSpeechPlaybackPass(val backend: VoiceSpeechBackend, val plans: List<VoiceSpeechPlaybackPlan>, val completesBackend: Boolean)
 
-/** Fixture expectation is independent of the pronunciation planner and its emitted captions. */
-internal data class VoiceSpeechCaptionManifest(val hash: String, val spans: Set<VoiceSpeechCaptionSpan>) {
+/**
+ * Fixture expectation is independent of the pronunciation planner and its emitted captions.
+ * Ranges always index the original UTF-16 source, including decomposed accents. Source coverage
+ * measures delivery of those ranges, not acoustic accuracy or the model's ability to align them.
+ */
+internal data class VoiceSpeechCaptionManifest(val hash: String, val spans: Set<VoiceSpeechCaptionSpan>, val version: Int) {
     companion object {
-        private val word = Regex("[a-zA-Z]+(?:'[a-zA-Z]+)*")
-        fun from(segments: List<String>): VoiceSpeechCaptionManifest {
+        const val LEGACY_VERSION = 1
+        const val VERSION = 2
+        private val legacyWord = Regex("[a-zA-Z]+(?:'[a-zA-Z]+)*")
+
+        // Apostrophes and lexical hyphens join source words; decimal/group punctuation only joins digits.
+        private val word = Regex("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:['‘’\\-‐‑][\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*|(?<=\\p{N})[.,]\\p{N}[\\p{L}\\p{M}\\p{N}]*)*")
+        fun from(segments: List<String>, version: Int = VERSION): VoiceSpeechCaptionManifest {
+            require(version in LEGACY_VERSION..VERSION)
             require(segments.isNotEmpty() && segments.size <= 32)
             require(segments.all { it.isNotBlank() && it.length <= 4_000 })
+            val tokenizer = if (version == LEGACY_VERSION) legacyWord else word
             val spans = segments.flatMapIndexed { index, text ->
-                word.findAll(text).map { VoiceSpeechCaptionSpan(index, it.range.first, it.range.last) }.toList()
+                tokenizer.findAll(text).map { VoiceSpeechCaptionSpan(index, it.range.first, it.range.last) }.toList()
             }.toSet()
             require(spans.isNotEmpty() && spans.size <= MAX_WORDS)
-            return VoiceSpeechCaptionManifest(VoiceSpeechWorkload.digest(segments.joinToString("\u0000")), spans)
+            val identity = if (version == LEGACY_VERSION) {
+                segments.joinToString("\u0000")
+            } else {
+                buildString {
+                    append("voice-caption-manifest:").append(version).append('\u0000')
+                    segments.forEach { append(it.length).append(':').append(it) }
+                }
+            }
+            return VoiceSpeechCaptionManifest(VoiceSpeechWorkload.digest(identity), spans, version)
         }
         const val MAX_WORDS = 1024
     }
 }
 
 internal object VoiceSpeechPlaybackProtocol {
-    const val VERSION = 7
+    // Version 10 adapts reserve waits; version 11 preserves measured clocks across missed probes.
+    const val VERSION = 11
     const val COMPARISON_CACHE_BYTES = 512L * 1024 * 1024
     const val MAX_SAMPLES_PER_BACKEND = 100
     const val MAX_CHUNKS_PER_SAMPLE = 128
@@ -79,8 +100,13 @@ internal object VoiceSpeechPlaybackProtocol {
     const val CANCELLATION_TARGET_MS = 500L
     const val MAX_CANCEL_TARGET_WAIT_MS = 90_000L
 
+    fun captionManifestVersion(protocolVersion: Int): Int {
+        require(protocolVersion in 0..VERSION)
+        return if (protocolVersion >= 8) VoiceSpeechCaptionManifest.VERSION else VoiceSpeechCaptionManifest.LEGACY_VERSION
+    }
+
     fun cancellationTargets(configuration: VoiceSpeechBenchmarkConfiguration): List<VoiceSpeechCancellationTarget> {
-        val synthesis = if (configuration.playbackProtocolVersion >= 7 && configuration.engine != VoiceSpeechBenchmarkEngine.NATIVE_KOKORO) {
+        val synthesis = if (configuration.playbackProtocolVersion >= 7 && configuration.engine != VoiceSpeechBenchmarkEngine.NATIVE_KOKORO && configuration.engine != VoiceSpeechBenchmarkEngine.POCKET_COMPILED) {
             VoiceSpeechCancellationTarget.SDK_STREAM_CALL
         } else {
             VoiceSpeechCancellationTarget.INFERENCE
@@ -147,6 +173,6 @@ internal object VoiceSpeechPlaybackProtocol {
                     if (sdk) listOf(probe, VoiceSpeechPlaybackPlan(scenario, 3 + index, listOf(VoiceSpeechBenchmarkFixture.SHORT.text), recoveryAfter = target)) else listOf(probe)
                 }
             }
-        }.also { require(it.size <= MAX_SAMPLES_PER_BACKEND) }
+        }.map { it.copy(protocolVersion = configuration.playbackProtocolVersion) }.also { require(it.size <= MAX_SAMPLES_PER_BACKEND) }
     }
 }

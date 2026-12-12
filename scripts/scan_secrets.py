@@ -5,30 +5,12 @@ Complements GitHub secret scanning/push protection; it does not claim to detect
 all secret formats or validate whether a token is live.
 """
 import argparse
-import re
 import subprocess
 import sys
 from pathlib import Path
 
-PATTERNS = [
-    re.compile(rb'gh[pousr]_[A-Za-z0-9]{36,}'),
-    re.compile(rb'github_pat_[A-Za-z0-9_]{60,}'),
-    re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
-    re.compile(rb'(?:sk-(?:proj-|svcacct-|ant-api[0-9]+-|or-v1-)|gsk_|nvapi-)[A-Za-z0-9_-]{32,}'),
-    re.compile(rb'AIza[0-9A-Za-z_-]{35}'),
-    re.compile(rb'GOCSPX-[A-Za-z0-9_-]{20,}'),
-    re.compile(rb'AKIA[0-9A-Z]{16}'),
-]
-
-
-def findings(data):
-    return sorted({data[:m.start()].count(b'\n') + 1 for pattern in PATTERNS for m in pattern.finditer(data)})
-
-
-def private_path(path):
-    return (path.suffix.lower() in {'.jks', '.keystore', '.p12', '.pfx', '.key'} or
-            path.name in {'google-services.json', 'local.properties', '.env'} or
-            path.name.startswith('.env.') and path.name not in {'.env.example', '.env.sample'})
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
+from v14.engineering_secret_scan import PATTERNS, findings, private_path
 
 
 def main():

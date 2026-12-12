@@ -1,0 +1,1126 @@
+{
+  "schemaVersion": 1,
+  "sourceParent": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+  "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
+  "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
+  "acceptance": "NOT_ACCEPTED",
+  "notes": "Crosswalk identifies overlapping requirements, not implementation proof. Empty sources/tests mean reconciliation pending. No targets, fixture content or historical grades changed. Exact revision test evidence required before acceptance.",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Centralized provider reasoning capability registry",
+      "overlappingDecember9Ids": [
+        21,
+        22,
+        73
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 2,
+      "title": "Exact route/model support qualification",
+      "overlappingDecember9Ids": [
+        21,
+        26,
+        43,
+        73,
+        74
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 3,
+      "title": "Supported reasoning-disable serialization",
+      "overlappingDecember9Ids": [
+        21,
+        24
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 4,
+      "title": "Preserve explicit Off everywhere",
+      "overlappingDecember9Ids": [
+        24,
+        73
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 5,
+      "title": "Five provider effort controls where supported",
+      "overlappingDecember9Ids": [
+        23,
+        27,
+        28
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt::nativeOffRemovesCompetingReasoningControlsWithoutChangingOtherSettings"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 6,
+      "title": "Requested effort benchmark receipts",
+      "overlappingDecember9Ids": [
+        22,
+        23,
+        28
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 7,
+      "title": "Unsupported versus unverified",
+      "overlappingDecember9Ids": [
+        21,
+        22,
+        43,
+        73
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+    },
+    {
+      "id": 8,
+      "title": "Successful readiness reasoning debt",
+      "overlappingDecember9Ids": [
+        25,
+        37,
+        74,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 9,
+      "title": "Multi-observation reserve calibration",
+      "overlappingDecember9Ids": [
+        25,
+        28,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 10,
+      "title": "Hard-capped visible answer reserve",
+      "overlappingDecember9Ids": [
+        25,
+        35
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 11,
+      "title": "Warmup cutoff requalification",
+      "overlappingDecember9Ids": [
+        25,
+        37,
+        74
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 12,
+      "title": "Approaching output exhaustion detection",
+      "overlappingDecember9Ids": [
+        25,
+        35,
+        41
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 12: independent export zero-cutoff evidence integrity; full runtime exhaustion telemetry and exact-revision integrated/provider qualification remain outstanding."
+    },
+    {
+      "id": 13,
+      "title": "Objective-aware tool relevance",
+      "overlappingDecember9Ids": [
+        1,
+        8,
+        51
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 14,
+      "title": "Current versus historical evidence ranking",
+      "overlappingDecember9Ids": [
+        53,
+        66
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 15,
+      "title": "Prerequisite graph",
+      "overlappingDecember9Ids": [
+        3,
+        52
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 16,
+      "title": "Next-action replanning",
+      "overlappingDecember9Ids": [
+        5,
+        55,
+        68
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 17,
+      "title": "Non-progress penalties",
+      "overlappingDecember9Ids": [
+        2,
+        7,
+        54
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 18,
+      "title": "Avoid redundant overview calls",
+      "overlappingDecember9Ids": [
+        4,
+        6,
+        7
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 19,
+      "title": "Deterministic cursor pagination",
+      "overlappingDecember9Ids": [
+        10,
+        64
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 20,
+      "title": "Persistent Copilot handshake",
+      "overlappingDecember9Ids": [
+        3,
+        52,
+        68
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 21,
+      "title": "Legal transition enforcement",
+      "overlappingDecember9Ids": [
+        3,
+        52,
+        67
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 22,
+      "title": "Unknown dispatch reconciliation before retry",
+      "overlappingDecember9Ids": [
+        56,
+        67,
+        68
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 23,
+      "title": "Mandatory verification reserves",
+      "overlappingDecember9Ids": [
+        4,
+        35,
+        52,
+        65
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 24,
+      "title": "Scoped fresh repository/CI evidence reuse",
+      "overlappingDecember9Ids": [
+        53,
+        65,
+        66
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
+    },
+    {
+      "id": 25,
+      "title": "Typed numeric contracts",
+      "overlappingDecember9Ids": [
+        29,
+        31,
+        71
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+    },
+    {
+      "id": 26,
+      "title": "Fraction/rational contracts",
+      "overlappingDecember9Ids": [
+        29,
+        31,
+        71
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
+    },
+    {
+      "id": 27,
+      "title": "Required/allowed/prohibited units",
+      "overlappingDecember9Ids": [
+        30,
+        33,
+        71
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
+    },
+    {
+      "id": 28,
+      "title": "Field-specific structured instructions",
+      "overlappingDecember9Ids": [
+        15,
+        30,
+        31,
+        32
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+    },
+    {
+      "id": 29,
+      "title": "Constrained enums",
+      "overlappingDecember9Ids": [
+        31,
+        71
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+    },
+    {
+      "id": 30,
+      "title": "Bounded assisted format correction",
+      "overlappingDecember9Ids": [
+        29,
+        33,
+        59
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 31,
+      "title": "Optional authorized assisted arithmetic verification",
+      "overlappingDecember9Ids": [
+        10,
+        29,
+        59
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 32,
+      "title": "Separate semantic/format evidence",
+      "overlappingDecember9Ids": [
+        11,
+        29,
+        71
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
+        "scripts/tests/test_benchmark_export_qualification.py::test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 12: independent export zero-cutoff evidence integrity; full runtime exhaustion telemetry and exact-revision integrated/provider qualification remain outstanding."
+    },
+    {
+      "id": 33,
+      "title": "Multilingual validation",
+      "overlappingDecember9Ids": [
+        34,
+        71,
+        72
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 34,
+      "title": "Distinct factual/format failures",
+      "overlappingDecember9Ids": [
+        29,
+        32,
+        72,
+        79
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
+    },
+    {
+      "id": 35,
+      "title": "Original versus corrected delivery",
+      "overlappingDecember9Ids": [
+        11,
+        29,
+        59,
+        79
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 36,
+      "title": "Versioned typed fixtures with immutable historical grades",
+      "overlappingDecember9Ids": [
+        20,
+        31,
+        34,
+        78
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required."
+    },
+    {
+      "id": 37,
+      "title": "Deterministic mechanical operations",
+      "overlappingDecember9Ids": [
+        10,
+        27,
+        64
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 38,
+      "title": "Immutable schema/capability cache",
+      "overlappingDecember9Ids": [
+        6,
+        35,
+        57,
+        63
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
+    },
+    {
+      "id": 39,
+      "title": "Workload context budgets",
+      "overlappingDecember9Ids": [
+        25,
+        35
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 40,
+      "title": "Evidence-preserving compaction",
+      "overlappingDecember9Ids": [
+        35,
+        66,
+        70
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 41,
+      "title": "Verified result reuse",
+      "overlappingDecember9Ids": [
+        53,
+        66,
+        70
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
+    },
+    {
+      "id": 42,
+      "title": "Authorized independent read batching",
+      "overlappingDecember9Ids": [
+        10,
+        52,
+        56
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 43,
+      "title": "Bounded benchmark persistence/UI state",
+      "overlappingDecember9Ids": [
+        40,
+        69
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 44,
+      "title": "Full and Quick qualification",
+      "overlappingDecember9Ids": [
+        37,
+        74
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required."
+    },
+    {
+      "id": 45,
+      "title": "Revoke reuse after contradictory observations",
+      "overlappingDecember9Ids": [
+        65,
+        66,
+        67
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::matrixDoesNotCountRepeatedOrConflictingSnapshotsAsIndependentRuns"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required."
+    },
+    {
+      "id": 46,
+      "title": "Distinguish recovery overhead from useful work",
+      "overlappingDecember9Ids": [
+        36,
+        39,
+        69
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
+        "scripts/tests/test_benchmark_export_qualification.py::test_first_pass_requires_consistent_terminal_workflow_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial December 12: external first-pass workflow target requires consistent terminal workflow evidence; integrated tests and live acceptance remain required."
+    },
+    {
+      "id": 47,
+      "title": "Separate round and dispatch latency optimization",
+      "overlappingDecember9Ids": [
+        38,
+        39,
+        42,
+        69
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
+    },
+    {
+      "id": 48,
+      "title": "Adaptive effort under user constraints",
+      "overlappingDecember9Ids": [
+        23,
+        27,
+        28,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 49,
+      "title": "Matched identical native/assisted fixtures",
+      "overlappingDecember9Ids": [
+        58,
+        59,
+        60,
+        78
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::matchedModesRequireCompleteFixtureIdentityAndUniqueSampleOwnership",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required."
+    },
+    {
+      "id": 50,
+      "title": "Seeded tool order with intact distractors",
+      "overlappingDecember9Ids": [
+        61,
+        62,
+        78
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 51,
+      "title": "Separate native/assisted cohorts",
+      "overlappingDecember9Ids": [
+        58,
+        59,
+        60
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::matchedModesRequireCompleteFixtureIdentityAndUniqueSampleOwnership",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required."
+    },
+    {
+      "id": 52,
+      "title": "Repeated median/p95 timing",
+      "overlappingDecember9Ids": [
+        38,
+        39,
+        60,
+        76
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence",
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::matrixDoesNotCountRepeatedOrConflictingSnapshotsAsIndependentRuns",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservationsTest.kt::qualifiedSpeedCountRequiresAnActualNoncontradictoryStreamingMeasurement",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::matchedModesRequireCompleteFixtureIdentityAndUniqueSampleOwnership",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability",
+        "scripts/tests/test_benchmark_export_qualification.py::test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements",
+        "scripts/tests/test_benchmark_export_qualification.py::test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Integrated and physical-device matched repetitions, cache/cold-warm qualification still required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required. Partial December 12: measured speed population excludes missing or contradictory streaming evidence; integrated qualification and matched independent runs remain required. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required. Partial: external speed qualification now independently validates raw streaming and terminal measurement evidence and binds it to immutable completed observations; Android target parity, full CLI and exact-revision integrated/device qualification remain required. Partial December 12: independent export zero-cutoff evidence integrity; full runtime exhaustion telemetry and exact-revision integrated/provider qualification remain outstanding."
+    },
+    {
+      "id": 53,
+      "title": "Exact APK/revision/policy binding",
+      "overlappingDecember9Ids": [
+        49,
+        50,
+        65,
+        78
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditQualificationEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditQualificationEvidenceTest.kt::qualificationRejectsForeignQueueOwnersAndContradictoryCompletionEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults",
+        "scripts/tests/test_benchmark_export_qualification.py::test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: unique queue ownership and completed-run observation bounds; exact APK/revision/device qualification and integrated execution still required. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial: external speed qualification now independently validates raw streaming and terminal measurement evidence and binds it to immutable completed observations; Android target parity, full CLI and exact-revision integrated/device qualification remain required."
+    },
+    {
+      "id": 54,
+      "title": "Remote native metrics N/A if unobservable",
+      "overlappingDecember9Ids": [
+        45
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required."
+    },
+    {
+      "id": 55,
+      "title": "Route/cache observation",
+      "overlappingDecember9Ids": [
+        26,
+        43,
+        44
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required."
+    },
+    {
+      "id": 56,
+      "title": "Independent factual and strict workflow UI",
+      "overlappingDecember9Ids": [
+        11,
+        12,
+        13,
+        14,
+        16,
+        19,
+        79
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 57,
+      "title": "Isolated real code/build/test benchmarks",
+      "overlappingDecember9Ids": [
+        47
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults",
+        "scripts/tests/test_benchmark_export_qualification.py::test_first_pass_requires_consistent_terminal_workflow_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial December 12: external first-pass workflow target requires consistent terminal workflow evidence; integrated tests and live acceptance remain required."
+    },
+    {
+      "id": 58,
+      "title": "Authorized isolated live GitHub/Gateway benchmarks",
+      "overlappingDecember9Ids": [
+        48,
+        65,
+        67
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required."
+    },
+    {
+      "id": 59,
+      "title": "Cloud/local cross-profile regressions",
+      "overlappingDecember9Ids": [
+        60,
+        77
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::matrixDoesNotCountRepeatedOrConflictingSnapshotsAsIndependentRuns",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults",
+        "scripts/tests/test_benchmark_export_qualification.py::test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial: external speed qualification now independently validates raw streaming and terminal measurement evidence and binds it to immutable completed observations; Android target parity, full CLI and exact-revision integrated/device qualification remain required."
+    },
+    {
+      "id": 60,
+      "title": "Evidence-bound acceptance and release",
+      "overlappingDecember9Ids": [
+        50,
+        78,
+        80
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditQualificationEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt::malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::retainedSchemaPassRequiresConsistentSampleAndWireContract",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt::conflictingRunCopiesAndImpossibleEndBoundsCannotGrantSetupReuse",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::matrixDoesNotCountRepeatedOrConflictingSnapshotsAsIndependentRuns",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditQualificationEvidenceTest.kt::qualificationRejectsForeignQueueOwnersAndContradictoryCompletionEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservationsTest.kt::qualifiedSpeedCountRequiresAnActualNoncontradictoryStreamingMeasurement",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparisonTest.kt::foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::matchedModesRequireCompleteFixtureIdentityAndUniqueSampleOwnership",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModesTest.kt::missingRoutesDuplicateRunsAndDifferentFixturesCannotEstablishComparability",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::remoteRunsCannotClaimOnDeviceNativeMetricsAndUnknownLocalRemainsDistinct",
+        "scripts/tests/test_benchmark_export_qualification.py::test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements",
+        "scripts/tests/test_benchmark_export_qualification.py::test_first_pass_requires_consistent_terminal_workflow_evidence",
+        "scripts/tests/test_benchmark_export_qualification.py::test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required. Partial: owned schema/canary admission now validates all scalar enumeration alternatives and type-specific keywords; broader typed contracts, current manifest/route runs and integrated exact-revision qualification remain required. Partial: conflicting history, schema receipt consistency and known completion bounds now checked. Integrated exact-revision and live qualification remain required. Partial December 11: cross-run matrix excludes contradictory/ambiguous logical-run snapshots and coalesces identical copies; integrated and live matched qualification remain required. Partial: unique queue ownership and completed-run observation bounds; exact APK/revision/device qualification and integrated execution still required. Partial December 12: measured speed population excludes missing or contradictory streaming evidence; integrated qualification and matched independent runs remain required. Partial December 12: shared frozen engineering run identity validation; actual matched independent external executions, exact installed APK/revision, permissions, native/assisted policy matching and integrated tests remain required. Partial December 12: full standard fixture definition binding, legacy manifest verification, unique case/sample ownership and visible unpaired cohorts. Exact-revision integrated tests and matched independent native/assisted device/provider executions remain required. Remote/on-device applicability and checked native rate aggregation are implemented in the derived projection; integrated and live provider/device qualification remain required. Partial: external speed qualification now independently validates raw streaming and terminal measurement evidence and binds it to immutable completed observations; Android target parity, full CLI and exact-revision integrated/device qualification remain required. Partial December 12: external first-pass workflow target requires consistent terminal workflow evidence; integrated tests and live acceptance remain required. Partial December 12: independent export zero-cutoff evidence integrity; full runtime exhaustion telemetry and exact-revision integrated/provider qualification remain outstanding."
+    }
+  ],
+  "release": {
+    "merge": false,
+    "publish": false,
+    "state": "BLOCKED_PENDING_QUALIFICATION"
+  }
+}

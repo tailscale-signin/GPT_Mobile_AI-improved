@@ -1,0 +1,13 @@
+{
+  "exit": 0,
+  "cli_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt": "dfae2e256740308188aa737e1e5a7ff4e5fe7711646bb07b6fb321eca34f50a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt": "a63a9de0c5b44a2a6a48ad7624767db9c5c6cc0127e69aac8b9881eb909a1753",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt": "290b86593d18af3c99b2f8aee2cc12eda31480e6248e2f87624fe3ccb7449273",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt": "8d1024f49f1bdccdf5c20d15eb4a47c2bd088063d8b40131b6e682698b1e9b2a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt": "8f875ba909dfacedd81a6f4d0c1129a60a743706fe2868f0b6f648eb356b61a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt": "094061e6789e1cd502fb65ba7889ce3f9a7728e7a681ea8544affcab19b9086e"
+  }
+}

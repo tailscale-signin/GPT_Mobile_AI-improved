@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -20,6 +22,7 @@ class ProviderWaitReattachmentTest {
         var row: ProviderWait? = ProviderWait("run", 7, "saved-scope", 30_000, "saved-checkpoint")
         val scheduled = mutableListOf<Pair<String, Long>>()
         var projection: suspend (ProviderWait) -> ProviderWaitDeadline = { ProviderWaitDeadline(it.runId, it.fence, it.retryAt, 120_000) }
+        var enqueue: suspend (String, Long) -> Unit = { scope, retryAt -> scheduled += scope to retryAt }
         suspend fun attach(owner: AgentRun? = expected, visible: MessageV2 = message) = ProviderWaitReattachment.reattach(
             visible,
             owner,
@@ -27,7 +30,7 @@ class ProviderWaitReattachmentTest {
             { run },
             { row },
             projection,
-            { scope, retryAt -> scheduled += scope to retryAt }
+            { scope, retryAt -> enqueue(scope, retryAt) }
         )
     }
 
@@ -114,5 +117,35 @@ class ProviderWaitReattachmentTest {
         }
         launch { fixture.attach() }.join()
         assertTrue(fixture.scheduled.isEmpty())
+    }
+
+    @Test fun schedulingAcknowledgementIsRequiredBeforeTheControlCanReportSuccess() = runBlocking {
+        val fixture = Fixture()
+        val entered = CompletableDeferred<Unit>()
+        val committed = CompletableDeferred<Unit>()
+        fixture.enqueue = { _, _ ->
+            entered.complete(Unit)
+            committed.await()
+        }
+        val result = async { fixture.attach() }
+        entered.await()
+        assertTrue(!result.isCompleted)
+        committed.complete(Unit)
+        assertEquals(ProviderWaitDeadline("run", 7, 30_000, 120_000), result.await())
+    }
+
+    @Test fun lostSchedulerAcknowledgementPreservesTheWaitAndDoesNotClaimSuccess() = runBlocking {
+        val fixture = Fixture()
+        val saved = fixture.row
+        fixture.enqueue = { _, _ -> throw java.io.IOException("acknowledgement unavailable") }
+        assertTrue(runCatching { fixture.attach() }.isFailure)
+        assertEquals(saved, fixture.row)
+        assertEquals(fixture.message, fixture.answer)
+    }
+
+    @Test fun ownershipChangedWhileSchedulingCannotReceiveTheFormerSuccessNotice() = runBlocking {
+        val fixture = Fixture()
+        fixture.enqueue = { _, _ -> fixture.answer = fixture.message.copy(ownershipFence = 8) }
+        assertNull(fixture.attach())
     }
 }

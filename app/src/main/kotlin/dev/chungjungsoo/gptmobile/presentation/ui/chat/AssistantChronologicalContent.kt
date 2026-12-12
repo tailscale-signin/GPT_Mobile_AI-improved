@@ -25,6 +25,9 @@ import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.database.entity.authorshipOrigin
+import dev.chungjungsoo.gptmobile.data.database.entity.responseAuthorshipLabel
+import dev.chungjungsoo.gptmobile.data.database.entity.uniformOutputOrigin
 import dev.chungjungsoo.gptmobile.data.database.entity.uniformResponseSource
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchResponseBlock
@@ -150,11 +153,12 @@ internal fun AssistantChronologicalContent(
             if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
-                    if (activityToggleTag != null || hasTrace) {
+                    // Public progress is always readable. Only explicit debug mode has a diagnostic disclosure.
+                    if (hasTrace) {
                         androidx.compose.material3.IconButton(
                             onClick = { onExpandedChange(!expanded) },
                             modifier = Modifier.testTag(activityToggleTag ?: "chat_activity_history").semantics {
-                                contentDescription = if (expanded) "Collapse activity" else "Expand activity"
+                                contentDescription = if (expanded) "Hide diagnostics" else "Show diagnostics"
                             }
                         ) {
                             if (responseIcon != null) responseIcon() else GPTMobileIcon(loading = false)
@@ -171,13 +175,28 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
-            if (hasGatewaySource) {
-                Text("Gateway", style = MaterialTheme.typography.labelMedium, color = ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, responseSurface), modifier = Modifier.padding(bottom = 4.dp))
+            val authorship = sourceItems.responseAuthorshipLabel() ?: "Gateway used".takeIf { hasGatewaySource }
+            if (authorship != null) {
+                Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
+            val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)
+            // Route receipts remain stored and available in explicit diagnostics, not as persistent chat banners.
+            if (effectiveExecutionTrace && expanded && (route != null || executionRequests.isNotEmpty())) {
+                route?.let {
+                    Text(it.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Selected model: ${it.modelId} · Policy: ${it.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it.toolOwnerExplanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                executionRequests.forEach { request ->
+                    request.presentation().forEach { detail -> Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
             beforeAnswer()
             key(answerIdentity) {
                 CompositionLocalProvider(
                     LocalAnswerSource provides documentSource,
+                    LocalAnswerOrigin provides timeline.uniformOutputOrigin(),
                     LocalPrivacyProtectedValues provides privacyProtectedValues
                 ) {
                     if (originalSource != null) {
@@ -216,6 +235,7 @@ internal fun AssistantChronologicalContent(
                             key(displayProtection) {
                                 CompositionLocalProvider(
                                     LocalAnswerSource provides item.responseSource,
+                                    LocalAnswerOrigin provides item.authorshipOrigin(),
                                     LocalPrivacyProtectedValues provides displayProtection
                                 ) {
                                     // Retain the previous committed display while the next streamed

@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 import json
 import re
@@ -251,6 +252,23 @@ class IssueReportHttpTest(unittest.TestCase):
                 self.assertEqual(capture, context["diagnostics"])
                 self.assertEqual(200, self.submit(report).status_code)
         self.assertEqual(len(cases), len(self.issued))
+
+    def test_acceptance_pagination_scope_preserves_bounded_conformance_without_relabeling(self):
+        for mode in ("BOUNDED_CONFORMANCE", "BOUNDED_SMOKE_SAMPLE", "COMPLETE_INVENTORY_REQUESTED"):
+            with self.subTest(mode=mode):
+                capture = self.diagnostics("ACCEPTANCE", {"acceptance_pagination_mode": mode,
+                                                         "acceptance_capability_scope": "FULL_CATALOG"})
+                report = {**self.metadata(), "source": "debug", "feature": "chat", "errorCode": "CHAT_FAILED",
+                          "context": self.context(schemaVersion=5, diagnostics=capture)}
+                self.assertEqual(200, self.submit(report).status_code)
+                self.assertIn(f"| acceptance_pagination_mode | `{mode}` |", self.issued[-1]["body"])
+        capture = self.diagnostics("ACCEPTANCE", {"acceptance_pagination_mode": "private-mode"})
+        report = {**self.metadata(), "source": "debug", "feature": "chat", "errorCode": "CHAT_FAILED",
+                  "context": self.context(schemaVersion=5, diagnostics=capture)}
+        rejected = self.submit(report)
+        self.assertEqual(422, rejected.status_code)
+        self.assertNotIn("private-mode", rejected.text)
+        self.assertEqual(3, len(self.issued))
 
     def test_voice_clock_detail_can_remain_local_without_changing_the_report_protocol(self):
         for basis in ("UTTERANCE_START", "PLAYBACK_HEAD"):
@@ -583,21 +601,44 @@ class IssueReportHttpTest(unittest.TestCase):
                      "TOOL_EVENT_PERSISTENCE_EVIDENCE_V1", "ACCEPTANCE_OBSERVATION_CAUSES_V1", "SQLITE_CONSTRAINT_EVIDENCE_V1", "URL_READER_AVAILABILITY_V1", "GITHUB_POLICY_RESPONSE_EVIDENCE_V1", "TOOL_REPEAT_HISTORY_EVIDENCE_V1", "GITHUB_CI_SEMANTIC_EVIDENCE_V1", "TOOL_INVENTORY_PAGINATION_EVIDENCE_V1", "GITHUB_SEARCH_VALIDATION_EVIDENCE_V1", "GITHUB_SEARCH_ARGUMENT_EVIDENCE_V1", "REPORT_TEXT_ATTACHMENT_V1", "GITHUB_PR_CONTEXT_RACE_EVIDENCE_V1", "TOOL_PROTOCOL_FRAME_DIAGNOSTICS_V1", "TERMINAL_DELIVERY_CODES_V1", "PROVIDER_TERMINAL_CAUSES_V1", "PAGINATION_AND_PROVIDER_LIMIT_EVIDENCE_V1", "PRIVACY_ELIGIBILITY_EVIDENCE_V1", "GATEWAY_CAPABILITY_EVIDENCE_V1", "STATUS_COVERAGE_EVIDENCE_V1", "AUDIO_FOCUS_MODE_V1", "GITHUB_VALIDATION_CONTEXT_V1", "RUNTIME_INCIDENT_DETAILS_V1", "SELECTED_MODEL_ADMISSION_V1", "REVIEW_CATALOG_OBSERVATION_V1", "ACTION_ONLY_TOOL_PRECHECK_V1", "TOOL_REPEAT_PRIOR_CAUSE_V1", "PROFILE_BEHAVIOR_CHANGE_V1", "APP_SEARCH_READINESS_V1", "VOICE_SILENCED_INPUT_V1", "TASK_AND_TOOL_FAILURE_DETAILS_V1", "READER_AND_RUN_FAILURE_DETAILS_V1", "REPLAY_BUDGET_EVIDENCE_V1", "GRAPH_TRANSPORT_EVIDENCE_V1", "EXECUTION_COMPLETION_EVIDENCE_V1"]
         additions.insert(additions.index("REPLAY_BUDGET_EVIDENCE_V1") + 1, "REPLAY_SOURCE_EVIDENCE_V1")
         additions.insert(additions.index("ACCEPTANCE_OBSERVATION_CAUSES_V1") + 1, "ACCEPTANCE_EMPTY_EXPLANATION_V1")
+        additions.insert(additions.index("ACCEPTANCE_EMPTY_EXPLANATION_V1") + 1, "GITHUB_ISSUE_INTAKE_EVIDENCE_V1")
         additions.insert(1, "VOICE_EXECUTION_EVIDENCE_V1")
         additions.insert(2, "VOICE_STREAMING_BACKEND_EVIDENCE_V1")
         additions.insert(3, "VOICE_STREAMING_NPU_EVIDENCE_V1")
         additions.insert(4, "VOICE_STREAMING_PACK_EVIDENCE_V1")
         additions.insert(5, "VOICE_STREAMING_INSTALL_EVIDENCE_V1")
+        additions.insert(6, "VOICE_POCKET_COMPILED_EVIDENCE_V1")
+        additions.insert(7, "VOICE_PORTUGUESE_EVIDENCE_V1")
+        additions.insert(additions.index("VOICE_STREAMING_INSTALL_EVIDENCE_V1") + 1, "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1")
+        additions.insert(additions.index("VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1") + 1, "VOICE_ALIGNMENT_INSTALL_V1")
+        additions.insert(additions.index("VOICE_ALIGNMENT_INSTALL_V1") + 1, "VOICE_INSTALL_WORKER_STAGE_V1")
+        additions.insert(additions.index("VOICE_EXECUTION_EVIDENCE_V1") + 1, "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1")
+        additions.insert(additions.index("VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1") + 1, "VOICE_MICROPHONE_OBSERVATION_V1")
         additions[additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1:additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1] = ["TLS_TRANSPORT_PHASE_EVIDENCE_V1", "GITHUB_READ_REVISION_EVIDENCE_V1"]
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])
+        additions.append("GITHUB_TASK_SOURCE_BINDING_V1")
+        additions.append("GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1")
         additions.extend(["SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1"])
         additions.append("RECOVERY_REPORT_EVIDENCE_V1")
         additions.append("CATALOG_MISSING_TOOL_IDENTITY_V1")
         additions.append("TOOL_PRECHECK_GROUP_V1")
         additions.append("PROVIDER_QUOTA_GROUP_V1")
-        additions.extend(["GITHUB_POLICY_SELECTION_FIELDS_V1", "VOICE_FOCUS_RETRY_COUNT_V1", "FAILED_EVENT_OUTPUT_FIELDS_V1"])
+        additions.extend(["GITHUB_POLICY_SELECTION_FIELDS_V1", "VOICE_FOCUS_RETRY_COUNT_V1", "VOICE_FOCUS_RETRY_COUNT_V2", "FAILED_EVENT_OUTPUT_FIELDS_V1"])
         additions.append("DEVICE_PRIVACY_POLICY_CHANGE_V1")
+        additions.append("VOICE_FALLBACK_CAUSES_V1")
+        additions.append("STAGED_DISPATCH_EVIDENCE_V1")
+        additions.append("APPLICATION_FAILURE_CAUSES_V1")
+        additions.append("GATEWAY_TYPED_ACCEPTANCE_V1")
+        additions.append("ACCEPTANCE_SCOPE_EVIDENCE_V2")
+        additions.extend(["TOOL_REPEAT_PRIOR_CAUSE_V2", "LOCAL_MODEL_SELECTION_V1"])
+        additions.insert(additions.index("GITHUB_VALIDATION_CONTEXT_V1") + 1, "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1")
+        additions.insert(additions.index("CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
+        additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")
         additions.insert(0, "FRAMEWORK_EXCEPTION_FRAMES_V1")
+        additions.insert(1, "GITHUB_RUN_ACTIVITY_V1")
+        additions.insert(additions.index("CONVERSATION_RECOVERY_DIAGNOSTICS_V1") + 1, "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1")
+        additions.insert(additions.index("ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1") + 1, "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2")
+        additions.insert(additions.index("ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2") + 1, "TOOL_ARGUMENT_PROVENANCE_V1")
         additions.insert(additions.index("PRIVACY_ELIGIBILITY_EVIDENCE_V1") + 1, "PRIVACY_FINAL_REQUEST_EVIDENCE_V1")
         self.assertEqual(legacy.json()["reportDiagnosticFeatures"] + additions,
                          extended.json()["reportDiagnosticFeatures"])
@@ -617,6 +658,119 @@ class IssueReportHttpTest(unittest.TestCase):
         check_readiness(self.origin, fetch)
         self.assertEqual([self.origin + "/health/ready?capabilities=extended"], requested)
         self.assertFalse(self.issued)
+
+    def test_large_voice_install_readiness_requires_the_extended_capability(self):
+        from scripts.check_issue_reporting_configuration import check_readiness
+        feature = "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1"
+        legacy = self.client.get("/health/ready")
+        extended = self.client.get("/health/ready?capabilities=extended")
+        self.assertNotIn(feature, legacy.json()["reportDiagnosticFeatures"])
+        self.assertIn(feature, extended.json()["reportDiagnosticFeatures"])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        check_readiness(self.origin, lambda _: extended.content)
+        older = extended.json()
+        older["reportDiagnosticFeatures"].remove(feature)
+        with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+
+    def test_task_source_binding_capability_accepts_only_the_declared_failure_vocabulary(self):
+        from authentication.issue_reports import ADMISSION_WINDOW
+        from authentication.repository_operation_report_contract import TASK_SOURCE_ERROR_CODES, TASK_SOURCE_FEATURE
+        from scripts.check_issue_reporting_configuration import check_readiness
+
+        self.assertEqual('GITHUB_TASK_SOURCE_BINDING_V1', TASK_SOURCE_FEATURE)
+        self.assertEqual({'GITHUB_TASK_SOURCE_REQUIRED', 'GITHUB_TASK_SOURCE_MISMATCH', 'GITHUB_TASK_SOURCE_SCHEMA_REQUIRED'}, TASK_SOURCE_ERROR_CODES)
+        legacy = self.client.get('/health/ready')
+        extended = self.client.get('/health/ready?capabilities=extended')
+        self.assertNotIn(TASK_SOURCE_FEATURE, legacy.json()['reportDiagnosticFeatures'])
+        self.assertIn(TASK_SOURCE_FEATURE, extended.json()['reportDiagnosticFeatures'])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        older = extended.json()
+        older['reportDiagnosticFeatures'].remove(TASK_SOURCE_FEATURE)
+        self.assertIn('REPOSITORY_READ_PROGRESS_V1', older['reportDiagnosticFeatures'])
+        with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(',', ':')).encode())
+        check_readiness(self.origin, lambda _: extended.content)
+
+        for code in sorted(TASK_SOURCE_ERROR_CODES):
+            for context in (
+                self.context(schemaVersion=4, originalFailureCode=code),
+                self.context(schemaVersion=5, diagnostics=self.diagnostics('TOOL', {'tool_error_code': code})),
+            ):
+                with self.subTest(code=code, context=context):
+                    self.now += ADMISSION_WINDOW + 1
+                    report = {**self.metadata(), 'source': 'debug', 'feature': 'tools', 'errorCode': code,
+                              'events': [f'-001ms E tools {code}'], 'context': context}
+                    self.assertEqual(200, self.submit(report).status_code)
+                    self.assertIn(code, self.issued[-1]['body'])
+        for code in ('GITHUB_TASK_SOURCE_PRIVATE_PATH', 'GITHUB_TASK_SOURCE_REQUIRED private text'):
+            report = {**self.metadata(), 'source': 'debug', 'feature': 'tools', 'errorCode': code}
+            self.assertEqual(422, self.submit(report).status_code)
+
+    def test_acceptance_proof_capability_preserves_exact_labels_and_legacy_readiness(self):
+        from authentication import incident_report_contract as capsule
+        from authentication.issue_reports import ADMISSION_WINDOW
+        from scripts.check_issue_reporting_configuration import check_readiness
+
+        feature = capsule.ACCEPTANCE_PROOF_FEATURE
+        self.assertEqual('GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1', feature)
+        legacy = self.client.get('/health/ready')
+        extended = self.client.get('/health/ready?capabilities=extended')
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        self.assertNotIn(feature, legacy.json()['reportDiagnosticFeatures'])
+        self.assertIn(feature, extended.json()['reportDiagnosticFeatures'])
+        older = extended.json()
+        older['reportDiagnosticFeatures'].remove(feature)
+        self.assertIn('ACCEPTANCE_SCOPE_EVIDENCE_V2', older['reportDiagnosticFeatures'])
+        with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(',', ':')).encode())
+        check_readiness(self.origin, lambda _: extended.content)
+
+        for field, values in (
+            ('acceptance_evaluator_branch', capsule.ACCEPTANCE_PROOF_BRANCHES),
+            ('acceptance_mismatch', capsule.ACCEPTANCE_PROOF_MISMATCHES),
+        ):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    self.now += ADMISSION_WINDOW + 1
+                    capture = self.diagnostics('ACCEPTANCE', {field: value})
+                    capture['schemaVersion'] = 3
+                    capture['unavailableFields'] = sorted((CORE_FIELDS['ACCEPTANCE'] | capsule.CORE) - capture['values'].keys())
+                    report = {**self.metadata(), 'source': 'debug', 'feature': 'chat', 'errorCode': 'GITHUB_TASK_INCOMPLETE',
+                              'context': self.context(schemaVersion=7, diagnostics=capture)}
+                    approved = json.dumps(report, separators=(',', ':'))
+                    self.assertEqual(200, self.submit(report).status_code)
+                    self.assertIn(f'| {field} | `{value}` |', self.issued[-1]['body'])
+                    self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+                    invalid = copy.deepcopy(report)
+                    invalid['reportId'] = str(uuid4())
+                    invalid['context']['diagnostics']['values'][field] = value + ' private proof body'
+                    self.assertEqual(422, self.submit(invalid).status_code)
+
+    def test_alignment_install_requires_new_negotiation_and_accepts_only_the_closed_pack_value(self):
+        from scripts.check_issue_reporting_configuration import check_readiness
+        feature = "VOICE_ALIGNMENT_INSTALL_V1"
+        legacy = self.client.get("/health/ready")
+        extended = self.client.get("/health/ready?capabilities=extended")
+        self.assertNotIn(feature, legacy.json()["reportDiagnosticFeatures"])
+        self.assertIn(feature, extended.json()["reportDiagnosticFeatures"])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        older = extended.json()
+        older["reportDiagnosticFeatures"].remove(feature)
+        with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+        values = {"voice_install_pack": "POCKET_FORCED_ALIGNMENT"}
+        capture = {"schemaVersion": 1, "area": "VOICE", "captureMode": "INCIDENT",
+                   "capturedAtMillis": 1_800_000_000_000, "values": values,
+                   "unavailableFields": sorted(CORE_FIELDS["VOICE"] - values.keys())}
+        self.assertEqual(capture, validate_diagnostics(capture))
+        for invalid in ("PRIVATE_MODEL_URL", True, 42):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_diagnostics({**capture, "values": {"voice_install_pack": invalid}})
 
     def test_policy_selection_capability_matches_new_names_and_clipped_cardinality(self):
         from authentication import incident_report_contract as capsule
@@ -695,10 +849,19 @@ class IssueReportHttpTest(unittest.TestCase):
         feature = "VOICE_STREAMING_BACKEND_EVIDENCE_V1"
         self.assertNotIn(feature, self.client.get("/health/ready").json()["reportDiagnosticFeatures"])
         self.assertIn(feature, self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
+        compiled_feature = "VOICE_POCKET_COMPILED_EVIDENCE_V1"
+        self.assertNotIn(compiled_feature, self.client.get("/health/ready").json()["reportDiagnosticFeatures"])
+        self.assertIn(compiled_feature, self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
+        portuguese_feature = "VOICE_PORTUGUESE_EVIDENCE_V1"
+        self.assertNotIn(portuguese_feature, self.client.get("/health/ready").json()["reportDiagnosticFeatures"])
+        self.assertIn(portuguese_feature, self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
         additions = {
-            "voice_engine": ("MEDIAPIPE",),
-            "voice_selected_backend": ("LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU"),
-            "voice_fallback_source": ("LITERT_KOKORO", "PHONON", "POCKET"),
+            "voice_engine": ("MEDIAPIPE", "COMPILED_POCKET", "PORTUGUESE"),
+            "voice_selected_backend": ("LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU", "PORTUGUESE_CPU"),
+            "voice_failure_requested_backend": ("POCKET_GPU", "POCKET_NPU", "PORTUGUESE_CPU"),
+            "voice_effective_provider": ("PORTUGUESE_CPU",),
+            "voice_install_pack": ("POCKET",),
+            "voice_fallback_source": ("LITERT_KOKORO", "PHONON", "POCKET", "PORTUGUESE_CPU"),
         }
         for field, choices in additions.items():
             for value in choices:
@@ -958,6 +1121,7 @@ class IssueReportHttpTest(unittest.TestCase):
             ("INCIDENT", {"review_comparison_state": "BASE_REF_BLOCKED", "review_comparison_policy": "EXPLICIT_BASE_REF"}),
             ("ACCEPTANCE", {"acceptance_publication_entry": "COMPLETED_DRAFT",
                             "acceptance_claim_trust_failures": ["TARGET_OUTSIDE_ACCEPTED_SCOPE"]}),
+            ("ACCEPTANCE", {"acceptance_publication_source": "ISSUE_INTAKE", "acceptance_publication_entry": "ISSUE_INTAKE"}),
         )
         for area, values in cases:
             with self.subTest(area=area, values=values):
@@ -1416,6 +1580,19 @@ class IssueReportHttpTest(unittest.TestCase):
         self.assertNotIn(b"Playback stopped", self.database.read_bytes())
         self.assertEqual(409, self.submit({**report, "title": "Changed report"}).status_code)
 
+    def test_manual_report_redacts_complete_stateless_installation_tokens(self):
+        token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67
+        legacy = 'ghs_' + 'A' * 36
+        report = self.manual()
+        report['description'] = 'Before ' + token + ' after\nLegacy ' + legacy + ' end'
+        self.assertEqual(200, self.submit(report).status_code)
+        body = self.issued[0]['body']
+        self.assertIn('Before [redacted] after', body)
+        self.assertIn('Legacy [redacted] end', body)
+        for fragment in token.split('.'):
+            self.assertNotIn(fragment, body)
+            self.assertNotIn(fragment.encode(), self.database.read_bytes())
+
     def test_debug_only_accepts_public_fields_and_projected_events(self):
         report = {**self.metadata(), "source": "debug", "feature": "voice", "errorCode": "VOICE_PLAYBACK_FAILED",
                   "errorType": "IllegalStateException", "frames": ["android.media.AudioTrack.play:104"],
@@ -1498,8 +1675,10 @@ class IssueReportHttpTest(unittest.TestCase):
         features = self.client.get("/health/ready").json()["reportDiagnosticFeatures"]
         self.assertIn("ISSUE_RECOVERY_CODES_V1", features)
         self.assertIn("COMPLETION_EVIDENCE_V1", features)
+        self.assertIn("GATEWAY_TYPED_ACCEPTANCE_V1", self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
         codes = ("TOOL_BUDGET_EXHAUSTED", "VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED",
                  "VALIDATION_CHECK_UNSUPPORTED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED",
+                 "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED",
                  "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED", "VALIDATION_REVISION_UNAVAILABLE",
                  "VALIDATION_RUNTIME_UNAVAILABLE", "ENGINEERING_REPOSITORY_ACCESS_REQUIRED", "TOOL_PROTOCOL_INVALID_FRAME")
         for code in codes:
@@ -1520,6 +1699,26 @@ class IssueReportHttpTest(unittest.TestCase):
                     self.assertEqual(report["reportId"], report_id)
                     self.assertIn(code, issue["body"])
                     self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+
+    def test_typed_acceptance_preflight_retains_closed_causes_and_actions(self):
+        pairs = (("TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER"),
+                 ("VERIFICATION_PR_REQUIRED", "SELECT_EXACT_PULL_REQUEST"))
+        for code, action in pairs:
+            with self.subTest(code=code):
+                capture = self.diagnostics("GATEWAY", {
+                    "gateway_preflight_reason": code, "gateway_preflight_blocker_codes": [code],
+                    "gateway_preflight_recovery_actions": [action], "gateway_preflight_blocker_count": 1,
+                    "gateway_admission_ready": False})
+                capture["schemaVersion"] = 2
+                capture["unavailableFields"] = sorted((CORE_FIELDS["GATEWAY"] | GATEWAY_ADMISSION_CORE) - capture["values"].keys())
+                report = {**self.manual(), "context": self.context(schemaVersion=6, diagnostics=capture)}
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertIn(code, issue["body"])
+                self.assertIn(action, issue["body"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                invalid = {**capture, "values": {**capture["values"], "gateway_preflight_recovery_actions": ["RUN_PRIVATE_COMMAND"]}}
+                self.assertEqual(422, self.submit({**report, "context": {**report["context"], "diagnostics": invalid}}).status_code)
 
     def test_typed_network_and_unknown_outcome_codes_survive_formatting(self):
         for code in ("DNS_RESOLUTION_FAILED", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "NETWORK_TIMEOUT",

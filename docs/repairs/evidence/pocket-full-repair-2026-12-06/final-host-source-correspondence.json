@@ -1,0 +1,17 @@
+{
+  "source_correspondence": {
+    "planning-memory-current-receipt.json": 18,
+    "github-local-selection-current-receipt.json": 7,
+    "github-repeat-history-current-receipt.json": 11,
+    "tool-budget-current-receipt.json": 29,
+    "github-projection-current-receipt.json": 1,
+    "recognition-current-receipt.json": 19,
+    "github-revision-recovery-current-receipt.json": 12,
+    "native-diagnostic-current-receipt.json": 7,
+    "github-source-binding-current-receipt.json": 107,
+    "caption-host-receipt.json": 53
+  },
+  "total_source_identities_checked": 264,
+  "mismatches": [],
+  "scope": "Current host receipt origin hashes only. Whole/sliced source and ports remain declared in each receipt; hash correspondence is not Android execution."
+}

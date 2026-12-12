@@ -1,0 +1,2713 @@
+{
+  "schema": "gptmobile.intelligence-engine-8.map.v1",
+  "reviewed_base_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "scope": "Approved 150-item Intelligence Engine 8 plan, grouped A-K. Current working-tree implementation and qualification are deliberately independent. Visual replies are attached to communication requirements 129, 132 and 138.",
+  "status_definitions": {
+    "implemented_existing": "Scoped behavior is present in the accepted branch; this entry does not claim new test execution.",
+    "implemented_changed": "Scoped code is changed in this repair; exact-head integration qualification remains required.",
+    "partial": "Material breadth, implementation, or qualification work remains, as stated.",
+    "device_pending": "Implementation exists, but the named Android/native/hardware behavior has not been qualified in this host session."
+  },
+  "categories": [
+    {
+      "id": "A",
+      "name": "Unified intelligence",
+      "first": 1,
+      "last": 15
+    },
+    {
+      "id": "B",
+      "name": "Combined synthesis",
+      "first": 16,
+      "last": 30
+    },
+    {
+      "id": "C",
+      "name": "Context",
+      "first": 31,
+      "last": 45
+    },
+    {
+      "id": "D",
+      "name": "Persistent tool intelligence",
+      "first": 46,
+      "last": 60
+    },
+    {
+      "id": "E",
+      "name": "GitHub engineering",
+      "first": 61,
+      "last": 75
+    },
+    {
+      "id": "F",
+      "name": "Evidence and recovery",
+      "first": 76,
+      "last": 90
+    },
+    {
+      "id": "G",
+      "name": "Provider resilience",
+      "first": 91,
+      "last": 105
+    },
+    {
+      "id": "H",
+      "name": "Gateway and repository maps",
+      "first": 106,
+      "last": 117
+    },
+    {
+      "id": "I",
+      "name": "Android, native resources and voice",
+      "first": 118,
+      "last": 128
+    },
+    {
+      "id": "J",
+      "name": "Communication and visual replies",
+      "first": 129,
+      "last": 138
+    },
+    {
+      "id": "K",
+      "name": "Diagnostics and release verification",
+      "first": 139,
+      "last": 150
+    }
+  ],
+  "requirements": [
+    {
+      "number": 1,
+      "id": "IE8-001",
+      "category": "A",
+      "title": "Unified task coordinator",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Accepted run identity and ownership fence coordinate task execution and recovery.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinatorTest.kt"
+      ]
+    },
+    {
+      "number": 2,
+      "id": "IE8-002",
+      "category": "A",
+      "title": "Intent classification",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Intent selects repository and general task paths without inventing user authority.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt"
+      ]
+    },
+    {
+      "number": 3,
+      "id": "IE8-003",
+      "category": "A",
+      "title": "Complexity assessment",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Task signals select a bounded engineering effort level.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScopeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRouteTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt"
+      ]
+    },
+    {
+      "number": 4,
+      "id": "IE8-004",
+      "category": "A",
+      "title": "Adaptive reasoning modes",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Existing configured effort and accepted Combined policy govern execution.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFreeProviderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterRetrySnapshotTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScopeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRouteTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt"
+      ]
+    },
+    {
+      "number": 5,
+      "id": "IE8-005",
+      "category": "A",
+      "title": "Task decomposition",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repository tasks decompose into source discovery, changes and acceptance work.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyTest.kt"
+      ]
+    },
+    {
+      "number": 6,
+      "id": "IE8-006",
+      "category": "A",
+      "title": "Dependency-aware plans",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Dependent review and verification work retains explicit prerequisite evidence.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeamTest.kt"
+      ]
+    },
+    {
+      "number": 7,
+      "id": "IE8-007",
+      "category": "A",
+      "title": "Replanning",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Admitted context can trigger one compact catalog replan; repeated unchanged denial terminates honestly.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 8,
+      "id": "IE8-008",
+      "category": "A",
+      "title": "Deterministic known operations",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Known repository operations use typed native dispatch and deterministic normalization.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 9,
+      "id": "IE8-009",
+      "category": "A",
+      "title": "Progress tracking",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Progress records measured effects and acceptance state, not model assurances.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt"
+      ]
+    },
+    {
+      "number": 10,
+      "id": "IE8-010",
+      "category": "A",
+      "title": "Stagnation detection",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Unchanged repeated calls and non-progress loops have bounded recovery.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistoryTest.kt"
+      ]
+    },
+    {
+      "number": 11,
+      "id": "IE8-011",
+      "category": "A",
+      "title": "Hypothesis tracking",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "The persistent public diagnosis ledger distinguishes observations, correlations and inferences, revalidates evidence on restore, retains counterevidence and requires disconfirming checks without treating an inferred cause as proven.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosis.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosisTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 12,
+      "id": "IE8-012",
+      "category": "A",
+      "title": "Causal diagnosis",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Incident envelopes and CI classification retain exact failed-stage and causal identities.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosticEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 13,
+      "id": "IE8-013",
+      "category": "A",
+      "title": "Adaptive verification",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Verification scope follows requested work and explicit acceptance evidence.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidenceTest.kt"
+      ]
+    },
+    {
+      "number": 14,
+      "id": "IE8-014",
+      "category": "A",
+      "title": "Self-correction",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Only proven read corrections and a bounded schema repair can dispatch again.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecovery.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSourceReadRecoveryIntegrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecoveryTest.kt"
+      ]
+    },
+    {
+      "number": 15,
+      "id": "IE8-015",
+      "category": "A",
+      "title": "Completion criteria",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Unverified criteria prevent completed-task claims.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletionTest.kt"
+      ]
+    },
+    {
+      "number": 16,
+      "id": "IE8-016",
+      "category": "B",
+      "title": "Synthesis failure recovery",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Typed provider outages can recover through an accepted successor while retaining source state.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoveryFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibilityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt"
+      ]
+    },
+    {
+      "number": 17,
+      "id": "IE8-017",
+      "category": "B",
+      "title": "Writer preflight",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Writer admission consults scoped retained failures before dispatch.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt"
+      ]
+    },
+    {
+      "number": 18,
+      "id": "IE8-018",
+      "category": "B",
+      "title": "Deterministic writer election",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "An authorized eligible writer is elected using explicit readiness and source policy.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt"
+      ]
+    },
+    {
+      "number": 19,
+      "id": "IE8-019",
+      "category": "B",
+      "title": "Backup writer",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Fallback candidates remain within accepted participants and preserve the synthesis snapshot.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt"
+      ]
+    },
+    {
+      "number": 20,
+      "id": "IE8-020",
+      "category": "B",
+      "title": "Contributor failure isolation",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "A failed provider does not erase completed contributor results.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedInputSnapshot.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibilityTest.kt"
+      ]
+    },
+    {
+      "number": 21,
+      "id": "IE8-021",
+      "category": "B",
+      "title": "Synthesis quorum",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Optional quorum must exclude tool/research work, explicit all-source requests and maximum diversity; exact pending attempts remain fenced.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt"
+      ]
+    },
+    {
+      "number": 22,
+      "id": "IE8-022",
+      "category": "B",
+      "title": "Early outline preparation",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Bounded content preparation can overlap contributor collection; final authority still requires durable accepted inputs.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 23,
+      "id": "IE8-023",
+      "category": "B",
+      "title": "Shared evidence ledger",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Contributors and writer share source identities and evidence references.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContextProvenanceTest.kt"
+      ]
+    },
+    {
+      "number": 24,
+      "id": "IE8-024",
+      "category": "B",
+      "title": "Contributor roles",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Accepted roles determine contributor purpose and writer inputs.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFreeProviderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterRetrySnapshotTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeamTest.kt"
+      ]
+    },
+    {
+      "number": 25,
+      "id": "IE8-025",
+      "category": "B",
+      "title": "Duplicate elimination",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Source lineage and content coverage prevent duplicate evidence being counted as independent support.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedger.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedExportReviewRegressionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedScopedClaimsTest.kt"
+      ]
+    },
+    {
+      "number": 26,
+      "id": "IE8-026",
+      "category": "B",
+      "title": "Adaptive contributor count",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "New settings default adaptive contributors on; participant selection uses the prompt unless diversity is 100 percent. Legacy stored false remains respected.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedSettings.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFeedbackPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFreeProviderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterRetrySnapshotTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicyTest.kt"
+      ]
+    },
+    {
+      "number": 27,
+      "id": "IE8-027",
+      "category": "B",
+      "title": "Contradiction detection",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Conflicting source claims are surfaced rather than silently resolved by vote count.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedConflictDetector.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedClaimMatchingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSemanticRegressionTest.kt"
+      ]
+    },
+    {
+      "number": 28,
+      "id": "IE8-028",
+      "category": "B",
+      "title": "Evidence-weighted synthesis",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Writer context carries evidence provenance, coverage and unresolved conflicts.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContextProvenanceTest.kt"
+      ]
+    },
+    {
+      "number": 29,
+      "id": "IE8-029",
+      "category": "B",
+      "title": "Incremental final assembly",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Durable blocks and continuation progress assemble one response across bounded calls.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 30,
+      "id": "IE8-030",
+      "category": "B",
+      "title": "Preserve successful responses",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Recovery uses retained completed input records and ownership validation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedInputSnapshot.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 31,
+      "id": "IE8-031",
+      "category": "C",
+      "title": "Model capacity registry",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Route capacity distinguishes known limits, configuration and conservative fallback provenance.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt"
+      ]
+    },
+    {
+      "number": 32,
+      "id": "IE8-032",
+      "category": "C",
+      "title": "Automatic context sizing",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Prepared context accounts for route capacity and reserved response capacity.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 33,
+      "id": "IE8-033",
+      "category": "C",
+      "title": "Context feasibility check",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Infeasible tool catalogs cannot dispatch merely because the model was selected.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 34,
+      "id": "IE8-034",
+      "category": "C",
+      "title": "Adaptive compression",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Bounded context reduction and source-linked summaries fit actual route budgets.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/MemoryTokenWindow.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 35,
+      "id": "IE8-035",
+      "category": "C",
+      "title": "Priority retention",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Current request and governing instructions outrank incidental historical text.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilderTest.kt"
+      ]
+    },
+    {
+      "number": 36,
+      "id": "IE8-036",
+      "category": "C",
+      "title": "Task-aware history",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Conversation coverage selects relevant prior turns and reports what was retained.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt"
+      ]
+    },
+    {
+      "number": 37,
+      "id": "IE8-037",
+      "category": "C",
+      "title": "Hierarchical summaries",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Existing summary windows and local planning retain bounded context with source linkage.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/MemoryTokenWindow.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 38,
+      "id": "IE8-038",
+      "category": "C",
+      "title": "Persistent memory",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Durable scoped workspace records and summaries survive process recreation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/MemoryTokenWindow.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 39,
+      "id": "IE8-039",
+      "category": "C",
+      "title": "Relevance retrieval",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repository context ranks relevant code and retains source coverage.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt"
+      ]
+    },
+    {
+      "number": 40,
+      "id": "IE8-040",
+      "category": "C",
+      "title": "Context deduplication",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Duplicate observations retain shared identities instead of consuming independent context slots.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactPreparationAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt"
+      ]
+    },
+    {
+      "number": 41,
+      "id": "IE8-041",
+      "category": "C",
+      "title": "Reference hydration",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Saved-result queries can hydrate authorized bounded evidence and return explicit missing-source failures.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQueryTest.kt"
+      ]
+    },
+    {
+      "number": 42,
+      "id": "IE8-042",
+      "category": "C",
+      "title": "Response reserve",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Output allowance is reserved before prompt dispatch and across synthesis calls.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 43,
+      "id": "IE8-043",
+      "category": "C",
+      "title": "Compact recovery context",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Recovery retains the current task, failure and usable source references.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactPreparationAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt"
+      ]
+    },
+    {
+      "number": 44,
+      "id": "IE8-044",
+      "category": "C",
+      "title": "Larger-context route recovery",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Writer candidates are checked with the full prepared request envelope under the same accepted policy. Eligible larger-capacity routes can recover infeasible synthesis without adding an unauthorized provider.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacityTest.kt"
+      ]
+    },
+    {
+      "number": 45,
+      "id": "IE8-045",
+      "category": "C",
+      "title": "Instruction continuity",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Accepted request and instruction lineage are carried into recovered writer context.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContextProvenanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContractTest.kt"
+      ]
+    },
+    {
+      "number": 46,
+      "id": "IE8-046",
+      "category": "D",
+      "title": "Persistent tool inventory",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Scoped inventories retain configured and discovered tool definitions.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogStoreTest.kt"
+      ]
+    },
+    {
+      "number": 47,
+      "id": "IE8-047",
+      "category": "D",
+      "title": "Incremental discovery",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Discovery exposes a compact initial catalog then expands authorized capabilities.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpResolverDiscoveryTest.kt"
+      ]
+    },
+    {
+      "number": 48,
+      "id": "IE8-048",
+      "category": "D",
+      "title": "Capability routing",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Tool selection follows active profile capabilities and captured authority.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileInventoryDiscoveryTest.kt"
+      ]
+    },
+    {
+      "number": 49,
+      "id": "IE8-049",
+      "category": "D",
+      "title": "Stable tool aliases",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Known aliases normalize to a canonical native operation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalizationTest.kt"
+      ]
+    },
+    {
+      "number": 50,
+      "id": "IE8-050",
+      "category": "D",
+      "title": "Deterministic argument construction",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Action-specific arguments are normalized and validated before dispatch.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenance.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 51,
+      "id": "IE8-051",
+      "category": "D",
+      "title": "Bounded argument repair",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repairs are limited to known schema defects with no authority expansion.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 52,
+      "id": "IE8-052",
+      "category": "D",
+      "title": "Discriminated action schemas",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Each action declares its own required and mutually exclusive fields.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 53,
+      "id": "IE8-053",
+      "category": "D",
+      "title": "Mutually exclusive cursor forms",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Continuation cursors cannot be combined with conflicting fresh-selection fields.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuerySchemaTest.kt"
+      ]
+    },
+    {
+      "number": 54,
+      "id": "IE8-054",
+      "category": "D",
+      "title": "Opaque continuation cursors",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Issued cursor identity binds repository, revision and exact result stream.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIndexPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchWorkflowTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchTraversalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensionsTest.kt"
+      ]
+    },
+    {
+      "number": 55,
+      "id": "IE8-055",
+      "category": "D",
+      "title": "Only available tools exposed",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Catalog admission is based on actual prepared profile tools and context capacity.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 56,
+      "id": "IE8-056",
+      "category": "D",
+      "title": "Compact tool schemas",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Compact descriptions retain required validation and action selection information.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentationTest.kt"
+      ]
+    },
+    {
+      "number": 57,
+      "id": "IE8-057",
+      "category": "D",
+      "title": "Progressive schema expansion",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "A compact first surface can expand only after an admitted request.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 58,
+      "id": "IE8-058",
+      "category": "D",
+      "title": "Argument provenance",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Receipts distinguish original, corrected and resolved arguments.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenance.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenanceTest.kt"
+      ]
+    },
+    {
+      "number": 59,
+      "id": "IE8-059",
+      "category": "D",
+      "title": "Invalid-call loop breaker",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repeated unchanged rejected calls cannot consume an unbounded retry loop.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistoryTest.kt"
+      ]
+    },
+    {
+      "number": 60,
+      "id": "IE8-060",
+      "category": "D",
+      "title": "Tool revocation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Dispatch and recovery recheck captured account and connection authority.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevisionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDispatchEpochTest.kt"
+      ]
+    },
+    {
+      "number": 61,
+      "id": "IE8-061",
+      "category": "E",
+      "title": "GitHub URL parsing",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repository, PR and action URLs resolve to explicit native lookup scope.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRouteTest.kt"
+      ]
+    },
+    {
+      "number": 62,
+      "id": "IE8-062",
+      "category": "E",
+      "title": "Native workflow routing",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Workflow/job operations have typed native routes and action schemas.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRouteTest.kt"
+      ]
+    },
+    {
+      "number": 63,
+      "id": "IE8-063",
+      "category": "E",
+      "title": "Latest PR selection",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Live repository/PR identity is resolved before accepting task state.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIndexPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRouteTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchWorkflowTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchTraversalTest.kt"
+      ]
+    },
+    {
+      "number": 64,
+      "id": "IE8-064",
+      "category": "E",
+      "title": "Pinned immutable revision",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repository evidence and follow-up reads carry the selected immutable commit.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIndexPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchWorkflowTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchTraversalTest.kt"
+      ]
+    },
+    {
+      "number": 65,
+      "id": "IE8-065",
+      "category": "E",
+      "title": "Pagination",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Native and retained-result pagination preserve issued scope and progress.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIndexPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchWorkflowTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchTraversalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensionsTest.kt"
+      ]
+    },
+    {
+      "number": 66,
+      "id": "IE8-066",
+      "category": "E",
+      "title": "Large PR support",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Indexed retrieval and bounded context avoid hydrating an entire large PR into each prompt.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactPreparationAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt"
+      ]
+    },
+    {
+      "number": 67,
+      "id": "IE8-067",
+      "category": "E",
+      "title": "Code navigation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Code context resolves relevant symbols and source ranges.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndex.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndexTest.kt"
+      ]
+    },
+    {
+      "number": 68,
+      "id": "IE8-068",
+      "category": "E",
+      "title": "Dependency impact",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repository context and engineering roles retain dependency relationships for review.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeamTest.kt"
+      ]
+    },
+    {
+      "number": 69,
+      "id": "IE8-069",
+      "category": "E",
+      "title": "Test discovery",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Acceptance work retains relevant test targets and evidence obligations.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt"
+      ]
+    },
+    {
+      "number": 70,
+      "id": "IE8-070",
+      "category": "E",
+      "title": "CI failure classification",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Typed CI failures retain concrete reason, stage and meaningful recovery state.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosticEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt"
+      ]
+    },
+    {
+      "number": 71,
+      "id": "IE8-071",
+      "category": "E",
+      "title": "Failure log extraction",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Job evidence extracts bounded failure spans with immutable execution identity.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosticEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidenceTest.kt"
+      ]
+    },
+    {
+      "number": 72,
+      "id": "IE8-072",
+      "category": "E",
+      "title": "Merge conflict handling",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Exact head/base guards precede authoritative DIRTY/CONFLICTING health even when review/check inventory is absent. Existing same-repository provider-assisted resolution requires live expected-head validation and mutation consent; validation remains unverified until required checks pass and no automatic merge is granted.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt"
+      ]
+    },
+    {
+      "number": 73,
+      "id": "IE8-073",
+      "category": "E",
+      "title": "Head movement reconciliation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Moved revision evidence cannot qualify a different accepted head.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIndexPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchWorkflowTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchTraversalTest.kt"
+      ]
+    },
+    {
+      "number": 74,
+      "id": "IE8-074",
+      "category": "E",
+      "title": "Evidence-backed issue reports",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Issue metadata joins exact run/invocation identities rather than temporal proximity.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCausalIndex.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFailureSummaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt"
+      ]
+    },
+    {
+      "number": 75,
+      "id": "IE8-075",
+      "category": "E",
+      "title": "Release qualification",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Release claims depend on verified accepted revision and required gates.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletionTest.kt"
+      ]
+    },
+    {
+      "number": 76,
+      "id": "IE8-076",
+      "category": "F",
+      "title": "Protected evidence vault",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Sensitive durable receipts are scoped and protected through the vault.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceCommandStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt"
+      ]
+    },
+    {
+      "number": 77,
+      "id": "IE8-077",
+      "category": "F",
+      "title": "Pin source material",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Saved source identities and digests remain associated with their retained evidence.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerVerificationOnlyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseContinuationPlanTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 78,
+      "id": "IE8-078",
+      "category": "F",
+      "title": "Atomic receipt and source binding",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Receipt identities refer to committed retained source bodies; digest alone is not a hydration grant.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 79,
+      "id": "IE8-079",
+      "category": "F",
+      "title": "Refetch missing immutable source",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "A missing saved body exposes only the exact issued cursor and immutable SHA/range recipe. One currently authorized reread restores the historical cursor only after original content digest, page layout and source call identity match; wrong bytes at the same SHA fail closed.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSavedViewStore.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedViewRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedSavedViewStoreTest.kt"
+      ]
+    },
+    {
+      "number": 80,
+      "id": "IE8-080",
+      "category": "F",
+      "title": "Hydrate historical evidence",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Authorized retained references can be queried without treating summaries as full original text.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQueryTest.kt"
+      ]
+    },
+    {
+      "number": 81,
+      "id": "IE8-081",
+      "category": "F",
+      "title": "Durable continuation cursor",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Retained cursor state survives interruption and preserves source/revision scope.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensionsTest.kt"
+      ]
+    },
+    {
+      "number": 82,
+      "id": "IE8-082",
+      "category": "F",
+      "title": "Atomic checkpoints",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Durable continuation records bind source/owner state before a successor runs.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 83,
+      "id": "IE8-083",
+      "category": "F",
+      "title": "Recovery reconciliation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Local saved state is reconciled with current ownership and remote job identity.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepositoryTest.kt"
+      ]
+    },
+    {
+      "number": 84,
+      "id": "IE8-084",
+      "category": "F",
+      "title": "Resume smallest unfinished unit",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Resumption continues from committed blocks or pending acceptance work.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt"
+      ]
+    },
+    {
+      "number": 85,
+      "id": "IE8-085",
+      "category": "F",
+      "title": "Retention policy",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Retention preserves scoped receipt/source references and reports unavailability explicitly.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 86,
+      "id": "IE8-086",
+      "category": "F",
+      "title": "Hash and scope validation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Matching digests alone cannot cross repository, account or revision boundaries.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt"
+      ]
+    },
+    {
+      "number": 87,
+      "id": "IE8-087",
+      "category": "F",
+      "title": "Acceptance ledger",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Each criterion retains a status and associated evidence obligation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt"
+      ]
+    },
+    {
+      "number": 88,
+      "id": "IE8-088",
+      "category": "F",
+      "title": "Evidence freshness",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Freshness and accepted-head identity constrain completion and release assertions.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidenceTest.kt"
+      ]
+    },
+    {
+      "number": 89,
+      "id": "IE8-089",
+      "category": "F",
+      "title": "Claim-to-receipt links",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Claims retain source references and unresolved support gaps.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerVerificationOnlyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEvidenceLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseContinuationPlanTest.kt"
+      ]
+    },
+    {
+      "number": 90,
+      "id": "IE8-090",
+      "category": "F",
+      "title": "Useful partial results",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Available results are retained while incomplete criteria remain explicitly partial.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeterministicFallback.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeterministicFallbackTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletionTest.kt"
+      ]
+    },
+    {
+      "number": 91,
+      "id": "IE8-091",
+      "category": "G",
+      "title": "Provider health",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Scoped retained writer failures inform selection without equating one provider incident with all routes.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnostics.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnosticsTest.kt"
+      ]
+    },
+    {
+      "number": 92,
+      "id": "IE8-092",
+      "category": "G",
+      "title": "Billing and quota classification",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Billing, quota and transient rate limits retain distinct typed causes.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecision.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecisionTest.kt"
+      ]
+    },
+    {
+      "number": 93,
+      "id": "IE8-093",
+      "category": "G",
+      "title": "Provider circuit breaker",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Repeated route failures suppress immediate redispatch within bounded scope.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/CircuitBreaker.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/error/CircuitBreakerTest.kt"
+      ]
+    },
+    {
+      "number": 94,
+      "id": "IE8-094",
+      "category": "G",
+      "title": "Authorized provider failover",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Combined failover is confined to accepted participants and existing captured policy; arbitrary cross-provider disclosure is not enabled.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt"
+      ]
+    },
+    {
+      "number": 95,
+      "id": "IE8-095",
+      "category": "G",
+      "title": "TLS failure classification",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Transport failures distinguish certificate/TLS failures from provider billing or output limits.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailureTest.kt"
+      ]
+    },
+    {
+      "number": 96,
+      "id": "IE8-096",
+      "category": "G",
+      "title": "Safe transport recovery",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Transport recovery preserves TLS validation and does not silently weaken connection policy.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailureTest.kt"
+      ]
+    },
+    {
+      "number": 97,
+      "id": "IE8-097",
+      "category": "G",
+      "title": "Output-limit prediction",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Output reserves and remaining turn capacity inform continuation admission.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 98,
+      "id": "IE8-098",
+      "category": "G",
+      "title": "Automatic continuation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Durable continuation advances accepted output blocks with bounded retries.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 99,
+      "id": "IE8-099",
+      "category": "G",
+      "title": "Cross-model continuation",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Accepted Combined successors reuse retained source snapshots; general unrelated-task provider transfer is outside that authority.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt"
+      ]
+    },
+    {
+      "number": 100,
+      "id": "IE8-100",
+      "category": "G",
+      "title": "Adaptive timeouts",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Eight bounded successful first-progress samples per runtime/role/permission/prompt-size bucket adapt the default after three observations, capped at 900000 ms. Explicit user values and separate hard/round deadlines remain authoritative.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt"
+      ]
+    },
+    {
+      "number": 101,
+      "id": "IE8-101",
+      "category": "G",
+      "title": "Rate-limit recovery",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Retry hints and quota scope determine bounded waiting and re-admission.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecision.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRateLimitEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecisionTest.kt"
+      ]
+    },
+    {
+      "number": 102,
+      "id": "IE8-102",
+      "category": "G",
+      "title": "Token and cost budgets",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Measured/estimated usage provenance stays distinct while per-turn limits constrain dispatch.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetTest.kt"
+      ]
+    },
+    {
+      "number": 103,
+      "id": "IE8-103",
+      "category": "G",
+      "title": "Cost-quality routing",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Fresh configured model-specific prices break ties only between equal observed delivery classes among accepted participants. Delivery evidence freshness is recorded only after final delivery, separately from health. Unknown or stale evidence and an explicit primary are barriers; estimated cost is not a bill or proof of factual answer quality.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPolicy.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt"
+      ]
+    },
+    {
+      "number": 104,
+      "id": "IE8-104",
+      "category": "G",
+      "title": "Reusable prompt prefixes",
+      "implementation": "implemented_existing",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Qualified local llama.cpp routes reuse a single-slot stable prefix only under exact runtime/template/config/model, principal/privacy/permission/head and job-lease scope. Unknown requests start cold; measured unexpected reuse quarantines the route. Cloud cached-token evidence is recorded without assuming universal reuse.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "gateway/v14/inference_execution.py",
+        "gateway/v14/prefix_cache.py"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
+        "gateway/tests/test_gateway_prefix_cache.py"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/prefix-cache-receipt.json"
+      ],
+      "qualification_scope": "12 local Gateway prefix-cache protocol fixtures; not live host/NPU/provider qualification or universal cloud-provider reuse."
+    },
+    {
+      "number": 105,
+      "id": "IE8-105",
+      "category": "G",
+      "title": "Unified failure taxonomy",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Provider, synthesis and repository failures retain distinct typed diagnostics and user recovery semantics.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoveryFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnostics.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnosticsTest.kt"
+      ]
+    },
+    {
+      "number": 106,
+      "id": "IE8-106",
+      "category": "H",
+      "title": "Gateway health",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Gateway capability/connection checks remain explicit prerequisites for work.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobClientTest.kt"
+      ]
+    },
+    {
+      "number": 107,
+      "id": "IE8-107",
+      "category": "H",
+      "title": "MCP recovery",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Discovery and read recovery retain connection epoch, deadlines and cached tool scope.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpReadRecovery.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpResolverDiscoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpStreamDeadlineTest.kt"
+      ]
+    },
+    {
+      "number": 108,
+      "id": "IE8-108",
+      "category": "H",
+      "title": "Connection isolation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Failure and cache scope include the actual connection and accepted account.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevisionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobCacheScopeTest.kt"
+      ]
+    },
+    {
+      "number": 109,
+      "id": "IE8-109",
+      "category": "H",
+      "title": "Foreground status priority",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Readiness maintenance and remote status polling use explicit scheduling/admission boundaries.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessScheduler.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessSchedulerTest.kt"
+      ]
+    },
+    {
+      "number": 110,
+      "id": "IE8-110",
+      "category": "H",
+      "title": "Remote-job reconciliation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Saved remote jobs reconcile exact job identity and terminal sequence before recovery.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepositoryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollingReconciliationTest.kt"
+      ]
+    },
+    {
+      "number": 111,
+      "id": "IE8-111",
+      "category": "H",
+      "title": "Resumable repository sync",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Persisted transfer identity and offset survive smaller pages and interrupted synchronization.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+        "gateway/v14/code_graph/sync.py"
+      ],
+      "test_paths": [
+        "gateway/tests/test_gateway_repository_index_sync.py"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/receipt.json",
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 112,
+      "id": "IE8-112",
+      "category": "H",
+      "title": "Sync commit recovery",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Repeated transfer commits reduce requested page size without discarding the authoritative checkpoint.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/receipt.json",
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 113,
+      "id": "IE8-113",
+      "category": "H",
+      "title": "Stalled-sync backoff",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Same-checkpoint failure gets bounded exponential backoff; committed progress clears deferral.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/receipt.json",
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 114,
+      "id": "IE8-114",
+      "category": "H",
+      "title": "Incremental indexing",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Index work advances retained generations and incremental transfer pages.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndex.kt",
+        "gateway/v14/code_graph/sync.py"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndexTest.kt",
+        "gateway/tests/test_gateway_repository_index_sync.py"
+      ]
+    },
+    {
+      "number": 115,
+      "id": "IE8-115",
+      "category": "H",
+      "title": "Hybrid repository search",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Ranked code context combines repository structure and relevant source text.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndex.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndexTest.kt"
+      ]
+    },
+    {
+      "number": 116,
+      "id": "IE8-116",
+      "category": "H",
+      "title": "Index coverage reporting",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Partial or absent index coverage remains explicit and cannot masquerade as a complete repository.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt",
+        "gateway/tests/test_gateway_repository_index_sync.py"
+      ]
+    },
+    {
+      "number": 117,
+      "id": "IE8-117",
+      "category": "H",
+      "title": "Revision isolation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Generation, commit and connection identities isolate retained index state.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "gateway/tests/test_gateway_repository_index_sync.py"
+      ]
+    },
+    {
+      "number": 118,
+      "id": "IE8-118",
+      "category": "I",
+      "title": "SQLCipher contention control",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Database and workload admission code exists; contention behavior still requires integrated Room/SQLCipher and device qualification.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/ChatDatabaseV2.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 119,
+      "id": "IE8-119",
+      "category": "I",
+      "title": "Foreground database priority",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Background preparation yields through workload admission; physical foreground latency needs device evidence.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessScheduler.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessSchedulerTest.kt"
+      ]
+    },
+    {
+      "number": 120,
+      "id": "IE8-120",
+      "category": "I",
+      "title": "Unified resource governor",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Native, Java heap and background work gates coordinate capacity and cancellation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 121,
+      "id": "IE8-121",
+      "category": "I",
+      "title": "Heap-pressure observer recovery",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Memory deferral waits for real capacity after wake signals, with a periodic fallback for unsignaled GC and cancellation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserverTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 122,
+      "id": "IE8-122",
+      "category": "I",
+      "title": "Real NPU canary",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Execution evidence distinguishes capability from actual accelerator execution; exact hardware canary remains required.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QnnExecutionEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 123,
+      "id": "IE8-123",
+      "category": "I",
+      "title": "FastRPC permission handling",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Admission and execution evidence exist; vendor permission remediation cannot be proven on a host JVM.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QnnExecutionEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendAudioAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendAudioAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 124,
+      "id": "IE8-124",
+      "category": "I",
+      "title": "Preparation-cache reuse",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Inspections and typed preparation failures are retained; native cache reuse needs device lifecycle evidence.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtInspectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledPreparationFailure.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtInspectionCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledPreparationFailureTest.kt"
+      ]
+    },
+    {
+      "number": 125,
+      "id": "IE8-125",
+      "category": "I",
+      "title": "LiteRT model packaging",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Model inspection and experimental runtime controls exist; model pack/vendor runtime execution remains device-qualified.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtExperimentalSettings.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtModelInspector.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtExperimentalSettingsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LiteRtInspectionCacheTest.kt"
+      ]
+    },
+    {
+      "number": 126,
+      "id": "IE8-126",
+      "category": "I",
+      "title": "Accelerator fallback",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Fallback and admission code exists; CPU/GPU/NPU correctness, latency and audio quality need actual hardware.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendAudioAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailoverPhraseEngine.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailoverPhraseEngineTest.kt"
+      ]
+    },
+    {
+      "number": 127,
+      "id": "IE8-127",
+      "category": "I",
+      "title": "Microphone and voice coordination",
+      "implementation": "implemented_existing",
+      "qualification": "device_pending",
+      "behavior_and_limits": "Voice ownership and workload coordination exist; interruption and audio-route behavior need Android/device execution.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechWorkload.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTurnAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechWorkloadTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTurnAdmissionTest.kt"
+      ]
+    },
+    {
+      "number": 128,
+      "id": "IE8-128",
+      "category": "I",
+      "title": "Duplicate diagnostic suppression",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Identical native/preparation warnings group across producer tags within a bounded time window and process/session/severity scope. Full raw details, repetition counts and independent incident identities remain available; exact export recaptures reference canonical records.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTracker.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLog.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTrackerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 129,
+      "id": "IE8-129",
+      "category": "J",
+      "title": "Natural responses and visual data",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Evidence-based metric cards, ratios, bars and tables accompany readable prose with explicit null/unknown values and source labels.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt"
+      ]
+    },
+    {
+      "number": 130,
+      "id": "IE8-130",
+      "category": "J",
+      "title": "Direct answers to simple tasks",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Simple requests avoid unnecessary contributor work under adaptive policy.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntent.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFeedbackPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicyTest.kt"
+      ]
+    },
+    {
+      "number": 131,
+      "id": "IE8-131",
+      "category": "J",
+      "title": "Adaptive verbosity",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Accepted answer policy and structured summaries retain task-relevant detail.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRichSummaryPresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFreeProviderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterRetrySnapshotTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRichSummaryPresentationTest.kt"
+      ]
+    },
+    {
+      "number": 132,
+      "id": "IE8-132",
+      "category": "J",
+      "title": "Progressive response display",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Streaming text and committed visual blocks render progressively without presenting partial JSON as a completed visualization.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt"
+      ]
+    },
+    {
+      "number": 133,
+      "id": "IE8-133",
+      "category": "J",
+      "title": "Prevent blank final output",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Deterministic partial/recovery content remains visible when model synthesis cannot complete.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeterministicFallback.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeterministicFallbackTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt"
+      ]
+    },
+    {
+      "number": 134,
+      "id": "IE8-134",
+      "category": "J",
+      "title": "Follow-up continuity",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Follow-ups retain current task references and bounded conversation coverage.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt"
+      ]
+    },
+    {
+      "number": 135,
+      "id": "IE8-135",
+      "category": "J",
+      "title": "Meaningful progress presentation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Progress reports actual execution and evidence status instead of unsupported completion claims.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRichSummaryPresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayJobsPresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRichSummaryPresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayJobsPresentationTest.kt"
+      ]
+    },
+    {
+      "number": 136,
+      "id": "IE8-136",
+      "category": "J",
+      "title": "Recovery controls",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Recovery actions reflect saved state and selected available writer/job controls.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobControl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobControlTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt"
+      ]
+    },
+    {
+      "number": 137,
+      "id": "IE8-137",
+      "category": "J",
+      "title": "Conversation continuity",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Run/fence ownership and durable messages preserve conversation continuity across resumption.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedOwnerResolver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedOwnerResolverTest.kt"
+      ]
+    },
+    {
+      "number": 138,
+      "id": "IE8-138",
+      "category": "J",
+      "title": "One coherent answer",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Text, evidence and visual blocks belong to one owned response; voice uses semantic text rather than raw visual markup.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedOwnerResolver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt"
+      ]
+    },
+    {
+      "number": 139,
+      "id": "IE8-139",
+      "category": "K",
+      "title": "Complete oversized diagnostic records",
+      "implementation": "partial",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Structured forensic run fields stream bounded whole scalars with credential redaction, fragment hashes and complete commit footers. Small run fields survive oversized snapshots. Opaque/encoded giant scalars and explicit depth/source limits remain partial; redacted mode never leaks raw private chunks.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseFields.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 140,
+      "id": "IE8-140",
+      "category": "K",
+      "title": "End-to-end correlation",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Exact run, invocation, tool and report identifiers join retained observations with provenance.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCausalIndex.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFailureSummaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt"
+      ]
+    },
+    {
+      "number": 141,
+      "id": "IE8-141",
+      "category": "K",
+      "title": "Accurate usage reporting",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Measured provider usage, estimates and incomplete evidence are represented separately.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/provider/CompletionUsageNormalizer.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/provider/CompletionUsageNormalizerTest.kt"
+      ]
+    },
+    {
+      "number": 142,
+      "id": "IE8-142",
+      "category": "K",
+      "title": "Benchmarks",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Benchmark schemas and offline fixtures retain workload and measurement provenance.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmarkTest.kt"
+      ]
+    },
+    {
+      "number": 143,
+      "id": "IE8-143",
+      "category": "K",
+      "title": "Failure regression fixtures",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_host_passed_integrated_pending",
+      "behavior_and_limits": "Oversized data, heap waiting and stalled-transfer failures have behavioral regression cases.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserverTest.kt"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json"
+      ]
+    },
+    {
+      "number": 144,
+      "id": "IE8-144",
+      "category": "K",
+      "title": "Provider contract tests",
+      "implementation": "implemented_existing",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Typed provider response and transport contracts have host test coverage; live services remain separate qualification.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailureTest.kt"
+      ]
+    },
+    {
+      "number": 145,
+      "id": "IE8-145",
+      "category": "K",
+      "title": "Adversarial tool tests",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Invalid cursor/action combinations and revoked authority cannot dispatch an unauthorized continuation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSourceReadRecoveryIntegrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManagerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDispatchEpochTest.kt"
+      ]
+    },
+    {
+      "number": 146,
+      "id": "IE8-146",
+      "category": "K",
+      "title": "Outage recovery tests",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Billing/unavailable writer paths retain completed sources and choose only accepted recovery.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibilityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt"
+      ]
+    },
+    {
+      "number": 147,
+      "id": "IE8-147",
+      "category": "K",
+      "title": "Repair nine known unit failures",
+      "implementation": "implemented_changed",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Reported schema/catalog/research/terminal regressions are repaired with focused behavioral tests; full unit CI remains an independent gate.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt"
+      ]
+    },
+    {
+      "number": 148,
+      "id": "IE8-148",
+      "category": "K",
+      "title": "Classify and repair 28 scanner findings",
+      "implementation": "implemented_changed",
+      "qualification": "targeted_scanner_passed_full_history_pending",
+      "behavior_and_limits": "All 28 historical findings are 14 source-digest declarations repeated at two commits. Exact file/field/hash exemptions require verified Git/SHA provenance and adversarial actual-scanner controls; adjacent credentials remain detectable.",
+      "production_paths": [
+        ".gitleaks.toml",
+        "scripts/architecture_public_pins.py",
+        "scripts/test_gitleaks_model_pin.py",
+        "scripts/test_secret_history_integrity.py"
+      ],
+      "test_paths": [
+        "scripts/tests/test_gitleaks_method_label.py"
+      ],
+      "qualification_evidence": [
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/receipt.json",
+        "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/qualification.json"
+      ]
+    },
+    {
+      "number": 149,
+      "id": "IE8-149",
+      "category": "K",
+      "title": "Concurrent integration qualification",
+      "implementation": "partial",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "All changes share the latest PR checkout and focused regressions; whole Android build, lint, full unit suite and concurrency/device qualification require exact-head CI evidence.",
+      "production_paths": [
+        ".github/workflows/pr-validation.yml",
+        "scripts/scan_secret_history.sh"
+      ],
+      "test_paths": [
+        "scripts/test_secret_history_integrity.py"
+      ]
+    },
+    {
+      "number": 150,
+      "id": "IE8-150",
+      "category": "K",
+      "title": "Release qualification and honest completion",
+      "implementation": "partial",
+      "qualification": "integrated_verification_pending",
+      "behavior_and_limits": "Required verification must be green at the final commit before release readiness. Host checks, existing tests and implementation maps do not substitute for integrated CI or hardware results.",
+      "production_paths": [
+        ".github/workflows/pr-validation.yml",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidence.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseEvidenceTest.kt"
+      ]
+    }
+  ]
+}

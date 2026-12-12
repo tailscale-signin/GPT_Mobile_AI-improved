@@ -1,0 +1,1222 @@
+{
+  "schema_version": 1,
+  "agent": "/root/gateway_collaboration",
+  "scope": "Read-only full-Gateway monitoring and authorized architecture-owner lexer correction after initial production freeze.",
+  "production_edits_frozen": true,
+  "original_handoff": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-note.json",
+  "additional_residual_mapping": "/workspace/scratch/8d9a3890e6da/gateway-residual-241-264-note.json",
+  "files_changed_after_original_freeze": [
+    "scripts/check_architecture_owners.py",
+    "scripts/tests/test_architecture_owners.py",
+    "docs/architecture/authority-boundaries.md"
+  ],
+  "gateway_source_changes_during_parent_run": false,
+  "scanner_review": {
+    "secret_scanner_result": "No unintended broad exemptions identified in the newly added architecture source-fingerprint allowlists.",
+    "basis": [
+      "Only generic-api-key rule, two exact architecture inventory paths and thirteen fixed basename/digest matches are exempt.",
+      "regexTarget=match preserves credential scanning in other fields on the same compact JSON line.",
+      "Provenance helper independently verifies immutable Git blob bytes and recomputes declared source fingerprints.",
+      "Parent retained91 architecture controls and563 full scanner controls; all report passed, including changed path/value/field and adjacent credential cases."
+    ],
+    "receipts": [
+      "/workspace/scratch/8d9a3890e6da/architecture-scanner-controls.json",
+      "/workspace/scratch/8d9a3890e6da/scanner-controls.json",
+      "/workspace/scratch/8d9a3890e6da/scanner-integrity.json"
+    ],
+    "concrete_defect": "Prior code_only masked executable string-template expressions as literal text, allowing a direct forbidden mutation inside Kotlin interpolation to evade the static owner check.",
+    "fix": "Retain executable ordinary/raw Kotlin template expressions, including nested expressions, braces, string/character literals and comments; preserve simple interpolated identifiers, offsets and line boundaries.",
+    "positive_controls": "Forbidden mutation in ordinary/raw/nested templates; observer dispatch symbol in simple/expression/raw templates.",
+    "negative_controls": "Escaped dollar text, ordinary/raw literal text, nested literal text, and comments do not fabricate code.",
+    "validation": [
+      {
+        "command": "python3 -m unittest discover -s scripts/tests -p test_architecture_owners.py -v",
+        "result": "PASS",
+        "tests": 13,
+        "new_test_methods": 4
+      },
+      {
+        "command": "python3 scripts/check_architecture_owners.py",
+        "result": "PASS",
+        "owners": 6,
+        "explicit_legacy_edges": 23,
+        "mandatory_android_test_classes": 26
+      },
+      {
+        "command": "git diff --check -- scripts/check_architecture_owners.py scripts/tests/test_architecture_owners.py docs/architecture/authority-boundaries.md",
+        "result": "PASS"
+      }
+    ],
+    "limitations": "Dependency direction checks inspect imports; fully qualified references without imports are explicitly documented outside that check. This is static lexical enforcement, not compiler module proof or runtime authorization.",
+    "receipt_sha256": {
+      "/workspace/scratch/8d9a3890e6da/architecture-scanner-controls.json": "693e46af66f35c71935b76b16e73e0cfdaeaa4158f537ce7099a52ecb1f9eadd",
+      "/workspace/scratch/8d9a3890e6da/scanner-controls.json": "27399323a218e59022d4f8a79ae3b0174cb25b76e9346c0aa461a301c34989f3",
+      "/workspace/scratch/8d9a3890e6da/scanner-integrity.json": "095239698eafe952c6a27f6468a4b3e7cd91520533d00397f0b3ab2dcf95e91c"
+    }
+  },
+  "gateway_monitor": {
+    "log": "/workspace/scratch/8d9a3890e6da/gateway-full-validation.log",
+    "parent_session_not_polled": true,
+    "duplicate_full_suite_started": false,
+    "observed_saved_work_admission": "test_gateway_saved_work_admission.py: Ran 5 tests in 1.180s; OK",
+    "prior_package_hash_block": "Resolved in parent full run after manifest regeneration.",
+    "status": "ALL_EXPECTED_SUITES_AND_BROWSER_FOOTER_PASS_IN_PARENT_LOG",
+    "suite_rows": 189,
+    "required_suites": 189,
+    "missing_suites": [],
+    "reported_python_tests": 2623,
+    "reported_python_skips": 44,
+    "python_passed_excluding_skips": 2579,
+    "browser_tests": 7,
+    "failure_lines": [],
+    "log_sha256": "c9f53dcf54fe7f8627f7e973068e57015863136972b8e2fc60499be4bc3c9b81",
+    "suite_results": [
+      {
+        "suite": "test_gateway_acceptance_discovery.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_account_connection.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_adaptive_sampling.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_admission_diagnostics.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_agent_adapters.py",
+        "tests": 68,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_architecture_corpus.py",
+        "tests": 14,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_architecture_quality.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_artifact_resume.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_autonomous_recovery.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_autonomous_tools.py",
+        "tests": 13,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_backend_diagnostics.py",
+        "tests": 14,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_batch_deferral.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_api_v2.py",
+        "tests": 15,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_campaigns.py",
+        "tests": 20,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_cleanup.py",
+        "tests": 20,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_evidence_validation.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_independent_grader.py",
+        "tests": 16,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_patch_recovery.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_qualification.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_setup.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_benchmark_v17.py",
+        "tests": 48,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_campaign_gateway.py",
+        "tests": 30,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_campaign_powershell.py",
+        "tests": 8,
+        "skipped": 8,
+        "result": "OK (skipped=8)"
+      },
+      {
+        "suite": "test_gateway_capabilities.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_checkpoint_capacity.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_command_outcomes.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_completion_recovery.py",
+        "tests": 26,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_connection_diagnostics.py",
+        "tests": 10,
+        "skipped": 1,
+        "result": "OK (skipped=1)"
+      },
+      {
+        "suite": "test_gateway_connection_soak.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_context_completion.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_context_experiment.py",
+        "tests": 27,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_context_semantic.py",
+        "tests": 13,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_control_host_requests.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_control_policies.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_control_settings.py",
+        "tests": 24,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_control_tls.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_conversation_metadata.py",
+        "tests": 7,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_conversations.py",
+        "tests": 42,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_copilot_tasks.py",
+        "tests": 22,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_dashboard.py",
+        "tests": 22,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_debug_evidence.py",
+        "tests": 16,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop.py",
+        "tests": 59,
+        "skipped": 2,
+        "result": "OK (skipped=2)"
+      },
+      {
+        "suite": "test_gateway_desktop_agent_worker.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_benchmark.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_comparison.py",
+        "tests": 21,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_control_identity.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_control_integration.py",
+        "tests": 11,
+        "skipped": 2,
+        "result": "OK (skipped=2)"
+      },
+      {
+        "suite": "test_gateway_desktop_conversations.py",
+        "tests": 45,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_dashboard.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_feature_repairs.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_native_bridge.py",
+        "tests": 25,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_native_ui.py",
+        "tests": 8,
+        "skipped": 6,
+        "result": "OK (skipped=6)"
+      },
+      {
+        "suite": "test_gateway_desktop_phone.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_qualification.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_updates.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_v17_upgrade.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_validation_focus.py",
+        "tests": 7,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_validation_policy.py",
+        "tests": 31,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_desktop_workspaces.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_diagnostic_delivery.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_always_on.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_completion.py",
+        "tests": 18,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_onboarding.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_qualification_measurements.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_rejection.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_retention.py",
+        "tests": 26,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_source_authority.py",
+        "tests": 31,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_engineering_specialists.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_external_reference_cli.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_full_integration_batch.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_general_routing.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_generation_outcomes.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_github_api_governor.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_github_intelligence.py",
+        "tests": 19,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_github_intelligence_targets.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_graph_context.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_graph_effectiveness.py",
+        "tests": 21,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_graph_fragments.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_graph_index_jobs.py",
+        "tests": 36,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_incremental_delivery.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_inference_resources.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_intelligence_defaults.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_intelligence_evidence.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_intelligence_target_review.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_journal_scalability.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_jvm_impact.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_large_pr_retrieval.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_live_benchmark.py",
+        "tests": 16,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_memory_capability_adapters.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_memory_dispatch_fences.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_message_contract.py",
+        "tests": 27,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_model_preparation.py",
+        "tests": 21,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_model_preparation_http.py",
+        "tests": 42,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_multisearch.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_native_campaigns.py",
+        "tests": 31,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_native_product_trials.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_network.py",
+        "tests": 15,
+        "skipped": 1,
+        "result": "OK (skipped=1)"
+      },
+      {
+        "suite": "test_gateway_operator_work.py",
+        "tests": 14,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_package_runtime.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_phone_benchmark.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_post_merge_recovery.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_post_merge_recovery_durability.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_prefix_cache.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_preview_study.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_profile_checks.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_pull_file_inventory.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_queue_controls.py",
+        "tests": 21,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_reasoning_capabilities.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_recovery_benchmark_evidence.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_recovery_payload.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_release_checks.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_reliability_faults.py",
+        "tests": 27,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_index_sync.py",
+        "tests": 44,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_lifecycle.py",
+        "tests": 28,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_lifecycle_http.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_tasks.py",
+        "tests": 41,
+        "skipped": 2,
+        "result": "OK (skipped=2)"
+      },
+      {
+        "suite": "test_gateway_repository_validation_migration.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_validation_setup.py",
+        "tests": 45,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_repository_validation_ui.py",
+        "tests": 22,
+        "skipped": 19,
+        "result": "OK (skipped=19)"
+      },
+      {
+        "suite": "test_gateway_saved_work_admission.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_scalability_admission.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_schedule_recovery.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_scheduler_recovery.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_security.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_selected_execution.py",
+        "tests": 26,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_selected_model_benchmark.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_session_contract.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_shutdown_ownership.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_singleflight.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_source_materialization.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_source_qa_quality.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_stream_observation.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_streaming_history.py",
+        "tests": 22,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_task_context.py",
+        "tests": 30,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_task_readiness.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_typed_acceptance.py",
+        "tests": 21,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v12.py",
+        "tests": 17,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v13.py",
+        "tests": 29,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14.py",
+        "tests": 26,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_actions.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_batch.py",
+        "tests": 14,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_browser.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_catalog_readiness.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_code_graph.py",
+        "tests": 47,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_component_readiness.py",
+        "tests": 5,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_continuity.py",
+        "tests": 24,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_contracts.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_deadlines.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_debug.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_diagnostic_events.py",
+        "tests": 29,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_engineering.py",
+        "tests": 56,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_engineering_backend.py",
+        "tests": 41,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_engineering_http.py",
+        "tests": 29,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_engineering_memory.py",
+        "tests": 24,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_engineering_worker.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_events.py",
+        "tests": 2,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_evidence.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_github.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_http.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_jobs.py",
+        "tests": 36,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_readiness.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_stability.py",
+        "tests": 31,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_state_lock.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_upgrade.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_usage.py",
+        "tests": 6,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v14_validation.py",
+        "tests": 18,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_v16_preflight.py",
+        "tests": 11,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_voice.py",
+        "tests": 41,
+        "skipped": 3,
+        "result": "OK (skipped=3)"
+      },
+      {
+        "suite": "test_gateway_worker_contracts.py",
+        "tests": 10,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_board.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_checks.py",
+        "tests": 12,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_client.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_commands.py",
+        "tests": 18,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_discovery.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_evidence.py",
+        "tests": 13,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_guidance.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_http.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_integration_privacy.py",
+        "tests": 26,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_intelligence.py",
+        "tests": 44,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_lifecycle.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_lsp.py",
+        "tests": 20,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_outputs.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_profiles.py",
+        "tests": 15,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_qualification.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_terminal.py",
+        "tests": 4,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_workspace_timeline.py",
+        "tests": 3,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_private_inference.py",
+        "tests": 8,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_github_intelligence_receipt_qualification.py",
+        "tests": 9,
+        "skipped": 0,
+        "result": "OK"
+      },
+      {
+        "suite": "test_gateway_diagnostic_stress.py",
+        "tests": 1,
+        "skipped": 0,
+        "result": "OK"
+      }
+    ],
+    "parent_process_exit_observed_by_this_agent": false,
+    "manifest_sha256": "b1e2b761f87ae79c0b5aaeb4daeeecdce9dbb2f9d64077a6be533480d286a665",
+    "qualification_scope": "Host test suite results, with recorded environment-dependent skips. No actual Windows/device/provider/runtime quality qualification inferred."
+  },
+  "source_sha256": {
+    "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+    "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+    "docs/architecture/authority-boundaries.md": "9e25c7e8a0a304cfb53a74e0db2527d5b3f955ce8cdf7671a22e4f97e13a35ff"
+  },
+  "related_note_sha256": {
+    "/workspace/scratch/8d9a3890e6da/gateway-collaboration-note.json": "07f8a165c5113af31203964198a669b023bb447d18fac5e21649079337f57ff0",
+    "/workspace/scratch/8d9a3890e6da/gateway-residual-241-264-note.json": "12b750a54a84a5f57e027eaad563dc23d6727832e7834ccb34304e9bb9155225"
+  }
+}

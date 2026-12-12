@@ -1,0 +1,48 @@
+{
+  "commit": "e13be1c732e895f3f03af9368d92d0ea9237d021",
+  "item": 22,
+  "files_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "6cecf032892a68ea12230ca24c4f9eec5e22d9eccd57ff0b5560b4d93a03ff2e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt": "50fd22c44af6445291fc1c66172c8902a6b519ce030c7a48e22294be8b85906d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRecoveryMemory.kt": "17f6c79419a75a578744bea1ba2f7e6010edc218c373fe0063c5ea963172fbbe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt": "bbe6afeaf49d707a8f3426c495616c3067c7f8e006ea095e52867db2c2b19883",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparation.kt": "6a4276f1312050478cfbe8c7bf0b637ca0ea620f00e59d2c9ad70c0bce14b5f8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a925dc9916ccadf3744dcc5536f52da1b782e5b211cb7de4ab6d9a8e3216312d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt": "0e8b74a6b6d43de40a7ce4f9f06adf62ae94b5492a406c66719ffe30858c0dbe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "2d32e0601aad2d2174b3bd4496a7bb26da7eff5c60904662785561aad083b842",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt": "cd9ff035d63a4057d595d8757d67b839b488b23832031c33e1dcd5063abbb3c0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparationTest.kt": "68775b9ab92ff6f5cd13039e79a0060f91660c2429e77e6c25a9fba5112ba50d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt": "0979a133d358fa232f3fd438c471177814a8dee3f72cec2e1435f62435695801",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt": "3496a68e4985469583624cf67c01476beec74914d5a81ed2825604baaae0d181"
+  },
+  "validation": {
+    "native_replay_memory": {
+      "passed": 99,
+      "manifest": "memory-fixed/manifest.json",
+      "scope": "Whole actual new memory class, SourcePages/ResultViews, replay algorithms and exact ReplayRecovery state/selection declarations. Full AgentRunner and Android persistence are not compiled by this harness."
+    },
+    "inventory_route_expiry": {
+      "passed": 18,
+      "manifest": "inventory-memory/manifest.json",
+      "scope": "Actual inventory recovery and native inventory traversal/patch classes with documented primitive/DTO boundary ports."
+    },
+    "negative_control": {
+      "type": "controlled_selector_disconnection",
+      "production_change": "GitHubReplayRecovery.smallerPage uses capacities instead of recoveryMemory.preferred(memoryKey, capacities)",
+      "compile_exit": 0,
+      "tests_run": 99,
+      "expected_failures": 1,
+      "existing_passes": 98,
+      "failing_method": "learnedDeliveredResizeSurvivesRestartAndReordersOnlyCurrentCompatibleIssuedPages",
+      "not_a_baseline_branch_claim": true
+    },
+    "ktlint_changed_files": "passed",
+    "git_diff_check": "passed",
+    "full_android_room_chat": "pending_hosted_qualification"
+  },
+  "independent_review": {
+    "reviewer": "runtime_diagnostics",
+    "result": "No remaining scoped blocker after native catalog eligibility, typed optional-history fallback and exact earliest-witness expiry fixes."
+  },
+  "behavior": "128 bounded encrypted cases per approved repository/profile/chat scope; seven-day expiry; route/provider credential policy, repository identity/read permission, API/app/schema/source-shape compatibility. Live native captures remain CAPTURED until exact call/source/scope/cursor/body provider delivery. Failed alternatives remain distinct. Historical advice only reorders currently issued/schema-valid candidates; pending source restoration/reconciliation and finite budgets retain priority. Optional history unavailable/disabled/private mode takes cold deterministic ordering."
+}

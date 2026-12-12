@@ -1,0 +1,658 @@
+{
+  "base_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "working_tree": "/workspace/scratch/8d9a3890e6da/repo",
+  "production_edits_frozen": true,
+  "no_commits_or_remote_changes_by_this_agent": true,
+  "implemented_feature_ids": [
+    "IE-146",
+    "IE-149",
+    "IE-151",
+    "IE-155",
+    "IE-193",
+    "IE-194",
+    "IE-195",
+    "IE-196",
+    "IE-201",
+    "IE-204",
+    "IE-295"
+  ],
+  "files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRecoveryLoader.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt"
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt": "a4482386d454b55e43b80beef39fe5e890a0067d0516fa6d2be78e48706aa329",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt": "52a74549e64b7a01343fd4631dd3bd788138aae3ed20b1af0a56a6b0bedb240c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt": "4d78f8784248d3a089b470ae3c500286fdf993a218de2068bba18e59f01dfaa7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt": "cb3bc2544c4a14aa09289f0897bf78004aaa610db18d74a662deed83ff13b2a3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt": "58643c87df0c3479ec69096b6b84f73ac4ffed4388017bb771fd883f7090e7cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt": "851e15aca4642edbf600dc968c618d1f76ac5018daeb29b98f677dd18fa9992e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt": "fae27f9fcc8812bf862b91a2894c5fb3bcc3ba39577cde981c0764f9bb117f5e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "3c30c5db886fea9376f7bbfce41af111c080e75fcdae4b6f6431a40151bac310",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt": "12e6ec0274339519a090baaded809ad8ba4dc63cb39ddd72970c2505e7f168b6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt": "33b73df956cb480987f7c72db06435ebcabc182aba3f0b0f2352359949063626",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt": "b97774bf76dcc77543364e5a3448d8110c00c1faa4ccb3ab060eebefd23c6cc2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt": "e25694a5431a02b08a7670022dc3776a85fe1e89380b16248f97783c54bef285",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt": "09125fba93c1ed2484124026e9f6800d8177a713c4eeba0923fc4011b5f83275",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt": "d2f5489cd1b700f3e20a1a4b81b7d4dbaa59902fb6c227e3a77e81548a3ee3f9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt": "5641e266b079f44d9b2fcdfa38a8386b2b6388263aa764c5929bf4446d73e43d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt": "eb86725ab4e9a1ae22823b1d157762c3f5153b2182ebec641400244fb9897306",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt": "76ed0660b8f59b5af02127abad1f1b2d66842ba0f9fe33145b335838a1c11d86",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt": "61f08827632875836cb600b0b4a3d6772802e61d88c3cbfc3847dcc9151b8838",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt": "077008c0f02614c44152200eddeb374713a07483bcc8ea6b73a3563c5d5a656e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRecoveryLoader.kt": "76c959bee7583d85f89fc36366199bcb4e6f38406b26512ec6a56a4dc56bd526",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt": "1f6224964c8636fd550aaf2c1c0f4be4b2c3d0b310fb0953055254ba2968e747",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt": "b61b2b9678c47f96e90adcb9b3cd7ab6b5385f540c1de20c49b8df9d84b8766d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt": "1e10d4dd67c576fb943af8564e985ce6926ad92cf76bc204e8d52f4d3f4a699c"
+  },
+  "validation": {
+    "memory_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/memory/receipt.json",
+    "research_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/research/receipt.json",
+    "ktlint_log": "/workspace/scratch/8d9a3890e6da/memory-research-host/ktlint.log",
+    "memory_scope": "Whole policies/models/selection/learning and fixed fictional tests. Injection annotations only stubbed; actual FactVaultRepository Android/database/provider boundaries not run.",
+    "research_scope": "Whole production evidence/metadata/coverage/plan/replay/schema, temporary TaskStore serialization/CAS/mutex/frozen-scope guards, ResearchCorpus, ResearchDeliveryPacket and ReportContract. Exact active-question prompt block helper executes in28 source-bound tests. Fail-fast AtomicFile and HTML parser ports; no ResearchSessionStore disk/Room/Compose or real provider execution.",
+    "not_run_added_regressions": [
+      "ResearchTaskStoreTest.newerExecutionOrLegacyTaskIsParkedWithoutRewritingSourceOrResuming",
+      "ResearchTaskStoreTest.narrowedPlanSurvivesRestartWithoutRewritingOriginalEvidence",
+      "AndroidResearchWorkflowTest.explicitSourceThatMeetsCoverageAndTargetNeedsNoSearchDispatch",
+      "AndroidResearchWorkflowTest.captureThatExpiresDuringAnalysisCannotBeReportedAsCurrentCompleteEvidence",
+      "ResearchTaskStoreTest.recoveryProjectionAfterRestartKeepsArchiveScopeAndSourceVersionsIntact",
+      "CombinedSynthesisPromptTest.selectedResearchScopeIsExplicitWithoutChangingIndependentGoalsOrLegacyPrompt"
+    ],
+    "full_android": "Not run in this agent; parent reports canonical local memory guard blocked. Hosted Android compilation still required.",
+    "memory_compile_exit": 0,
+    "memory_test_exit": 0,
+    "memory_test_output": "JUnit version 4.13.2\n..........................\nTime: 0.323\n\nOK (26 tests)\n\n",
+    "research_compile_exit": 0,
+    "research_test_exit": 0,
+    "research_test_output": "JUnit version 4.13.2\n............................\nTime: 0.606\n\nOK (28 tests)\n\n",
+    "integration_ktlint_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/integration-ktlint-receipt.json",
+    "integration_ktlint_exit": 0
+  },
+  "integration_notes": [
+    "Parent UI API names and fields match: ResearchSessionStore.questionPlanReview(rootWorkId,persistent), narrowQuestionPlan(review,retainedQuestionIds,persistent).",
+    "ResearchPlanReview contains taskId/rootWorkId/chatId/attempt/revision/planDigest/plan. No save API dispatches or grants authority.",
+    "ResearchStorageProblem adds nullable observedSchemaVersion and supportedSchemaVersion; typed upgrade code is RESEARCH_SCHEMA_UPGRADE_REQUIRED.",
+    "Source role fields change source JSON/evidence revision digests; a review tied to older serialized metadata may require revalidation.",
+    "Replay identity hashes retained raw data before parser readmission; an expired old quote can remain historically retained without being admitted as current evidence.",
+    "Current-style precedence is a turn-local filter; it does not edit or delete saved preferences.",
+    "Changed source/authority/model inputs and unavailable telemetry cannot qualify as matched replay; different observed findings alone are not a quality regression claim.",
+    "Final read-only review found and authorized fixes for out-of-order review UI and notices after navigation; reviewed chat/task and request sequence now gate publication.",
+    "Writing-only recovery uses selected-plan projections, filtering removed-goal claims while full archive exports retain originals and source versions. questionScopeRevision is optional/default0 and is omitted from old snapshot JSON.",
+    "Frozen Combined delivery rejects scope narrowing where run ownership is known; old frozen writers cannot retry a later narrowed attempt. A successor writer after selection is allowed. Unknown writer-scope linkage is rejected explicitly rather than guessed.",
+    "New Combined prompt active_research_question_scope is bounded and derived from exact accepted scope metadata. Independent original goals/current_task and frozen snapshots remain unchanged. Revision0 emits no new block.",
+    "ResearchStorageRecoveryCard matches the optional schema version fields and provides no destructive action. Problems with no recoverable chat identity remain preserved but cannot appear in the per-chat filter."
+  ],
+  "disposition": [
+    {
+      "id": "IE-145",
+      "title": "Memory namespaces",
+      "contribution": "Recalled projections now expose memoryType alongside existing scope; storage namespaces are unchanged.",
+      "production_gap_remaining": "No universal personal/project/task/episodic/procedural namespace contract across all local and connected backends.",
+      "qualification_remaining": "Cross-backend namespace and stale-project-vs-task acceptance journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-146",
+      "title": "Source-backed memories",
+      "contribution": "Recall carries record revision, source kind, explicit/inferred/unknown legacy origin, source message, capture date and validity. Legacy user_message records lacking source identity are not promoted to explicit statements.",
+      "production_gap_remaining": "Import paths still cannot reconstruct absent provenance; legacy standalone graph migration uses manual origin, and connected-memory projections are not all migrated to this provenance contract.",
+      "qualification_remaining": "Full import/migration and inspectable provenance UI round trips.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/v2/MemoryRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-147",
+      "title": "User memory controls",
+      "contribution": "Existing local controls/tombstones/rebuild generations were inspected; no new deletion transport.",
+      "production_gap_remaining": "Cross-device or remote-memory deletion propagation is not implemented as one universal sync protocol.",
+      "qualification_remaining": "Full local deletion/cache/rebuild journeys and connector/device propagation.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentQueue.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/v2/MemoryRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-148",
+      "title": "Correction propagation",
+      "contribution": "Existing local correction/revision propagation and prepared-recall stale-content validation were inspected.",
+      "production_gap_remaining": "No universal dependency invalidation for every generated summary or cross-device correction sync.",
+      "qualification_remaining": "Later-turn, summary and multi-device correction journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/v2/MemoryRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-149",
+      "title": "Temporal validity",
+      "contribution": "Recall includes validity windows and explicit historical capture qualification; live/current research freshness also improved under IE195.",
+      "production_gap_remaining": "No automatic revalidation service for all temporally unstable stored external facts; prefix qualification is not live verification.",
+      "qualification_remaining": "Current-role/version/policy repository facts across memory backends and providers.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-150",
+      "title": "Project isolation",
+      "contribution": "Local privacy/scope guards preserved; similarity failure never broadens the already-authorized candidate set.",
+      "production_gap_remaining": "No new missing guard established for existing selected-chat paths; complete project/account isolation across all connected backends remains unqualified.",
+      "qualification_remaining": "Cross-project/account leakage fault injection for every backend.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryPrivacyPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-151",
+      "title": "Preference precedence",
+      "contribution": "Current explicit detailed/concise instructions deterministically exclude conflicting PREFERS/AVOIDS style facts before semantic ranking, pinning and graph expansion. Quoted commands are ignored; historical subject questions retain current response instructions.",
+      "production_gap_remaining": "Only conservative English detail/conciseness instructions are deterministic; all preference dimensions and multilingual/implicit instructions are not implemented by this filter.",
+      "qualification_remaining": "Live voice/text behavior and held-out preference precedence corpus.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-152",
+      "title": "Useful-memory selection",
+      "contribution": "Existing meaning/selection/golden fallback regression suites ran with the changed recall projection.",
+      "production_gap_remaining": "No new code gap identified in existing bounded capture/ranking; universal measured memory-quality improvement is not established.",
+      "qualification_remaining": "Held-out retrieval and bounded-growth quality campaign.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-153",
+      "title": "Episodic task retrieval",
+      "contribution": "Existing episodic and repository memory paths inspected; no new universal prior-task index.",
+      "production_gap_remaining": "Unified outcome/artifact retrieval for arbitrary past tasks remains incomplete.",
+      "qualification_remaining": "Resume/compare journeys across task families.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-154",
+      "title": "Procedure qualification",
+      "contribution": "No edits here; existing GitHub recovery-procedure qualification belongs to the earlier/backlog implementation.",
+      "production_gap_remaining": "General reusable procedure library with varied task-family qualification is incomplete.",
+      "qualification_remaining": "Matched successful/failed replay and broad procedure corpus.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-155",
+      "title": "Local memory fallback",
+      "contribution": "Both FactVaultRepository preview recall and prepared-turn semantic search now use cancellation-preserving optional similarity fallback. Lexical local recall survives backend exceptions; invalid similarity values are discarded.",
+      "production_gap_remaining": "Other optional connected-context backends are not universally covered by this adapter.",
+      "qualification_remaining": "Full Android ordinary-chat fault injection and every optional context backend.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/LocalSemanticMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-156",
+      "title": "Memory provenance display",
+      "contribution": "Record revision/origin/validity are preserved in the model-facing recalled projection; existing RecalledFactRef remains intact.",
+      "production_gap_remaining": "Universal user-visible influence/correction flow for every memory path is incomplete; no UI changes in this slice.",
+      "qualification_remaining": "User inspection/correction interaction across all memory entry points.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-157",
+      "title": "Measured capability profiles",
+      "contribution": "Existing benchmark and delegation capability mechanisms inspected; no new universal capability profile.",
+      "production_gap_remaining": "Broad per-task capability calibration and primary-route integration remain incomplete.",
+      "qualification_remaining": "Per-model, per-language, per-tool held-out measurement.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DelegationBenchmarkRating.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScore.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-158",
+      "title": "Capability-based routing",
+      "contribution": "No new primary route selector; research continues to receive only parent-pinned admitted endpoints.",
+      "production_gap_remaining": "Universal measured task-difficulty/modality/privacy/latency/cost routing is incomplete.",
+      "qualification_remaining": "Routing quality and privacy/resource fault journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-159",
+      "title": "Specific escalation triggers",
+      "contribution": "Existing typed research grounding/provider rejection and circuit behavior preserved.",
+      "production_gap_remaining": "Unified evidence/uncertainty/complexity escalation trigger policy across every domain is incomplete.",
+      "qualification_remaining": "Escalation efficacy and unnecessary-escalation rates.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationFailureClassification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ReasoningRepairPolicy.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-160",
+      "title": "Local-cloud policy",
+      "contribution": "No new cloud path; optional similarity fallback remains local and respects the original eligible set.",
+      "production_gap_remaining": "No new local/cloud policy gap established in owned paths; all recovery/fallback routes still need verification.",
+      "qualification_remaining": "Local-only/preferred-local/Gateway/cloud escape fault tests.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateDispatchContext.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-161",
+      "title": "Model-role specialization",
+      "contribution": "Existing specialist-role configuration left intact.",
+      "production_gap_remaining": "No additional role routing was added without a demonstrated benefit.",
+      "qualification_remaining": "Measured benefit for coding/retrieval/translation/speech/synthesis specialization.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-162",
+      "title": "Stable prompt prefixes",
+      "contribution": "Existing frozen request/schema prefixes left intact.",
+      "production_gap_remaining": "No new code gap identified for existing prefix construction; stable serving prefix behavior is not established for every provider.",
+      "qualification_remaining": "Provider prefix-cache hit/identity measurement without cross-scope reuse.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-163",
+      "title": "Prefix-cache isolation",
+      "contribution": "Qualification-only row; no cache-serving changes.",
+      "production_gap_remaining": "No new production gap established in this slice; serving cache isolation must still be demonstrated.",
+      "qualification_remaining": "Model/runtime/tokenizer/prompt/privacy-scoped cache qualification.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-164",
+      "title": "Inference health probes",
+      "contribution": "Qualification-only row; no inference probe changes.",
+      "production_gap_remaining": "No new production gap established in this slice.",
+      "qualification_remaining": "Real bounded inference probes after supported model/runtime changes.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaInferenceProbe.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/llama/LlamaInferenceProbeEvidence.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-165",
+      "title": "Typed provider fallback",
+      "contribution": "Existing typed recovery/capacity adaptation preserved.",
+      "production_gap_remaining": "Semantic capability-loss reporting for arbitrary cross-provider fallback remains incomplete.",
+      "qualification_remaining": "Provider-specific response-format/parameter/fallback contract journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-166",
+      "title": "Context-capacity calibration",
+      "contribution": "Qualification-only row; no fabricated context ceiling values.",
+      "production_gap_remaining": "No new production gap established in this slice.",
+      "qualification_remaining": "Actual schema/output/device usable-context calibration.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-167",
+      "title": "Thermal-aware inference",
+      "contribution": "Qualification-only row; no thermal/device measurements claimed.",
+      "production_gap_remaining": "No new production gap established in this slice.",
+      "qualification_remaining": "Sustained device temperature/memory/throughput/concurrency measurements.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareGovernor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ThermalForecast.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-168",
+      "title": "Quality profiles",
+      "contribution": "Existing workload and per-conversation profiles left intact.",
+      "production_gap_remaining": "Unified Fast/Balanced/Deep/Local primary behavior and UI contract remain incomplete.",
+      "qualification_remaining": "Measured quality/latency/resource profiles across routes.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationDelegationSettings.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-169",
+      "title": "Routing preflight",
+      "contribution": "Routing preflight not modified by this slice; cross-reference Gateway agent dispositions.",
+      "production_gap_remaining": "No new missing preflight boundary established here; all Gateway capability/profile/task combinations need qualification.",
+      "qualification_remaining": "Actual Gateway preflight and changed-capability rejection journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySurfacePolicy.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-193",
+      "title": "Source planning",
+      "contribution": "Workflow reads supplied/retained source leads and reviews bounded evidence before new search. Plan queries for covered questions are omitted, while an unmet distinct-source target remains binding. Complete coverage plus target skips search; narrowed fallback queries use active questions.",
+      "production_gap_remaining": "No universal file/connected-source planner or multilingual implicit-scope planner; source-target/budget constraints can still result in honest partial coverage.",
+      "qualification_remaining": "Full Android workflow tests added but not run locally; live acquisition efficiency and quality.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-194",
+      "title": "Primary-source preference",
+      "contribution": "Source roles explicitly distinguish declared primary/secondary, title-inferred primary/secondary and unknown metadata. Title-derived designs are not accepted as declared primary evidence. Explicit source labels can replace inference; primary-first ranking preserves secondary captures and diversity.",
+      "production_gap_remaining": "Older captures without inference-origin markers cannot always recover original derivation; labels do not independently verify authorship/accuracy. General web documents without publication metadata remain unknown.",
+      "qualification_remaining": "Real provider metadata ingestion, corpus accuracy and primary-source preference quality.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-195",
+      "title": "Freshness-aware research",
+      "contribution": "Research freshness windows are five minutes for live/breaking and fifteen for current/latest/today; default remains one day. Expiration invalidates only dependent claims/extraction/review. Current tasks recheck after suspended stages and before completion; stable accepted quota packets retain their existing historical-capture contract.",
+      "production_gap_remaining": "English task cues and coarse windows are not universal per-fact volatility inference or external-memory revalidation.",
+      "qualification_remaining": "Full Android long-wait/current-capture workflow regressions and live refresh campaigns.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-196",
+      "title": "Source diversity",
+      "contribution": "Existing whole-source diversity regression suite reran; role preference is added within novelty ordering without dropping sources.",
+      "production_gap_remaining": "Paraphrased syndication/ownership relations and actual publisher independence are not implemented as verified evidence.",
+      "qualification_remaining": "Publisher-independence and paraphrase corpus qualification.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-197",
+      "title": "File structure parsing",
+      "contribution": "No file parser edits; source metadata extraction improvements are not archive/table/log parsing.",
+      "production_gap_remaining": "Typed archive/table/log records with complete structural locators and count reconciliation remain incomplete.",
+      "qualification_remaining": "Complete attachment-format parsing and omission fixtures.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-198",
+      "title": "Attachment completeness",
+      "contribution": "No attachment/context dispatch edits here; cross-reference backlog/context agent work.",
+      "production_gap_remaining": "Complete multi-part archive/receipt coverage and implicit/multilingual source-reference handling remain incomplete.",
+      "qualification_remaining": "Full Android/provider native attachment dispatch and source identity journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-199",
+      "title": "Grounded visual analysis",
+      "contribution": "Original image preservation left unchanged.",
+      "production_gap_remaining": "Structured visual region/caption/source locator grounding and ambiguous-region uncertainty representation remain incomplete.",
+      "qualification_remaining": "Vision-model and exported-region grounding journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-200",
+      "title": "Sandboxed computation",
+      "contribution": "Existing bounded calculator left unchanged.",
+      "production_gap_remaining": "General bounded data-transformation sandbox with reproducible input/output artifacts is not implemented by this slice.",
+      "qualification_remaining": "Numeric reconciliation and isolated execution campaigns.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-201",
+      "title": "Research steering",
+      "contribution": "Added immutable-original-plan plus append-only narrowing revisions, exact reviewed attempt/plan digest/revision CAS, strict nonempty subset and concurrent-save fence. Active/pending unknown-dispatch stages are rejected. Resume applies narrowed questions while preserving source bytes, source-bound claims, history, budgets and other roots. Parent wired UI; save never dispatches. Final integration now scopes writing-only recovery/delivery, preserves full archive exports, fences UI review/load notices, and explicitly rejects frozen Combined input rebinding. New Combined prompts carry a bounded research-subtask-only selected-question contract while independent original goals remain.",
+      "production_gap_remaining": "This implements paused question narrowing. Arbitrary live source-authority/emphasis changes and expansion are not provided; pending model packets must finish/reconcile first.",
+      "qualification_remaining": "Full Robolectric disk/restart tests and Compose/provider resume journeys are not run locally. Prompt-level Combined and persistent restart regressions are added but await hosted Android execution.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-202",
+      "title": "Stable citation locations",
+      "contribution": "Existing passage/version citation contracts preserved; no citation export format changes.",
+      "production_gap_remaining": "No new missing code identified in existing supported citation projections; coverage across every format remains unqualified.",
+      "qualification_remaining": "Fixed-snapshot retrieval-to-summarization-to-export citation resolution journeys.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchPortableSnapshot.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-203",
+      "title": "Research artifact production",
+      "contribution": "Existing research report and implementation-artifact delivery paths left unchanged.",
+      "production_gap_remaining": "All requested diagram/table/reusable-dataset formats and explicit unsupported-format delivery rejection remain incomplete.",
+      "qualification_remaining": "Opening each supported artifact and consistent figure/source-reference checks.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifact.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryValidator.kt"
+      ],
+      "changed_in_this_slice": false,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-204",
+      "title": "Research replay",
+      "contribution": "Replay identity is now saved in existing retained evidence pages and verified against raw retained snapshots. Separate scope/task/source/question/query/model/request/finding digests distinguish changed inputs from changed findings. Missing model config/request history and retention-capped traces are unavailable; request order/multiplicity is retained; different scopes never match.",
+      "production_gap_remaining": "No new provider replay dispatcher or end-to-end benchmark ingestion campaign. Legacy evidence pages lack replay identity; missing config is not invented.",
+      "qualification_remaining": "Matched authorized source/query/model replay with changed-source and changed-model controls on actual routes.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchArchiveRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchPortableSnapshot.kt",
+        "gateway/benchmarks/context_experiment.py"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    },
+    {
+      "id": "IE-295",
+      "title": "Rollback continuity",
+      "contribution": "Accepted task and execution schema preflight now rejects newer versions before decoding future fields/states. Incompatible records are parked under RESEARCH_SCHEMA_UPGRADE_REQUIRED with observed/supported versions; original authority/evidence stays in place and no fallback attempt/resume is created.",
+      "production_gap_remaining": "This guard covers accepted/legacy/execution records. Other persisted-domain schemas are separate owners; no universal downgrade migration is claimed.",
+      "qualification_remaining": "Persistent AtomicFile restart/quarantine-vs-upgrade Robolectric tests added but not executed locally.",
+      "production_paths_reviewed": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt"
+      ],
+      "changed_in_this_slice": true,
+      "acceptance_satisfied": false
+    }
+  ],
+  "integration_edits": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": [
+      "Research scope request-generation fence, exact chat/task notice ownership, frozen-writer explanation",
+      "New Combined research corpus projection after authority filtering"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": [
+      "ResearchDeliverySession packet active-scope projection after snapshot merge",
+      "prepareCombinedRetry exact root/chat/run-attempt versus selection-generation guard"
+    ]
+  },
+  "integration_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "9a5e42d4dfa643427780f96b5e90320a67f4cd722fc916513e0f662d962b86f1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "aaabca148ea1d13ee95bcacd69edd83d05d9e3d91cc8236e6657d85ab3b8c104"
+  }
+}

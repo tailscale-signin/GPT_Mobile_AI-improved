@@ -56,6 +56,43 @@ class SourceAuthorityTests(unittest.TestCase):
         data = data or self.job['data']
         return prepare_changes(proposal, data['files'], data['tree'], head_sha=data['head_sha'])
 
+    def test_adaptive_replay_references_only_older_fully_delivered_ranges(self):
+        source = ''.join('row %03d %s\n' % (index, 'x' * 60) for index in range(120))
+        data = self.read({'source.py': source})
+        head = data['head_sha']
+        actions = [dict(action='read', head_sha=head, path='source.py', start_line=i, line_count=40)
+                   for i in (1, 41, 81)]
+        data['workspace_receipts'] = [act(self.backend, self.job, action) for action in actions]
+        data['task_context_receipt'] = {'source_sha': head}
+        full = view(data)
+        self.assertTrue(all('content' in row for row in full['workspace_receipts']))
+        deliver(data, full)
+        projected = view(data)['workspace_receipts']
+        self.assertEqual(full['workspace_receipts'][0], projected[0])
+        for row, action in zip(projected[1:], reversed(actions[:2])):
+            self.assertNotIn('content', row)
+            self.assertEqual(action, row['read_again'])
+            self.assertEqual(row['receipt_sha256'], act(self.backend, self.job, row['read_again'])['receipt_sha256'])
+        self.assertTrue(all('content' in row for row in data['workspace_receipts']))
+        data['files']['source.py']['source_exposure']['ranges'] = [[0, 16]]
+        self.assertTrue(all('content' in row for row in view(data)['workspace_receipts']))
+        data['context_variant'] = 'CURRENT'
+        deliver(data, full)
+        self.assertEqual(full['workspace_receipts'], view(data)['workspace_receipts'])
+
+    def test_budget_failure_preserves_verified_read_report_without_finishing_or_retrying(self):
+        self.job['request']['task_scope'] = 'read'
+        self.backend.model = Mock(side_effect=ExecutionBindingError('EXECUTION_RUN_BUDGET_EXHAUSTED', 'budget'))
+        with self.assertRaises(ExecutionBindingError):
+            self.read({'source.py': 'retained private content'})
+        data = self.job['data']
+        self.assertEqual(['source.py'], data['read_report']['paths'])
+        self.assertIn(data['head_sha'], data['answer'])
+        self.assertNotIn('retained private content', str(data['read_report']))
+        self.assertFalse(data['scope_verification']['delivered'])
+        self.assertTrue(data['scope_verification']['source_coverage_complete'])
+        self.backend.model.assert_called_once()
+
     def test_initial_read_then_view_cannot_replace_a_file_with_its_2400_character_excerpt(self):
         data = self.read()
         original = data['files']['source.py']['content']
@@ -413,14 +450,59 @@ class DurableSourceChangeTests(unittest.TestCase):
 
     def test_artifact_capacity_failure_cannot_confirm_successful_edit(self):
         job, changes = self.prepared()
-        with patch('v14.engineering_artifacts.MAX_ARTIFACT', 2 * 1024 * 1024), self.assertRaises(ExecutionBindingError):
-            self.store.complete(job, job['_execution_lease'], 'REVIEW', {'changes': changes})
-        saved = self.store.get(job['id'])
-        self.assertEqual('IMPLEMENT', saved['state'])
+        prior = self.store.get(job['id'])
+        original_files = deepcopy(job['data']['files'])
+        operations = self.service.operations.page(prior)
+        artifact_ids = self.store.tx(lambda db: {row[0] for row in db.execute(
+            'SELECT id FROM engineering_artifacts WHERE job_id=?', (job['id'],))})
+        calls = list(self.backend.calls)
+        with patch('v14.engineering_artifacts.MAX_ARTIFACT', 2 * 1024 * 1024):
+            self.assertTrue(self.store.complete(job, job['_execution_lease'], 'REVIEW', {'changes': changes}))
+            reopened = EngineeringStore(self.runtime, lambda: self.time)
+            for _ in range(3):
+                reopened.recover()
+                self.service.tick(job['id'])
+        saved = reopened.get(job['id'])
+        self.assertEqual('NEEDS_INPUT', saved['state'])
+        self.assertEqual(prior['revision'] + 1, saved['revision'])
+        self.assertEqual(prior['request'], saved['request'])
+        self.assertEqual(calls, self.backend.calls)
+        self.assertNotIn(job['id'], reopened.due())
+        self.assertIsNone(reopened.claim(job['id']))
         self.assertNotIn('changes', saved['data'])
-        confirmed = self.store.tx(lambda db: db.execute('SELECT status FROM engineering_receipts WHERE job_id=? AND revision=?',
-                                                       (job['id'], job['revision'])).fetchone()[0])
-        self.assertNotEqual('CONFIRMED', confirmed)
+        self.assertEqual([], public_job(saved)['changed_files'])
+        for key in ('head_sha', 'files', 'tree', 'plan'):
+            self.assertEqual(prior['data'][key], saved['data'][key])
+        restored = deepcopy(saved)
+        EngineeringArtifacts(reopened).restore_stage(restored)
+        self.assertEqual(original_files, restored['data']['files'])
+        self.assertEqual(operations, self.service.operations.page(saved))
+        self.assertEqual([], operations['operations'])
+        reason = saved['data']['blocked_reason']
+        self.assertEqual('EXECUTION_ARTIFACT_CAPACITY', reason['code'])
+        self.assertEqual('IMPLEMENT', reason['failed_stage'])
+        self.assertFalse(reason['retryable'])
+        self.assertFalse(reason['stage_result_retained'])
+        self.assertFalse(reason['requires_reconciliation'])
+        report = saved['data']['final_report']
+        self.assertEqual('PARTIAL_UNVERIFIED', report['status'])
+        self.assertFalse(report['terminal_receipt']['acceptance_verified'])
+        self.assertEqual(1, report['terminal_receipt']['remaining_criteria'])
+        self.assertEqual(saved['revision'], report['terminal_receipt']['checkpoint_revision'])
+        # A confirmed checkpoint records the refusal, never the unsuccessful edit.
+        receipt = reopened.tx(lambda db: db.execute(
+            'SELECT status,output_json FROM engineering_receipts WHERE job_id=? AND revision=?',
+            (job['id'], job['revision'])).fetchone())
+        self.assertEqual('CONFIRMED', receipt[0])
+        self.assertEqual({'error_code': reason['code'], 'checkpoint_result_retained': False,
+                          'terminal_receipt': report['terminal_receipt']}, json.loads(receipt[1]))
+        # Only the bounded partial report may be new; rejected source chunks roll back.
+        retained_ids = reopened.tx(lambda db: {row[0] for row in db.execute(
+            'SELECT id FROM engineering_artifacts WHERE job_id=?', (job['id'],))})
+        self.assertEqual(artifact_ids | {report['artifact']['result_ref']}, retained_ids)
+        self.assertEqual(0, reopened.tx(lambda db: db.execute(
+            'SELECT COUNT(*) FROM engineering_artifact_chunks WHERE artifact_id NOT IN '
+            '(SELECT id FROM engineering_artifacts)').fetchone()[0]))
 
     def source_backend(self, sources):
         backend = GitHubEngineeringBackend(self.runtime)
@@ -557,6 +639,186 @@ class DurableSourceChangeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'byte length'):
             backend.step(job, 'READ')
         self.assertEqual(1, backend.api.call_count)
+
+
+class PinnedMirrorFallbackTests(unittest.TestCase):
+    def test_only_transient_source_failures_enable_local_git(self):
+        import requests
+        from v14.engineering_source import transient_source_failure
+        for code in (401, 403, 404, 409, 422, 429, 500, 502, 503, 504):
+            response = requests.Response()
+            response.status_code = code
+            self.assertEqual(code in {500, 502, 503, 504}, transient_source_failure(requests.HTTPError(response=response)))
+        self.assertTrue(transient_source_failure(requests.ConnectionError()))
+        self.assertTrue(transient_source_failure(requests.Timeout()))
+        self.assertFalse(transient_source_failure(requests.exceptions.SSLError()))
+        self.assertFalse(transient_source_failure(requests.exceptions.ProxyError()))
+        self.assertFalse(transient_source_failure(ValueError('permission denied')))
+
+    def test_local_source_requires_fresh_actor_repository_and_preserves_trigger(self):
+        import requests
+        backend = GitHubEngineeringBackend(SimpleNamespace())
+        backend.token = Mock(return_value='fixture-credential')
+        metadata = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+        observed = {'sha': 'a' * 40, 'commit': {'tree': {'sha': 'c' * 40}}}
+        backend.api = Mock(side_effect=[metadata, observed])
+        backend.record_evidence = Mock()
+        job = {'id': 'mirror-test', 'principal': 'owner', 'state': 'READ', 'deadline': time.time() + 60,
+               'request': {'repository': 'owner/repo'}, 'data': {'actor_id': 7, 'head_sha': 'a' * 40}}
+        response = requests.Response()
+        response.status_code = 503
+        failure = requests.HTTPError(response=response)
+        receipt = {'source_transport': 'LOCAL_GIT_MIRROR', 'live_github_verification': False, 'remote_mutation': False}
+        with patch('v14.engineering_source.read_pinned_mirror', return_value=({'tree': {}}, dict(receipt))) as local:
+            result, proof = backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc?recursive=1', 'a' * 40, 'tree')
+            self.assertEqual({'tree': {}}, result)
+            self.assertEqual(503, proof['trigger_http_status'])
+            self.assertEqual('/repos/owner/repo/git/trees/abc', proof['attempted_endpoint'])
+            self.assertFalse(proof['live_github_verification'])
+            self.assertEqual(7, backend.api.call_args.kwargs['expected_actor'])
+            self.assertTrue(backend.api.call_args.args[0].endswith('/commits/' + 'a' * 40 + '?per_page=1&page=1'))
+            self.assertEqual('c' * 40, local.call_args.kwargs['expected_tree'])
+            self.assertTrue(proof['contents_access_verified'])
+            self.assertFalse(backend.record_evidence.call_args.args[1]['trusted'])
+            self.assertEqual([proof], job['data']['local_source_fallbacks'])
+            backend.api.side_effect = None
+            backend.api.return_value = {'full_name': 'owner/other', 'permissions': {'pull': True}}
+            with self.assertRaises(PermissionError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc', 'a' * 40, 'tree')
+            self.assertEqual(1, local.call_count)
+            backend.api.return_value = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+            with self.assertRaises(requests.HTTPError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/commits/unknown', 'b' * 40, 'tree')
+            self.assertEqual(1, local.call_count)
+
+    def test_metadata_success_cannot_bypass_contents_denial(self):
+        import requests
+        backend = GitHubEngineeringBackend(SimpleNamespace())
+        backend.token = Mock(return_value='fixture-credential')
+        job = {'id': 'mirror-test', 'principal': 'owner', 'state': 'READ', 'deadline': time.time() + 60,
+               'request': {'repository': 'owner/repo'}, 'data': {'actor_id': 7, 'head_sha': 'a' * 40}}
+        unavailable, denied = requests.Response(), requests.Response()
+        unavailable.status_code, denied.status_code = 503, 403
+        failure = requests.HTTPError(response=unavailable)
+        denial = requests.HTTPError(response=denied)
+        metadata = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+        backend.api = Mock(side_effect=[metadata, denial])
+        with patch('v14.engineering_source.read_pinned_mirror') as local:
+            with self.assertRaises(requests.HTTPError) as caught:
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/blobs/x', 'a' * 40, 'tree')
+            self.assertIs(denial, caught.exception)
+            local.assert_not_called()
+            self.assertNotIn('local_source_fallbacks', job['data'])
+        backend.api = Mock(side_effect=[metadata, {'sha': 'b' * 40, 'commit': {'tree': {'sha': 'c' * 40}}}])
+        with patch('v14.engineering_source.read_pinned_mirror') as local:
+            with self.assertRaises(PermissionError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/blobs/x', 'a' * 40, 'tree')
+            local.assert_not_called()
+
+    def test_pinned_model_context_keeps_local_source_distinct_from_remote_proof(self):
+        from v14.engineering_backend import pinned_model_context
+        head = 'a' * 40
+        job = {'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main'},
+               'data': {'head_sha': head, 'base_sha': 'b' * 40, 'files': {
+                   'source.py': {'source_transport': 'LOCAL_GIT_MIRROR', 'content': 'private fixture source'}},
+                   'local_source_fallbacks': [{'action': 'blob', 'head_sha': head, 'path': 'source.py',
+                                              'trigger_http_status': 503, 'contents_access_verified': True},
+                                             {'action': 'tree', 'head_sha': 'f' * 40}]}}
+        view = pinned_model_context(job)['local_source']
+        self.assertTrue(view['used'])
+        self.assertEqual(1, view['retained_file_count'])
+        self.assertEqual(1, len(view['recent_receipts']))
+        self.assertEqual(503, view['recent_receipts'][0]['trigger_http_status'])
+        self.assertFalse(view['live_github_verification'])
+        self.assertNotIn('private fixture source', json.dumps(view))
+
+    def test_partial_source_batch_delivers_only_verified_files_and_retains_exact_failure(self):
+        import requests
+        for status, scope, expected_model_calls in ((404, 'read', 1), (403, 'read', 0), (404, 'implement', 0)):
+            with self.subTest(status=status, scope=scope):
+                backend = GitHubEngineeringBackend(SimpleNamespace())
+                backend.identity = Mock(return_value={'id': 7})
+                backend.journal = SimpleNamespace(open=Mock(return_value={}), save=Mock())
+                content = 'observed source'
+                good, bad = blob_sha(content), 'b' * 40
+                backend.tree = Mock(return_value={'good.py': {'sha': good, 'mode': '100644'},
+                                                  'bad.py': {'sha': bad, 'mode': '100644'}})
+                def api(path, **kwargs):
+                    if path.endswith(bad):
+                        response = requests.Response()
+                        response.status_code = status
+                        raise requests.HTTPError(response=response)
+                    return {'encoding': 'base64', 'size': len(content.encode()),
+                            'content': base64.b64encode(content.encode()).decode()}
+                backend.api = Mock(side_effect=api)
+                backend.model = Mock(return_value={'answer': 'Observed good.py', 'paths': ['good.py'], 'limitations': []})
+                job = {'id': 'partial-source', 'principal': 'owner', 'revision': 1, 'state': 'READ', 'deadline': time.time() + 60,
+                       'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main', 'task_scope': scope},
+                       'data': {'actor_id': 7, 'head_sha': 'a' * 40, 'plan': {'paths': ['good.py', 'bad.py']}}}
+                output = backend.step(job, 'READ')
+                self.assertTrue(output['source_read_blocked'])
+                self.assertEqual({'good.py'}, set(output['files']))
+                progress = output['source_read_progress']
+                self.assertEqual(('PARTIAL', 2, 1, 1), tuple(progress[key] for key in ('state', 'requested_count', 'completed_count', 'remaining_count')))
+                self.assertEqual(status, progress['failed_reads'][0]['http_status'])
+                self.assertEqual('/repos/owner/repo/git/blobs/' + bad, progress['failed_reads'][0]['endpoint'])
+                self.assertIn('read_batch', job['data'])
+                self.assertEqual(expected_model_calls, backend.model.call_count)
+                if expected_model_calls:
+                    self.assertFalse(output['scope_verification']['source_coverage_complete'])
+                    self.assertEqual(['good.py'], output['read_report']['paths'])
+                    self.assertEqual({'good.py'}, set(backend.model.call_args.args[2]['files']))
+
+    def test_actual_bare_mirror_reads_exact_bytes_and_comparison(self):
+        import shutil
+        import subprocess
+        import tempfile
+        import threading
+        from v14.engineering_source import read_pinned_mirror
+        if shutil.which('git') is None:
+            self.skipTest('Git is unavailable')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, mirror = root / 'work', root / 'mirror.git'
+            checkout.mkdir()
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(checkout), *args], stderr=subprocess.DEVNULL).decode().strip()
+            git('init')
+            git('config', 'user.name', 'Fixture')
+            git('config', 'user.email', 'fixture@example.invalid')
+            path = checkout / 'source.py'
+            path.write_bytes(b'first\n')
+            git('add', 'source.py')
+            git('commit', '-m', 'base')
+            base = git('rev-parse', 'HEAD')
+            raw = b'  second\n\n'
+            path.write_bytes(raw)
+            git('add', 'source.py')
+            git('commit', '-m', 'head')
+            head, tree, blob = git('rev-parse', 'HEAD'), git('rev-parse', 'HEAD^{tree}'), git('rev-parse', 'HEAD:source.py')
+            subprocess.run(['git', 'clone', '--bare', str(checkout), str(mirror)], check=True, capture_output=True)
+            subprocess.run(['git', '--git-dir=' + str(mirror), 'remote', 'set-url', 'origin', 'https://github.com/owner/repo.git'], check=True, capture_output=True)
+            cancel = threading.Event()
+            job = {'request': {'repository': 'owner/repo'}, 'data': {'head_sha': head}, 'deadline': time.time() + 60}
+            with patch('v14.engineering_source.load_policy', return_value=({}, mirror, None, [], [])):
+                body, receipt = read_pinned_mirror(job, 'fixture-credential', head, 'blob', cancel, path='source.py', blob=blob)
+                self.assertEqual(raw, base64.b64decode(body['content']))
+                self.assertEqual(tree, receipt['tree_sha'])
+                self.assertFalse(receipt['live_github_verification'])
+                manifest, _ = read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel, expected_tree=tree)
+                self.assertEqual({'sha': blob, 'mode': '100644'}, manifest['tree']['source.py'])
+                comparison, _ = read_pinned_mirror(job, 'fixture-credential', head, 'compare', cancel, base=base)
+                self.assertEqual(base, comparison['merge_base_sha'])
+                self.assertEqual([{'filename': 'source.py', 'status': 'M'}], comparison['files'])
+                self.assertEqual('COMPLETE', comparison['patch_state'])
+                self.assertIn('+  second', comparison['patch'])
+                with self.assertRaises(ValueError):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'blob', cancel, path='source.py', blob='f' * 40)
+                with self.assertRaises(ValueError):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel, expected_tree='f' * 40)
+                cancel.set()
+                with self.assertRaises((InterruptedError, ValueError)):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel)
 
 
 if __name__ == '__main__':

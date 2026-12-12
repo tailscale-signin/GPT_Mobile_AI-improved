@@ -54,10 +54,17 @@ public partial class MainWindow
     {
         var panel=new StackPanel();var info=Ui.Text("Reading host configuration…",14,"MutedBrush");panel.Children.Add(info);
         var repo=Ui.Field(panel,"Repository to test (owner/name)");panel.Children.Add(Ui.Text("GitHub token",13,"MutedBrush"));
-        var token=new PasswordBox{MaxLength=512,Margin=new Thickness(0,0,0,8)};AutomationProperties.SetName(token,"GitHub token");panel.Children.Add(token);
+        var token=new PasswordBox{MaxLength=2560,Margin=new Thickness(0,0,0,8)};AutomationProperties.SetName(token,"GitHub token");panel.Children.Add(token);
         var copilot=Ui.Toggle(panel,"Supervise explicitly delegated Copilot cloud tasks",false);
+        JsonObject? observedControl=null;
+        Button? credentialUse=null;
         async Task Load(){var result=await Call("workspace-github-read");info.Text=$"Credential source · {result.Text("source","Unconfigured")}   ·   Public maps {(result.Flag("public_maps")?"enabled":"disabled")}";
-            copilot.IsChecked=result.Flag("copilot");}
+            copilot.IsChecked=result.Flag("copilot");
+            observedControl=await Call("control-settings-read");
+            if(credentialUse is not null){credentialUse.Content=observedControl.Object("desired").Flag("github_credentials_suspended")?"Resume GitHub connections":"Suspend GitHub connections";
+                credentialUse.IsEnabled=observedControl.Object("native_pending").Count==0;}
+            if(observedControl.Object("native_pending").Count>0)info.Text+=" · Read the original settings receipt before submitting another change.";
+        }
         panel.Children.Add(Ui.Actions(Ui.Button("Connect",()=>Run(async()=>{
             if(string.IsNullOrWhiteSpace(token.Password))throw new InvalidOperationException("Enter a GitHub token.");
             var result=await Call("workspace-github-connect",new JsonObject{["repository"]=repo.Text.Trim(),["token"]=token.Password});
@@ -65,6 +72,20 @@ public partial class MainWindow
         }),true),Ui.Button("Test access",()=>Run(async()=>{var r=await Call("workspace-github-test",new JsonObject{["repository"]=repo.Text.Trim()});info.Text=r.Text("message");})),
             Ui.Button("Remove stored token",()=>Run(async()=>{if(Confirm("Remove the Gateway credential from Windows Credential Manager?")){await Call("workspace-github-remove");await Load();}})),
             Ui.Button("Create token",()=>OpenWeb("https://github.com/settings/personal-access-tokens/new"))));
+        credentialUse=Ui.Button("Reading connection policy…",()=>Run(async()=>{
+            var current=observedControl??throw new InvalidOperationException("Reload the current host connection policy first.");
+            bool suspend=!current.Object("desired").Flag("github_credentials_suspended");
+            if(!Confirm(suspend?"Suspend this Gateway's GitHub connections now? Stored tokens are kept. New requests and queued credential use will stop; requests already sent may still finish.":
+                "Resume this Gateway's GitHub connections? Saved jobs still follow their existing approval and reconciliation rules; uncertain writes will not be repeated."))return;
+            var receipt=await Call("control-settings-patch",new JsonObject{
+                ["owner_principal"]=current.Text("principal_id"),["installation_id"]=current.Text("installation_id"),
+                ["expected_revision"]=current["revision"]?.DeepClone(),["command_id"]="desktop-"+Guid.NewGuid().ToString("N"),
+                ["changes"]=new JsonObject{["github_credentials_suspended"]=suspend}});
+            status.Text="GitHub connection policy · "+receipt.Text("status").Replace('_',' ')+" · revision "+receipt.Text("revision");
+            await Load();
+        }));
+        credentialUse.IsEnabled=false;
+        panel.Children.Add(Ui.Actions(credentialUse,Ui.Button("Reload connection policy",()=>Run(Load)),Ui.Button("Settings receipts",()=>Navigate("Settings/Advanced"))));
         panel.Children.Add(Ui.Actions(Ui.Button("Save Copilot setting",()=>Run(async()=>{
             await Call("workspace-github-copilot",new JsonObject{["enabled"]=copilot.IsChecked==true});await Load();status.Text="Saved. Restart the Gateway when idle to apply this host preference.";
         })),Ui.Button("Public maps",()=>Navigate("Settings/Advanced")),Ui.Button("Host task receipts",()=>OpenJobs("Host receipts"))));

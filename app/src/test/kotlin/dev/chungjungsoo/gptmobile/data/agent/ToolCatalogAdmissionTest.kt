@@ -24,6 +24,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolCatalogAdmissionTest {
+    @Test fun compactReadContractsFitTheReportedAllowanceAndKeepEveryArgumentConstraint() {
+        val definitions = GitHubTool().operations().map { it.definition }
+        val originals = listOf("github_context_inspect", "github_pr_inspect", "github_ci").map { name -> definitions.single { it.name == name } }
+        val compact = originals.map(GitHubActionSchema::compactRead)
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect the selected project status", githubMode = true)
+        val cost = (originals.map { GitHubActionSchema.compactRead(GitHubActionSchema.initialRead(it)) } + catalog.definition).sumOf { providerSchemaTokens(it, githubMode = true) }
+        assertTrue("Compact schemas cost $cost tokens", cost <= 2766)
+        for ((source, presented) in originals.zip(compact)) {
+            assertEquals(presented, GitHubActionSchema.authorized(source, presented))
+            val originalFields = source.inputSchema.getValue("properties").jsonObject
+            val fields = presented.inputSchema.getValue("properties").jsonObject
+            assertEquals(source.inputSchema - "properties", presented.inputSchema - "properties")
+            assertEquals(originalFields.keys, fields.keys)
+            for (key in fields.keys) assertEquals(originalFields.getValue(key).jsonObject - "description", fields.getValue(key).jsonObject - "description")
+            assertEquals(source, GitHubActionSchema.authorized(source, presented.copy(inputSchema = JsonObject(emptyMap()))))
+        }
+    }
+
     @Test fun compactLocalGitHubPreparationFitsTheVerifiedRouteWithReplayAndTargetIntact() {
         val capacity = 5632
         val task = "Review the selected branch. Preserve the user's requested constraints and report only inspected evidence."
@@ -64,6 +82,88 @@ class ToolCatalogAdmissionTest {
         val plan = ContextBudgetService.plan(emptyList(), "", listOf(definition), TokenBudgetSettings(contextTokens = 5632, outputTokens = 512), fitted.toolResults)
         assertEquals(527 * 3, plan.toolResultBytes)
         assertEquals(listOf(definition), plan.tools)
+    }
+
+    @Test fun aRecoverableSchemaWindowDoesNotPrematurelyFinalizeGithubWork() {
+        val limits = AgentRunLimits(githubTask = true, contextTokens = 4096, initialContextTokens = 3000, finalResponseReserveTokens = 512)
+        assertTrue(GitHubIntegrationFinalization.contextRequiresStop(limits, 1200, nextAdmissionAvailable = false))
+        assertFalse(GitHubIntegrationFinalization.contextRequiresStop(limits, 1200, nextAdmissionAvailable = true))
+        assertTrue(GitHubIntegrationFinalization.contextRequiresStop(limits.copy(githubTask = false), 1200, nextAdmissionAvailable = true))
+        assertFalse(GitHubIntegrationFinalization.contextRequiresStop(limits.copy(initialContextTokens = 1000), 100, nextAdmissionAvailable = false))
+    }
+
+    @Test fun discoveryReconciliationRequiresTheSelectedActionNotJustTheToolName() {
+        val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr", "github_pr__native")
+        val reviews = requireNotNull(GitHubActionSchema.project(original, "reviews"))
+        val comments = requireNotNull(GitHubActionSchema.project(original, "comments"))
+        val arguments = buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive(original.name))))
+            put("action", "reviews")
+        }
+        val call = ProviderEvent.ToolCall("discover-reviews", ProgressiveToolCatalog.NAME, arguments)
+        val payload = buildJsonObject {
+            put("available_next_round", JsonArray(listOf(buildJsonObject { put("name", original.name) })))
+            put("selected_actions", buildJsonObject { put(original.name, "reviews") })
+            put("newly_advertised", JsonArray(listOf(JsonPrimitive(original.name))))
+            put("coverage", JsonObject(emptyMap()))
+        }
+        val result = AgentToolResult(call.callId, ToolResultContent.Json(payload), false)
+        fun reconcile(vararg tools: AgentToolDefinition): JsonObject =
+            (reconcileDiscoveryResults(listOf(call), listOf(result), tools.toList()).single().content as ToolResultContent.Json).value.jsonObject
+        val excluded = reconcile(comments)
+        assertEquals(JsonArray(emptyList()), excluded["available_next_round"])
+        assertEquals(JsonObject(emptyMap()), excluded["selected_actions"])
+        assertEquals(JsonArray(emptyList()), excluded["newly_advertised"])
+        assertEquals(JsonPrimitive("reviews"), excluded.getValue("action_schema_excluded").jsonObject[original.name])
+        assertEquals(JsonPrimitive(0), excluded.getValue("coverage").jsonObject["schemas_admitted_next_round"])
+        for (definition in listOf(original, reviews)) {
+            val accepted = reconcile(definition)
+            assertEquals(JsonPrimitive(1), accepted.getValue("coverage").jsonObject["schemas_admitted_next_round"])
+            assertEquals(JsonPrimitive("reviews"), accepted.getValue("selected_actions").jsonObject[original.name])
+        }
+    }
+
+    @Test fun savedQueryDiscoveryIsReportedOnlyWhenItsTypedContractIsAttached() {
+        val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci")
+        val query = requireNotNull(GitHubActionSchema.project(original, "saved_query"))
+        val call = ProviderEvent.ToolCall(
+            "discover-query",
+            ProgressiveToolCatalog.NAME,
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(original.name))))
+                put("action", "saved_query")
+            }
+        )
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("available_next_round", JsonArray(listOf(buildJsonObject { put("name", original.name) })))
+                    put("selected_actions", buildJsonObject { put(original.name, "saved_query") })
+                }
+            ),
+            false
+        )
+        for (definition in listOf(original, query)) {
+            val body = (reconcileDiscoveryResults(listOf(call), listOf(result), listOf(definition)).single().content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive("saved_query"), body.getValue("selected_actions").jsonObject[original.name])
+        }
+        val read = requireNotNull(GitHubActionSchema.project(original, "runs"))
+        val rejected = (reconcileDiscoveryResults(listOf(call), listOf(result), listOf(read)).single().content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonArray(emptyList()), rejected["available_next_round"])
+        assertEquals(JsonPrimitive("saved_query"), rejected.getValue("action_schema_excluded").jsonObject[original.name])
+    }
+
+    @Test fun aFiveTokenSchemaShortfallCanReplanOnlyOptionalReplay() {
+        val budget = GitHubSchemaBudget(capacity = 4096, input = 1587, output = 603, safety = 698)
+        assertEquals(1208L, budget.available)
+        val failure = GitHubToolContextBudgetException(1213, 1208, budget)
+        assertEquals(475, failure.replayReplanTarget(512, 512))
+        assertEquals(163, failure.replayReplanTarget(512, 200))
+        assertEquals(null, failure.replayReplanTarget(128, 128))
+        assertEquals(null, GitHubToolContextBudgetException(1213, 1208).replayReplanTarget(512, 512))
+        val fixedWindow = GitHubToolContextBudgetException(1213, 1000, budget)
+        assertEquals(null, fixedWindow.replayReplanTarget(512, 512))
     }
 
     @Test fun initialAdmissionBreakdownExcludesOldHistoryAndRetainsNoPromptText() {
@@ -172,7 +272,7 @@ class ToolCatalogAdmissionTest {
         assertEquals(setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME), plan.tools.map { it.name }.toSet())
         assertFalse(plan.tools.any { !it.modelVisible })
         assertEquals(resolved.map { it.modelToolName }.toSet(), plan.authorizedTools.map { it.name }.toSet())
-        val expected = resolved.map { it.tool.definition }.filter { it.name in setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME) }
+        val expected = resolved.map { it.tool.definition }.filter { it.name in setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME) }.map(GitHubActionSchema::initialRead)
         assertEquals(ContextBudgetService.breakdown(turns, "Use current schemas.", expected).total, plan.promptTokens)
         assertTrue(plan.promptTokens < ContextBudgetService.breakdown(turns, "Use current schemas.", backends.map { it.definition }).total / 2)
         val prompt = liveToolSystemPrompt(null, resolved.map { it.modelToolName }, deferCapabilities = true)
@@ -404,20 +504,18 @@ class ToolCatalogAdmissionTest {
         val github = GitHubTool().operations().filter { it.definition.name in setOf("github_context", "github_pr") }
         val tools = github.map { ResolvedAgentTool(it, null, "GitHub", it.definition.name, it.definition.name) }
         val turn = ConversationTurn(MessageV2(content = "check repo status", platformType = null), null, true)
-        val settings = TokenBudgetSettings(contextTokens = 8192, outputTokens = 4096)
-        val input = ContextBudgetService.breakdown(listOf(turn), "Read GitHub status.", emptyList()).total
-        val schema = github.sumOf { providerSchemaTokens(it.definition, true) }
-        val discovery = ProgressiveToolCatalog(github.map { it.definition }, turn.userMessage.content, githubMode = true).definition
-        val promptWithResults = input + schema + providerSchemaTokens(discovery, true) + 512
-        val wireSafety = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(promptWithResults)
-        val nearLimit = settings.copy(contextTokens = (promptWithResults + wireSafety + 1024).toInt())
+        // Even the concise first status phase must retain input and result space.
+        // An explicit reply allowance occupying the whole window cannot borrow it.
+        val nearLimit = TokenBudgetSettings(contextTokens = 4096, outputTokens = 4096)
         val failure = assertThrows(GitHubToolContextBudgetException::class.java) {
             planAuthorizedToolContext(listOf(turn), "Read GitHub status.", tools, nearLimit, true, githubMode = true)
         }
         assertEquals(JsonPrimitive(4096), failure.providerFailure().failureDetails?.get("admission_output_tokens"))
         val recovered = planAuthorizedToolContext(listOf(turn), "Read GitHub status.", tools, nearLimit, true, githubMode = true, allowOutputReduction = true)
-        assertTrue(requireNotNull(recovered.outputTokens) in 512 until settings.outputTokens)
-        assertTrue(recovered.tools.containsAll(github.map { it.definition }))
+        assertTrue(requireNotNull(recovered.outputTokens) in 512 until nearLimit.outputTokens)
+        assertTrue(recovered.tools.any { it.name == "github_context" })
+        assertTrue(recovered.tools.any { it.name == ProgressiveToolCatalog.NAME })
+        assertTrue(recovered.authorizedTools.map { it.name }.containsAll(github.map { it.definition.name }))
     }
 
     @Test fun officialOnlyLookupSurvivesInitialPlanningAndARestrictedProviderWindow() {

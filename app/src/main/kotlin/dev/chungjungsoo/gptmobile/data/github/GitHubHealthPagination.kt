@@ -4,18 +4,28 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** Collects at most 2,000 checks, retaining explicit incompleteness on any changing inventory. */
 internal suspend fun collectGitHubHealth(fetch: suspend (String?) -> JsonObject): JsonObject {
     fun pr(root: JsonObject) = ((root["data"] as? JsonObject)?.get("repository") as? JsonObject)?.get("pullRequest") as? JsonObject
-    fun rollup(root: JsonObject): JsonObject? {
+    fun commit(root: JsonObject): JsonObject? {
         val nodes = (pr(root)?.get("commits") as? JsonObject)?.get("nodes") as? JsonArray
-        return ((nodes?.singleOrNull() as? JsonObject)?.get("commit") as? JsonObject)?.get("statusCheckRollup") as? JsonObject
+        return (nodes?.singleOrNull() as? JsonObject)?.get("commit") as? JsonObject
     }
+    fun rollup(root: JsonObject) = commit(root)?.get("statusCheckRollup") as? JsonObject
     fun contexts(root: JsonObject) = rollup(root)?.get("contexts") as? JsonObject
     val first = fetch(null)
     val initial = contexts(first) ?: return first
     if ((initial["pageInfo"] as? JsonObject)?.get("hasNextPage") != JsonPrimitive(true)) return first
+    val total = (initial["totalCount"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull ?: return first
+    if (total !in 1..2000) return first
+    fun sameInventory(root: JsonObject): Boolean =
+        pr(root)?.get("headRefOid") == pr(first)?.get("headRefOid") &&
+            pr(root)?.get("baseRefOid") == pr(first)?.get("baseRefOid") &&
+            commit(root)?.get("oid") == commit(first)?.get("oid") &&
+            rollup(root)?.get("state") == rollup(first)?.get("state") &&
+            contexts(root)?.get("totalCount") == initial["totalCount"]
     val rows = linkedMapOf<String, JsonObject>()
     val cursors = mutableSetOf<String>()
     var page = first
@@ -23,36 +33,32 @@ internal suspend fun collectGitHubHealth(fetch: suspend (String?) -> JsonObject)
     for (pageIndex in 0 until 20) {
         if ((page["errors"] as? JsonArray)?.isNotEmpty() == true) return page
         val value = contexts(page) ?: return first
-        if (pr(page)?.get("headRefOid") != pr(first)?.get("headRefOid") || pr(page)?.get("baseRefOid") != pr(first)?.get("baseRefOid") || value["totalCount"] != initial["totalCount"]) return first
-        (value["nodes"] as? JsonArray).orEmpty().forEach { raw ->
+        if (!sameInventory(page)) return first
+        val nodes = value["nodes"] as? JsonArray ?: return first
+        for (raw in nodes) {
             val node = raw as? JsonObject ?: return first
-            val key = (node["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return first
-            rows[key] = node
+            val key = (node["id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() } ?: return first
+            if (rows.putIfAbsent(key, node) != null) return first
         }
+        if (rows.size > total) return first
         val info = value["pageInfo"] as? JsonObject ?: return first
         if (info["hasNextPage"] == JsonPrimitive(false)) {
-            complete = true
+            complete = rows.size == total
             break
         }
-        val cursor = (info["endCursor"] as? JsonPrimitive)?.contentOrNull ?: return first
-        if (!cursors.add(cursor) || rows.size >= 2000) return first
+        if (info["hasNextPage"] != JsonPrimitive(true) || nodes.isEmpty()) return first
+        val cursor = (info["endCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() } ?: return first
+        if (!cursors.add(cursor) || rows.size >= total || pageIndex == 19) return first
         page = fetch(cursor)
     }
     if (!complete) return first
     val after = fetch(null)
     if ((after["errors"] as? JsonArray)?.isNotEmpty() == true) return after
-    if (pr(after)?.get("headRefOid") != pr(first)?.get("headRefOid") || pr(after)?.get("baseRefOid") != pr(first)?.get("baseRefOid") || contexts(after)?.get("totalCount") != initial["totalCount"]) return first
-    // A rerun or conclusion change need not change the head, base or inventory count.
-    // Never replace the fresh first page with superseded successful observations.
-    val refreshed = contexts(after)?.get("nodes") as? JsonArray ?: return first
-    if (refreshed.any { raw ->
-            val node = raw as? JsonObject ?: return@any true
-            val key = (node["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@any true
-            rows[key] != node
-        }
-    ) {
-        return after
-    }
+    if (!sameInventory(after)) return after
+    // Compare the exact first-page boundary, not merely membership in the accumulated
+    // rows. Reordered, shortened or overlapping pages are not one verified inventory.
+    val refreshed = contexts(after) ?: return first
+    if (refreshed["nodes"] != initial["nodes"] || refreshed["pageInfo"] != initial["pageInfo"]) return after
     fun replace(value: JsonObject): JsonObject = JsonObject(
         value.mapValues { (key, child) ->
             when {

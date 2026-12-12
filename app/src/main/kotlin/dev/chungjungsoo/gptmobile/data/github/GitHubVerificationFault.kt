@@ -89,13 +89,24 @@ internal object GitHubVerificationFault {
                     "- " + observation.entries.joinToString("; ") { (key, value) -> "$key: ${display((value as? JsonPrimitive)?.content.orEmpty())}" }
                 }
         }
+        val evidenceNotice = if (receipts.isEmpty()) {
+            "No repository observations were collected. The accepted task remains unfinished. "
+        } else {
+            "The saved evidence is still available: ${receipts.size} receipt observations ($successes report success, $failures report failure). "
+        }
+        val nextStep = if (receipts.isEmpty()) "Inspect the accepted task and verification diagnostic before resuming." else "Inspect the saved results and verification diagnostic before resuming. Completed operations must not be repeated; reconcile any uncertain remote outcome first."
         val text = "Repository verification stopped because of an internal application error. " +
-            "The saved evidence is still available: ${receipts.size} receipt observations ($successes report success, $failures report failure). " +
-            "These observations do not establish that the requested task is complete." + findings + "\n\n" +
-            "Inspect the saved results and the verification diagnostic before resuming. Completed operations must not be repeated; reconcile any uncertain remote outcome first.\n\n" +
+            evidenceNotice +
+            "The requested task has not been verified as complete." + findings + "\n\n" +
+            nextStep + "\n\n" +
             "Diagnostic: `$CODE` during `${phase.name}`."
         val event = original?.copy(failureDetails = JsonObject(original.failureDetails.orEmpty() + ("verification_failure" to fault)))
-            ?: ProviderEvent.Failed("The saved results are available, but an internal verification error prevented completion checks.", errorCode = CODE, taskOutcome = "PARTIAL", failureDetails = fault)
+            ?: ProviderEvent.Failed(
+                if (receipts.isEmpty()) "No repository observations were collected; an internal verification error prevented completion checks." else "The saved results are available, but an internal verification error prevented completion checks.",
+                errorCode = CODE,
+                taskOutcome = "PARTIAL",
+                failureDetails = fault
+            )
         val report = buildJsonObject {
             put("partial", true)
             put("task_outcome", "PARTIAL")
@@ -116,6 +127,7 @@ internal object GitHubVerificationFault {
             put("receipt_scope", "RETAINED_OBSERVATIONS")
             put("retained_observations", JsonArray(observations))
             original?.errorCode?.let { put("original_failure_code", it) }
+            originalCause(original)?.let { put("original_failure", it) }
             put(
                 "execution_ledger",
                 buildJsonObject {
@@ -130,6 +142,23 @@ internal object GitHubVerificationFault {
             )
         }
         return Partial(text, report, event)
+    }
+
+    /** Keep bounded earlier cause identity without calling the failed renderer or copying private prose. */
+    private fun originalCause(original: ProviderEvent.Failed?): JsonObject? {
+        val identifier = Regex("[A-Za-z0-9_:-]{1,100}")
+        val code = original?.errorCode?.takeIf(identifier::matches) ?: return null
+        return buildJsonObject {
+            put("code", code)
+            val details = original.failureDetails.orEmpty()
+            for (key in listOf("failed_stage", "recovery_action", "next_action")) {
+                (details[key] as? JsonPrimitive)?.takeIf { it.isString && identifier.matches(it.content) }?.let { put(key, it) }
+            }
+            for (key in listOf("retryable", "retryable_without_new_input", "requires_reconciliation", "resume_allowed", "logical_continuation_allowed")) {
+                details[key]?.takeIf { it in setOf(JsonPrimitive(true), JsonPrimitive(false)) }?.let { put(key, it) }
+            }
+            put("request_replay_allowed", false)
+        }
     }
 
     /** Read only primitive source facts; no ledger, model, coercing cast or shared formatter is used. */

@@ -1,0 +1,57 @@
+{
+  "scope": "Host, local Git blob transport and production encrypted index. Each batch reopens the graph service.",
+  "source_revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
+  "input_revisions": [
+    "278a8567bbca0886288ec6c8dc03e531f74dde78",
+    "78444053faed760ba8a0ce2cd91d83eab297ce35"
+  ],
+  "qualifier_sha256": "73aa9adf759d935de56642ebc2f00c10367d3ff3f08f96531ca92d7557b5849e",
+  "shared_path_and_blob_pairs": 9381,
+  "changed_or_added": 6,
+  "deleted_paths": 0,
+  "cold": {
+    "files": 9387,
+    "source_reads": 9387,
+    "metrics": {
+      "cache_hits": 0,
+      "parsed_files": 9387,
+      "read_bytes": 124299330,
+      "index_ms": 70102.1
+    },
+    "file_states": {
+      "indexed": 9163,
+      "partial": 224
+    },
+    "batches": [
+      1024,
+      2048,
+      3072,
+      4096,
+      5120,
+      6144,
+      7168,
+      8192,
+      9216,
+      9387
+    ],
+    "seconds": 93.187
+  },
+  "incremental": {
+    "files": 9387,
+    "source_reads": 6,
+    "metrics": {
+      "cache_hits": 9381,
+      "parsed_files": 6,
+      "read_bytes": 1295706,
+      "index_ms": 222.57
+    },
+    "file_states": {
+      "partial": 224,
+      "indexed": 9163
+    },
+    "batches": [
+      9387
+    ],
+    "seconds": 5.632
+  }
+}

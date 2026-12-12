@@ -1,0 +1,657 @@
+[
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+    "sha256": "947fd0dc2ab8d55a5e62d091d087a9a08a60c1fa29043806ee8ce792b169498f",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+    "sha256": "e00f8c1c7f1697a20ee5846ebd5ffc0b6c67a6877bfec105480dee0f42e5054d",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-e752/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+    "sha256": "49df34287e43e19fc396cef6c472d5b1570577f313f1b6ea0fbe32b612db2f32",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-e752/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkSuite.kt",
+    "sha256": "81d54a824a736e3cbba17748497f68c7737e7e61cf1839bb3adf4a8d6fe2a4d4",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite7.kt",
+    "sha256": "d53863d0d7e5dc3ff4cc8fb94319c82d7eaafe5dc850dde2e1170d086db8edae",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite8.kt",
+    "sha256": "deb3d454ab3049ed80167da08ecf81a0a71f7d6c2a86235d6abc26cfeda84bba",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite9.kt",
+    "sha256": "9db06bde19e9bcf04d975c864b55411b0ca9c4c3f0aa4321c3bfbfbff55e6c89",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuite.kt",
+    "sha256": "cd90dbea32a6fee1b74e4a5f234ba36deed5eae35bd55e218f385b7c21c714ab",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuiteV2.kt",
+    "sha256": "ae8b5b7ec8d0775566c52144d4873a53d81dbc7f643366ac7d3f991b3a593b46",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceFixtures.kt",
+    "sha256": "abf92eabf681f1b57ffc89a972c789f2a5e00405ebc6536c61785138468e5422",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
+    "sha256": "e44ffed8031be758795c84f93927f4350e06f9b001fc23109df530222676367f",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
+    "sha256": "5d8dd110ac43380136297037cd3817c9025a1189652b74eec995d0b5c2685d12",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkloadPlanner.kt",
+    "sha256": "a89f740c61bd20d64c94568f6a3e8d8c92e73ce6d40273cc0d4b62d4eef2a0d5",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCpuExperiment.kt",
+    "sha256": "74ecc613ea3877856b1d4292988f8945d6350048fb06a815742826f4806c49d5",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCoverage.kt",
+    "sha256": "6f796960aa3b9d335ae0f2feaac7205ce979e43f20e3364382cc3717df1b0a58",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
+    "sha256": "6c720faa44204705dd63f0baa227daa70efbe37e44353e299df93d5ccbb3f8a0",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRetry.kt",
+    "sha256": "ebffcbe0a694a70d8710a2e42f344007ac42afe1b0dd223adb5a58c285745a01",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt",
+    "sha256": "e450f6a170c429898866e4106e0b6d75282bffc96e4463e2589978c83a8fd2ac",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/ReferenceTextTokenizer.kt",
+    "sha256": "ce499044f9ac9adf2d19b6dd96aca0061b05d2c2a55ed5ff78f1b89b75217729",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+    "sha256": "8308794038f036336abed613e63bb8aa41e0131e229bd444c28112143ce2e3bd",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStructuredFormatCohort.kt",
+    "sha256": "a42943737eb088c0d6c2402d1b63ee62d8e53ee4b668c4f7be3e421cd6dfc27c",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunSelection.kt",
+    "sha256": "62c65e065b3f58756502e88d56a1a0e17e526df427c45aab799b76ae30812302",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMetric.kt",
+    "sha256": "76a347a0016df6aaaaf1b50632f7bd092e26399c2fd5cbeab8e5bd4586c4bc02",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+    "sha256": "51c2806491859d613b5a20dca969b9041a4d28b650190f5d5dbd80b833fbcaf1",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+    "sha256": "9e3f4229cd90f6147109c065ffa971ee1319f78bff4dc40789845654e9767d6b",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt",
+    "sha256": "2e84d9bfdd276f4a623621abcf3f05397839e8cdff64265a74638a73a1831886",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+    "sha256": "4dc84c87ab5232792c4b7016f8f0fe8c45f383575c062f8139bb31b70afa4c2d",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
+    "sha256": "79106e07b6264ae7eda50ceb91e78ebec3aae7280905ed7d86fd701dda7d49ca",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+    "sha256": "0e4fd85c408e3ffa4d10d428dffd25365b0c9393359df1dc486ea1558d914650",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+    "sha256": "5ec805130c775dad733cc557775998c8577089f65c7a8a46525bde4d8c655eb8",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterModel.kt",
+    "sha256": "5aecb9783535ee623890f8be5935a121b258e6514146b19dbbeebc6501e5240c",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt",
+    "sha256": "51ec36a17e5112e6e0549a1fcfbd70d2da83b0caff00e819b3d09581b16dce0b",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SerializedReasoningObservations.kt",
+    "sha256": "ed0f1ef33d8e47c2b8c53c8dcdae193774fa0aa897f1b1d956df3abc69356da8",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+    "sha256": "8dda6a2054bab61017f09eff1158a73246dc9cc5d26924808c2e2e64af96c610",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SerializedToolSourceRanges.kt",
+    "sha256": "796d797a0743525cf01038ff34884d0acdf37941d3ab8b6c7c55eb0ffc1985be",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
+    "sha256": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudget.kt",
+    "sha256": "466178e5b54fa56ea99b4b9da8062a954b34d28a3a91353d25f53010ecb81b40",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+    "sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "@Serializable\nenum class ReasoningTemplateControl"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderResponseTiming.kt",
+    "sha256": "f553c520e73f6e22f684a468e0d28595fe6db116c1e28f83393a1c895aa1c3d1",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "internal class ProviderResponseObserver"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PlatformV2.kt",
+    "sha256": "cf1d9d0b65a6270968b427434a0cc399b48046d747cfa0e295d1a6df465fcc02",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+    "sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
+    "sha256": "8df38a68666507ee3927ed759758a19c0fecf1ed621bdc999441563513cd5cc3",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "data class BenchmarkRating"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+    "sha256": "ac85ec3e0972718e7c485c6fc378f67f472083f10bf897247bbdabceba9aafde",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "@Serializable\ndata class BenchmarkBatchEvent"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+    "sha256": "ac85ec3e0972718e7c485c6fc378f67f472083f10bf897247bbdabceba9aafde",
+    "scope": "exact declaration slice",
+    "from": "internal fun benchmarkHash",
+    "until": "internal fun PlatformV2.benchmarkSnapshot"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+    "sha256": "c03555132c6f752248f673dfe7d560c716be3b22bbb1b973a9f47a63c366683c",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "@Serializable\ndata class BenchmarkDistribution"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DelegationBenchmarkRunner.kt",
+    "sha256": "0d7f39bcba4053958f89dacad4ff5d00939bf487a3296b8a296e0ddcf2b3e36c",
+    "scope": "exact declaration slice",
+    "from": "fun delegationBenchmarkSuite()",
+    "until": "fun delegationBenchmarkSettings"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
+    "sha256": "43c0875e01f09a4edbf20fb05740f6503a1d54eeae9112721d878638ccba7cef",
+    "scope": "exact declaration slice",
+    "from": "internal object GitHubEngineeringBenchmarkSuite",
+    "until": "internal class GitHubEngineeringScenario"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringPlan.kt",
+    "sha256": "64bbbff78c0bb5d3e173a84142ce12e9a59dbb72298fb8a5dc638242d33626a4",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\nenum class BenchmarkEngineeringLane",
+    "until": "/** Frozen before a model receives a task."
+  },
+  {
+    "path": "/tmp/benchmark35-fixtures/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+    "sha256": "6030466d20a726b70d66945cb5f5c4c1359b062bf4d045865e477e326f860c33",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkToolAssessment",
+    "until": "/** Classify the earliest actionable cause"
+  },
+  {
+    "path": "/tmp/benchmark35-fixtures/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+    "sha256": "6030466d20a726b70d66945cb5f5c4c1359b062bf4d045865e477e326f860c33",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkFixtureReplayReceipt",
+    "until": "internal data class BenchmarkFixtureReplay"
+  },
+  {
+    "path": "/tmp/benchmark35-fixtures/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+    "sha256": "6030466d20a726b70d66945cb5f5c4c1359b062bf4d045865e477e326f860c33",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkAssistedOutcome",
+    "until": "internal fun benchmarkAssistedOutcome"
+  },
+  {
+    "path": "/tmp/benchmark35-fixtures/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+    "sha256": "25e1275464191a5ee344515c9f4312dfdd798322a130f944975a47014a5204cf",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkFinalRepairReceipt",
+    "until": "internal fun benchmarkFinalRepairKind"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+    "sha256": "c03555132c6f752248f673dfe7d560c716be3b22bbb1b973a9f47a63c366683c",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkDistribution",
+    "until": "@Serializable\ndata class BenchmarkPerformanceMetric"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+    "sha256": "c03555132c6f752248f673dfe7d560c716be3b22bbb1b973a9f47a63c366683c",
+    "scope": "exact declaration slice",
+    "from": "internal fun benchmarkDistribution",
+    "until": "@Serializable\ndata class BenchmarkPerformanceObservation"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
+    "sha256": "55ed616660fa7ef9e69de7ce8eb9aad81b011f1e511f1a0adccc650021de1920",
+    "scope": "exact declaration slice",
+    "from": "internal fun benchmarkMetricExclusion",
+    "until": "internal fun benchmarkEngineeringMetricResults"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
+    "sha256": "55ed616660fa7ef9e69de7ce8eb9aad81b011f1e511f1a0adccc650021de1920",
+    "scope": "exact declaration slice",
+    "from": "internal fun benchmarkGitHubScoreExplanation",
+    "until": null
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
+    "sha256": "e46ee4b5f122095b27c60c2217f834f528956ea4a4dcb13df043da12a82623af",
+    "scope": "exact declaration slice",
+    "from": "internal fun benchmarkNativeGenerationDuration",
+    "until": null
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMeasurement.kt",
+    "sha256": "5fb07e30aca63ad9ae8b2df1677ccf89a3ff6f78e6c90c67a2fe28cff136f70b",
+    "scope": "exact declaration slice",
+    "from": "internal const val STANDARD_BENCHMARK_DEADLINE_MS",
+    "until": "/** Sequential client-observed phases;"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMeasurement.kt",
+    "sha256": "5fb07e30aca63ad9ae8b2df1677ccf89a3ff6f78e6c90c67a2fe28cff136f70b",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class BenchmarkNativeIdentity",
+    "until": "internal fun benchmarkNativeIdentity"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt",
+    "sha256": "d771d5ba86fa43c6910f34907c2e7f552859933a3aaef3081514dd643b2e7473",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+    "sha256": "fdde87e9dc7a49318fb4fa5d15e470a975ca1dd986d8e4e793deaed92087a984",
+    "scope": "exact declaration slice",
+    "from": "    private fun validate(",
+    "until": null
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+    "sha256": "fdde87e9dc7a49318fb4fa5d15e470a975ca1dd986d8e4e793deaed92087a984",
+    "scope": "exact declaration slice",
+    "from": "    fun errors(",
+    "until": "    /** Give the model"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+    "sha256": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "scope": "exact declaration slice",
+    "from": "    internal fun maximumEstimatedPrompt",
+    "until": "    /** Shared by planning"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+    "sha256": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e",
+    "scope": "exact declaration slice",
+    "from": "    data class Usage(",
+    "until": "    // GatewayProgressUpdate"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+    "sha256": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e",
+    "scope": "exact declaration slice",
+    "from": "data class AgentToolWorkflowLink(",
+    "until": "data class AgentToolResult("
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+    "sha256": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "scope": "exact declaration slice",
+    "from": "data class AgentContractVersion(",
+    "until": "/** Shared by direct"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
+    "sha256": "43c0875e01f09a4edbf20fb05740f6503a1d54eeae9112721d878638ccba7cef",
+    "scope": "exact declaration slice",
+    "from": "internal data class GitHubProfileAuditFixture(",
+    "until": "/**\n * Second, explicitly OFFLINE engineering lane."
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+    "sha256": "4dcdf34f2a7f4d2cc9398c2e4c111377c29745c635f928143b24e5c299cb8912",
+    "scope": "exact declaration slice",
+    "from": "        val names =",
+    "until": "        fun operationName"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+    "sha256": "4dcdf34f2a7f4d2cc9398c2e4c111377c29745c635f928143b24e5c299cb8912",
+    "scope": "exact declaration slice",
+    "from": "        fun definition(",
+    "until": "\n    }\n}"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+    "sha256": "3415b901ef2a3cb2b29cb63908fe9dd5b63e9062222037161fcd3a3ccbb13bed",
+    "scope": "exact declaration slice",
+    "from": "internal object GitHubOperationArguments {",
+    "until": "    enum class ReadRule"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt",
+    "sha256": "f47a41c47e2c54bb73b0e93def953981c921dc316789be81c998104b2e44994a",
+    "scope": "exact declaration slice",
+    "from": "internal object GitHubCollaboration {",
+    "until": "    suspend fun execute("
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt",
+    "sha256": "d2508288da7207a085e812ab6c105d505d907275d1b3616d7939cf2a13258b6c",
+    "scope": "exact declaration slice",
+    "from": "internal object GitHubActionIdentity {",
+    "until": "    /** Match the native facade"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt",
+    "sha256": "eefbc691e8582e993b0081d2614d6c5f3848db074fa264fd2a85d28c7e29ea71",
+    "scope": "exact declaration slice",
+    "from": "        const val PLAN =",
+    "until": "        private val branchPattern"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt",
+    "sha256": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554",
+    "scope": "exact declaration slice",
+    "from": "    const val RESOURCE =",
+    "until": "    private const val DISCOVERY_PAGES"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt",
+    "sha256": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554",
+    "scope": "exact declaration slice",
+    "from": "    fun planSchema()",
+    "until": "    fun dispatch("
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/../presentation/ui/setting/BenchmarkOverviewPresentation.kt",
+    "sha256": "66898de6d9c0006dc56ab67950d29f41114b7ba10468ea441d44ed3284101b20",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/../presentation/ui/setting/BenchmarkRepeatLocalEvidence.kt",
+    "sha256": "c246f791d1239466f5e2e2e173ef28474206709441854552a6120558aad9614d",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/../presentation/ui/setting/BenchmarkOutcomePresentation.kt",
+    "sha256": "4383ce45948dbdc85cf097e5d16dca0ef20893b6e091e76b2f41a8e705a7b104",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/../presentation/ui/setting/BenchmarkPresentationCache.kt",
+    "sha256": "07acc952035dd8b888cc1afb1a58c42250f5b3a41892f5a86c8c8c5d437345f4",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/../presentation/ui/setting/BenchmarkEvidencePresentation.kt",
+    "sha256": "189e608321a6a1f45848f7b37b5a75f95b9157533097b4de7f0c994da87b6ed7",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt",
+    "sha256": "ae5bbcfa13cdc3d927ab35b80c6fa90e3cb128571d6364a7ca8c796134033abd",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt",
+    "sha256": "e25b3a0e47229e8f15f90bee44550c7623593f4ee7e7fcc7b287e9a3a25d9829",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRetryTest.kt",
+    "sha256": "bd468799bc47f8b95f3f240a6c305162be0b61cb4f1f915b7b8e6c0df2a66f4e",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt",
+    "sha256": "dfed3a6bd95d219da535d029887ef97f27fd2a3ba8f5438ae2d802d55b3aac6e",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngineTest.kt",
+    "sha256": "fe1f7c9629f745691c84b04a98bf4f340ee618e7bb6df4b9747f9e14712a1a42",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
+    "sha256": "0b864067cbc73f763ea9b02a6ba5347c1341d97c029825c2a4f47c13cb7b1374",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt",
+    "sha256": "915ac6de12d0bc7705498af0b0bd835ebcc3e02ef0feddf3b932325e44076502",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt",
+    "sha256": "d3d1f681064b6e4ad0c9753522e5d70ca84d0c8731c50e8a4d6c3036d7882704",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAdapterSettingsTest.kt",
+    "sha256": "54803e6974eb49341ef9de82cd5f07ba5db29efb7fbc3b1861b69be2cbad96e6",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidenceTest.kt",
+    "sha256": "46913f5cd7d4cd41f70380e91a7124c681bf64abf849437b290a9270fdfa9791",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationReportingTest.kt",
+    "sha256": "969ba47a7a03bf90b52c9e733d4766bab9d8104ce024f46eabfa66b93d425b3f",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicyTest.kt",
+    "sha256": "336521798885634e2a66c446afe8331f23c5bfbab9835de06ce094c5fa5ee630",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt",
+    "sha256": "6fcb16673c1a1674b33c7407f386e618572198cc3a3d448114caff5289e2bd99",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewPresentationTest.kt",
+    "sha256": "bea628822fb5dba60fc59dccbc35655e2a73f527d3e5b4e266ecc87791d9d95f",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimitsTest.kt",
+    "sha256": "835a1ebfefb8161fa738fe22860de30d4923bfe0f4b1971e4661fee691e1e339",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SerializedReasoningObservationsTest.kt",
+    "sha256": "ad5b6c5818ca91aac2a8bfbab6bb8e85d76d00922d03a55df70c266ba62db8cb",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
+    "sha256": "36bde9bdbe4a91e5acae7106e0e6c7628ad845ef1396adf7d1b4f96a25b985e5",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingTest.kt",
+    "sha256": "e324d6055917f91cd28c4628e73f512216c5320566f197517f7ca8d713cb2af0",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAssistedEfficiencyTest.kt",
+    "sha256": "1aae2e58d92ee2f11237b778c057a55d4063513e9abc4317dc31e84f3f9e6629",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiencyTest.kt",
+    "sha256": "fe9742ca2986333d2c8fa2b02acb4a20773fe14536c20068b3845d20490e4238",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt",
+    "sha256": "2b138dce3baa91e1e6da40e113034cc3981e1c05cfb9513d7ca8e9929e2e0965",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEvidencePresentationTest.kt",
+    "sha256": "4898706f4ad26088524b770f240a56df4f6218b43b591751ce5a4cc673121eab",
+    "scope": "whole test source; method selection in HostJUnit.kt"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+    "sha256": "7727af1289212783501f39953b15f1fe5b2a915197a26220eb072d35cd5467c7",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+    "sha256": "556bd779b6ed7394f9a92fb724989053eb5da5484c69db5fe766bcb951db93e4",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt",
+    "sha256": "08fd7ebcfdb211f0c5a3a01ce9a9284027510231bd271eee67f53ed2bd375395",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt",
+    "sha256": "15a4793ee5b860401712a1295c88bcf6432501735e340364314c78c4d55f56c5",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
+    "sha256": "5c74ea07c56391112971a3475c56a18b61d9807937bbff4d44826b736a6d5c87",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+    "sha256": "ac3a9f91a08c372ae1d7a96e2f67ca07a1f367617f5fe2ca4b78a735ec60b722",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt",
+    "sha256": "3fcf625ece0413e63837a3169954e94d844b90932ea7a2a642a3ad3a85b270e0",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt",
+    "sha256": "b7ad354c7731918003e538bc8f661dfda622c69d05fddcf330ba4f24ee4063c8",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/GitHubTransportCheckpoint.kt",
+    "sha256": "49bcd70c9fdad27b10ec851f86d317ba78e0c96f9ab83fd736ab9c7ccc1b80e7",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+    "sha256": "5c9b0dd60f8a6e7fce7a3df7286d18fa67fef020986bd4dedc79ce88f56434a3",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/LocalRuntimeBackend.kt",
+    "sha256": "f5072ab2f81ce14f6ab6bb1a94161b853778ca7bf411c851b4c1a579034ebfe1",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FreeAiProvider.kt",
+    "sha256": "df665c5e70a6f9ac57cf1f60534918fdb77e3bc192ac63f1e5f1ab5ba0cfbfcf",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ModelPrice.kt",
+    "sha256": "18da0b4f90ccb71e2acace697d5b81d64b9e2f4b9a1bbd9fcaafa710f1f1ee23",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProfilePriceResolver.kt",
+    "sha256": "7b5ba9b24bb4e131ed301c279ded98b735eb47c09bd2e9d9a977e011a4e073d2",
+    "scope": "whole production file"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeInspectionReceipt.kt",
+    "sha256": "ee3fe5543db995dc56bbb50cb5d94c82d71da9b123f00b779941b9477737716b",
+    "scope": "whole production file"
+  }
+]

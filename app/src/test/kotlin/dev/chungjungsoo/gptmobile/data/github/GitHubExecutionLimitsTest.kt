@@ -19,6 +19,18 @@ class GitHubExecutionLimitsTest {
         assertEquals(listOf("workflow preset", "request ceiling"), diagnostic.sources)
     }
 
+    @Test fun routineStatusPreservesProfilePresetAndExplicitRequestCeilings() {
+        val request = "Show me the status of the gptmobile repo"
+        assertEquals(32, GitHubExecutionLimits.toolCalls(request, 100, preset))
+        assertEquals(5, GitHubExecutionLimits.toolCalls(request, 5, preset))
+        assertEquals(0, GitHubExecutionLimits.toolCalls(request, 0, preset))
+        assertEquals(6, GitHubExecutionLimits.toolCalls("$request with at most 6 tool calls", 100, preset))
+        val smallPreset = GitHubWorkflowPreset.selected("ci_health")
+        assertEquals(12, GitHubExecutionLimits.toolCalls(request, 100, smallPreset))
+        val policyLimited = GitHubExecutionLimits.callLimit(request, 100, preset)
+        assertEquals(listOf("task scope policy"), policyLimited.sources)
+    }
+
     @Test fun integrationCannotExceedItsPresetOrExplicitUserLimit() {
         assertEquals(256, GitHubExecutionLimits.toolCalls("Test all GitHub integration tools", 512, preset))
         assertEquals(12, GitHubExecutionLimits.toolCalls("Test all GitHub integration tools with at most 12 tool calls", 512, preset))

@@ -1,0 +1,58 @@
+{
+  "baseline": false,
+  "base": "03679b6d62c249fa3f39103e47d785a4133d1b7c",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt": "c1a999db8c8894bc7cae8b44aed5d20173ae425671da8b390c5c82c1a6499e64",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "a5b8da1b4e3a49790b0042883c22fad83b947dc6abe6db0f3635cb4a8d76314a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRunContext.kt": "6d2322f2b2c61e1be6cde4327353406ec4aa47404e51b3edb00269b70daa6ab9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt": "0f151d3cc3836d8c4d578efac6fea560aa3d19b89837adfc507ab60eee228729",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "48c5f0445d4f3283f2cdd4aa48edd7bc99cfb7a469bb036f48f9a0e1fb34f531",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "cb30374084cace71838e5236c024d07c72715242182fb6728cd5bb56683fc23c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt": "3f9894c26cee6e02c2c49e1811c757e16978b93d59ca29ab0f4d42f87927f663",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "d457392d049292e34144e942735500d6c5d2a4b21b11433ae6349cdca8329d0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "2367fc4487d8a7a32c37d8e5e6eba8ef5e4bf43e6cb8cc5aeb6bf4a7095e972e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadinessTest.kt": "010530ddc268d9b4b5e8527eaa79b8ea8a76a0c100025ba76278125afa1dd9b2"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRunContext.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt"
+  ],
+  "selected_declarations": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "scope": "Exact tool definitions, result DTO, tool interfaces and ToolCall; optional unrelated metadata uses opaque nullable ports."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "scope": "Exact canonicalArguments, schema, presented/fingerprint and advertisedSelectorContracts predicate. Catalog initialization/action projection/discovery execution are explicit scoped fixture boundaries, not full catalog lifecycle."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+      "scope": "Exact complete executeBounded plus replayableRead/boundContent, invoked through host adapter. Full provider loop and Android runtime excluded."
+    }
+  ],
+  "host_ports": "Android/provenance/interruption/error-retention side paths are inert or throwing ports. Tests use actual schema validator and exact execution boundary; catalog lifecycle is a dispatch counter after schema validation. No network, Android, whole AgentRunner loop, or report serialization qualification.",
+  "compiled_sha256": {
+    "GitHubCapabilityReadiness.kt": "0f151d3cc3836d8c4d578efac6fea560aa3d19b89837adfc507ab60eee228729",
+    "ArgumentValidator.kt": "80980565a1d4ee90d94309288d577fa7604efec261f7a92f772f26ffe1d634e6",
+    "ReadinessTest.kt": "c5a7cbc4a365920e871892cfbc4402e0e19cae189e09c8d2d521a4881a12d7ce",
+    "ContractValidation.kt": "df64dda7c625aa5803768f78f6a9f33ac7ec598c83d48de3e98e5cead25bd2b7",
+    "ToolArgumentNormalization.kt": "c1a999db8c8894bc7cae8b44aed5d20173ae425671da8b390c5c82c1a6499e64",
+    "GatewayFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "AgentPorts.kt": "efa19de6ccaeb6136f34738e06cac9d404597fa7694f2b805d53ce473bd50cad",
+    "Observer.kt": "7541dcf1ab838b90cc4d8d8ac86a880acf39070793a24c9908aa39926f4d7454",
+    "RunnerProbe.kt": "f7d9c8c277f5f768db0b94c9729a4c518ff72ddd88f13a41a201941fb4c6b4a1",
+    "ToolRunContext.kt": "6d2322f2b2c61e1be6cde4327353406ec4aa47404e51b3edb00269b70daa6ab9",
+    "PermissionPorts.kt": "10f56648f07be0af2fe384593feba1022634f64a164aa25400fe6b6fb5f4dd70",
+    "ResearchPort.kt": "b438abb2cf364ec462b188d78b5301b847085ff3e5262ba17c3f88aaa0d9b9c5",
+    "ToolContractFingerprint.kt": "a5b8da1b4e3a49790b0042883c22fad83b947dc6abe6db0f3635cb4a8d76314a",
+    "Catalog.kt": "3836599a29e11042bd8ab59cbc1ff2e540f3fd08c5a87c4889a5676903f502ed",
+    "OperationPort.kt": "c5a1a97beb13b9198cfdd73a01d93b34fda67b15f7c86494df804f5e33b376fc",
+    "RunnerAdmissionHostTest.kt": "cef373fc0ecce1531532fbad7b5f5673a8e2d716dd4b8a3e1fe2270f706e7a64",
+    "Contracts.kt": "076286611aa60b64532444fc0bb4299e8ecfdbc4347b348407b7726c7b851c38"
+  }
+}

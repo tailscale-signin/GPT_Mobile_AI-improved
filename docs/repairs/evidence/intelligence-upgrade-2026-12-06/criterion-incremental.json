@@ -1,0 +1,24 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
+  "tests_passed": 13,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "69b53d615824933c434bc1c6de7bfcb190ff2c40e23517a75fcbe2beeb6e0db0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationOutcome.kt": "ffa781cbcd02a411fdd5e89a6e179b510b43ad6cb253b231ab722f33bc9d617e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75"
+  },
+  "producer_receipt_sha256": "b691ed70070d43d0921017b0480f5d37b394079fa9304c8b9a7351403b46a940",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

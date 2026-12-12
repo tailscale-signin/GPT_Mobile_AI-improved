@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -87,6 +88,79 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ProviderAdaptersTest {
+
+    @Test fun nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole() = runBlocking {
+        val original = RequestConstraints(nextToolResultReserveTokens = 8192)
+        for (role in listOf("primary", "github-task-resume", "github-execution-continuation", "github-output-continuation", "github-patch-review-followup", "research-review")) {
+            assertEquals(8192, original.forRole(role).nextToolResultReserveTokens)
+            assertEquals(0, original.withoutTools().forRole(role).nextToolResultReserveTokens)
+        }
+        for (role in listOf("synthesis", "title")) {
+            assertEquals(0, original.forRole(role).nextToolResultReserveTokens)
+        }
+        for (constraints in listOf(original.forRole("primary"), original.withoutTools().forRole("primary"))) {
+            val tools = if (constraints.allowTools) listOf(definition) else emptyList()
+            val openai = FakeOpenAIAPI(ArrayDeque(listOf(emptyFlow())), ArrayDeque(listOf(emptyFlow())))
+            val groq = FakeGroqAPI(ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.CUSTOM), constraints)
+                .streamRound(tools, emptyList()).toList()
+            OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.GROQ), constraints)
+                .streamRound(tools, emptyList()).toList()
+            OpenAIResponsesAdapter(openai, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), constraints)
+                .streamRound(tools, emptyList()).toList()
+            val anthropic = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+            AnthropicMessagesAdapter(anthropic, attachmentEncoder()).openSession(turns(), platform(ClientType.ANTHROPIC), constraints)
+                .streamRound(tools, emptyList()).toList()
+            val google = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+            GeminiAdapter(google, attachmentEncoder()).openSession(turns(), platform(ClientType.GOOGLE), constraints)
+                .streamRound(tools, emptyList()).toList()
+            val configs = openai.configs + groq.configs + anthropic.configs + google.configs
+            assertEquals(5, configs.size)
+            configs.forEach { config ->
+                assertEquals(constraints.nextToolResultReserveTokens, config.nextToolResultReserveTokens)
+                assertEquals(constraints.allowTools, config.allowToolRequests)
+            }
+        }
+    }
+
+    @Test fun benchmarkSchemaReachesEveryNativeProviderAndPublishesTheActualContract() = runBlocking {
+        val schema = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemas.basicJson
+        val expected = NetworkClient.json.parseToJsonElement(schema)
+        val constraints = RequestConstraints(finalResponseSchemaJson = schema, requestRole = "benchmark-readiness")
+        val openai = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
+        val openaiEvents = OpenAIResponsesAdapter(openai, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val openaiFormat = requestJson(openai.responseRequests.single()).getValue("text").jsonObject.getValue("format").jsonObject
+        assertEquals(expected, openaiFormat["schema"])
+        assertEquals(JsonPrimitive(true), openaiFormat["strict"])
+        assertEquals("JSON_SCHEMA_STRICT", openaiEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+
+        val anthropic = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+        val anthropicEvents = AnthropicMessagesAdapter(anthropic, attachmentEncoder()).openSession(turns(), platform(ClientType.ANTHROPIC), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val anthropicFormat = requestJson(anthropic.requests.single()).getValue("output_config").jsonObject.getValue("format").jsonObject
+        assertEquals(expected, anthropicFormat["schema"])
+        assertEquals("JSON_SCHEMA", anthropicEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+
+        val google = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+        val googleEvents = GeminiAdapter(google, attachmentEncoder()).openSession(turns(), platform(ClientType.GOOGLE), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val generation = requestJson(google.requests.single()).getValue("generationConfig").jsonObject
+        assertEquals(JsonPrimitive("application/json"), generation["responseMimeType"])
+        assertEquals(expected, generation["responseJsonSchema"])
+        assertEquals("JSON_SCHEMA", googleEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+    }
+
+    @Test fun benchmarkOptionalToolArgumentsAreNotImplicitlyRequiredByResponsesStrictDefaults() = runBlocking {
+        val schema = NetworkClient.json.parseToJsonElement("""{"type":"object","properties":{"required":{"type":"string"},"optional":{"type":"integer"}},"required":["required"]}""").jsonObject
+        val tool = AgentToolDefinition("fixture_optional", "A bounded fixture", schema)
+        val api = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
+        OpenAIResponsesAdapter(api, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), RequestConstraints(requestRole = "benchmark"))
+            .streamRound(listOf(tool), emptyList()).toList()
+        val sent = requireNotNull(api.responseRequests.single().tools).single()
+        assertEquals(false, sent.strict)
+        assertEquals(schema, sent.parameters)
+    }
 
     @Test fun githubRemoteAdaptersPublishPortableContractsButKeepHostValidation() = runBlocking {
         val definition = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_read")
@@ -344,20 +418,41 @@ class ProviderAdaptersTest {
         assertEquals(NetworkClient.json.parseToJsonElement("""{"type":"json_object","schema":$schema}"""), wire["response_format"])
     }
 
-    @Test fun githubClaimExtractionSendsStrictSchemaAndUsesLowAdvertisedReasoning() = runBlocking {
-        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem("audit/claim-extraction", supportedParameters = listOf("reasoning"))))
-        val schema = """{"type":"json_schema","json_schema":{"name":"github_evidence_claims","strict":true,"schema":{"type":"object","properties":{"claims":{"type":"array","items":{"type":"string"}}},"required":["claims"],"additionalProperties":false}}}"""
+    @Test fun openRouterGenericJsonReadinessDoesNotSendAnInvalidStructuredSchema() = runBlocking {
         val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
         OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
             .openSession(
                 turns(),
-                platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = "audit/claim-extraction", reasoning = true),
-                RequestConstraints(finalResponseSchemaJson = schema, requestRole = "github-claim-extraction")
+                platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1"),
+                RequestConstraints(finalResponseSchemaJson = """{"type":"object"}""", requestRole = "benchmark")
             )
             .streamRound(emptyList(), emptyList()).toList()
-        val request = api.chatRequests.single()
-        assertEquals(NetworkClient.json.parseToJsonElement(schema).jsonObject, request.responseFormat)
-        assertEquals("low", request.reasoning?.effort)
+        val wire = NetworkClient.json.parseToJsonElement(NetworkClient.json.encodeToString(ChatCompletionRequest.serializer(), api.chatRequests.single())).jsonObject
+        assertEquals(NetworkClient.json.parseToJsonElement("""{"type":"json_object"}"""), wire["response_format"])
+    }
+
+    @Test fun githubClaimExtractionSendsStrictSchemaAndUsesLowAdvertisedReasoning() = runBlocking {
+        val unspecified = OpenRouterModelItem("audit/claim-unspecified", supportedParameters = listOf("reasoning"))
+        val low = unspecified.copy(
+            id = "audit/claim-low",
+            reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = listOf("high", "low"), defaultEffort = "high")
+        )
+        OpenRouterCatalogLimits.remember(listOf(unspecified, low))
+        val schema = """{"type":"json_schema","json_schema":{"name":"github_evidence_claims","strict":true,"schema":{"type":"object","properties":{"claims":{"type":"array","items":{"type":"string"}}},"required":["claims"],"additionalProperties":false}}}"""
+        for ((model, effort) in listOf(unspecified to null, low to "low")) {
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(
+                    turns(),
+                    platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = model.id, reasoning = true),
+                    RequestConstraints(finalResponseSchemaJson = schema, requestRole = "github-claim-extraction")
+                )
+                .streamRound(emptyList(), emptyList()).toList()
+            val request = api.chatRequests.single()
+            assertEquals(NetworkClient.json.parseToJsonElement(schema).jsonObject, request.responseFormat)
+            assertEquals(model.id, request.model)
+            assertEquals(effort, request.reasoning?.effort)
+        }
     }
 
     @Test fun recordedReasoningOnlyRepairUsesSupportedLowEffortWithoutInventingANumericReasoningBudget() = runBlocking {
@@ -462,9 +557,12 @@ class ProviderAdaptersTest {
         val schema = """{"type":"object","properties":{"status":{"type":"string"}},"required":["status"],"additionalProperties":false}"""
         for (provider in listOf(ClientType.LLAMA, ClientType.OPENROUTER)) {
             val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
-            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+            val events = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
                 .openSession(turns(), platform(provider), RequestConstraints(finalResponseSchemaJson = schema, requestRole = "benchmark-readiness"))
                 .streamRound(emptyList(), emptyList()).toList()
+            val receipt = events.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }
+            assertEquals(if (provider == ClientType.LLAMA) "JSON_SCHEMA" else "JSON_SCHEMA_STRICT", receipt.responseFormatMode)
+            if (provider == ClientType.OPENROUTER) assertEquals(true, api.chatRequests.single().provider?.requireParameters)
             val format = requestJson(api.chatRequests.single()).getValue("response_format").jsonObject
             if (provider == ClientType.LLAMA) {
                 assertEquals("json_object", format.getValue("type").jsonPrimitive.content)
@@ -761,7 +859,7 @@ class ProviderAdaptersTest {
     }
 
     @Test fun gatewayFinalizationPreservesFailedResultIdsWithoutAdvertisingTools() = runBlocking {
-        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "saved"))), emptyFlow())))
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "saved", transportVerified = true))), emptyFlow())))
         val session = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder()).openSession(turns(), platform(ClientType.LLAMA))
         session.streamRound(listOf(definition), emptyList()).toList()
         session.streamRound(emptyList(), listOf(AgentToolExchange(listOf(call), listOf(result.copy(isError = true))))).toList()
@@ -770,6 +868,161 @@ class ProviderAdaptersTest {
         assertEquals(call.callId, request.messages.last { it.role == dev.chungjungsoo.gptmobile.data.dto.openai.common.Role.TOOL }.toolCallId)
         assertTrue(request.tools.isNullOrEmpty())
         assertEquals("none", request.toolChoice)
+    }
+
+    @Test fun llamaInstantEligibilityCannotOverrideExplicitOrEngineeringPolicy() = runBlocking {
+        val profile = platform(ClientType.LLAMA).copy(reasoning = true, maxTokens = 4096)
+        val instant = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+        val base = RequestConstraints(intelligenceEffort = instant, maxOutputTokens = 1024, allowTools = false)
+        val cases = listOf(
+            base to true,
+            base.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON) to false,
+            base.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF) to false,
+            base.copy(allowReasoning = false) to false,
+            base.copy(maximizeReasoning = true) to false,
+            base.copy(sourceTranslation = true) to false,
+            base.copy(queuePersistent = true) to false,
+            base.copy(originalRequestLineage = "retained") to false,
+            base.copy(intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST) to false
+        )
+        for ((constraints, expected) in cases) {
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(turns(), profile, constraints)
+                .streamRound(emptyList(), emptyList()).toList()
+            assertEquals(expected, api.configs.single().preferCachedInstantReasoning)
+            assertEquals(constraints.intelligenceEffort, api.configs.single().requestedIntelligenceEffort)
+            assertEquals(1024, api.chatRequests.single().maxTokens)
+            assertTrue(api.chatRequests.single().tools.isNullOrEmpty())
+        }
+    }
+
+    @Test fun acceptedEffortAndExplicitOffSurviveCompatibleAndFreeRequestAdmission() = runBlocking {
+        val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN
+        val known = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = true, maxTokens = 4096)
+        val unknown = platform(ClientType.CUSTOM).copy(reasoning = true, maxTokens = 4096)
+        for (profile in listOf(known, unknown)) {
+            for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+                val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Answer."), finishReason = "stop")))))))
+                val constraints = RequestConstraints(
+                    intelligenceEffort = effort,
+                    reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF,
+                    maximizeReasoning = true,
+                    maxOutputTokens = 1024,
+                    allowTools = false
+                )
+                OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                    .openSession(turns(), profile, constraints)
+                    .streamRound(emptyList(), emptyList()).toList()
+                val request = api.chatRequests.single()
+                val config = api.configs.single()
+                assertEquals(effort, config.requestedIntelligenceEffort)
+                assertEquals(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, config.reasoningMode)
+                assertEquals(1024, request.maxTokens)
+                assertTrue(request.tools.isNullOrEmpty())
+                val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
+                assertTrue(receipt.disableRequested)
+                assertEquals(effort, receipt.requestedIntelligenceEffort)
+                assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                if (profile == known) {
+                    assertEquals(JsonPrimitive(false), request.chatTemplateKwargs?.get("enable_thinking"))
+                    assertTrue(receipt.transmitsDisable)
+                } else {
+                    assertNull(request.chatTemplateKwargs)
+                    assertFalse(receipt.transmitsDisable)
+                }
+            }
+        }
+    }
+
+    @Test fun routerExplicitOnWithDisabledProfileUsesOnlyAdvertisedBoundedControl() = runBlocking {
+        val known = "fixture/adaptive-explicit-on-low"
+        val unknown = "fixture/adaptive-explicit-on-unknown"
+        val highOnly = "fixture/adaptive-explicit-on-high-only"
+        OpenRouterCatalogLimits.remember(
+            listOf(
+                OpenRouterModelItem(known, supportedParameters = listOf("reasoning"), reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = listOf("low", "high"))),
+                OpenRouterModelItem(highOnly, supportedParameters = listOf("reasoning"), reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = listOf("high")))
+            )
+        )
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for (model in listOf(known, unknown, highOnly)) {
+                for ((mode, allowed) in listOf(on to true, on to false, off to true, auto to true)) {
+                    val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        intelligenceEffort = effort,
+                        reasoningModeOverride = mode,
+                        allowReasoning = allowed,
+                        maxOutputTokens = 1024,
+                        allowTools = false
+                    )
+                    val profile = platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = model, reasoning = false, maxTokens = 4096)
+                    OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList()).toList()
+                    val request = api.chatRequests.single()
+                    val config = api.configs.single()
+                    val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
+                    if (mode == on && allowed) {
+                        assertEquals(if (model == known) "low" else null, request.reasoning?.effort)
+                        assertFalse(receipt.transmitsDisable)
+                        if (model != known) assertNull(request.reasoning)
+                    } else {
+                        assertEquals(false, request.reasoning?.enabled)
+                        assertTrue(receipt.transmitsDisable)
+                    }
+                    assertEquals(!allowed || mode == off, receipt.disableRequested)
+                    assertEquals(mode, config.reasoningMode)
+                    assertEquals(effort, receipt.requestedIntelligenceEffort)
+                    assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                    assertEquals(1024, request.maxTokens)
+                    assertTrue(request.tools.isNullOrEmpty())
+                }
+            }
+        }
+    }
+
+    @Test fun knownBlockRunBinaryReasoningHonorsExplicitOnOnlyWhenPermittedAtEveryEffort() = runBlocking {
+        val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN
+        val profile = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = false, maxTokens = 4096)
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val cases = listOf(
+            Triple(on, true, true),
+            Triple(on, false, false),
+            Triple(auto, true, false),
+            Triple(off, true, false)
+        )
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for ((mode, allowed, expected) in cases) {
+                val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+                val constraints = RequestConstraints(
+                    intelligenceEffort = effort,
+                    reasoningModeOverride = mode,
+                    allowReasoning = allowed,
+                    maxOutputTokens = 1024,
+                    allowTools = false
+                )
+                OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                    .openSession(turns(), profile, constraints)
+                    .streamRound(emptyList(), emptyList()).toList()
+                val request = api.chatRequests.single()
+                val config = api.configs.single()
+                val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
+                assertEquals(JsonPrimitive(expected), request.chatTemplateKwargs?.get("enable_thinking"))
+                assertEquals(mode, config.reasoningMode)
+                assertEquals(effort, receipt.requestedIntelligenceEffort)
+                assertEquals(!allowed || mode == off, receipt.disableRequested)
+                assertEquals(!expected, receipt.transmitsDisable)
+                assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                assertEquals(1024, request.maxTokens)
+                assertTrue(request.tools.isNullOrEmpty())
+            }
+        }
     }
 
     @Test fun freeContinuationPreservesFullAnswerDigestOutsideTheBoundedWirePrompt() = runBlocking {
@@ -895,6 +1148,28 @@ class ProviderAdaptersTest {
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
         assertFalse(events.contains(ProviderEvent.Completed))
         assertEquals(1, api.responseRequests.size)
+    }
+
+    @Test fun openRouterMessageOnlyFailureAfterVisibleTextRetainsTheAnswerAndPreventsReplay() = runBlocking {
+        val stream = flowOf(
+            ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Saved words")))),
+            ChatCompletionChunk(error = dev.chungjungsoo.gptmobile.data.dto.openai.response.ErrorDetail(message = "Upstream stopped"))
+        )
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(stream)))
+        val events = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder()).openSession(turns(), platform(ClientType.OPENROUTER))
+            .streamRound(emptyList(), emptyList()).toList()
+        assertEquals("Saved words", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        // A provider error value is different from a missing transport terminal receipt.
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(JsonPrimitive("ABSENT"), failure.failureDetails?.get("provider_error_code_state"))
+        assertEquals(JsonPrimitive("OPENAI_COMPAT_STREAM_ERROR_VALUE"), failure.failureDetails?.get("provider_error_origin"))
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), failure.failureDetails?.get("stream_answer_state"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("logical_continuation_allowed"))
+        assertFalse(failure.transportComplete)
+        assertFalse(events.contains(ProviderEvent.Completed))
+        assertEquals(1, api.chatRequests.size)
     }
 
     @Test fun missingTerminalReceiptRetainsVisibleTextAndNeverBindsAReplay() = runBlocking {
@@ -1163,7 +1438,7 @@ class ProviderAdaptersTest {
 
     @Test
     fun `compatible and Ollama output limits save partial output as a failed run`() = runBlocking {
-        for (type in listOf(ClientType.CUSTOM, ClientType.LLAMA, ClientType.OLLAMA)) {
+        for (type in listOf(ClientType.CUSTOM, ClientType.LLAMA, ClientType.OPENROUTER, ClientType.OLLAMA)) {
             val api = FakeOpenAIAPI(
                 chatRounds = ArrayDeque(
                     listOf(
@@ -1179,7 +1454,12 @@ class ProviderAdaptersTest {
             assertEquals("Saved research.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
             val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
             assertTrue(failure.transportComplete)
-            if (type != ClientType.OLLAMA) assertEquals("OUTPUT_LIMIT", failure.errorCode)
+            if (type != ClientType.OLLAMA) {
+                assertEquals("OUTPUT_LIMIT", failure.errorCode)
+                assertEquals(JsonPrimitive("response_stream"), failure.failureDetails?.get("failed_stage"))
+                assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), failure.failureDetails?.get("stream_answer_state"))
+                assertEquals(JsonPrimitive("AFTER_VISIBLE_OUTPUT"), failure.failureDetails?.get("failure_boundary"))
+            }
             assertFalse(events.any { it is ProviderEvent.Completed })
         }
     }
@@ -2055,13 +2335,17 @@ class ProviderAdaptersTest {
         val session = adapter.openSession(turns(), platform(ClientType.CUSTOM))
         val configured = ProviderEvent.RequestConfigured(effectiveOutputTokens = 4096)
 
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.chatRequests.single().tools!!.single().function.parameters)
         assertEquals(
-            listOf(configured, ProviderEvent.Usage(finishReason = "tool_calls"), call, ProviderEvent.Completed),
-            session.streamRound(listOf(definition), emptyList()).toList()
+            listOf(configured, ProviderEvent.Usage(finishReason = "tool_calls"), expectedCall, ProviderEvent.Completed),
+            firstRound
         )
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(configured, ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "stop"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals(listOf(4096, 4096), api.chatRequests.map { it.maxTokens })
         val continuation = api.chatRequests.last().messages.takeLast(2)
@@ -2102,7 +2386,7 @@ class ProviderAdaptersTest {
             val api = FakeOpenAIAPI(
                 chatRounds = ArrayDeque(
                     listOf(
-                        flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "job-123"))),
+                        flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "job-123", transportVerified = true))),
                         emptyFlow()
                     )
                 )
@@ -2165,6 +2449,31 @@ class ProviderAdaptersTest {
         assertNull(RequestConstraints(restoredGatewayJob = binding).forRole("github-review").restoredGatewayJob)
     }
 
+    @Test fun unverifiedGatewayFramesCannotReplaceTheRestoredOrAuthenticatedContinuationHeader() = runBlocking {
+        val profile = platform(ClientType.LLAMA)
+        val saved = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult(
+            "saved-job",
+            "waiting_for_client_tool",
+            job = dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySavedJob(model = profile.model, jobId = "saved-job", pendingClientToolCallIds = listOf(call.callId)),
+            result = ChatCompletionChunk(model = profile.model, choices = listOf(Choice(message = Delta(toolCalls = listOf(ChatToolCallDelta(id = call.callId, function = ChatFunctionDelta(name = call.name, arguments = call.arguments.toString())))))))
+        )
+        val restored = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding.verified(profile.uid, profile.apiUrl, profile.model, "saved-job", saved)
+        for (binding in listOf(null, restored)) {
+            val observed = listOfNotNull(
+                if (binding == null) ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "verified-job", transportVerified = true)) else null,
+                ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "unverified-body")),
+                ChatCompletionChunk(gatewayProgress = dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress(jobId = "unverified-progress"))
+            )
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(*observed.toTypedArray()), emptyFlow())))
+            val session = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(turns(), profile, RequestConstraints(restoredGatewayJob = binding, requestRole = "primary"))
+            val pending = listOf(AgentToolExchange(listOf(call), listOf(result)))
+            session.streamRound(listOf(definition), if (binding == null) emptyList() else pending).toList()
+            session.streamRound(emptyList(), pending).toList()
+            assertEquals(if (binding == null) "verified-job" else "saved-job", api.configs.last().extraHeaders["X-Gateway-Job-ID"])
+        }
+    }
+
     @Test fun gatewayToolImagesKeepTheirBytesBeforeTheExactPendingResultSuffix() = runBlocking {
         val imageUrl = "data:image/png;base64,AAECAw=="
         val encoder = object : ProviderAttachmentEncoder(ContextWrapper(null)) {
@@ -2219,7 +2528,7 @@ class ProviderAdaptersTest {
         val original = turns().single().copy(userMessage = MessageV2(content = "Check the repository", platformType = null), isCurrentTurn = false)
         val continuation = turns().single().copy(userMessage = MessageV2(content = "Continue unfinished work", platformType = null))
         for (isError in listOf(false, true)) {
-            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow(), flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "new-job"))), emptyFlow())))
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow(), flowOf(ChatCompletionChunk(gatewayMetadata = GatewayResponseMetadata(jobId = "new-job", transportVerified = true))), emptyFlow())))
             val session = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
                 .openSession(listOf(original, continuation), platform(ClientType.LLAMA), RequestConstraints(gatewayNewStageAfterTerminal = true, lockSelectedRoute = true))
             val retained = AgentToolExchange(listOf(call), listOf(result.copy(content = ToolResultContent.Text(if (isError) "TOOL_FAILED: retained failure" else "retained success"), isError = isError)))
@@ -2401,13 +2710,17 @@ class ProviderAdaptersTest {
         val session = OpenAICompatibleAdapter(FakeOpenAIAPI(), groq, attachmentEncoder())
             .openSession(turns(), profile)
 
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, groq.requests.single().tools!!.single().function.parameters)
         assertEquals(
-            listOf(ProviderEvent.Usage(finishReason = "tool_calls"), call, ProviderEvent.Completed),
-            session.streamRound(listOf(definition), emptyList()).toList()
+            listOf(ProviderEvent.Usage(finishReason = "tool_calls"), expectedCall, ProviderEvent.Completed),
+            firstRound
         )
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "stop"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals("weather", groq.requests.first().tools!!.single().function.name)
         val continuation = groq.requests.last().messages.takeLast(2)
@@ -2476,10 +2789,14 @@ class ProviderAdaptersTest {
         val session = AnthropicMessagesAdapter(api, attachmentEncoder())
             .openSession(turns(), profile)
 
-        assertEquals(listOf(call, ProviderEvent.Completed), session.streamRound(listOf(definition), emptyList()).toList())
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.requests.single().tools!!.single().inputSchema)
+        assertEquals(listOf(expectedCall, ProviderEvent.Completed), firstRound)
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         val continuation = api.requests.last().messages.takeLast(2)
         val toolUse = continuation[0].content.single() as dev.chungjungsoo.gptmobile.data.dto.anthropic.common.ToolUseContent
@@ -2505,6 +2822,57 @@ class ProviderAdaptersTest {
             assertEquals("summarized", thinking["display"]!!.jsonPrimitive.content)
             assertFalse(thinking.containsKey("budget_tokens"))
             assertEquals(emptySet<String>(), api.configs.single().anthropicBetaFeatures)
+        }
+    }
+
+    @Test
+    fun anthropicExplicitOnWithDisabledProfilePreservesCapabilityAndVisibleAllowance() = runBlocking {
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for ((model, supportedType) in listOf(
+                "claude-sonnet-4-6" to "adaptive",
+                "claude-sonnet-4-5-20250929" to "enabled",
+                "claude-3-5-sonnet-20240620" to null
+            )) {
+                for ((mode, permitted, cap) in listOf(
+                    Triple(on, true, 4096),
+                    Triple(on, true, 2048),
+                    Triple(on, true, 2047),
+                    Triple(on, false, 4096),
+                    Triple(off, true, 4096),
+                    Triple(auto, true, 4096)
+                )) {
+                    val api = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        maxOutputTokens = cap,
+                        allowTools = false,
+                        allowReasoning = permitted,
+                        reasoningModeOverride = mode,
+                        intelligenceEffort = effort
+                    )
+                    val profile = platform(ClientType.ANTHROPIC).copy(model = model, reasoning = false, maxTokens = cap)
+                    AnthropicMessagesAdapter(api, attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList())
+                        .toList()
+                    val wire = requestJson(api.requests.single())
+                    val thinking = wire["thinking"] as? JsonObject
+                    val expectedType = supportedType.takeIf { mode == on && permitted && cap >= 2048 }
+                    assertEquals(expectedType, thinking?.get("type")?.jsonPrimitive?.content)
+                    if (expectedType == "enabled") {
+                        assertEquals(cap / 2, thinking?.get("budget_tokens")?.jsonPrimitive?.content?.toInt())
+                    } else {
+                        assertNull(thinking?.get("budget_tokens"))
+                    }
+                    assertEquals(cap, wire["max_tokens"]?.jsonPrimitive?.content?.toInt())
+                    assertTrue(api.requests.single().tools.isNullOrEmpty())
+                    assertNull((wire["output_config"] as? JsonObject)?.get("effort"))
+                    assertEquals(mode, api.configs.single().reasoningMode)
+                    assertEquals(effort, api.configs.single().requestedIntelligenceEffort)
+                }
+            }
         }
     }
 
@@ -2904,10 +3272,14 @@ class ProviderAdaptersTest {
         val session = GeminiAdapter(api, attachmentEncoder())
             .openSession(turns(), profile)
 
-        assertEquals(listOf(call, ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed), session.streamRound(listOf(definition), emptyList()).toList())
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.requests.single().tools!!.single().functionDeclarations.single().parameters)
+        assertEquals(listOf(expectedCall, ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed), firstRound)
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals("AUTO", api.requests.first().toolConfig?.functionCallingConfig?.mode)
         assertEquals("weather", api.requests.first().tools!!.single().functionDeclarations.single().name)
@@ -3108,6 +3480,62 @@ class ProviderAdaptersTest {
         val nestedProperty = nested.getValue("properties").jsonObject.getValue("additionalProperties").jsonObject
         assertEquals("boolean", nestedProperty.getValue("type").jsonPrimitive.content)
         assertFalse(nestedProperty.containsKey("additionalProperties"))
+    }
+
+    @Test
+    fun geminiExplicitOnWithDisabledProfileUsesOnlyKnownNativeControls() = runBlocking {
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        val endpoint = "https://generativelanguage.googleapis.com/"
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for ((url, model, kind) in listOf(
+                Triple(endpoint, "gemini-2.5-flash-lite", "budget"),
+                Triple(endpoint, "gemini-3-flash-preview", "level"),
+                Triple(endpoint, "gemini-unknown", "unknown"),
+                Triple("https://proxy.example", "gemini-2.5-flash-lite", "unknown")
+            )) {
+                for ((mode, permitted, cap) in listOf(
+                    Triple(on, true, 4096),
+                    Triple(on, true, 1536),
+                    Triple(on, true, 1535),
+                    Triple(on, false, 4096),
+                    Triple(off, true, 4096),
+                    Triple(auto, true, 4096)
+                )) {
+                    val api = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        maxOutputTokens = cap,
+                        allowTools = false,
+                        allowReasoning = permitted,
+                        reasoningModeOverride = mode,
+                        intelligenceEffort = effort
+                    )
+                    val profile = platform(ClientType.GOOGLE).copy(apiUrl = url, model = model, reasoning = false, maxTokens = cap)
+                    GeminiAdapter(api, attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList())
+                        .toList()
+                    val generation = api.requests.single().generationConfig!!
+                    val thinking = generation.thinkingConfig
+                    val enabled = kind != "unknown" && mode == on && permitted && cap >= 1536
+                    val disabled = kind == "budget" && (!permitted || mode == off)
+                    if (enabled) {
+                        assertEquals(true, thinking?.includeThoughts)
+                        assertNull(thinking?.thinkingLevel)
+                    } else if (disabled) {
+                        assertEquals(0, thinking?.thinkingBudget)
+                    } else {
+                        assertNull(thinking)
+                    }
+                    assertEquals(1024.takeIf { enabled && kind == "budget" }, api.configs.single().geminiAdaptiveBudget)
+                    assertEquals(cap, generation.maxOutputTokens)
+                    assertTrue(api.requests.single().tools.isNullOrEmpty())
+                    assertEquals(mode, api.configs.single().reasoningMode)
+                    assertEquals(effort, api.configs.single().requestedIntelligenceEffort)
+                }
+            }
+        }
     }
 
     @Test

@@ -1,9 +1,10 @@
 """Anonymous GitHub reads for public repository maps."""
 import json
 import tempfile
+import threading
 import time
 import zipfile
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager, nullcontext
 from functools import lru_cache
 from urllib.parse import quote
 
@@ -20,23 +21,43 @@ class PublicRepositoryUnavailable(Exception):
     """The selected repository could not be verified as public."""
 
 
-class PublicGitHubRateLimited(Exception):
+class PublicGitHubRateLimited(requests.HTTPError):
     """GitHub throttled an anonymous request."""
 
 
-def anonymous_get(url, *, headers=None):
+@contextmanager
+def anonymous_get(url, *, headers=None, retry=True, observer=None, request_role=None, receipt_path=None):
     # An explicit no-op auth prevents requests from loading ~/.netrc.
     options = dict(auth=lambda request: request, headers=headers, allow_redirects=False, stream=True, timeout=(5, 12))
-    try:
-        return requests.get(url, **options)
-    except (requests.ConnectionError, requests.Timeout):
-        return requests.get(url, **options)
+    if observer is not None and (not callable(getattr(observer, 'context', None))
+                                 or not isinstance(request_role, str) or not request_role
+                                 or not isinstance(receipt_path, str) or not receipt_path.startswith('/')):
+        raise ValueError('Anonymous request observer requires a bounded role and canonical path')
+    attempts = 2 if retry else 1
+    for attempt in range(attempts):
+        context = (observer.context(request_role, receipt_path) if observer is not None
+                   else nullcontext({'status': None}))
+        opened = False
+        try:
+            with context as receipt:
+                response = requests.get(url, **options)
+                opened = True
+                receipt['status'] = response.status_code
+                with response:
+                    yield response
+            return
+        except (requests.ConnectionError, requests.Timeout):
+            # Only an attempt that failed before returning response headers can
+            # be repeated here. Body failures belong to the caller's bounded
+            # continuation policy and cannot cause a second context yield.
+            if opened or attempt + 1 >= attempts:
+                raise
 
 
 def require_ok(response):
     if response.status_code == 429 or (response.status_code == 403 and (
             response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
-        raise PublicGitHubRateLimited()
+        raise PublicGitHubRateLimited(response=response)
     response.raise_for_status()
     if response.status_code != 200:
         raise ValueError('Unexpected public GitHub response')
@@ -57,18 +78,37 @@ class PublicGitHubReader:
         self._archive = ExitStack()
         self._source = None
         self._revision = None
+        self._physical = threading.local()
+
+    @contextmanager
+    def physical_owner(self, observer):
+        if observer is not None and not callable(getattr(observer, 'context', None)):
+            raise TypeError('Public graph request owner must provide a physical-request context')
+        previous = getattr(self._physical, 'observer', None)
+        self._physical.observer = observer
+        try:
+            yield self
+        finally:
+            self._physical.observer = previous
+
+    def _physical_owner(self):
+        return getattr(self._physical, 'observer', None)
 
     def close(self):
         self._archive.close()
         self._revision = None
         self._source = None
 
-    def api(self, path, job=None):
+    def api(self, path, job=None, *, page_info=None):
         if job is not None or not path.startswith('/repos/'):
             raise PermissionError('Public maps only read GitHub repositories')
         with anonymous_get(API + path, headers={'Accept': 'application/vnd.github+json',
-                           'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'}) as response:
+                           'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'},
+                           observer=self._physical_owner(), request_role='ANONYMOUS_GRAPH_API',
+                           receipt_path=path) as response:
             require_ok(response)
+            if page_info is not None:
+                page_info['link'] = response.headers.get('Link')
             return json.loads(b''.join(bounded_chunks(response, 8 * 1024 * 1024, 20)))
 
     def authorize(self, root, repository, branch, sha):
@@ -104,7 +144,9 @@ class PublicGitHubReader:
         with ExitStack() as stack:
             try:
                 archive_file = stack.enter_context(tempfile.TemporaryFile())
-                with anonymous_get(f'https://codeload.github.com/{repository}/zip/{sha}') as response:
+                with anonymous_get(f'https://codeload.github.com/{repository}/zip/{sha}',
+                                   observer=self._physical_owner(), request_role='ANONYMOUS_GRAPH_ARCHIVE',
+                                   receipt_path=f'/repos/{repository}/archive/{sha}.zip') as response:
                     require_ok(response)
                     for chunk in bounded_chunks(response, MAX_ARCHIVE_BYTES, 45):
                         archive_file.write(chunk)
@@ -112,6 +154,8 @@ class PublicGitHubReader:
                 root = archive.infolist()[0].filename.split('/', 1)[0]
                 self._source = (archive, root)
                 self._archive = stack.pop_all()
+            except PublicGitHubRateLimited:
+                raise
             except (IndexError, OSError, requests.RequestException, ValueError, zipfile.BadZipFile):
                 # Oversize or unavailable archives can still use pinned raw files.
                 pass
@@ -131,6 +175,8 @@ class PublicGitHubReader:
             except (KeyError, OSError, RuntimeError, zipfile.BadZipFile):
                 pass
         # Archives may omit export-ignored files or substitute LFS objects.
-        with anonymous_get(f'https://raw.githubusercontent.com/{repository}/{sha}/' + quote(path, safe='/')) as response:
+        with anonymous_get(f'https://raw.githubusercontent.com/{repository}/{sha}/' + quote(path, safe='/'),
+                           observer=self._physical_owner(), request_role='ANONYMOUS_GRAPH_SOURCE',
+                           receipt_path=f'/repos/{repository}/raw/{sha}/' + quote(path, safe='/')) as response:
             require_ok(response)
             return b''.join(bounded_chunks(response, MAX_SOURCE_BYTES, 15))

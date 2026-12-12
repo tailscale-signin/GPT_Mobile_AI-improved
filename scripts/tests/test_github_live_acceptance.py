@@ -44,7 +44,7 @@ class LiveAcceptanceTests(unittest.TestCase):
         state = dict(created=False, posts=0, deletes=0)
         def request(method, url, **kwargs):
             if url.endswith('/user'): return Response(200, {'id': 1})
-            if url.endswith('/repos/fixture/private'): return Response(200, {'private': True, 'permissions': {'push': True}})
+            if url.endswith('/repos/fixture/private'): return Response(200, {'private': True, 'permissions': {'push': True}, 'topics': ['gpt-mobile-integration-fixtures']})
             if method == 'POST':
                 state['posts'] += 1
                 state['created'] = True

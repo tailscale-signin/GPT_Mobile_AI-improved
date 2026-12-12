@@ -1,10 +1,17 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,9 +24,166 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class IntelligentToolBatchTest {
     private fun call(id: String, name: String = "github_read", action: String? = null) = ProviderEvent.ToolCall(id, name, buildJsonObject { action?.let { put("action", it) } })
-    private fun tool(name: String) = object : AgentTool {
-        override val definition = AgentToolDefinition(name, "test", JsonObject(emptyMap()))
+    private fun tool(name: String, repo: String? = null) = object : AgentTool {
+        override val definition = AgentToolDefinition(name, "test", JsonObject(emptyMap()), githubSelectedRepository = repo)
         override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(callId), false)
+    }
+
+    @Test fun globalLeafCapacityLetsCoordinatorsRunTheirChildBatches() = runTest {
+        var parentsEntered = 0
+        var childrenExecuted = 0
+        val allParentsEntered = CompletableDeferred<Unit>()
+        val finished = withTimeoutOrNull(1_000L) {
+            coroutineScope {
+                repeat(20) { index ->
+                    launch {
+                        val owner = object : AgentTool {
+                            override val definition = AgentToolDefinition("delegate_to_model", "Coordinate child work", JsonObject(emptyMap()), schedulesChildBatches = true)
+                            override val managesExecutionBudget = true
+                            override val coordinatesChildWork = true
+                            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                                assertTrue(currentCoroutineContext()[ChildBatchSchedulingScope] != null)
+                                parentsEntered++
+                                if (parentsEntered == 20) allParentsEntered.complete(Unit)
+                                allParentsEntered.await()
+                                val child = call("child-$index")
+                                IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                                    listOf(ToolBatchNode(child, emptySet(), true)),
+                                    dispatch = {
+                                        childrenExecuted++
+                                        AgentToolResult(it.callId, ToolResultContent.Text("Observed source"), false)
+                                    },
+                                    completed = { _, _ -> },
+                                    progress = {}
+                                )
+                                return AgentToolResult(callId, ToolResultContent.Text("Child work complete"), false)
+                            }
+                        }
+                        val parent = call("owner-$index", owner.definition.name)
+                        IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                            planIntelligentBatch(listOf(parent), mapOf(owner.definition.name to owner)),
+                            dispatch = { owner.execute(it.callId, it.arguments) },
+                            completed = { _, _ -> },
+                            progress = {}
+                        )
+                    }
+                }
+            }
+            true
+        }
+        assertEquals(20, parentsEntered)
+        assertEquals("Every coordinator must let its child obtain execution capacity", true, finished)
+        assertEquals(20, childrenExecuted)
+    }
+
+    @Test fun globalLeafCapacityStillBoundsSeparateLiveBatches() = runTest {
+        assertGlobalCapacity(directCoordinator = false)
+    }
+
+    @Test fun globalCapacityStillBoundsCoordinatorsWhoseChildrenDispatchDirectly() = runTest {
+        assertGlobalCapacity(directCoordinator = true)
+    }
+
+    private suspend fun assertGlobalCapacity(directCoordinator: Boolean) {
+        var active = 0
+        var peak = 0
+        var entered = 0
+        val atCapacity = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        withTimeout(1_000L) {
+            coroutineScope {
+                val batches = (1..24).map { index ->
+                    async {
+                        val leaf = call("leaf-$index", if (directCoordinator) "multi_search" else "github_read")
+                        val executor = object : AgentTool {
+                            override val definition = AgentToolDefinition(leaf.name, "Execute owned work", JsonObject(emptyMap()))
+                            override val coordinatesChildWork = directCoordinator
+                            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                                assertTrue(currentCoroutineContext()[ChildBatchSchedulingScope] == null)
+                                active++
+                                entered++
+                                peak = maxOf(peak, active)
+                                if (active == 20) atCapacity.complete(Unit)
+                                try {
+                                    release.await()
+                                    return AgentToolResult(callId, ToolResultContent.Text("Observed source"), false)
+                                } finally {
+                                    active--
+                                }
+                            }
+                        }
+                        IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                            planIntelligentBatch(listOf(leaf), mapOf(leaf.name to executor)),
+                            dispatch = { executor.execute(it.callId, it.arguments) },
+                            completed = { _, _ -> },
+                            progress = {}
+                        )
+                    }
+                }
+                atCapacity.await()
+                delay(1)
+                assertEquals(20, entered)
+                assertEquals(20, active)
+                release.complete(Unit)
+                batches.awaitAll()
+            }
+        }
+        assertEquals(20, peak)
+        assertEquals(24, entered)
+        assertEquals(0, active)
+    }
+
+    @Test fun failedCatalogSelectionDoesNotBlockAlreadyAdmittedSearchAndGraphReads() = runTest {
+        val discovery = call("catalog", ProgressiveToolCatalog.NAME)
+        val search = call("search", "github_search", "search")
+        val graph = call("graph", "repository_graph", "query")
+        val calls = listOf(discovery, search, graph)
+        val tools = calls.map { tool(it.name) }.associateBy { it.definition.name }
+        val plan = planIntelligentBatch(calls, tools)
+        for (read in plan.drop(1)) {
+            assertEquals(setOf(discovery.callId), read.dependencies)
+            assertTrue(read.failureDependencies.isEmpty())
+        }
+        val dispatched = mutableListOf<String>()
+        val results = IntelligentToolBatch(AdaptiveBatchWindow(3)).execute(
+            plan,
+            dispatch = {
+                dispatched += it.callId
+                if (it == discovery) ToolResultEnvelope.error(it.callId, "INVALID_ARGUMENTS", "No action was selected") else tools.getValue(it.name).execute(it.callId, it.arguments)
+            },
+            completed = { _, _ -> },
+            progress = {}
+        )
+        assertEquals(calls.map { it.callId }.toSet(), dispatched.toSet())
+        assertEquals("INVALID_ARGUMENTS", results.first().errorCode)
+        assertTrue(results.drop(1).none { it.isError })
+    }
+
+    @Test fun catalogFailureIsolationKeepsEarlierWorkspaceWritesAndUnknownToolsAsPrerequisites() = runTest {
+        val write = call("write", "github_commit")
+        val discovery = call("catalog", ProgressiveToolCatalog.NAME)
+        val search = call("search", "github_search", "search")
+        val calls = listOf(write, discovery, search)
+        val tools = calls.map { tool(it.name) }.associateBy { it.definition.name }
+        val plan = planIntelligentBatch(calls, tools)
+        assertEquals(setOf(write.callId), plan.last().failureDependencies)
+        val dispatched = mutableListOf<String>()
+        val results = IntelligentToolBatch(AdaptiveBatchWindow(3)).execute(
+            plan,
+            dispatch = {
+                dispatched += it.callId
+                if (it == write) ToolResultEnvelope.error(it.callId, "WRITE_FAILED", "Write did not complete") else tools.getValue(it.name).execute(it.callId, it.arguments)
+            },
+            completed = { _, _ -> },
+            progress = {}
+        )
+        assertEquals(listOf(write.callId, discovery.callId), dispatched)
+        assertEquals("DEPENDENCY_FAILED", results.last().errorCode)
+        assertFalse(results.last().dispatched)
+        val unknown = call("unknown", "github_read__unregistered")
+        assertEquals(setOf(discovery.callId), planIntelligentBatch(listOf(discovery, unknown), tools).last().failureDependencies)
+        val saved = search.copy(arguments = buildJsonObject { put("view_cursor", "issued-cursor") })
+        assertEquals(setOf(discovery.callId), planIntelligentBatch(listOf(discovery, saved), tools).last().failureDependencies)
     }
 
     @Test fun failedWatchDoesNotCancelAnIndependentPinnedCommitRead() = runTest {
@@ -75,6 +239,53 @@ class IntelligentToolBatchTest {
             progress = {}
         )
         assertTrue(afterWriteFailure.drop(1).all { it.errorCode == "DEPENDENCY_FAILED" && !it.dispatched })
+    }
+
+    @Test fun scopedWorkflowRunsSurviveAFailedInitialLookupOnlyForTheirBoundRepository() = runTest {
+        val context = call("context", "github_context__one", "resolve")
+        val head = "a".repeat(40)
+        val runs = ProviderEvent.ToolCall(
+            "runs",
+            "github_ci__one",
+            buildJsonObject {
+                put("action", "runs")
+                put("owner", "owner")
+                put("repo", "repo")
+                put("head_sha", head)
+                put("branch", "main")
+            }
+        )
+        fun plan(read: ProviderEvent.ToolCall, select: ProviderEvent.ToolCall = context, repository: String = "owner/repo") = planIntelligentBatch(
+            listOf(select, read),
+            mapOf(select.name to tool(select.name, "owner/repo"), read.name to tool(read.name, repository))
+        )
+        val nodes = plan(runs)
+        assertEquals(setOf(context.callId), nodes.last().dependencies)
+        assertTrue(nodes.last().failureDependencies.isEmpty())
+        val results = IntelligentToolBatch(AdaptiveBatchWindow(2)).execute(
+            nodes,
+            dispatch = {
+                if (it == context) ToolResultEnvelope.error(it.callId, "READ_DEADLINE", "Context read timed out") else tool(it.name).execute(it.callId, it.arguments)
+            },
+            completed = { _, _ -> },
+            progress = {}
+        )
+        assertTrue(results.first().isError)
+        assertFalse(results.last().isError)
+        val foreignContext = context.copy(
+            arguments = buildJsonObject {
+                put("action", "resolve")
+                put("repo", "elsewhere")
+            }
+        )
+        val guarded = listOf(
+            plan(runs.copy(arguments = JsonObject(runs.arguments - "head_sha"))),
+            plan(runs.copy(arguments = JsonObject(runs.arguments - "owner"))),
+            plan(runs.copy(name = "github_ci__two")),
+            plan(runs, repository = "owner/elsewhere"),
+            plan(runs, select = foreignContext)
+        )
+        for (case in guarded) assertEquals(setOf(context.callId), case.last().failureDependencies)
     }
 
     @Test fun admissionNeverRunsADependentWhosePrerequisiteWasDeferred() {
@@ -283,6 +494,19 @@ class IntelligentToolBatchTest {
         window.observe(false, 20_000)
         assertEquals(2, window.concurrency)
         assertEquals(1, AdaptiveBatchWindow(1).concurrency)
+    }
+
+    @Test fun congestionAndLatencyFeedbackAreIsolatedFromSemanticErrorsAndOtherLanes() {
+        val window = AdaptiveBatchWindow(8)
+        val success = AgentToolResult("call", ToolResultContent.Text("ok"), false)
+        repeat(30) { window.observe("healthy", success, 50) }
+        val healthy = window.capacity("healthy")
+        val limited = success.copy(isError = true, errorCode = "PROVIDER_RATE_LIMITED")
+        repeat(4) { window.observe("limited", limited, 50) }
+        assertEquals(1, window.capacity("limited"))
+        assertEquals(healthy, window.capacity("healthy"))
+        repeat(10) { window.observe("healthy", success.copy(isError = true, errorCode = "INVALID_ARGUMENTS"), 60_000) }
+        assertEquals(healthy, window.capacity("healthy"))
     }
 
     @Test fun checkpointResumesInterruptedReadButNeverRepeatsUnknownWrite() = runTest {

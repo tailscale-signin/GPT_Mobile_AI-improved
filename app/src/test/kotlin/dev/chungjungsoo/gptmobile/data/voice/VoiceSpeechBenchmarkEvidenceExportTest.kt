@@ -13,6 +13,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBenchmarkEvidenceExportTest {
+    @Test fun cancellationAvailabilityFollowsTheExecutedProtocolForNativeCompiledAndSdkEngines() {
+        for ((engine, backend, target) in listOf(
+            Triple(VoiceSpeechBenchmarkEngine.NATIVE_KOKORO, VoiceSpeechBackend.CPU, VoiceSpeechCancellationTarget.INFERENCE),
+            Triple(VoiceSpeechBenchmarkEngine.POCKET_COMPILED, VoiceSpeechBackend.POCKET_GPU, VoiceSpeechCancellationTarget.INFERENCE),
+            Triple(VoiceSpeechBenchmarkEngine.POCKET, VoiceSpeechBackend.POCKET_CPU, VoiceSpeechCancellationTarget.SDK_STREAM_CALL)
+        )) {
+            val config = configuration().copy(
+                engine = engine,
+                backends = listOf(backend),
+                playback = true,
+                playbackScenarios = listOf(VoiceSpeechPlaybackScenario.CANCELLATION)
+            )
+            val report = VoiceSpeechBenchmarkReport(
+                1,
+                config,
+                VoiceSpeechBenchmarkRunState.COMPLETE,
+                playbackResults = listOf(VoiceSpeechPlaybackResult(backend, VoiceSpeechPlaybackState.CANCELLED, cancellationTarget = target, cancellationTargetReached = true))
+            )
+            val targets = speechBenchmarkJson(report).getValue("backendStates").jsonArray.single().jsonObject.getValue("cancellationTargets").jsonArray
+                .map { it.jsonObject }.associateBy { it.getValue("target") }
+            assertEquals(JsonPrimitive("OBSERVED"), targets.getValue(JsonPrimitive(target.name))["status"])
+            val unavailable = if (target == VoiceSpeechCancellationTarget.INFERENCE) VoiceSpeechCancellationTarget.SDK_STREAM_CALL else VoiceSpeechCancellationTarget.INFERENCE
+            assertEquals(JsonPrimitive("UNAVAILABLE"), targets.getValue(JsonPrimitive(unavailable.name))["status"])
+        }
+    }
+
     private fun configuration() = VoiceSpeechBenchmarkConfiguration(
         VoiceSpeechBenchmarkMode.QUICK, listOf(VoiceSpeechBackend.CPU), KokoroVoice.HEART, 2, 1f,
         "a".repeat(64), "test-runtime", 149, 36, "b".repeat(64)
@@ -391,7 +417,7 @@ class VoiceSpeechBenchmarkEvidenceExportTest {
                     effectiveProvider = "cpu", protocolVersion = VoiceSpeechPlaybackProtocol.VERSION,
                     scenario = plan.scenario, repeat = plan.repeat, expectedResident = plan.expectedResident, engineReused = plan.expectedResident,
                     fixtureHash = plan.manifest.hash, manifestWordsExpected = plan.manifest.spans.size,
-                    manifestWordsPrepared = plan.manifest.spans.size, manifestWordsObserved = plan.manifest.spans.size, unexpectedCaptionWords = 0,
+                    manifestWordsPrepared = plan.manifest.spans.size, manifestWordsObserved = plan.manifest.spans.size, renderedManifestWords = plan.manifest.spans.size, unexpectedCaptionWords = 0,
                     chunkRecords = listOf(chunk), cleanupState = "RETIRED", thermalBefore = 0, thermalAfter = 0, activePlaybackUnderruns = 0
                 )
             )

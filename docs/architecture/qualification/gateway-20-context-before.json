@@ -1,0 +1,36 @@
+{
+  "scenario": "Exhaust model context",
+  "source_revision": "ae7cbf9ac02e54c877b2b5d9bdc087dec9c5ef13",
+  "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+  "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5",
+  "gateway_manifest_sha256": "a8657d91e2c8745dccbad8cae4be70ea650d06c34150b4c3cdb6be3eb77b028a",
+  "model_file_sha256": "bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03",
+  "server_binary_sha256": "ad6f6bb530c5cbc666cebb677702bfe5dde7c2c8238ccbb372c4be5983416eb6",
+  "checks": {
+    "capacity_observed": true,
+    "original_exceeded_limit": true,
+    "compacted_before_generation": true,
+    "single_selected_model_generation": true,
+    "all_user_requirements_kept_in_order": false,
+    "completion_observed": true
+  },
+  "end_to_end_status": "FAILED",
+  "selected_model": "gateway-context-qualification",
+  "declared_context": 4096,
+  "initial_requirements": 14,
+  "observed_requirements": 8,
+  "counts_before_generation": [
+    11754,
+    3240
+  ],
+  "physical_generations": 1,
+  "actual_usage": {
+    "completion_tokens": 16,
+    "prompt_tokens": 3240,
+    "total_tokens": 3256,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  },
+  "http_status": 200
+}

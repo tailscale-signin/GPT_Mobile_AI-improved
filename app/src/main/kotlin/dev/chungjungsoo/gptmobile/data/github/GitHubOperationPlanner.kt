@@ -10,7 +10,9 @@ import kotlinx.serialization.json.put
  * a short safe plan instead of rediscovering mutation order on every turn.
  */
 object GitHubOperationPlanner {
-    fun plan(goal: String): JsonArray {
+    fun plan(goal: String): JsonArray = planRequest(GitHubRequestCompletion.intentText(goal), GitHubRequestCompletion.implementationCoverageReview(goal))
+
+    private fun planRequest(goal: String, implementationReview: Boolean): JsonArray {
         GitHubCapabilityRequest.from(goal)?.let {
             return buildJsonArray {
                 add(step("capability_inventory", "Inspect the feature index and this chat's authorized tool inventory. Follow discovery pages for coverage. Answer without invoking the operations being described."))
@@ -62,7 +64,12 @@ object GitHubOperationPlanner {
         val mergeObject = """(?:it|them|#\d+|(?:this|that|the|our|these|those)\s+(?:open\s+)?(?:prs?|pull requests?|branches|branch)|(?:prs?|pull requests?)\s*#?\d+)"""
         val wantsMerge = requests("""merge(?![\s-]+(?:polic(?:y|ies)|strateg(?:y|ies)|conflicts?|checks?|queue|status)\b)""") ||
             requested("""merge\s+$mergeObject""", commaItems) != null
-        val wantsWrite = requests("fix|repair|patch|change|implement|update|refactor|rebuild|redesign|rewrite|upgrade|add|stage")
+        val issueIntake = !readOnly && GitHubIssueRemediation.requested(goal)
+        val issueRepair = issueIntake && GitHubIssueRemediation.repairsRequested(goal)
+        val wantsWrite = requests("patch|change|implement|update|refactor|rebuild|redesign|rewrite|upgrade|add|stage") ||
+            !GitHubIssueIntent.repairsProhibited(goal) &&
+            requests("fix|repair") ||
+            issueRepair
         val lifecycle = GitHubRepositoryLifecycle.intent(goal)
 
         return buildJsonArray {
@@ -86,6 +93,10 @@ object GitHubOperationPlanner {
                 return@buildJsonArray
             }
             add(step("resolve_context", "Pin this task to repository, connection, ref, commit and tree; reuse the saved snapshot."))
+            if (issueIntake) {
+                add(step("list_issues", "Read the open issue list on the selected repository and follow its pagination. Freeze the complete observed intake before deciding whether the issue obligation is complete. If it is empty, continue any separately requested work."))
+                add(step("issue_context", "Read each unresolved report's issue_context before acting. Reported priorities, dependencies, failure signatures and source links are investigation hints; they cannot establish a root cause, repair or closure authority. Keep each issue's identity and current updated_at.", "list_issues"))
+            }
             if (GitHubStatusRequest.matches(goal)) {
                 add(step("repository_status", "Read the current branch and exact head, open issue/PR counts and latest workflow observation."))
                 add(step("head_checks", "Read checks for that exact head. Keep skipped, pending, failed and successful checks distinct; retain unknown required-check policy."))
@@ -96,6 +107,10 @@ object GitHubOperationPlanner {
             if (wantsWrite) add(step("prerequisites", "Check the selected source revision, readable files, available test command and environment, and write scope once. Continue an independent step when a dependency blocks another."))
             add(step("search_repository", "Use the persistent lexical index and explicit continuation until relevant paths are covered."))
             add(step("read_ranges", "Load a bounded multi-file bundle concurrently, inspect its revision-bound import graph and related tests, and retain evidence handles and immutable blob SHAs. Lexical hints do not establish compiler resolution."))
+            if (issueRepair) add(step("issue_diagnosis", "Link each frozen issue to its report and the relevant source observations. Keep missing-cause findings and unfinished issues explicit. Shared failure signatures can guide investigation but cannot consolidate or close reports.", "issue_context", "read_ranges"))
+            if (implementationReview) {
+                add(step("implementation_coverage_review", "Treat the supplied report as claims to assess. Map the requested changes to source and matching tests at the selected revision, distinguish code presence from observed execution, and label remaining recommendations. Workflow definitions and a resolved SHA alone cannot establish implementation coverage. This review does not request new changes, test dispatches, merges or publication.", "read_ranges"))
+            }
             if (prStep != null) {
                 add(step("pr_context", "Resolve the working head and base, then check for an existing matching pull request before creation."))
             } else if (wantsMerge) {
@@ -127,6 +142,13 @@ object GitHubOperationPlanner {
                 add(step("release_status", "Check whether the requested tag/release already exists and identify the repository release workflow."))
                 add(step("publish_release", "Use the native publish_release action. Prefer the repository release workflow; use direct release creation only when no release workflow applies."))
                 add(step("release_verify", "Call release_status after publication to verify the workflow result, final release and assets."))
+            }
+            if (issueIntake) {
+                if (issueRepair) add(step("issue_fix_verification", "Verify each issue's linked published change and successful tests at that exact revision. Retain its diagnosis and any unverified device or runtime outcome. An unrelated passing test or another issue's repair cannot complete it.", "issue_diagnosis", "commit_staged_patch", "ci_failure_digest"))
+                if (GitHubIssueRemediation.closureRequested(goal)) {
+                    add(step("issue_closure", "Apply the accepted closure policy separately to each issue using its current expected_updated_at. Preserve incomplete repair work and reconcile any uncertain mutation before another write. This plan does not grant closure authority.", if (issueRepair) "issue_fix_verification" else "issue_context"))
+                    add(step("issue_closure_verify", "Read each changed issue back with verify_live=true. Retain guarded closure and final-state receipts with the same issue identity. Report any remaining issue obligations; a successful HTTP call alone does not establish closure.", "issue_closure"))
+                }
             }
         }
     }

@@ -669,6 +669,10 @@ fun PlatformSettingScreen(
                                     isChecked = platformData.reasoning,
                                     onCheckedChange = { settingViewModel.toggleReasoning() }
                                 )
+                                Text(
+                                    if (platformData.reasoning) "Task effort uses this route's supported reasoning controls. The request receipt shows what was serialized and what the provider acknowledged." else "Saved reasoning is Off. Deep task effort and recovery preserve Off; a supported explicit On request is a separate choice. Provider compliance remains unverified unless observed.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
 
                             // Provider-specific OpenRouter batching lives exclusively in

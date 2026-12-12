@@ -1,0 +1,22 @@
+{
+  "exitCode": 0,
+  "files": {
+    "<audit-workspace>/runtime-validation/capture/capture-after-AndroidVoiceCapture.kt": "01ddd04cebc24b908f4ee05803385cca6652582ad756780cc168fd0d3bfbd3af",
+    "<audit-workspace>/runtime-validation/capture/CaptureDiagnosticPorts.kt": "e4bf6a3e2f210f4f008b24222a65fcadcf43a1968940b192da785c6529f00e3b",
+    "<audit-workspace>/runtime-validation/capture/CaptureLogPort.kt": "f33b8e06c13471672ab03668c8b0078e7782513f72d7ad8d900a945ee32f3ad0",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "f21ec198ed98ff3e72b85eb162f905a8f19c2c1d91e598c3b0a59c1992ee75e4",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "3cdab80c8b85f7171d68b24b35150edace4b1b6bcdbdccc6a7cb6b27658b1a3a",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt": "215914811b1a5d9e8b20cee914ce483d653216881b82ab85b10de6eb03cc80ca",
+    "<audit-workspace>/runtime-work/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceRecorderPolicyTest.kt": "194a9352c785f2f94367159162428e0966d7c8408ce597c943f3313a2ea176bc",
+    "<audit-workspace>/runtime-work/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureRouteTest.kt": "e3e1920fc2aeafd2abface23aa9167e590b001c1a0d4dbb72d8840c60259de07",
+    "<audit-workspace>/runtime-work/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRouteTest.kt": "b56a91db46c6c21eb2060e050a464bc2f8ca1de1a5d7d0ebdb14ea94d0faf1ec"
+  },
+  "sdks": [
+    34,
+    36
+  ],
+  "ownershipStaleControl": false,
+  "productionWholeFileSha256": "34ad6ea49b56e11319838f9d96567c87ea7abda702c7c177005e654c3ea7c056",
+  "scope": "Complete actual AndroidVoiceCapture and LocalVoiceCapture interface extracted unchanged from production; full communication-route owner, buffer pool/listening policy, capture failure and microphone lease sources. Exact repository tests run through real Android API34 and API36 Robolectric with injected AudioRecord/AudioManager via MockK. Diagnostic/log sinks are explicit no-op ports, not qualified by this harness. Before control removes privacySensitive request and permits no communication-mode route wait while preserving new constructor seam. Stale-ownership control removes only the final selection identity recheck. No physical platform arbitration or JNI proof."
+}

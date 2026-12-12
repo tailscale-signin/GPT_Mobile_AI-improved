@@ -1,0 +1,95 @@
+{
+  "purpose": "Exact source receipts and readable execution logs; original log digests retained where terminal blank lines are normalized for repository whitespace rules.",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-recovery-receipt.json",
+      "sha256": "332ce97feb461777b354d92c780e9ac77d985943b72877788c398ba533827695",
+      "originalSha256": "332ce97feb461777b354d92c780e9ac77d985943b72877788c398ba533827695",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-recovery-manifest.json",
+      "sha256": "85805154e23a5b68b9b622c9587082273ea13d6a4ec8ae467876fa6b95cfc978",
+      "originalSha256": "85805154e23a5b68b9b622c9587082273ea13d6a4ec8ae467876fa6b95cfc978",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-recovery-junit.log",
+      "sha256": "3b7e202aa8e5fd169fd894babccafbda231d49d581a23158449c9f6def05bdcf",
+      "originalSha256": "ef4f931304a895c512c35ced36fd777359007328cc763293e68b53e7214f8e02",
+      "terminalNewlinesNormalized": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-recovery-before-manifest.json",
+      "sha256": "e76097d20c53721f67dc8edfbdaf9dd191b9f5ae3502864e433031f158016dde",
+      "originalSha256": "e76097d20c53721f67dc8edfbdaf9dd191b9f5ae3502864e433031f158016dde",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-recovery-before-junit.log",
+      "sha256": "1d9b10b6bf1f8d85757dc8cf647bdfa9c4b4ad0e2387baaa19bf8bf433d62678",
+      "originalSha256": "556f5a73b5ca2a45f47b0dfa3ae7ca75fc09a404f3b26aa79ba47527328bb94c",
+      "terminalNewlinesNormalized": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-provenance-receipt.json",
+      "sha256": "987adcb9bd1ee88de1256f255106566ceb4b1713508432d01884f248bfd82b7d",
+      "originalSha256": "987adcb9bd1ee88de1256f255106566ceb4b1713508432d01884f248bfd82b7d",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-provenance-junit.log",
+      "sha256": "1a5020180a33fba0c6b1c6dbe74126460f5f3c2c7bbe4722d954336e01204a24",
+      "originalSha256": "fea9ec2ae31e1f2d6cf999130d06973e075cb089ae6f6369b05a195b21184cbe",
+      "terminalNewlinesNormalized": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-provenance-paging-junit.log",
+      "sha256": "931ee70d01e6e668ee2b63e72419af7b80cf9e5c7903668f3f0e8e1c5c7d7d54",
+      "originalSha256": "931ee70d01e6e668ee2b63e72419af7b80cf9e5c7903668f3f0e8e1c5c7d7d54",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-provenance-unguarded-receipt.json",
+      "sha256": "0a242b216a87cec7d4242c40f3658b825adbe00a84dbb90950314c2c4ee4ad69",
+      "originalSha256": "0a242b216a87cec7d4242c40f3658b825adbe00a84dbb90950314c2c4ee4ad69",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-provenance-unguarded-junit.log",
+      "sha256": "d73f5d9b31a45cec8b40d357cd36d5d80db77a0e67c13770f778645aecb4901e",
+      "originalSha256": "63cd5a6613938b55e345f23843606dea32d4bbce5a0baeeeff1772ce255f1999",
+      "terminalNewlinesNormalized": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-budget-receipt.json",
+      "sha256": "3c18ccf4cc5057aa3fc228bdcd5e3f66fc622c89f0e74f7648f9bcd7036cab1e",
+      "originalSha256": "3c18ccf4cc5057aa3fc228bdcd5e3f66fc622c89f0e74f7648f9bcd7036cab1e",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-budget-manifest.json",
+      "sha256": "aef0178dc190100fcd35e0d0014031b75e375dba16475ad67628a0bf08ce6f6d",
+      "originalSha256": "aef0178dc190100fcd35e0d0014031b75e375dba16475ad67628a0bf08ce6f6d",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-budget-junit.log",
+      "sha256": "14da1105774b8eeed19bb34ba51ee778e0c155a529db4765f3b1f79cb7a7d967",
+      "originalSha256": "24a1012641ae4dcc90d08d97a1c6d430542b810bb99954f42ca7a9a18f209b00",
+      "terminalNewlinesNormalized": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-budget-wire-only-manifest.json",
+      "sha256": "e4fad0c3d4ba14d5b7ef448ece62f52818eb48ff43e8c939b8c3b03b5c209baa",
+      "originalSha256": "e4fad0c3d4ba14d5b7ef448ece62f52818eb48ff43e8c939b8c3b03b5c209baa",
+      "terminalNewlinesNormalized": false
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/followup-budget-wire-only-junit.log",
+      "sha256": "c09f455b14ad4fde9ba294ac60ae083d5785f4a1cd9065210bcf6d92e9eaae27",
+      "originalSha256": "4bce9b52706d4bf0ce515e990d563aa2af2d3e56a057262ab99d27928b56aa23",
+      "terminalNewlinesNormalized": true
+    }
+  ]
+}

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
 /** Closed categories and domain-separated hashes; response prose and rejected values never leave here. */
 internal object ProviderRejectionDiagnostics {
     enum class Contract { CHAT_COMPLETIONS, OPENAI_RESPONSES, ANTHROPIC_MESSAGES, GOOGLE_CONTENT, GATEWAY_GENERATION }
-    private val parameters = setOf("model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "tools", "tool_choice", "stream", "response_format", "reasoning", "thinking", "metadata", "system", "input", "max_output_tokens", "previous_response_id", "instructions")
+    private val parameters = setOf("model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "tools", "tool_choice", "stream", "response_format", "reasoning", "thinking", "metadata", "system", "input", "max_output_tokens", "previous_response_id", "instructions", "text")
 
     fun isOpenRouterChatNotFound(status: Int, endpoint: String?): Boolean =
         status == 404 && OpenRouterIdentity.endpoints.any { endpoint == "$it/chat/completions" }
@@ -47,14 +47,19 @@ internal object ProviderRejectionDiagnostics {
             text("type") == "invalid_request_error" &&
             text("message")?.startsWith("Your credit balance is too low to access the Anthropic API", ignoreCase = true) == true
         val fields = typed(status, text("type"), text("param") ?: text("parameter"), contract, code)
+        val schemaParameter = text("param") ?: text("parameter")
         val schemaRejected = status == 400 &&
-            contract == Contract.CHAT_COMPLETIONS &&
+            contract in setOf(Contract.CHAT_COMPLETIONS, Contract.OPENAI_RESPONSES) &&
             (
                 code in setOf("invalid_json_schema", "invalid_response_format") ||
+                    contract == Contract.CHAT_COMPLETIONS &&
                     fields["provider_parameter"] == JsonPrimitive("response_format") ||
+                    contract == Contract.OPENAI_RESPONSES &&
+                    (schemaParameter == "text.format.schema" || schemaParameter?.startsWith("text.format.schema.") == true || schemaParameter?.startsWith("text.format.schema[") == true) ||
+                    contract == Contract.CHAT_COMPLETIONS &&
                     text("message")?.startsWith("Invalid schema for response_format", ignoreCase = true) == true
                 )
-        val missingModel = status == 404 && (code == "model_not_found" || text("type") == "model_not_found")
+        val missingModel = status == 404 && fields["provider_rejection_category"] == JsonPrimitive("MODEL_UNAVAILABLE")
         // The router owns this message. An upstream error can separately identify a missing model.
         val routerMessage = (error?.get("message") as? JsonPrimitive)?.takeIf { routerNotFound && it.isString }?.content.orEmpty()
         val policyMismatch = routerMessage.startsWith("No endpoints found matching your data policy", ignoreCase = true)
@@ -64,6 +69,10 @@ internal object ProviderRejectionDiagnostics {
         if (!configurationRequired && status != 404 && status != 429) return fields
         return JsonObject(
             fields + buildJsonObject {
+                if (schemaRejected) {
+                    put("provider_schema_rejection", true)
+                    put("provider_parameter", if (contract == Contract.OPENAI_RESPONSES) "text" else "response_format")
+                }
                 when {
                     billing -> put("provider_rejection_category", "BILLING_UNAVAILABLE")
                     policyMismatch -> put("provider_rejection_category", "PERMISSION")

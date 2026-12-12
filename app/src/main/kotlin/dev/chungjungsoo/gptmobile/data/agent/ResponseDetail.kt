@@ -1,0 +1,34 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial
+import kotlinx.serialization.Serializable
+
+/** An explicit instruction on the current turn takes precedence over remembered style. */
+@Serializable
+enum class ResponseDetail {
+    CONCISE,
+    NORMAL,
+    DETAILED;
+
+    fun instruction(): String = when (this) {
+        CONCISE -> "The current request asks for a concise answer. Give the direct answer with only the supporting detail needed to preserve its requested scope, evidence and qualifications. Explicit word limits, item counts and formats still apply."
+        DETAILED -> "The current request asks for a detailed answer. Develop the requested reasoning, evidence and useful examples while avoiding repetition. Explicit word limits, item counts and formats still apply."
+        NORMAL -> ""
+    }
+
+    companion object {
+        private const val ANSWER = "(?:answers?|responses?|explanations?|summar(?:y|ies)|overviews?|analys(?:is|es)|comparisons?|guides?|reports?|discussions?|accounts?|reasoning)"
+        private val concise = Regex("(?iu)\\b(?:(?:concise|brief|succinct|short)(?=\\s+$ANSWER\\b)|(?:be|stay|keep (?:it|this|the answer|your answer)|make (?:it|the answer)) (?:concise|brief|succinct|short)|briefly|concisely|succinctly|resposta (?:breve|concisa)|de forma (?:breve|concisa)|r[eé]ponse (?:courte|concise)|respuesta (?:breve|concisa)|kurz(?:e Antwort)?)\\b")
+        private val detailed = Regex("(?iu)\\b(?:(?:detailed|comprehensive|thorough)(?=\\s+$ANSWER\\b)|(?:be|make (?:it|the answer)) (?:detailed|comprehensive|thorough)|in[- ]depth|in detail|comprehensively|thoroughly|detalhad[oa]|em detalhes|en d[eé]tail|d[eé]taill[eé]e?|en detalle|detallad[oa]|ausf[uü]hrlich)\\b")
+        private val negative = Regex("(?iu)\\b(?:do not|don['’]t|not|never|avoid|without|n[aã]o|pas|sans|no|nicht|ohne)\\s+(?:(?:be|make it|make the answer|give a|give|a|an|uma|una|une|ser|seja)\\s+){0,3}$")
+
+        fun from(request: String): ResponseDetail {
+            val intent = GitHubRequestMaterial.project(request).intent
+            return listOf(CONCISE to concise, DETAILED to detailed).flatMap { (detail, pattern) ->
+                pattern.findAll(intent).filter { match ->
+                    !negative.containsMatchIn(intent.substring(maxOf(0, match.range.first - 64), match.range.first))
+                }.map { it.range.first to detail }.toList()
+            }.maxByOrNull { it.first }?.second ?: NORMAL
+        }
+    }
+}

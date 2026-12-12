@@ -9,7 +9,23 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
     INSTANT("Instant", "Answer from the smallest set of verified reads."),
     INTELLIGENT("Intelligent", "Scale planning and source inspection to the task."),
     DEEP_ENGINEERING("Deep Engineering", "Trace dependencies and verify each implementation stage."),
-    MAXIMUM_INTELLIGENCE("Maximum Intelligence", "Compare approaches and inspect broader regression risks within your budget.")
+    MAXIMUM_INTELLIGENCE("Maximum Intelligence", "Compare approaches and inspect broader regression risks within your budget.");
+
+    /** A request-local selection, without changing grants or saved profile settings. */
+    internal fun forEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?, task: String): GitHubIntelligenceLevel {
+        if (effort == null || task.isBlank()) return this
+        val complexity = GitHubEngineeringStrategy.predict(this, task).complexity
+        if (complexity == GitHubTaskComplexity.LOOKUP) {
+            return if (effort.ordinal < dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED.ordinal) INSTANT else INTELLIGENT
+        }
+        return when (effort) {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> INTELLIGENT
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> DEEP_ENGINEERING
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> MAXIMUM_INTELLIGENCE
+        }
+    }
 }
 
 enum class GitHubReasoningEffort(val wire: String) { LOW("low"), MEDIUM("medium"), HIGH("high"), MAXIMUM("high") }

@@ -88,6 +88,37 @@ class ChatMethodSizeTest(unittest.TestCase):
     def report(self, *dexes):
         return SIZE.report_apk(self.archive(*dexes), COMMIT)
 
+    def test_all_methods_measures_obfuscated_owners_and_exclusive_limit(self):
+        apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 16382}}))
+        report = SIZE.report_all_apk(apk, COMMIT)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertEqual(report['method_count'], 1)
+        apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 16383}}))
+        report = SIZE.report_all_apk(apk, COMMIT)
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertEqual(report['oversized_methods'][0]['class'], 'La;')
+
+    def test_all_methods_requires_revision_and_nonempty_executable_inventory(self):
+        apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 12}}))
+        self.assertEqual(SIZE.report_all_apk(apk)['status'], 'ERROR')
+        apk = self.archive(executable_fixture({'La;': {'invokeSuspend': None}}))
+        self.assertEqual(SIZE.report_all_apk(apk, COMMIT)['status'], 'ERROR')
+
+    def test_all_methods_bundle_checks_base_and_feature_dex(self):
+        bundle = self.apk.with_suffix('.aab')
+        with ZipFile(bundle, 'w') as archive:
+            archive.writestr('base/dex/classes.dex', executable_fixture({'La;': {'a': 5}}))
+            archive.writestr('feature/dex/classes.dex', executable_fixture({'Lb;': {'b': 16383}}))
+        report = SIZE.report_all_apk(bundle, COMMIT)
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertEqual(report['method_count'], 2)
+        self.assertEqual(report['oversized_methods'][0]['dex'], 'feature/dex/classes.dex')
+
+    def test_all_methods_rejects_missing_multidex_base(self):
+        with ZipFile(self.apk, 'w') as archive:
+            archive.writestr('classes2.dex', executable_fixture({'La;': {'a': 5}}))
+        self.assertEqual(SIZE.report_all_apk(self.apk, COMMIT)['status'], 'ERROR')
+
     def test_provider_transport_measures_both_entry_points_and_every_extracted_continuation(self):
         for owner, method in (
             (SIZE.PROVIDER_API, 'streamChatCompletion'),
@@ -109,6 +140,26 @@ class ChatMethodSizeTest(unittest.TestCase):
                 report = SIZE.report_apk(self.archive(executable_fixture(definitions)), COMMIT,
                                          require_provider_transport=True)
                 self.assertEqual('PASS', report['status'], report)
+
+    def test_tool_budget_and_every_prepared_execution_phase_are_measured(self):
+        for owner, method in (
+            (SIZE.TOOL_EXECUTION_BUDGET + ';', 'bindPrepared'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$bindPrepared$3$prepareExecution$19;', 'invokeSuspend'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool;', 'prepareExecution'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool$PreparedCall;', 'execute'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool$PreparedCall$finish$2;', 'invokeSuspend'),
+        ):
+            with self.subTest(owner=owner, method=method):
+                definitions = primary_definitions()
+                definitions[owner] = {method: 18648}
+                report = self.report(executable_fixture(definitions))
+                self.assertEqual('FAIL', report['status'])
+                self.assertEqual([(owner, method, 18648)], [
+                    (row['class'], row['method'], row['code_units'])
+                    for row in report['oversized_methods']
+                ])
+                definitions[owner][method] = SIZE.ART_CODE_UNIT_LIMIT - 1
+                self.assertEqual('PASS', self.report(executable_fixture(definitions))['status'])
 
     def test_provider_gate_requires_actual_api_definitions_instead_of_only_wrappers(self):
         definitions = primary_definitions()

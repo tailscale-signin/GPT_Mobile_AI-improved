@@ -53,6 +53,11 @@ class AndroidSpeechQualificationTest {
     private class Listener : VoiceAudio.Listener {
         val repairs = mutableListOf<VoiceRecoveryAction>()
         val messages = mutableListOf<String>()
+        val failures = mutableListOf<Pair<String, Throwable?>>()
+        override fun failure(message: String, code: String, retryMillis: Long, retryable: Boolean, recoveryAction: VoiceRecoveryAction?, cause: Throwable?) {
+            failures += code to cause
+            super.failure(message, code, retryMillis, retryable, recoveryAction, cause)
+        }
         override fun repairRequired(message: String, retryMillis: Long, action: VoiceRecoveryAction) {
             repairs += action
             messages += message
@@ -62,6 +67,20 @@ class AndroidSpeechQualificationTest {
         override fun partial(text: String) = Unit
         override fun final(text: String) = Unit
         override fun error(message: String) = Unit
+    }
+    private fun assertUnconfirmedSupportFailure(listener: Listener) {
+        val (code, cause) = listener.failures.single()
+        assertEquals("VOICE_RECOGNIZER_UNAVAILABLE", code)
+        val failure = cause as AndroidRecognitionFailure
+        assertEquals(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS, failure.platformError)
+        assertEquals(AndroidRecognitionFailure.Stage.SUPPORT_CHECK, failure.stage)
+        assertFalse(failure.dispatched)
+        assertEquals("SERVICE_START_OR_LIMIT", failure.classification)
+        val fields = failure.reportFields(retryScheduled = false)
+        assertEquals("CAUSE_UNCONFIRMED", fields["voice_recognition_confidence"])
+        assertEquals("LOCAL_BACKOFF", fields["retry_delay_source"])
+        assertEquals("NOT_SUPPLIED", fields["voice_recognition_reset_origin"])
+        assertEquals(15000L, fields["retry_delay_ms"])
     }
     private fun audio(service: Service): AndroidVoiceAudio {
         val context = RuntimeEnvironment.getApplication()
@@ -85,6 +104,53 @@ class AndroidSpeechQualificationTest {
             assertEquals("fr-CA", service.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
         } finally {
             audio.close()
+        }
+    }
+
+    @Test fun futureOnlineConsentDoesNotUpgradeOrCancelCapturedOfflineRecognition() {
+        val service = Service()
+        val audio = audio(service).apply { languageTag = "fr-CA" }
+        val listener = Listener()
+        try {
+            audio.listen(listener)
+            assertEquals(listOf(true), service.modes)
+            audio.allowOnlineSpeech = true
+            service.result(RecognitionQualification(RecognitionSupportStatus.SUPPORTED))
+            service.result(RecognitionQualification(RecognitionSupportStatus.SUPPORTED))
+            verify(service.engine, times(1)).startListening(service.intent)
+            assertTrue(service.intent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+            assertEquals("fr-CA", service.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+            assertTrue(listener.repairs.isEmpty())
+            verify(service.engine, never()).destroy()
+        } finally {
+            audio.close()
+        }
+    }
+
+    @Test fun pendingQualificationRejectsEnteringLeavingOrChangingAutomaticTranslation() {
+        val pair = listOf("en-US", "fr-FR")
+        val changes = listOf(
+            emptyList<String>() to pair,
+            pair to emptyList(),
+            pair to listOf("en-US", "fr-CA"),
+            pair to listOf("en-US", "en-GB")
+        )
+        for ((requested, current) in changes) {
+            val service = Service()
+            val audio = audio(service).apply { translationLanguages = requested }
+            val listener = Listener()
+            try {
+                audio.listen(listener)
+                audio.translationLanguages = current
+                service.result(RecognitionQualification(RecognitionSupportStatus.SUPPORTED))
+                service.result(RecognitionQualification(RecognitionSupportStatus.SUPPORTED))
+                verify(service.engine, never()).startListening(any(Intent::class.java))
+                verify(service.engine, times(1)).destroy()
+                assertEquals(listOf(VoiceRecoveryAction.SPEECH_LANGUAGE), listener.repairs)
+                assertTrue(listener.messages.single().contains("Speech languages changed"))
+            } finally {
+                audio.close()
+            }
         }
     }
 
@@ -114,7 +180,10 @@ class AndroidSpeechQualificationTest {
             service.result(RecognitionQualification(RecognitionSupportStatus.FAILED, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS))
             assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
             assertFalse(listener.repairs.contains(VoiceRecoveryAction.MICROPHONE_PERMISSION))
-            assertTrue(listener.messages.single().contains("request or connection limit"))
+            assertTrue(listener.messages.single().contains("could not confirm this recognition configuration"))
+            assertTrue(listener.messages.single().contains("may be unavailable or limiting connections"))
+            assertTrue(listener.messages.single().contains("Automatic retries are paused"))
+            assertUnconfirmedSupportFailure(listener)
             assertEquals(15000L, audio.retryAfterMillis())
             verify(service.engine, never()).startListening(any(Intent::class.java))
         } finally {
@@ -138,9 +207,13 @@ class AndroidSpeechQualificationTest {
             platform.value.onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
             assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
             assertTrue(records.single().contains("recognition_error=10"))
-            assertTrue(records.single().contains("errorCode=SPEECH_RATE_LIMITED"))
+            assertTrue(records.single().contains("errorCode=SPEECH_SERVICE_START_FAILED"))
             assertTrue(records.single().contains("failedStage=support_check"))
             assertTrue(records.single().contains("dispatched=false"))
+            assertTrue(records.single().contains("classificationConfidence=CAUSE_UNCONFIRMED"))
+            assertTrue(records.single().contains("retryDelaySource=LOCAL_BACKOFF"))
+            assertTrue(records.single().contains("providerReset=NOT_SUPPLIED"))
+            assertUnconfirmedSupportFailure(listener)
             assertEquals(15000L, audio.retryAfterMillis())
             service.result(RecognitionQualification(RecognitionSupportStatus.SUPPORTED))
             verify(service.engine, never()).startListening(any(Intent::class.java))

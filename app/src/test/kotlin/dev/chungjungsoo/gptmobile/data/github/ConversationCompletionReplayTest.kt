@@ -280,34 +280,63 @@ class ConversationCompletionReplayTest {
         )
     }
 
-    @Test fun compareLosslessPagesWithFilePagesAtTheSameAllowance() {
-        val raw = source(*(1..4).map { file -> (1..240).joinToString("\n") { "val row$it = \"file $file [📘] — example\"" } }.toTypedArray())
-        fun replay(detail: String): Pair<Int, Int> {
+    @Test fun fullAndCompactFilePagesPreserveUnicodeAndOfferLosslessOriginalRecovery() {
+        val files = (1..4).map { file -> (1..240).joinToString("\n") { "val row$it = \"file $file [📘] — example\"" } }
+        val raw = source(*files.toTypedArray())
+        for (detail in listOf("full", "compact")) {
             val views = GitHubResultViews(pageBytes = 4096)
-            var page = views.present("session", "github_read", "github_read", AgentToolResult("original", ToolResultContent.Json(raw), false), buildJsonObject { put("response_detail", detail) })
-            val cursors = mutableSetOf<String>()
-            var bytes = 0
-            do {
-                val current = (page.content as ToolResultContent.Json).value.jsonObject
-                bytes += current.toString().encodeToByteArray().size
-                val next = (current["continuation_call"] as? JsonObject)?.get("arguments")?.jsonObject?.get("view_cursor")?.jsonPrimitive?.content ?: break
-                assertTrue(cursors.add(next) && cursors.size <= 400)
-                page = views.read("session", "github_read", "github_read", next, "page-" + cursors.size)
+            val result = views.present("session", "github_read", "github_read", AgentToolResult("original", ToolResultContent.Json(raw), false), buildJsonObject { put("response_detail", detail) })
+            val first = (result.content as ToolResultContent.Json).value.jsonObject
+            fun cursor(call: JsonObject) = call.getValue("arguments").jsonObject.getValue("view_cursor").jsonPrimitive.content
+            fun read(handle: String): JsonObject {
+                val page = views.read("session", "github_read", "github_read", handle, "replay")
                 assertFalse(page.isError)
-            } while (true)
-            return cursors.size + 1 to bytes
+                assertFalse(page.dispatched)
+                return (page.content as ToolResultContent.Json).value.jsonObject
+            }
+            fun replay(initial: JsonObject, consume: (JsonObject) -> Unit) {
+                val cursors = mutableSetOf<String>()
+                var page = initial
+                while (true) {
+                    assertTrue(page.toString().encodeToByteArray().size <= 4096)
+                    consume(page)
+                    val next = page["continuation_call"] as? JsonObject ?: break
+                    val handle = cursor(next)
+                    assertTrue(cursors.add(handle) && cursors.size <= 400)
+                    page = read(handle)
+                }
+                assertEquals(JsonPrimitive(true), page["local_page_complete"])
+            }
+            val delivered = linkedMapOf<String, StringBuilder>()
+            replay(first) { page ->
+                assertEquals(JsonPrimitive(true), page["source_page"])
+                assertEquals(JsonPrimitive(commit), page["commit_sha"])
+                page.getValue("items").jsonArray.forEach { item ->
+                    val row = item.jsonObject
+                    val path = row.getValue("path").jsonPrimitive.content
+                    val file = delivered.getOrPut(path) { StringBuilder() }
+                    assertEquals(JsonPrimitive(file.length), row["range_offset"])
+                    file.append(row.getValue("content").jsonPrimitive.content)
+                }
+            }
+            assertEquals(files, delivered.values.map(StringBuilder::toString))
+            val original = StringBuilder()
+            replay(read(cursor(first.getValue("original_call").jsonObject))) { page ->
+                page.getValue("fragments").jsonArray.forEach { fragment ->
+                    val row = fragment.jsonObject
+                    assertEquals(JsonPrimitive("json_text"), row["kind"])
+                    assertEquals(JsonPrimitive(original.length), row["offset"])
+                    val value = row.getValue("value").jsonPrimitive.content
+                    assertEquals(JsonPrimitive(GitHubEvidenceBook.digest(value)), row["sha256"])
+                    original.append(value)
+                }
+            }
+            assertEquals(raw.toString(), original.toString())
+            val target = first.getValue("range_calls").jsonArray.map { it.jsonObject }.single { it["path"] == JsonPrimitive("File3.kt") }
+            val handle = cursor(target.getValue("call").jsonObject)
+            assertTrue(views.read("other", "github_read", "github_read", handle, "foreign").isError)
+            assertEquals(JsonPrimitive("File3.kt"), read(handle).getValue("items").jsonArray.first().jsonObject["path"])
         }
-        val targeted = GitHubResultViews(pageBytes = 4096)
-        val first = (targeted.present("scope", "github_read", "github_read", AgentToolResult("batch", ToolResultContent.Json(raw), false)).content as ToolResultContent.Json).value.jsonObject
-        val file = first.getValue("range_calls").jsonArray.map { it.jsonObject }.single { it["path"] == JsonPrimitive("File3.kt") }
-        val cursor = file.getValue("call").jsonObject.getValue("arguments").jsonObject.getValue("view_cursor").jsonPrimitive.content
-        assertTrue(targeted.read("other", "github_read", "github_read", cursor, "foreign").isError)
-        val selected = (targeted.read("scope", "github_read", "github_read", cursor, "select").content as ToolResultContent.Json).value.jsonObject
-        assertEquals(JsonPrimitive("File3.kt"), selected.getValue("items").jsonArray.first().jsonObject["path"])
-        val rawPages = replay("full")
-        val filePages = replay("compact")
-        assertTrue("raw=$rawPages file=$filePages", filePages.first < rawPages.first && filePages.second < rawPages.second)
-        println("Four-file replay, 4096-byte page budget: raw=$rawPages file=$filePages (pages, serialized UTF-8 bytes)")
     }
 
     @Test fun lookupCompletesWithFewerProviderRoundsAndFewerEstimatedReplayTokens() = runBlocking {
@@ -328,12 +357,11 @@ class ConversationCompletionReplayTest {
         val expected = files.last().lineSequence().first()
         data class Cost(val rounds: Int, val estimatedReplayTokens: Int)
 
-        suspend fun runLookup(detail: String): Cost {
+        suspend fun runLookup(detail: String, followRangeCall: Boolean): Cost {
             val views = GitHubResultViews(pageBytes = 4096)
             var rounds = 0
             var estimatedReplayTokens = 0
             var fetches = 0
-            var legacyContentPointer: String? = null
             val read = object : AgentTool {
                 override val definition = GitHubOperationTool.definition("github_read", "github_read")
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -352,20 +380,14 @@ class ConversationCompletionReplayTest {
                     val content = exchanges.lastOrNull()?.results?.lastOrNull()?.content as? ToolResultContent.Json
                     val page = content?.value?.jsonObject
                     val items = (page?.get("items") as? JsonArray).orEmpty().map { it.jsonObject }
-                    val fragments = (page?.get("fragments") as? JsonArray).orEmpty().map { it.jsonObject }
-                    for (fragment in fragments) {
-                        val pointer = fragment["pointer"]?.jsonPrimitive?.content ?: continue
-                        if (pointer.endsWith("/path") && fragment["value"] == JsonPrimitive(wanted)) {
-                            legacyContentPointer = pointer.removeSuffix("/path") + "/content"
-                        }
-                    }
-                    val raw = legacyContentPointer?.let { pointer -> fragments.firstOrNull { it["pointer"] == JsonPrimitive(pointer) && it["offset"] == JsonPrimitive(0) } }
-                    val source = items.firstOrNull { it["path"] == JsonPrimitive(wanted) && it["range_offset"] == JsonPrimitive(0) }?.get("content") ?: raw?.get("value")
+                    if (page != null) assertEquals(JsonPrimitive(commit), page["commit_sha"])
+                    val source = items.firstOrNull { it["path"] == JsonPrimitive(wanted) && it["range_offset"] == JsonPrimitive(0) }?.get("content")
                     if (source != null) {
                         emit(ProviderEvent.TextDelta(source.jsonPrimitive.content.lineSequence().first()))
                     } else {
                         val jumps = (page?.get("range_calls") as? JsonArray).orEmpty().map { it.jsonObject }
-                        val next = jumps.firstOrNull { it["path"] == JsonPrimitive(wanted) }?.get("call") ?: page?.get("continuation_call")
+                        val jump = if (followRangeCall) jumps.firstOrNull { it["path"] == JsonPrimitive(wanted) }?.get("call") else null
+                        val next = jump ?: page?.get("continuation_call")
                         val arguments = if (page == null) {
                             buildJsonObject {
                                 put("action", "ranges")
@@ -390,10 +412,12 @@ class ConversationCompletionReplayTest {
             return Cost(rounds, estimatedReplayTokens)
         }
 
-        val legacy = runLookup("full")
-        val current = runLookup("compact")
-        assertTrue("legacy=$legacy, file=$current", current.rounds < legacy.rounds && current.estimatedReplayTokens < legacy.estimatedReplayTokens)
-        println("Verified source lookup with scripted provider: legacy=$legacy, file=$current")
+        for (detail in listOf("full", "compact")) {
+            val sequential = runLookup(detail, followRangeCall = false)
+            val targeted = runLookup(detail, followRangeCall = true)
+            assertTrue("$detail sequential=$sequential, targeted=$targeted", targeted.rounds < sequential.rounds && targeted.estimatedReplayTokens < sequential.estimatedReplayTokens)
+            println("Verified source lookup ($detail): sequential=$sequential, targeted=$targeted")
+        }
     }
 
     @Test fun unchangedBlockerRetainsEarlierSubstantiveReportButKeepsItsNewVerdict() = runBlocking {
@@ -464,7 +488,7 @@ class ConversationCompletionReplayTest {
 
     @Test fun conversationMeasurementRequiresVerifiedDeliveryAndKeepsProviderWaitsAndPartialWorkDistinct() {
         val linked = JsonPrimitive("ev_" + "a".repeat(24))
-        fun verdict(delivered: Boolean, finalState: String = "PASS") = buildJsonObject {
+        fun verdict(delivered: Boolean, finalState: String = "PASS", linkFinal: Boolean = true) = buildJsonObject {
             put("task_outcome", "COMPLETED")
             put("completion_verified", true)
             put("response_delivered", delivered)
@@ -481,7 +505,7 @@ class ConversationCompletionReplayTest {
                                     put("id", index)
                                     put("required", true)
                                     put("state", state)
-                                    put("receipt_ids", JsonArray(if (index == 0) listOf(linked) else emptyList()))
+                                    put("receipt_ids", JsonArray(if (index == 0 || linkFinal) listOf(linked) else emptyList()))
                                 }
                             }
                         )
@@ -491,7 +515,11 @@ class ConversationCompletionReplayTest {
         }
         val pass = GitHubWorkMeasurement.from(verdict(true))
         assertTrue(pass.completed)
-        assertEquals(1, pass.passing)
+        assertEquals(2, pass.passing)
+        val unlinked = GitHubWorkMeasurement.from(verdict(true, linkFinal = false))
+        assertFalse(unlinked.completed)
+        assertEquals("PARTIAL", unlinked.state)
+        assertEquals(1, unlinked.passing)
         assertFalse(GitHubWorkMeasurement.from(verdict(false)).completed)
         assertFalse(GitHubWorkMeasurement.from(verdict(true, "BLOCKED")).completed)
         val wait = GitHubWorkMeasurement.from(null, "WAITING_PROVIDER_LIMIT")

@@ -1,0 +1,50 @@
+{
+  "mutation": "Disconnect only finish(sourceComplete) -> reconcileCompleteSource; unchanged compiled production/test classes are bound by ../receipt.json",
+  "source_sha256": "dfae2e256740308188aa737e1e5a7ff4e5fe7711646bb07b6fb321eca34f50a0",
+  "mutated_source_sha256": "d523a818ea9f57954894c9334aa9a08604804dab515877ae82b9053a2d4e46a0",
+  "fixed_receipt_sha256": "0b663614aaa7d237d0924c9fd66d3c820e4a5f5e9fe5c9b60289a61a4475bacc",
+  "compiler_command": [
+    "java",
+    "-Xmx384m",
+    "-cp",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/classes:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/javax.inject-1.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/junit-4.13.2.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/hamcrest-core-1.3.jar:/workspace/scratch/d392b013485a/chat-hang-validation/resolved/annotations-13.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xfriend-paths=/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/classes",
+    "-classpath",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/classes:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/javax.inject-1.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/junit-4.13.2.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/hamcrest-core-1.3.jar:/workspace/scratch/d392b013485a/chat-hang-validation/resolved/annotations-13.0.jar",
+    "-d",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/without-completion/classes",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/without-completion/PocketCaptionCapture.kt"
+  ],
+  "junit_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/without-completion/classes:/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/classes:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/javax.inject-1.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/junit-4.13.2.jar:/workspace/scratch/e20c1f8b7019/audit/kotlin-tools/hamcrest-core-1.3.jar:/workspace/scratch/d392b013485a/chat-hang-validation/resolved/annotations-13.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 1,
+  "expected_failures": [
+    "aFinalAlignmentCannotPublishIntoANewerGenerationAndItsOwnedCopyIsErased",
+    "aRejectedFinalRefinementCannotPublishAnEmptyReplacementOverVerifiedPartialCues",
+    "failedRollingTargetsCanBeReconciledAfterEosWithoutChangingPlayedPcm",
+    "incrementalCompletionNeedsAnObservedEndOfInputRatherThanOnlyADelegateReturn",
+    "sealedSourceRefinesAlreadySubmittedWordsOnceWithTheExactRetainedAudio"
+  ],
+  "actual_failures": [
+    "sealedSourceRefinesAlreadySubmittedWordsOnceWithTheExactRetainedAudio",
+    "aFinalAlignmentCannotPublishIntoANewerGenerationAndItsOwnedCopyIsErased",
+    "aRejectedFinalRefinementCannotPublishAnEmptyReplacementOverVerifiedPartialCues",
+    "failedRollingTargetsCanBeReconciledAfterEosWithoutChangingPlayedPcm",
+    "incrementalCompletionNeedsAnObservedEndOfInputRatherThanOnlyADelegateReturn"
+  ],
+  "source_mismatches": [],
+  "tests_log_sha256": "5d3e9f7744357e6b675dfed614e786eee0af9796a500168a8258b38569d202c9",
+  "harness_sha256": "1c648ac19460da707ab529323adad221e61c77b1352f2cce798e91e2cc4785cf"
+}

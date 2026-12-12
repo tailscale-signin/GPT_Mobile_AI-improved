@@ -50,6 +50,12 @@ class MultiEngineSearchTool(
     private val nanoTime: () -> Long = System::nanoTime,
     private val budgetSnapshot: (() -> ToolExecutionBudget.Snapshot)? = null
 ) : AgentTool {
+    private data class EnginePerformance(val latencyMillis: Long, val observedAt: Long, val pausedUntil: Long)
+
+    private companion object {
+        val foregroundHealth = java.util.concurrent.ConcurrentHashMap<String, EnginePerformance>()
+    }
+
     private val enginePermits = Semaphore(3)
     private val selected = engines.distinctBy { it.selectionId() }.toList()
     init {
@@ -110,22 +116,37 @@ class MultiEngineSearchTool(
     private val queryLocks = Array(32) { Mutex() }
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        if (!policy.reuseIdenticalRequests) return search(callId, arguments)
-        val normalizedArguments = JsonObject(arguments + ("query" to JsonPrimitive((arguments["query"] as? JsonPrimitive)?.content.orEmpty().trim().replace(Regex("\\s+"), " ").lowercase(java.util.Locale.ROOT))))
-        val key = "$ownerRoute|${selected.joinToString { it.selectionId() }}|$policy|${configurationRevision()}|${JsonObject(normalizedArguments.toSortedMap())}"
+        val effort = currentCoroutineContext()[AdaptiveWebSearch]
+        if (effort?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
+        if (!policy.reuseIdenticalRequests) return search(callId, arguments, effort = effort)
+        val key = "$ownerRoute|${selected.joinToString { it.selectionId() }}|$policy|${effort?.effort}|${configurationRevision()}|${JsonObject(arguments.toSortedMap())}"
         return queryLocks[(key.hashCode() and Int.MAX_VALUE) % queryLocks.size].withLock {
             val now = clock.millis()
             val reusable = selected.all { it.canReuseResult?.invoke() ?: (it.tool !is PreparableAgentTool) }
             if (reusable) {
                 resultCache[key]?.takeIf { now - it.first in 0..30_000L }?.let {
-                    return@withLock it.second.copy(callId = callId, sharedResult = true)
+                    effort?.reused((it.second.executionReceipt?.get("dispatchedAttemptCount") as? JsonPrimitive)?.intOrNull ?: 0)
+                    return@withLock it.second.copy(
+                        callId = callId,
+                        dispatched = false,
+                        sharedResult = true,
+                        executionReceipt = buildJsonObject {
+                            put("schema", "gptmobile.retained-search.v1")
+                            put("call_id", callId)
+                            put("retained_call_id", it.second.callId)
+                            put("dispatched", false)
+                            put("dispatchedAttemptCount", 0)
+                        }
+                    )
                 }
             } else {
                 resultCache.clear()
                 retainedEngines.clear()
             }
             val retained = if (reusable) retainedEngines[key].orEmpty().filterValues { now - it.first in 0..30_000L } else emptyMap()
-            val result = search(callId, arguments, retained.mapValues { it.value.second }) { initial ->
+            val result = search(callId, arguments, retained.mapValues { it.value.second }, effort) { initial ->
                 if (reusable && initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
@@ -158,9 +179,13 @@ class MultiEngineSearchTool(
     private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int)
     private data class Prepared(val invoke: suspend () -> AgentToolResult, val effectiveCount: Int)
 
-    private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
+    private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), effort: AdaptiveWebSearch? = null, onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
         val revision = configurationRevision()
         fun emptyKey(index: Int) = "$revision|${selected[index].selectionId()}"
+        fun healthKey(index: Int) = "$ownerRoute|${emptyKey(index)}"
+        fun recentPerformance(index: Int): EnginePerformance? = foregroundHealth[healthKey(index)]?.takeIf {
+            clock.millis() - it.observedAt in 0..300_000L
+        }
         fun invalid(message: String) = AgentToolResult(callId, ToolResultContent.Text(message), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty().trim()
         if (query.isEmpty()) return@supervisorScope invalid("A search query is required.")
@@ -186,8 +211,10 @@ class MultiEngineSearchTool(
         if (!(includes + excludes).all(::isSearchDomain) || (recencyDays != null && runCatching { braveSearchFreshness(recencyDays, clock) }.isFailure)) {
             return@supervisorScope invalid("Use valid host names and a recency within the supported calendar range.")
         }
-        val target = totalResults ?: (selected.size * maxResults)
-        val fetchRequest = JsonObject(arguments - "totalResults" + ("maxResults" to JsonPrimitive(policy.fetchLimitPerEngine)))
+        val focused = effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
+        val target = minOf(totalResults ?: (selected.size * maxResults), effort?.sources ?: Int.MAX_VALUE)
+        val fetchCount = if (focused) maxResults else policy.fetchLimitPerEngine
+        val fetchRequest = JsonObject(arguments - "totalResults" + ("maxResults" to JsonPrimitive(fetchCount)))
         val refusedByteObservations = mutableMapOf<String, Int>()
         fun failure(
             id: String,
@@ -197,6 +224,7 @@ class MultiEngineSearchTool(
             callBudget: Boolean = false,
             dispatched: Boolean = false,
             code: String = when (outcome) {
+                "effort_exhausted" -> "SEARCH_EFFORT_EXHAUSTED"
                 "invalid_request" -> "INVALID_ARGUMENTS"
                 "budget_exhausted" -> "BUDGET_EXHAUSTED"
                 "timeout" -> "TIMEOUT"
@@ -224,6 +252,7 @@ class MultiEngineSearchTool(
             val engine = selected[index]
             val id = "$callId:engine:$index${if (refill) ":unique" else ""}"
             val unavailable = when {
+                effort != null && effort.usedSearches >= effort.dispatches -> failure(id, "effort_exhausted", "Selected intelligence search allowance reached.")
                 (emptyPausedUntil[emptyKey(index)] ?: 0L) > clock.millis() -> failure(id, "empty_budget", "Repeated valid empty searches: use retained evidence or another selected engine. This does not establish an outage.")
                 (blockedUntil[emptyKey(index)] ?: 0L) > clock.millis() -> failure(id, "cooldown", "Engine cooling down after a provider access or quota failure.")
                 else -> {
@@ -246,7 +275,7 @@ class MultiEngineSearchTool(
             return try {
                 val adapter = requireNotNull(WebSearchEngineAdapter.forTool(engine.realToolName, engine.tool.definition))
                 val mapped = if (refill) requireNotNull(adapter.nextPage(request, clock)) else adapter.arguments(request, clock)
-                val count = adapter.effectiveCount(policy.fetchLimitPerEngine)
+                val count = adapter.effectiveCount(fetchCount)
                 val invoke: suspend () -> AgentToolResult = (engine.tool as? PreparableAgentTool)?.prepareExecution(id, mapped) ?: { engine.tool.execute(id, mapped) }
                 Prepared(invoke, count)
             } catch (cancelled: CancellationException) {
@@ -258,16 +287,33 @@ class MultiEngineSearchTool(
             }
         }
         // Serial permission preflight is outside the provider deadline; each reservation still belongs to the bound child.
-        val prepared = selected.indices.map { index -> if (index in previousEngines) null else prepare(index, fetchRequest, false) }
+        val prepared = if (focused) emptyList() else selected.indices.map { index -> if (index in previousEngines || index >= (effort?.dispatches ?: Int.MAX_VALUE)) null else prepare(index, fetchRequest, false) }
         val started = nanoTime()
-        fun remainingMillis() = (searchTimeoutMillis - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
+        val collectionReserve = if (effort?.instant == true) 200L else 0L
+        val engineDurations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val engineQueueWaits = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        fun remainingMillis() = (minOf(searchTimeoutMillis, effort?.timeoutMillis ?: searchTimeoutMillis) - collectionReserve - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
         suspend fun attempt(index: Int, ready: Prepared, refill: Boolean): Response {
             currentCoroutineContext().ensureActive()
             val id = "$callId:engine:$index${if (refill) ":unique" else ""}"
-            val allowance = minOf(engineTimeoutMillis, remainingMillis())
+            val deadline = if (effort?.instant == true) {
+                recentPerformance(index)?.let { (it.latencyMillis * 2 + 150L).coerceIn(650L, 1_350L) } ?: 1_350L
+            } else {
+                engineTimeoutMillis
+            }
+            val allowance = minOf(engineTimeoutMillis, remainingMillis(), deadline)
+            val attemptStarted = nanoTime()
             if (allowance <= 0) return failure(id, "timeout", "Search phase deadline reached; other sources remain available.")
+            val reservation = if (ready.effectiveCount > 0 && effort != null) {
+                ReservedSearchAttempt.reserve(effort)
+                    ?: return failure(id, "effort_exhausted", "Selected intelligence search allowance reached.")
+            } else {
+                null
+            }
             val result = try {
-                withTimeoutOrNull(allowance) { ready.invoke() } ?: return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
+                withTimeoutOrNull(allowance) {
+                    if (reservation == null) ready.invoke() else withContext(reservation) { ready.invoke() }
+                } ?: return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
@@ -283,12 +329,16 @@ class MultiEngineSearchTool(
                 }
                 val transport = SearchTransportFailure.from(error)
                 return failure(id, outcome, "Engine unavailable ($health); sibling results and retained evidence remain available.", dispatched = transport.requestSent != false, code = if (outcome == "authentication_failed") "AUTH_REQUIRED" else transport.code)
+            } finally {
+                engineDurations[id] = ((nanoTime() - attemptStarted) / 1_000_000L).coerceAtLeast(0)
             }
             val text = resultText(result)
             val outcome = when {
                 result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted -> "budget_exhausted"
+                result.isError && result.errorCode == "SEARCH_EFFORT_EXHAUSTED" -> "effort_exhausted"
                 result.isError && result.errorCode in setOf("DUPLICATE_ACTION", "DUPLICATE_INVOCATION") -> "duplicate"
-                result.isError && (result.errorCode == "AUTH_REQUIRED" || text.contains("permission", true)) -> "denied"
+                result.isError && (text.contains("permission", true) && result.errorCode != "AUTH_REQUIRED") -> "denied"
+                result.isError && result.errorCode == "AUTH_REQUIRED" -> "authentication_failed"
                 result.isError && result.errorCode == SearchEvidenceOutcome.RATE_LIMITED.name -> "rate_limited"
                 result.isError && (result.errorCode == SearchEvidenceOutcome.CHALLENGE.name || Regex("(?i)captcha|challenge|http[ \t]*202").containsMatchIn(text)) -> "challenge"
                 result.isError && result.errorCode == SearchEvidenceOutcome.TIMEOUT.name -> "timeout"
@@ -304,7 +354,7 @@ class MultiEngineSearchTool(
                 result.isError -> "failed"
                 else -> searchEvidenceOutcome(result)
             }
-            if (outcome in setOf("authentication_failed", "rate_limited", "challenge", "cooldown")) {
+            if (outcome in setOf("authentication_failed", "rate_limited", "challenge", "cooldown") || focused && outcome in setOf("timeout", "unavailable", "dns_failed")) {
                 val serverRetry = (providerPayload(result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
                 blockedUntil[emptyKey(index)] = maxOf(serverRetry ?: 0L, clock.millis() + if (outcome == "authentication_failed") 5 * 60_000L else 60_000L)
             }
@@ -322,31 +372,95 @@ class MultiEngineSearchTool(
             }
             return Response(if (outcome == "malformed_response") result.copy(isError = true, errorCode = result.errorCode ?: "PARSE_FAILED") else result, outcome, ready.effectiveCount)
         }
-        val initial = selected.indices.map { index ->
-            async {
-                val saved = previousEngines[index]
-                if (saved != null) {
-                    saved.copy(
-                        result = saved.result.copy(
-                            callId = "$callId:engine:$index",
-                            dispatched = false,
-                            sharedResult = true,
-                            executionReceipt = buildJsonObject {
-                                put("schema", "gptmobile.retained-search.v1")
-                                put("call_id", "$callId:engine:$index")
-                                put("dispatched", false)
-                                put("retained_call_id", saved.result.callId)
-                                saved.result.executionReceipt?.let { put("retained_execution_receipt", it) }
-                            }
-                        )
-                    )
-                } else {
-                    enginePermits.withPermit { attempt(index, requireNotNull(prepared[index]), false) }
+        suspend fun queuedAttempt(index: Int, ready: Prepared, refill: Boolean): Response {
+            val queuedAt = nanoTime()
+            return enginePermits.withPermit {
+                val elapsed = ((nanoTime() - queuedAt) / 1_000_000L).coerceAtLeast(0L)
+                attempt(index, ready, refill).also { engineQueueWaits[it.result.callId] = elapsed }
+            }
+        }
+        fun skipped(index: Int) = failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
+        val initial = if (focused) {
+            val responses = MutableList(selected.size, ::skipped)
+            val focusLimit = if (effort?.sequential == true) effort.dispatches else 2
+            var dispatched = 0
+            val evidence = mutableListOf<JsonObject>()
+            val discovered = currentCoroutineContext()[OfficialDiscovery]?.domains.orEmpty()
+            val order = selected.indices.sortedBy { index ->
+                recentPerformance(index)?.let { return@sortedBy it.latencyMillis }
+                val tool = selected[index]
+                val observation = SearchServiceHealth.observations.value[tool.connectionUid ?: "AUTO"]
+                when {
+                    observation != null && observation.retryAt > clock.millis() -> Long.MAX_VALUE
+                    observation?.outcome == "SUCCESS" -> 1_000L
+                    else -> 1_500L
                 }
             }
-        }.awaitAll()
+            for (index in order) {
+                if (dispatched >= focusLimit || remainingMillis() <= 0L) break
+                val performance = recentPerformance(index)
+                if ((performance?.pausedUntil ?: 0L) > clock.millis()) {
+                    responses[index] = failure("$callId:engine:$index", "cooldown", "Search provider temporarily unavailable.")
+                    continue
+                }
+                val domains = if ((order.size > 1 || AuthoritativeSearchEvidence.hasPrimaryDomain(query)) && dispatched == 0 && includes.isEmpty() && excludes.isEmpty()) {
+                    discovered.ifEmpty { AuthoritativeSearchEvidence.preferredDomains(query) }
+                } else {
+                    emptySet()
+                }
+                val targeted = if (domains.isEmpty()) fetchRequest else JsonObject(fetchRequest + ("includeDomains" to JsonArray(domains.map(::JsonPrimitive))))
+                val ready = prepare(index, targeted, false)
+                val response = queuedAttempt(index, ready, false)
+                responses[index] = response
+                if (ready.effectiveCount > 0) dispatched++
+                if (ready.effectiveCount > 0 && response.outcome in setOf("success", "empty", "timeout", "unavailable", "dns_failed", "authentication_failed", "rate_limited", "challenge")) {
+                    val now = clock.millis()
+                    val elapsed = engineDurations[response.result.callId] ?: 1_500L
+                    val measured = if (performance == null) elapsed else (performance.latencyMillis * 3 + elapsed) / 4
+                    foregroundHealth.entries.removeIf { now - it.value.observedAt !in 0..300_000L }
+                    if (foregroundHealth.size >= 128) foregroundHealth.keys.firstOrNull()?.let(foregroundHealth::remove)
+                    val pause = when (response.outcome) {
+                        "authentication_failed", "rate_limited", "challenge" -> 60_000L
+                        "timeout", "unavailable", "dns_failed" -> 15_000L
+                        else -> 0L
+                    }
+                    foregroundHealth[healthKey(index)] = EnginePerformance(measured, now, now + pause)
+                }
+                if (!response.result.isError) {
+                    evidence += resultSources(response.result).filter { source ->
+                        matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
+                    }
+                }
+                if (AuthoritativeSearchEvidence.sufficient(query, evidence) || response.result.toolCallBudgetExhausted || response.result.outputBudgetExhausted || response.result.combinedWorkBudgetExhausted) break
+            }
+            responses
+        } else {
+            selected.indices.map { index ->
+                async {
+                    val saved = previousEngines[index]
+                    if (saved != null) {
+                        saved.copy(
+                            result = saved.result.copy(
+                                callId = "$callId:engine:$index",
+                                dispatched = false,
+                                sharedResult = true,
+                                executionReceipt = buildJsonObject {
+                                    put("schema", "gptmobile.retained-search.v1")
+                                    put("call_id", "$callId:engine:$index")
+                                    put("dispatched", false)
+                                    put("retained_call_id", saved.result.callId)
+                                    saved.result.executionReceipt?.let { put("retained_execution_receipt", it) }
+                                }
+                            )
+                        )
+                    } else {
+                        prepared[index]?.let { ready -> queuedAttempt(index, ready, false) } ?: skipped(index)
+                    }
+                }
+            }.awaitAll()
+        }
         onInitial(initial)
-        val allAttempts = initial.toMutableList()
+        val allAttempts = initial.filterNot { it.outcome == "policy_skipped" }.toMutableList()
         fun candidates(index: Int, response: Response): List<SearchCandidate> {
             if (response.result.isError) return emptyList()
             return resultSources(response.result).asSequence().filter { source ->
@@ -366,7 +480,7 @@ class MultiEngineSearchTool(
         }
         var merged = merge()
         val refillResponses = mutableMapOf<Int, Response>()
-        if (merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024) {
+        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024) {
             val eligible = selected.indices.filter { index ->
                 val response = initial[index]
                 !response.result.isError &&
@@ -377,8 +491,9 @@ class MultiEngineSearchTool(
                     resultSources(response.result).size >= response.effectiveCount &&
                     WebSearchEngineAdapter.forTool(selected[index].realToolName, selected[index].tool.definition)?.nextPage(fetchRequest, clock) != null
             }
-            val next = eligible.map { index -> index to prepare(index, fetchRequest, true) }
-            next.map { (index, ready) -> async { enginePermits.withPermit { index to attempt(index, ready, true) } } }.awaitAll().forEach { (index, response) ->
+            val refillLimit = effort?.let { (it.dispatches - allAttempts.count { response -> response.result.dispatched }).coerceAtLeast(0) } ?: Int.MAX_VALUE
+            val next = eligible.take(refillLimit).map { index -> index to prepare(index, fetchRequest, true) }
+            next.map { (index, ready) -> async { index to queuedAttempt(index, ready, true) } }.awaitAll().forEach { (index, response) ->
                 refillResponses[index] = response
                 allAttempts += response
                 buckets[index] = buckets[index] + withContext(Dispatchers.Default) { candidates(index, response) }
@@ -386,7 +501,8 @@ class MultiEngineSearchTool(
             if (next.isNotEmpty()) merged = merge()
         }
         val searchDuration = ((nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
-        val statuses = initial.mapIndexed { index, response ->
+        val statuses = initial.mapIndexedNotNull { index, response ->
+            if (response.outcome == "policy_skipped") return@mapIndexedNotNull null
             buildJsonObject {
                 put("engine", selected[index].connectionName ?: "Built-in search")
                 providerPayload(response.result)?.get("engines")?.let { put("engines", it) }
@@ -412,7 +528,9 @@ class MultiEngineSearchTool(
                 if (normalized == SearchEvidenceOutcome.AUTH_REQUIRED) put("remedy", "Open Manage connection and reconnect or update the credential.")
                 if (normalized == SearchEvidenceOutcome.PARSE_FAILED) put("remedy", "The provider response could not be decoded or normalized into sources.")
                 put("results", buckets[index].size)
-                put("requestedCount", policy.fetchLimitPerEngine)
+                put("requestedCount", fetchCount)
+                engineDurations[response.result.callId]?.let { put("durationMs", it) }
+                engineQueueWaits[response.result.callId]?.let { put("queueWaitMs", it) }
                 put("effectiveCount", response.effectiveCount)
                 put("uniqueResults", merged.uniqueGroups[index] ?: 0)
                 put("contributedResults", merged.contributions[index] ?: 0)
@@ -439,7 +557,8 @@ class MultiEngineSearchTool(
             }
         }
         val crawlStarted = nanoTime()
-        val crawl = if (afterSearch != null && merged.sources.isNotEmpty()) {
+        val allowCrawl = effort == null || (!focused && currentCoroutineContext()[AppOwnsPageEnrichment] == null && effort.usedPages < effort.pages)
+        val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
             try {
                 withTimeoutOrNull(30_000L) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
             } catch (_: TimeoutCancellationException) {
@@ -483,19 +602,21 @@ class MultiEngineSearchTool(
             )
             crawl?.let { put("pages", it) }
         }
-        val content = ToolResultContent.Json(envelope(merged.sources))
+        val sources = if (focused) AuthoritativeSearchEvidence.prioritize(query, merged.retainedSources).take(target) else merged.sources
+        val content = ToolResultContent.Json(envelope(sources))
         val retained = ToolResultContent.Json(envelope(merged.retainedSources))
-        val failed = initial.all { it.result.isError }
-        val failureCodes = initial.mapNotNull { it.result.errorCode }.distinct()
+        val observed = initial.filterNot { it.outcome == "policy_skipped" }
+        val failed = observed.all { it.result.isError }
+        val failureCodes = observed.mapNotNull { it.result.errorCode }.distinct()
         val dispatchedAttempts = allAttempts.count { it.result.dispatched }
         val errorCode = when {
             !failed -> null
-            initial.isEmpty() -> "NO_SEARCH_ENGINES"
-            failureCodes.size == 1 && initial.all { it.result.errorCode != null } -> failureCodes.single()
+            observed.isEmpty() -> "NO_SEARCH_ENGINES"
+            failureCodes.size == 1 && observed.all { it.result.errorCode != null } -> failureCodes.single()
             // A local budget stopped these attempts before any source was contacted.
             // Preserve each sibling refusal in the engine list and receipt counts.
-            dispatchedAttempts == 0 && initial.any { it.result.errorCode == "COMBINED_BUDGET_EXHAUSTED" && it.result.combinedWorkBudgetExhausted } -> "COMBINED_BUDGET_EXHAUSTED"
-            dispatchedAttempts == 0 && initial.any { it.result.errorCode == "BUDGET_EXHAUSTED" && (it.result.outputBudgetExhausted || it.result.toolCallBudgetExhausted) } -> "BUDGET_EXHAUSTED"
+            dispatchedAttempts == 0 && observed.any { it.result.errorCode == "COMBINED_BUDGET_EXHAUSTED" && it.result.combinedWorkBudgetExhausted } -> "COMBINED_BUDGET_EXHAUSTED"
+            dispatchedAttempts == 0 && observed.any { it.result.errorCode == "BUDGET_EXHAUSTED" && (it.result.outputBudgetExhausted || it.result.toolCallBudgetExhausted) } -> "BUDGET_EXHAUSTED"
             else -> "SEARCH_PROVIDERS_UNAVAILABLE"
         }
         val bytesAvailable = if (errorCode == "BUDGET_EXHAUSTED" && dispatchedAttempts == 0) {
@@ -531,10 +652,10 @@ class MultiEngineSearchTool(
                 )
                 put("providerCount", selected.size)
                 put("completedProviders", initial.count { !it.result.isError })
+                put("attemptCount", allAttempts.size)
+                put("dispatchedAttemptCount", dispatchedAttempts)
                 if (failed && errorCode != null) {
                     put("errorCode", errorCode)
-                    put("attemptCount", allAttempts.size)
-                    put("dispatchedAttemptCount", dispatchedAttempts)
                     put(
                         "budgetRejectedAttemptCount",
                         allAttempts.count {

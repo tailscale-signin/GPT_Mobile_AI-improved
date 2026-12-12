@@ -5,7 +5,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 /** Preflight checks the modes the accepted fixture plan will actually request. */
 internal object BenchmarkLlamaReasoning {
     fun forRequest(policy: BenchmarkExecutionPolicy, saved: ReasoningMode, category: String?): ReasoningMode =
-        if (policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 || category?.startsWith(IntelligenceBenchmark.CATEGORY) == true) {
+        if (benchmarkReasoningRequested(policy, category)) {
             saved
         } else {
             ReasoningMode.OFF

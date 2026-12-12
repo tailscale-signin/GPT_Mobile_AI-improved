@@ -22,10 +22,12 @@ internal object GatewayOwnedTurnPolicy {
             GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) &&
             features.githubProfileOverrides[profile.uid]?.let { it.githubTools && !it.engineeringGatewayProfileUid.isNullOrBlank() } == true
 
-    /** Ordinary chat, reads and planning use the selected client profile. Jobs can be started explicitly in the Jobs UI. */
-    fun startsNewJob(request: String): Boolean {
+    /** The default preserves client reads/plans; explicit Gateway policies retain their read-only task scope. */
+    fun startsNewJob(request: String, policy: GatewayExecutionPolicy = GatewayExecutionPolicy.SELECTED_PROFILE): Boolean {
         val instruction = currentInstruction(request)
-        return repositoryWork.containsMatchIn(instruction) && intent(request) == Intent.IMPLEMENT
+        val scope = intent(request)
+        return repositoryWork.containsMatchIn(instruction) &&
+            (scope == Intent.IMPLEMENT || policy != GatewayExecutionPolicy.SELECTED_PROFILE && scope in setOf(Intent.READ, Intent.PLAN))
     }
 
     /** Only the new instruction can authorize implementation; quoted history is data. */

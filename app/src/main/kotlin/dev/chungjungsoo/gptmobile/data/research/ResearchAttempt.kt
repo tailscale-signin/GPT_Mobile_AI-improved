@@ -76,7 +76,9 @@ data class ResearchExecutionRecord(
     val receipts: List<ResearchOperationalReceipt> = emptyList()
 ) {
     fun validated(): ResearchExecutionRecord = apply {
-        require(schemaVersion == 1 && accepted.taskId == researchHash("task:${accepted.rootWorkId}"))
+        ResearchSchemaCompatibility.requireSupported("execution", schemaVersion)
+        ResearchSchemaCompatibility.requireSupported("accepted-task", accepted.schemaVersion)
+        require(accepted.taskId == researchHash("task:${accepted.rootWorkId}"))
         require(accepted.taskText.isNotBlank() && accepted.participantUids.isNotEmpty())
         require(attempt.taskId == accepted.taskId && attempt.generation >= 0)
         require(scheduling.attemptId == attempt.attemptId && scheduling.generation == attempt.generation)

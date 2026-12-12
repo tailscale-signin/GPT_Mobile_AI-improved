@@ -202,13 +202,26 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                                 Text("$path · $status", style = MaterialTheme.typography.bodySmall)
                                 output["sha256"]?.jsonPrimitive?.content?.let { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
                                 if (status == "RETAINED") {
-                                    TextButton(enabled = !state.busy, onClick = {
+                                    val download = model.outputDownloadKey(current, output)?.let { state.outputDownloads[it] }
+                                    download?.let {
+                                        Text(
+                                            when {
+                                                it.damaged -> "The saved download is damaged. Discard it before retrying."
+                                                it.verified -> "Verified download ready to save."
+                                                else -> "Retained ${it.bytes / 1024} of ${(it.total + 1023) / 1024} KiB. Retry continues this download."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    TextButton(enabled = !state.busy && download?.damaged != true, onClick = {
                                         wantedRequest = current.request.requestId
                                         wantedOutput = output.toString()
                                         saveOutput.launch(path.substringAfterLast('/'))
-                                    }) { Text("Save ${path.substringAfterLast('/')}") }
+                                    }) { Text(if (download == null) "Save ${path.substringAfterLast('/')}" else "Retry save ${path.substringAfterLast('/')}") }
+                                    if (download != null) TextButton(enabled = !state.busy, onClick = { model.discardOutputDownload(current, output) }) { Text("Discard downloaded data") }
                                 }
                             }
+                            TextButton(enabled = !state.busy, onClick = { model.discardOutputDownloads(current) }) { Text("Discard this chat's retained downloads") }
                             current.job?.completionVerification?.let { Text(it.toString()) }
                         }
                         else -> {

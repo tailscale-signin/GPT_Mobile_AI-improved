@@ -1,0 +1,3 @@
+/workspace/scratch/5372616b90f6/transport-validation/integrated-final/sources/GitHubGraphReadProgressTest.kt:57:36: warning: cast is redundant.
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^

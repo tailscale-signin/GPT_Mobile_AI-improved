@@ -20,7 +20,7 @@ private val quotedSecret = Regex("""(?i)("(?:authorization|proxy-authorization|c
 private val privateHeader = Regex("(?i)(?<![A-Za-z0-9_-])(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-goog-api-key|x-subscription-token|mcp-session-id|anthropic-organization-id|anthropic-workspace-id|openai-organization|openai-project|x-organization-id|x-workspace-id)\\s*[:=]\\s*[^\\r\\n]+")
 private val authorizationValue = Regex("(?i)(bearer|basic)\\s+[a-z0-9._~+/=-]+")
 private val secretValue = Regex("(?i)([\\\"]?(?:api_?key|access_?token|refresh_?token|password|client_?secret)[\\\"]?\\s*[:=]\\s*[\\\"]?)[^\\\"\\s,}]+")
-private val tokenValue = Regex("\\b(?:sk-|hf_|ghp_|github_pat_)[A-Za-z0-9_-]{8,}")
+private val tokenValue = Regex("\\b(?:ghs_[A-Za-z0-9._-]{36,}|(?:sk-|hf_|ghp_|github_pat_)[A-Za-z0-9_-]{8,})")
 private val chatCollection = Regex("""(?i)(?<!\S)[VDIWEF]/chats\b|\bchats\s*[:=]""")
 private val privateDataClass = Regex("""\b(ChatRoomV2|MessageV2|PlatformV2)\(""")
 

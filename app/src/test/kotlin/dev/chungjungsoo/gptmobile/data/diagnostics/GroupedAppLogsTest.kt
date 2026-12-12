@@ -5,6 +5,35 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class GroupedAppLogsTest {
+    @Test fun repeatedNativeWarningsAcrossProducersCompressDisplayWithoutMergingIndependentIssues() {
+        val warning = "NATIVE_WARNING · stage=preparation · code=DRIVER_REPORTED_WARNING"
+        val first = AppLogEntry(1000, "W", "NativeDriver", warning, processId = 42, processSessionId = "session")
+        val progress = AppLogEntry(1100, "I", "Model", "Preparing")
+        val second = AppLogEntry(2000, "W", "VoiceEngine", warning, processId = 42, processSessionId = "session")
+        val groups = groupAppLogs(listOf(first, progress, second))
+        assertEquals(2, groups.size)
+        val repeated = groups.single { it.repetitions == 2 }
+        assertEquals(listOf(first, second), repeated.rawDetails)
+        assertEquals(2, repeated.incidentIds.size)
+        assertEquals(2, repeated.unresolvedIncidentIds.size)
+        assertEquals(2000L, repeated.lastTime)
+    }
+
+    @Test fun nativeDisplayGroupingRetainsChangedPayloadSessionSeverityAndDistantWarnings() {
+        val warning = "NATIVE_WARNING · stage=preparation · code=DRIVER_REPORTED_WARNING"
+        val first = AppLogEntry(1000, "W", "NativeDriver", warning, processId = 42, processSessionId = "session")
+        val entries = listOf(
+            first,
+            first.copy(time = 1100, eventId = "different-detail", message = warning + " · domain=3"),
+            first.copy(time = 1200, eventId = "different-session", processSessionId = "next-session"),
+            first.copy(time = 1300, eventId = "different-process", processId = 43),
+            first.copy(time = 1400, eventId = "different-severity", level = "E"),
+            first.copy(time = 62_000, eventId = "later")
+        )
+        assertEquals(entries.size, groupAppLogs(entries).size)
+        assertEquals(entries, groupAppLogs(entries).flatMap { it.rawDetails })
+    }
+
     @Test fun liveAppendReusesUnchangedRowsAndRetainsEveryNewRecord() {
         val grouping = IncrementalAppLogGroups()
         val first = AppLogEntry(1000, "I", "Model", "Started")

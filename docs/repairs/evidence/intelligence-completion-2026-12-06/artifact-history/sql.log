@@ -1,0 +1,14 @@
+test_attachment_projection_has_a_hard_metadata_window (test_task_artifact_queries.TaskArtifactQueryTests.test_attachment_projection_has_a_hard_metadata_window) ... ok
+test_cross_chat_link_is_not_fabricated_into_a_task (test_task_artifact_queries.TaskArtifactQueryTests.test_cross_chat_link_is_not_fabricated_into_a_task) ... ok
+test_direct_lookup_observes_current_revision_without_returning_another_record (test_task_artifact_queries.TaskArtifactQueryTests.test_direct_lookup_observes_current_revision_without_returning_another_record) ... ok
+test_historical_research_tasks_are_verified_outside_current_page (test_task_artifact_queries.TaskArtifactQueryTests.test_historical_research_tasks_are_verified_outside_current_page) ... ok
+test_message_seek_pages_preserve_descending_ties_and_independent_chat_scope (test_task_artifact_queries.TaskArtifactQueryTests.test_message_seek_pages_preserve_descending_ties_and_independent_chat_scope) ... ok
+test_privacy_lock_temporary_state_and_deletion_remove_all_metadata (test_task_artifact_queries.TaskArtifactQueryTests.test_privacy_lock_temporary_state_and_deletion_remove_all_metadata) ... ok
+test_record_projection_requires_original_chat_task_and_run (test_task_artifact_queries.TaskArtifactQueryTests.test_record_projection_requires_original_chat_task_and_run) ... ok
+test_record_seek_pages_preserve_tied_order_and_do_not_shift_for_newer_inserts (test_task_artifact_queries.TaskArtifactQueryTests.test_record_seek_pages_preserve_tied_order_and_do_not_shift_for_newer_inserts) ... ok
+test_replaced_message_owner_is_rejected_until_exact_fences_match (test_task_artifact_queries.TaskArtifactQueryTests.test_replaced_message_owner_is_rejected_until_exact_fences_match) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.005s
+
+OK

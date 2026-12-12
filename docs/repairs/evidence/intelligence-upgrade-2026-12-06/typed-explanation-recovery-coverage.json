@@ -1,0 +1,21 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Real Kotlin explanation/recovery/invocation coverage sources and tests; existing SHA-256 digest stub. Android/Room/device/full-session integration not claimed.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Real Kotlin explanation/recovery/invocation coverage sources and tests; existing SHA-256 digest stub. Android/Room/device/full-session integration not claimed.",
+  "tests_passed": 32,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt": "bd0fcba28b6ca7c26473b1423977edb622b5a9ecac81e8d1e459342b6f7c661f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt": "782c139e009e1f22b298493f2887ca0e7645396722930064abf8cf703d13e9ca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSources.kt": "8cf765a7bcd73ec3bb68b1cb9bd815082416f6c29fbb27e4a0cf039577b8679f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "dd649fb4d7d474d1ddfda14a2f80b60445d165c967ac65ac91fe07d779d66af1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSourcesTest.kt": "4ecb113a4774512bec240fd93f13aa9a68448d76c682184a156a8e3d8f88a82f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt": "86920312601053c1428967fe4d62c12b21d8838b2f3810af45f2e885f76e5faa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverage.kt": "4171c0df70ad2079dbe419f0e6d32b19a283273fe16bf04b130a8fdf4f3e2c17",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverageTest.kt": "446effc102c6248c15389487eaaa3749374a42d673ae87fe65ada6eb709e7047"
+  },
+  "producer_receipt_sha256": "37f5b4a417fc271ee1f178aa594d1aa9c614d3b5a9daeb52e60a87951fe314c9",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

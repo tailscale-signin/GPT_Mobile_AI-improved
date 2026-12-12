@@ -1,0 +1,2299 @@
+{
+  "result": "PASS",
+  "exit_code": 0,
+  "changed_files_scanned": 570,
+  "findings": 0,
+  "scanner_version": "8.30.1",
+  "config_sha256": "4c945eda7a069324def5d66c170c7f1af2587eb9103b11c30e9ad8086a768692",
+  "scope": "Current changed source/evidence tree since intake, including concurrent6d, at exact repository-relative paths. The output receipt is excluded from its own input bindings and checked separately. Full reachable-history scanning remains a hosted gate.",
+  "files": [
+    {
+      "path": ".github/workflows/pr-validation.yml",
+      "sha256": "c8a2fc57f2c43473cecb347811e116536e20ce5c8107ca5baed3f9fb797d263e"
+    },
+    {
+      "path": ".gitleaks.toml",
+      "sha256": "4c945eda7a069324def5d66c170c7f1af2587eb9103b11c30e9ad8086a768692"
+    },
+    {
+      "path": "RELEASE_NOTES.md",
+      "sha256": "d2f8aacfa9ba5325b39e99ac089692386b59baf296c2d8bd4e509864dd838db6"
+    },
+    {
+      "path": "app/src/main/assets/diagnostics/app-code-inventory.json",
+      "sha256": "0e4e20cd356fcab32bc11c88a6be435b0172214d8b4c3124f9065953f81892ae"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+      "sha256": "ef1d544173587205a537f18725aa716b1ece6ceb6359b0226bc2b47dba90dc94"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
+      "sha256": "b18ed25600456d4cb6878376ec6f5ef01a6f0a68e73e057c17a06b45f3eb4d0e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting.kt",
+      "sha256": "1e18c774205a48d8461140fda257d88cb217b58d22251e335704e54d739bcf61"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+      "sha256": "aae512af42c4933dfda9d8efd010ff1e76e23bfa024379d0cb0143f1d564ceb4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
+      "sha256": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
+      "sha256": "a2d76c7516af8b9fa1e24ba344f7d9a3a6c20ad843749392e038bbb74ef79de2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentIndex.kt",
+      "sha256": "4331544f58b67e9b74135edb55dec2d826618862118e6dcc843282f6a7df63c9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContributorInstruction.kt",
+      "sha256": "1409262be77fd4da493bedccd383325385c10690fbacb1322ce8c0cc971c2d72"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt",
+      "sha256": "46ff805f930fb82c0b8b02c3bbaee140b15ff5756bd6fd8a74bccfc3cee0db38"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt",
+      "sha256": "20d1b67f3b8ea629d74b8e2c31aa20881122b1f4f75cec248e63822e26645234"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibility.kt",
+      "sha256": "8b777efd8dadac8fde089c555be68fb99ed8e1805b4211d6693e93d895c14daa"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedInputSnapshot.kt",
+      "sha256": "e91285ac85c7574b939bb1d1712996fcf797cac5c7be7bc7c83cf8b5d3ee0fa9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoveryFailure.kt",
+      "sha256": "762f855bf84c5b68cfb86fdefd470b2e5535054e8aea99b4aa56faafdcef9465"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt",
+      "sha256": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSuccessorSnapshot.kt",
+      "sha256": "8842026eac47a884b80b0c91bd233744cddabac32b7f6064e3ac2b1d0fb305c0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "sha256": "46608bd9117c4365208a9795fb35565292e0f9e610497aef01c51f269b973689"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
+      "sha256": "162ae3c20432efce061594c6d0ef406debfbb730df796998bba3eee6ff3c5a22"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
+      "sha256": "a989960a3e6ee64832155b1d92019c653e2704b5897dc180035048eae1374a6a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
+      "sha256": "cccadab0a3669e0a13db3f03e1090f709d7ffbcb2ac78849be5f23e5d891ea95"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterObservations.kt",
+      "sha256": "f54abf5337bc2ca0d19bed5a84ea19d19a5057fe1519818aef1595d05f4dd734"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
+      "sha256": "581fd97c7b6f17ecc8d4cb697552a6020c19494e9614b9c531b1f1620326dd9a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+      "sha256": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+      "sha256": "6cecfe2b140624db240acf02cec474fa8eeeb50a4ed168665e7e35586b150c84"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt",
+      "sha256": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "sha256": "805945802f253b249d081279b141f24497dd27673c44b08d89661b5d5bb9d7d6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRecoveryLoader.kt",
+      "sha256": "76c959bee7583d85f89fc36366199bcb4e6f38406b26512ec6a56a4dc56bd526"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
+      "sha256": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAppFeatures.kt",
+      "sha256": "6f93b4f97c699ad1bac2b2f845344030c9025cb68f4f0f0acf29eb1ebd62a72f"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt",
+      "sha256": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+      "sha256": "587205f7aa7298f1803de5cb5e26aeae91962f9b91dadf404e2c5153fa2175ab"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+      "sha256": "eaac452f8f10676e787d329ac80864d7fbfa856baf33a3e53243bb30b33a4f28"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
+      "sha256": "1d7144a7f20c93ecaef1797f81256b1a841ce191033fc76c37440cbc1c7bdb3b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
+      "sha256": "e25694a5431a02b08a7670022dc3776a85fe1e89380b16248f97783c54bef285"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+      "sha256": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+      "sha256": "e41b432bdc464f1d55df8f81b4a3d79f89b33885e14151421996a9e9bc3ff177"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+      "sha256": "d0d690aebdce057ecdabefffeb7b521d7357f9d4655fd55721ea39a1b7e92180"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt",
+      "sha256": "1117755a26c584aa42a8fe5e97409b0f496952f163a7fcbbfacbac1b90e33481"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt",
+      "sha256": "1d2ccbf2826b7f11cdbf0a9f80c980fec2a4c129fa4ad87afd3cdd3bf53bbc60"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationTool.kt",
+      "sha256": "61ca6e0afa785734571172f97e23af2d7b5d6bec684cc27b6ffaa518f8490422"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+      "sha256": "bd1c245320cdb69bd284b2b847c6ce533398fcda5d9fefb2a923be25137dede2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
+      "sha256": "9f3d63b7c094a334b460b7d43b65c28bf65c48f90f0867866b937fc2dee2a861"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
+      "sha256": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt",
+      "sha256": "14b8a1a0c807f55289922121f20875d9a5722330f1a5053eb75492e9e8abf64e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
+      "sha256": "3e591f059e1363fb7a1bd147e19793d815d72b69c4340d105f644ab5ec0e83a3"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
+      "sha256": "7649505e78c3de4086100f67bd3b3df9a7fdf385859c36e6a919b7e20327e0aa"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AssistantTimelineItem.kt",
+      "sha256": "b27b8d4149a8551c6cf422ce460350e6580d2022b0abecf088b22ce224e41c5b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+      "sha256": "01baffa681dd61369c8b12a390c8220222994cfdd65cbd37afc993cbc43c5a9d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+      "sha256": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
+      "sha256": "6be8096caa6a4fbee6af0399723413daac0fc30a40631bf34be4e10c9bcb8f1a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt",
+      "sha256": "c0e52eb57da15a5af296310e9195631cca5287c81d9952a752da77de28277b73"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseFields.kt",
+      "sha256": "eb7fd892241010675a29fd8534d94e408db3f9c0a2701de1385a0c0b3f5cc600"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+      "sha256": "b4c60de94e22e4f9e95bd6ff2023a03a6142f518a76e2fac169a3db05a661c14"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverage.kt",
+      "sha256": "2990c40d7fe617287af2dc7e9410e29c5add70df71a50c2ab5f6e96dc27e52ce"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt",
+      "sha256": "47785e2fbed1d78b4544d99f605a7d505d017c8301e59e98e5f7ac9179477c61"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt",
+      "sha256": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLog.kt",
+      "sha256": "223f77af93933b5dfb2dfa34b05ae5cc2b3fd347ac5a20d136a635baa861a2a4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt",
+      "sha256": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt",
+      "sha256": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt",
+      "sha256": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+      "sha256": "53c0e2620b8ea367eded58b445f4b034f057017187417a116c0839fa8972270d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+      "sha256": "74620656d2a10142e594b580974f328a5106e7f5a662a2b78adc062b1a007299"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+      "sha256": "87dbfea95b24e09cd6b8a92c42f28c671bcf1ddaae0fe0436ecdbacd8f9cc0ce"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt",
+      "sha256": "81c333eb22fa6a899e99e4425bf4fb6f550c78ed81a8dce00c520414adc2fff8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+      "sha256": "74fdda532c7199d5ca07ba00de715014d59f8f78d4f6e66fde080e280c6770d9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
+      "sha256": "b35ebb65b85afac62ad5e6fb4509f768362d8933e2fc09f170cf6dc21aa4ce69"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+      "sha256": "25118782b757a9cdc23f39837a3181235714f956996c05a9547ade5ac67b3ee6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+      "sha256": "e3fc79abb93e04c4c6c7a621f28a7f6f4756f71b1fbea066f627d67fe1c0e25e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt",
+      "sha256": "0efb37268fd7fe41507dcb456685eed2da79b176758ef4d47549f999cc9ca20d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt",
+      "sha256": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt",
+      "sha256": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "sha256": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+      "sha256": "212994de7331534e3cec41d1a0cc722fde83621ca1242022e2bbffc761fb036d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt",
+      "sha256": "4fca6f7e8dcd146f3a9e2daa738bb97dad4b16d890d353524610ba78a96bc5fb"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
+      "sha256": "7e44b08f920873f0728a333853095312f3ba0ed6fbc87d799271d8aa0264d2c6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
+      "sha256": "d9fedebf17ca27e0c86bbf0f6ca43386446e9ba3f49cb5817462b3e45ddb3bfd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+      "sha256": "2103fe5d52a0588f9759e745f6d626800a9cf55257d7d2940a15eb45092bdfba"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceipt.kt",
+      "sha256": "5e6e56d03e554212b832c6e576d86ee20546561f06ea8ab61104317b56990aac"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSql.kt",
+      "sha256": "18d9e8e8b54a96f664b3a7e18bd00cc9c981de7ec87fb79f5ed00c0a97721bab"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
+      "sha256": "a4482386d454b55e43b80beef39fe5e890a0067d0516fa6d2be78e48706aa329"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt",
+      "sha256": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt",
+      "sha256": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
+      "sha256": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt",
+      "sha256": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserver.kt",
+      "sha256": "a5be41a7eb770c925a6e097f500bb2d44522c232e716b829b6c5e4e44723b510"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
+      "sha256": "0c8488b226bfa12acea42505797c3a0853395937dafe1cd5c353e1de4e5149a6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "sha256": "950506ebfe2ecb943987af422f08f7e6521ddd06b2a526e7daa4eb79779e6af6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt",
+      "sha256": "58643c87df0c3479ec69096b6b84f73ac4ffed4388017bb771fd883f7090e7cd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt",
+      "sha256": "12e6ec0274339519a090baaded809ad8ba4dc63cb39ddd72970c2505e7f168b6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt",
+      "sha256": "077008c0f02614c44152200eddeb374713a07483bcc8ea6b73a3563c5d5a656e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "sha256": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt",
+      "sha256": "52a74549e64b7a01343fd4631dd3bd788138aae3ed20b1af0a56a6b0bedb240c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt",
+      "sha256": "4d78f8784248d3a089b470ae3c500286fdf993a218de2068bba18e59f01dfaa7"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt",
+      "sha256": "851e15aca4642edbf600dc968c618d1f76ac5018daeb29b98f677dd18fa9992e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt",
+      "sha256": "fae27f9fcc8812bf862b91a2894c5fb3bcc3ba39577cde981c0764f9bb117f5e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt",
+      "sha256": "b97774bf76dcc77543364e5a3448d8110c00c1faa4ccb3ab060eebefd23c6cc2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
+      "sha256": "b98b165b72e58e7ace1b7a58563997888ab74beefda67134e5a8657ef81939ba"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+      "sha256": "2a0c400f9d47cf001ff79289ab0568f91aa0dd6aaa03c81f2c78f98e6c987e86"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+      "sha256": "1adc7cda8a4304b5ea17ada954205c2b784b036ca69a2d9b697b63a929b91ab2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
+      "sha256": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt",
+      "sha256": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt",
+      "sha256": "33b73df956cb480987f7c72db06435ebcabc182aba3f0b0f2352359949063626"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
+      "sha256": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
+      "sha256": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
+      "sha256": "bc73ad8f0904a19371cb6484449b7f6ffdf6df51b842edc3b7144f9759e71eca"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt",
+      "sha256": "c95c80ebb97824b073a44e5ba4789dd0092799f8c278c0cfc1d11b5222059369"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt",
+      "sha256": "2769aa13c381f7dd00e3d141820cddae5c5db919e9e6b46fe54b25d7be212c75"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt",
+      "sha256": "ca7a19e76766337a6425d588b303eab849de88b22f9fbe92432216d5e91adbee"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt",
+      "sha256": "37c6d0056ec514030015bd8f7e1d2cf5cde7e3fa7337f1b976217187a1fc5ba9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "sha256": "befe137247a710165a49a4c686f38994d76afb5d37aacd2de7acb68b011ebc3b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt",
+      "sha256": "271b631d251032b77a67614c2d34d67db33214cb6be04e0fcb9a53c897b04727"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPaging.kt",
+      "sha256": "905a1a437a8d4d5071d30df930c6b96cb26718b702016f4be87d80d9839a1117"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
+      "sha256": "f4f0e7b288be791a0e1f6298cb9f2408c21eb050c88054a190cec34cd2f2033b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
+      "sha256": "88561d2281e0cb02af8fc1eb375b5f92f2ef5ccfe83b292ac7d60eb05b179c6a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+      "sha256": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
+      "sha256": "ba71a48eb86d372800850ba2f7bdc9844314db03998a04f3eec5b2b1dc1264c9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt",
+      "sha256": "9b6943c6ab5af60168fd420b801e33c23fb145d3dc1ddb0fccee644d13fbae42"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt",
+      "sha256": "2cfd78ad790a6873b12aca8af3c568e796ac6bd1a59e41cf1c0f1617cf39ca2b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt",
+      "sha256": "ac6e324a2c4ff2c2d43f472ea620d35529537cc02725533285209ced790f29dd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
+      "sha256": "2b0fad2c5cdbe329f68e419dbf2e5dafc5acb6050ebc85c12a8a721d8b77df6b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+      "sha256": "bcf4f6e26b690a8976351f97bdd4585bb702a141ab594795e635a89f0b9dcf8f"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+      "sha256": "98058f4309e40bbc6230607545b12b131cc7692cc8bd40dbd1a0d0970c5b703a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSettingsControls.kt",
+      "sha256": "88fe319aabf5b7e75e5a268cb1a5bac8ddd6f12f485fa12f3aa2f60f1dd74780"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt",
+      "sha256": "beea5dd0b05568d048dd3bb5e5ce61cce813f4f60cfe62a894f447402c992276"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
+      "sha256": "84a24a261638e33e9bee471504aafa328de852e0d6317152a0317580812a9571"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+      "sha256": "06e181bb378a15c2d0a8b3e46880451cb29d6a2a2eec71c262314ebcfb70213f"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReadinessDiagnosticsCard.kt",
+      "sha256": "4f336da4f469b9d09d37bb99c787245dfc32428fca8ec27b5ba2f582f9dbe253"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt",
+      "sha256": "fcec9169973535615affb620138c03a1d875beb68c8cb8aacfdc2cc2c842ee5e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchPlanScopeDialog.kt",
+      "sha256": "ade08941aa22570a8ed8bf6f544d7767f8fe5a75629e8120d7f4e1faf1157ebd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt",
+      "sha256": "8d859dd4aff5851ddaae52f56127045b7832785e9e1c44fd4f1392aeb1f0182a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt",
+      "sha256": "4687f599f10ce9f189c89aa00f0c8114a3d16e821692bcd833e48e941710b945"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
+      "sha256": "51803f1cb0220f695baeded193f50352948657f1f86632167192cd1e3a2e38f8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
+      "sha256": "a91a751ef6d250d2e0bde8da35ae25c60ef99b94c3c8d1245615a6c4f17e91d9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackgroundPlayback.kt",
+      "sha256": "c9ce58e71f6fadedc7940828eb38252bcd6bb8a5b645a7e998d203bc787c20ea"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "sha256": "b9d93fb5d4b81355ab8639d73c38d8ae3f70059f0b9ee26d47aeee55581d0374"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel.kt",
+      "sha256": "e29ccb19c7dd2d1b7102888e77531cab2edbd5bb5b2c3180437f236e9d8e6ebd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt",
+      "sha256": "9220c9177728c8d7cbc808225692039b5d97fd2abcea56731fc40d3a112de318"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+      "sha256": "7b684a2be8f5d53b7166b93776628ce3dbdb169039c1a756fc20f22d841006f1"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
+      "sha256": "e29988387ba17d261509683e07bd9ccfb7217a22d86a178c7de0ca9822d3e925"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
+      "sha256": "6d8fd4de5c6b5c08cdd01456b1f064c2125d0ce5b8da19ebaecc3a62cadff94f"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
+      "sha256": "4b5a46150d228052d09f0ed2f40d23c0170493ee4a7810fafde915fbacd9eb45"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt",
+      "sha256": "cc09f89d58a6a1bddf350c5808d4bf6acb0495dd670227958c3d89d04f6d6053"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentIndexTest.kt",
+      "sha256": "18ecce84d4b16f0bd9f316c062cb07076d344f60f5f043925264e84e6e57633a"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySessionTest.kt",
+      "sha256": "cc79528f1ac99526bab0e2ed9ded4db80a4764c1fa79b160388c0ca04e3b05ef"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackEligibilityTest.kt",
+      "sha256": "c093e2fbd0859e5564e2aba3665bd1791fe71706b5856e2cf443b193e7eca30d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedLifecycleIntegrationTest.kt",
+      "sha256": "36f3eaa2b87747ecd50274b7e1774fc57f27806cde8f0a60e691360fba66fa0d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderOutageRecoveryTest.kt",
+      "sha256": "83e3fe3e40ceb3e3680cca383a8924c51405c97c459c7c953e8d15d372e70399"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt",
+      "sha256": "486e636284ef7fe63e81b087a3abb58cbfccaa7cb4ebd3cdef091742ab0e27bb"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlannerTest.kt",
+      "sha256": "fbd69da0f9aa3e55cae83111eada6d0c685d46aff99c3103b4383a95b47a2bd7"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
+      "sha256": "7b532c3e692abea9288508082262587ecccd0bab255f057076ba5211798f027a"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
+      "sha256": "aed84d09bbd635ed15dd21e4a8a4227c160db0d96e3dfd20636a2805550ffe47"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentationTest.kt",
+      "sha256": "f0e2ded329685c13e5d5b3aa4ec828b6b57d136242d4cb319b67358b96ff2e1c"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt",
+      "sha256": "81e91a375977f01117c2eb9d0ff9f066f40d721c96d081d3eb734e9c6612a765"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservationTest.kt",
+      "sha256": "5c41b9955e0255b195a13bebfcaab8c25692fff6c9555f11e69925d6545f4693"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+      "sha256": "0940059f0fead9360ed94868c18845f2915720cf8c64fae8f008030e44fec582"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",
+      "sha256": "bf6d42257c0e99c748686d4b305c57f067a2cc9a4ee85e3fff4ca6ea31915444"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt",
+      "sha256": "ea6d84cb5dfb9a95d9cc58c74c83ec266eb453184f5a697036330025f9600a20"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt",
+      "sha256": "a54b81e8a84d56f7ada527dcc236fef1ecfd3801fa29314b1c593ed8a0d5ae38"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt",
+      "sha256": "44a6be4a88a9f69a53bd8a180d4c4710175a9282fbc873b5970dbbccf5077e8b"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt",
+      "sha256": "61f08827632875836cb600b0b4a3d6772802e61d88c3cbfc3847dcc9151b8838"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt",
+      "sha256": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuerySchemaTest.kt",
+      "sha256": "4083a4175a65b4b91658051c6bab1e7d0d9341c010059db7a6a13917295ea3b8"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinatorTest.kt",
+      "sha256": "2eb9fd14e580dcd9926d6af85e45a2f5bbb848e527fe939f79c812857317e0f9"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt",
+      "sha256": "7d044f2b29742dfddba8c0fbe617bc1d92e670d060bb35262a6d8150a345a135"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt",
+      "sha256": "5b710c06ef4b23aaae1196437fa6b4ce00a9c82fa7288ddf9132078ea25ae7d4"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt",
+      "sha256": "fb7345416d5846550d0d5425a9a4d418638ac9e441280eaa403d33eff41218fd"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedQuorumPersistenceTest.kt",
+      "sha256": "82a93133130c5f433f736aa47a0883f45a725beb12adf53297302c6ae555708b"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt",
+      "sha256": "c0db6878e49c00f9021f36b52a26901971e8c611bc295441fc8b8dfeeb9e286c"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt",
+      "sha256": "2e1317035a887ed06079f01fde928f2379f29dc0c5f7dab87fc54bf6eb108312"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt",
+      "sha256": "e6f1af662294a4ab988fd0548efdd74c127f1e7ffc38d23e8576e876c965529f"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+      "sha256": "1b255bad399642106fbfc0bc4298597678041a5dfb4c7c7f9bcc2b26aecc8428"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt",
+      "sha256": "afbd0b1e5ec87d74643ccd866a6d687682e8de72f8666fdb41f200b228050724"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
+      "sha256": "538b6611c882e3c92cb46dd985e042107803e0faaa5067f63450a30598dd3a89"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt",
+      "sha256": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt",
+      "sha256": "f047082d11bf5feeee7d1afc6518f06f85c3b8d8cacb8ff61ad12a0505b22333"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt",
+      "sha256": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt",
+      "sha256": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+      "sha256": "9fad355562b9f36a5715928a611a0f111d7a220655bd2ff83cb1014eede822fe"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt",
+      "sha256": "e5b678548d71cbc383564b174c9d377c3a283a6750ebaa8994151c4778c92f2d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+      "sha256": "df9a4263c5ce44f2990b842e2c2fbf3bf99c39454b6611ec16e6a91fc96150f2"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+      "sha256": "eeeb97b56685be2f1da91f9a5e7251c7032dd7bc5774b0242541176d57faed70"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionProgressCheckpointTest.kt",
+      "sha256": "208db7853c20031dda3d09a1c4ab9c18bda73b8c0d4b4352fb543a58ba2c48db"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt",
+      "sha256": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceElaborationTest.kt",
+      "sha256": "f1c7db571ff9f93d6c43330c4fca5531a300e9e80390329144034e13e8cda765"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt",
+      "sha256": "418f32f4aa8d4bbdd29187c887f8287619d711de190af1ebdf68811a036b9019"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt",
+      "sha256": "4d37b4fb5bb2a798f9b37fce3f8524369567dd23b41e002fa3eeb90e18d35539"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt",
+      "sha256": "738ddb5248c9f0fa422924c684b986c8dfb8713d299572f39faad27937b5c922"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetTest.kt",
+      "sha256": "c234adae575adce0087a98c9bbcba7e9b9f6a68c38645ff6f9d7b5419edbc051"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt",
+      "sha256": "0c28a16290113b50eb7622b55eb19badcc0bfd2711c561ba8dc4806a0dfdbf0d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
+      "sha256": "54d361f926b5854318d3dca7328586efe587e03baa85cc8a0e6ce1889b999e4e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt",
+      "sha256": "0d5402f29d8d3a5687f03f1b93935bfd554f20c90bce7c020846a076de51eadc"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt",
+      "sha256": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserverTest.kt",
+      "sha256": "21273e3afedf309902aa3be4100ce8d6ef262e5aeadace8e9b24b5e881f5669f"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "sha256": "70588dae5119df9af1bf3f3a96b6d7d07f1ec6ea77d4ee70278840dfd0088449"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+      "sha256": "a91d85f716f64319b92fcd1b0567a51f9991ef1d52dfd9a277e3f6a10fb83af1"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
+      "sha256": "c3a3c9d57f1c504f7ff15c331e119c10f4ce6a56c4332378f9791e02a5e946d8"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt",
+      "sha256": "d2f5489cd1b700f3e20a1a4b81b7d4dbaa59902fb6c227e3a77e81548a3ee3f9"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt",
+      "sha256": "5641e266b079f44d9b2fcdfa38a8386b2b6388263aa764c5929bf4446d73e43d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt",
+      "sha256": "76ed0660b8f59b5af02127abad1f1b2d66842ba0f9fe33145b335838a1c11d86"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt",
+      "sha256": "600e5c166cf4c5a4a6499a55e379e4c7d4fb9beff004e4103f94977187c7e41e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt",
+      "sha256": "eb86725ab4e9a1ae22823b1d157762c3f5153b2182ebec641400244fb9897306"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
+      "sha256": "0d530da62426e7c81d48d266fcfb797b2b8b10d5ea74db1cd319d93a617dec6d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
+      "sha256": "09125fba93c1ed2484124026e9f6800d8177a713c4eeba0923fc4011b5f83275"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgressTest.kt",
+      "sha256": "cca252b13cfcbc15a718d16fd382b47027b3e1534edb447d49f3bc9f590116b7"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptTest.kt",
+      "sha256": "5e0f16aadeb7fdbb37d801699fd6acf71ebf894e7320463db5fb03175f967948"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt",
+      "sha256": "e54ac8b4fa86dd0a61362846f5ecfc336eda69a2b1bc828336c491f2e8d6b8f0"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt",
+      "sha256": "4593a68d2b6d32d2c297179e17f1a1cd7c12be6eddbf8c03ae4c9dcf51b83589"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechTextTest.kt",
+      "sha256": "74c7d9aba4b8f2a88b95448223f84541642ba3d77aa4f2ec21a78e7f5f78e6ad"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt",
+      "sha256": "1efeabbd57ad69b0e847e9fda696ff2a64f7aaaab12df71d25ff75fc8dee4802"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt",
+      "sha256": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt",
+      "sha256": "560eb7b5f03cc50db69095a1b23801cce4daa7f41fb73cedc73a089f74be1eb7"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt",
+      "sha256": "1e10d4dd67c576fb943af8564e985ce6926ad92cf76bc204e8d52f4d3f4a699c"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt",
+      "sha256": "a178fd3a03d84792bde7dd7d9f6f7c31282a99fa4e4ddc45887bd426a8302286"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+      "sha256": "d998d3a8c3ed1589d45ccaa4e6d960dae04a5221d97309504596be3a9b024899"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt",
+      "sha256": "6512587a7645900a77a346adfe0cf1e03a655116fb87899d1df8ca1218226335"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
+      "sha256": "030c82fbb4d6edb0c2437299a8ef1fadae7db4813e6e3dd978d838efcdf65ede"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactWorkspaceViewModelTest.kt",
+      "sha256": "45fefa1365a246e5f1034b02de48832e5febbca511df2ea0631ef8148e9c0857"
+    },
+    {
+      "path": "docs/architecture/authority-boundaries.json",
+      "sha256": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37"
+    },
+    {
+      "path": "docs/architecture/authority-boundaries.md",
+      "sha256": "ed38eb3550fe02c6bb5048e4252f83b5424c1314330aa8933a2e67a8df24254c"
+    },
+    {
+      "path": "docs/architecture/feature-map.json",
+      "sha256": "659b1e2f1165b3e5908153e62dc2d4071976ec27a403a61235b9d4564e19c437"
+    },
+    {
+      "path": "docs/architecture/feature-map.source.json",
+      "sha256": "653a660009b3597bb3409c6a626813037c0008346f8d9237b8595579a1e3118a"
+    },
+    {
+      "path": "docs/architecture/intelligence-engine-8.json",
+      "sha256": "63d713d7153eddac75ba8721c2d338eb90129d3a156c47b93d062f2f6d7d0c86"
+    },
+    {
+      "path": "docs/architecture/intelligence-engine-8.md",
+      "sha256": "e9704151c0d1c8e18acd8556bce892a6d52f4f4f768548c90edb67d8485fb4fc"
+    },
+    {
+      "path": "docs/architecture/intelligence-upgrade.csv",
+      "sha256": "5e7922aa5f71c02abfb0814b12452540d450cf1a6f6f299e4d10318691ee9817"
+    },
+    {
+      "path": "docs/architecture/intelligence-upgrade.json",
+      "sha256": "bb6fbd637ef1658e59c9f8954249f3f8f0fe821c4c4a1ad16489d817b29c6235"
+    },
+    {
+      "path": "docs/architecture/intelligence-upgrade.md",
+      "sha256": "5f8f16c9a0835c353e61a6760032d5eb77a7f9edefb61dc835db80e91596989b"
+    },
+    {
+      "path": "docs/architecture/repository-index.json",
+      "sha256": "dd365ac3ee090afbb88304fc1ca23d7d776203fbd7664627242794fc31cfef4e"
+    },
+    {
+      "path": "docs/architecture/visual-replies.md",
+      "sha256": "5cc6247b8c5f16a745d0d79e4cdfe60b81f6b13d1fb8b36b3cdadb1a9ecf6bda"
+    },
+    {
+      "path": "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json",
+      "sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/README.md",
+      "sha256": "ac2442480fcadc88644f795a17b2b8d47c81eeb02e4b5e1ab913651372770aca"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-memory-admission.json",
+      "sha256": "1aaea8593fc5c7916536fc8994040241bb9e7a76cd2b3bb2839b688bd1ff4a47"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-memory-admission.log",
+      "sha256": "302ba59e69aa71d737c2a69c52db8f755d3f45818bca8b583c6e7677528a655f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume-handoff.json",
+      "sha256": "b67fef67bdb551c7cf8d6eca58637f5dd763eed48b38c3647adec4f771cd2c77"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/before-late-revoke-fix-junit.log",
+      "sha256": "c3bccffc578168f0f40b2152cc1048b293d6160aa93311d80f115464d582753a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/before-late-revoke-fix-receipt.json",
+      "sha256": "b14a89504fde1ca6d96106aa2298f1ddf8639a8e751c1efdad4511718aab7082"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/build.py",
+      "sha256": "62db35145026f535061cb0c3a351fedbfd9d38daebb1f6bc62b40727003948a1"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/junit.log",
+      "sha256": "05faa6b48eae6d916fe798e19ccfba05483bc02cc7ad6176f04af7fd9dc83813"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/receipt.json",
+      "sha256": "141de2ec4fd26e185c587ca00353a948ae8d0a68af5c859e8187becb24dcd09b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
+      "sha256": "85c8622be65183a9357c1a9cd0f1070278e407f2692ca6a7f83acdfe0c8e56f4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-validation.log",
+      "sha256": "48fd685b78df4d13d80d10556f6b12a32a2e73def5327d959265de0e20a64fec"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/build.py",
+      "sha256": "488a7e36d74f0212d014d4999e9e71b13586c75ebbb548768fe4cce794fac8f5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/compile.log",
+      "sha256": "1b2da05f0130bc91a154047f8b3366c955461f258d14ef6199c87eebaa3cf998"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/junit.log",
+      "sha256": "79636291456bb4c7db986d7fae76550a6de1aa131954cdcb54fcb1b6843e0dc6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "sha256": "6529ea281bcc218c4de6245f8b3378fa6c2376e613cd046d77a152a24544c323"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/sql-receipt.json",
+      "sha256": "775ca6264b2f5a76bc2f2228f37621994fc02e439ba3dd6dfb62383bedd4e3d6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/sql.log",
+      "sha256": "df2f6503b4795a4fe79be298ad154a44fae3538a26b3970577b5d543ba6322f4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/changed-source-secret-scan.json",
+      "sha256": "7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/ci-followup.json",
+      "sha256": "5706c7c5b6807a3f27ca442dc220a27f3aa3e71eee03322e4f2edf0596540264"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/concurrent-integration-evidence-invalidations.json",
+      "sha256": "c5ba34198e5060972b4948c83205dbf0d655ffa80d1c1b0b011e6a13df9510d4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
+      "sha256": "f22058b4e4066b91ba37085d77929cfa1e215ff617685b47636943ca97b7253c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/test.log",
+      "sha256": "837a4c53a37ab6313d00ec49f09df3c24488ced87e9d7c81dc63d1bd269c337e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/compile.log",
+      "sha256": "94a54cc535151c36a092deed815f8e7674dbf70c0cdbdfbe09d9b0fae304fa37"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/receipt.json",
+      "sha256": "254348351479cd060035e94d34a9a219e6e986e229b456490235f92df0aa306c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/test.log",
+      "sha256": "44598c42fc11bd1199c98d0789a470347169273b0332d51d03d9b5d415d709bb"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/delegation-contract/receipt.json",
+      "sha256": "7a057c8e211f91269f7b182868ef77a71aeb999e223868542024c3912b682199"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/deletion-sql/check.py",
+      "sha256": "47d0fa237a0097385880fb010f3bfb9f1bf7242a0caca4f7c2ead25443d4bbbc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/deletion-sql/receipt.json",
+      "sha256": "d7d9a2d7de68ae96df11e01dc3f8a3dc10574e721905f93f75491742322db0bb"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/compile-command.json",
+      "sha256": "2d85b51ea4f8e37720f6827bfeacb583f984df6e57d1104fcacd48e1f162f72f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/receipt.json",
+      "sha256": "8e6c73eb0727c3077b5fd33bfc63a6097b4d5f708df596ac735e399f3b696f72"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/tests.log",
+      "sha256": "96ba4dde663cca304bfdaa1f41f9c5e3145b46e9d1f313a86208c41351752e39"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt-initial.json",
+      "sha256": "0c1583f30e21f20b4daa975daf134ffb99557f84bd48fdb223499b1d7733dcac"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+      "sha256": "95d93f31e7c959dbf63b0357117573e211b283c67a0f54ed5d61e695661e02d4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-validation-initial.log",
+      "sha256": "cf065ada7318993cb0f8562494b822da26e9eab667eef6040b635ef5e1cd324e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-validation.log",
+      "sha256": "2df90a64b4c823954e04b0fcda007792bd33962117a7e704e9885dc30134363c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-extension-evidence-invalidations.json",
+      "sha256": "90f8c016dfc23587906a5b7b3754d77499aa78cdb56fb8ef3b02370b6847407a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-extension-ktlint.json",
+      "sha256": "8130e174ce0517ebbb9d8e62584644c1df25f2e8660b1c5caa3237498fae09ca"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-extension-ktlint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/controls-run.json",
+      "sha256": "05ca83474fa6b86ef8576800bece5ff1f23aa84e5ff26c5c8c0345e90a0fb386"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/controls.json",
+      "sha256": "5c41f90af5d5b7124d9de8478316cd9980da5c578d1ceada098833189acff09d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/controls.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/controls.stdout.log",
+      "sha256": "8d520d5148dc6ed918e0b8663d052c45d65bb4841216ce6fcac3c1b65174aa02"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity-run.json",
+      "sha256": "672a22269497d7aed6e3a16cd61461527f4acc44c5b9a6e58dd084aabc8645d6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity.json",
+      "sha256": "559157bc54c8b99fe78cb04fadf37232530214dddc88536d248076780f1d4b3f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity.stdout.log",
+      "sha256": "559157bc54c8b99fe78cb04fadf37232530214dddc88536d248076780f1d4b3f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/pin-provenance.json",
+      "sha256": "bba64d623d8b6046f51df9399feafa3d3b362ae7541844bb5320c455541221bc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/receipt.json",
+      "sha256": "18933c2a231fe691bc84c37e89cc2232617a3c5288c77eb8a83eee7d696950d7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/run_check.py",
+      "sha256": "aebedd0fb398e02f76ce8eb8a7bed3f07c324d8b020909cfc2e04a6abaaf0d26"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/units-run.json",
+      "sha256": "970fa40c56b55466db4cb7243b34ec1e347f9778f4130873e872c83089f143dd"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/units.stderr.log",
+      "sha256": "a4fe373983e853b657e5bad2852a3bbfbca02ab470e06bfe45174aabdb9bb816"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/units.stdout.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/followup-evidence-invalidations.json",
+      "sha256": "e37134c74fa9cb0d6b0551a94c1dddb9ef2ed1b84c918d64bf473128d41d950c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/followup-secret-scan.json",
+      "sha256": "d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-collaboration-handoff.json",
+      "sha256": "07f8a165c5113af31203964198a669b023bb447d18fac5e21649079337f57ff0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-final-review.json",
+      "sha256": "60fdcfbf43ea3b22e8b44a182b7b122ad78c1c50dff0c114db696f337dc3b021"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+      "sha256": "d88a9fe981bef1d910e7765598f3a599eef7032c3ec57c476b6f2b9ddace466e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-validation.log",
+      "sha256": "af43b4aefca157b6d83391627d5295b3636d861cbed006a48e7478a718e6f99a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/artifact-compile-command.json",
+      "sha256": "c4ca657d54e49d63dfd6e75e3cc63e5464ca002fe1d8fc82613467109a50f9bf"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/artifact-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/artifact-junit.log",
+      "sha256": "0d081119c1f00a8d64af9b96499721ce5ae1285016e0842b0d68751a88fe2725"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/compile-command.json",
+      "sha256": "26aa4d18632afd6f14317652429dbb723f02fc620b1c3084927d352ca6ff93db"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/gateway-regressions.json",
+      "sha256": "9a11b89503f53b19a2916408424382ba92993098e09fd303412b4573a78ec0d0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/junit.log",
+      "sha256": "4d4fd858cb085d4363fb02e31a1e7859b4f04d32556e40700417cd08f9ae7da1"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/run_gateway_regressions.py",
+      "sha256": "42e29fb47268ec6e8657bde618902325d257f10779fb463a801035190830bda8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_admission_diagnostics.py.log",
+      "sha256": "28734b586347a20e8e3122871a4d7f2acaf0d84a8f034a5b75f96476afd65051"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_artifact_resume.py.log",
+      "sha256": "89f2edd34ea4c9dc8a6f970492cf7ba25d19c86479e016a606d6d1047b24c5c5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_control_settings.py.log",
+      "sha256": "9b490dff47c42d49f9ea256096495f0dea2266c47857b4ed1e4b3beca12de3ee"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_desktop_workspaces.py.log",
+      "sha256": "d65c426f8a0f4e7ac73431d77c66fbe94a1a671f7a43b91fada2c0a82698f747"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_engineering_retention.py.log",
+      "sha256": "d62605bc1ce5f1e7183e390ec9cb05fd618628e72b42947696350279637846bd"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_inference_resources.py.log",
+      "sha256": "f66552e21130333ac1f928cc674d2d5857ee4e02f80fd3a2d180b8887dc5b65b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_memory_dispatch_fences.py.log",
+      "sha256": "04d13d2fb2513190b960e6d5f11a5ee059e5f39b3f6740a1632f51f99f592e7e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_operator_work.py.log",
+      "sha256": "e2357e88d6737bdeaa525a614ad023389c2242b303cbc29689c1408a1da847b6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_saved_work_admission.py.log",
+      "sha256": "95a1a5738c5a912eab51b711d42f86ca5af9f010f9cd0ae53c39418f2a77ce12"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_schedule_recovery.py.log",
+      "sha256": "c66210cc034481a6551af51d49d0c26e8ba2a7a8cf10fc13696a12e97244bb24"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_scheduler_recovery.py.log",
+      "sha256": "db8edcfbc852f6549d1913b196cf1dbd6a7dcd7433e1a3376533f407ed0c5d12"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_selected_execution.py.log",
+      "sha256": "e2736606dab201a264e5e72b14ec4ca167b92a283beb2c1b98740a99286a2a8b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_streaming_history.py.log",
+      "sha256": "f0b1e1a5a31f37a983b88f07917ad76ccdb540b0473e8f96c743847c08c46c63"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_worker_contracts.py.log",
+      "sha256": "49feb84fea72a48339665c1b213584df985747d2355670bd8233bec94185a98a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_board.py.log",
+      "sha256": "99db59496e2f47e4a38c7967aadd01b96ac5c250fc2af11e1504beba7dcd3ef4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_commands.py.log",
+      "sha256": "97014eab5ab77d2174c687686a1616c652235a8a0fff0810cc5976354bda9cd2"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_discovery.py.log",
+      "sha256": "5751580ca42df7ab1efdf26500e57e7fbedfca845039d7a9db8c7825ab6b5a52"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_evidence.py.log",
+      "sha256": "9e83f608f1e03cf8d807b65f2760abb23a213fae068f72126b3769b340d27e35"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_http.py.log",
+      "sha256": "56b284f185b6477b3da19cf61348fc956a24b529a41f3e7bcedbc09545482be6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_integration_privacy.py.log",
+      "sha256": "ec8ddb0a360c90f541274c9dea7ecdf304bf1c65dc38d830c1147d0b7db898f9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_intelligence.py.log",
+      "sha256": "241b60b91290b02b5d2dfb63af467d3c1dd9fc392dae3ee70ee19c47ba8e8117"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_lifecycle.py.log",
+      "sha256": "ff5240c027bdfde14047bc2d3074402dce70908ba2806e953256ba8a2b703fd9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway/test_gateway_workspace_outputs.py.log",
+      "sha256": "8b44aeece2cf737cae401eaaf2b2d30c64405fe3c5263998f819f6716ab54845"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/historical-evidence-invalidations.json",
+      "sha256": "07480fa490d7f2fd50f700a94c29c367266ff64648923ce45d1cc3d33c5cac0f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/host-boundary-sources.json",
+      "sha256": "37539a88a2349e3509e13a13d6f5789c7b376c817c52d5b917fc019e22cdb4c3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/independent-review-receipt.json",
+      "sha256": "d3e4f8629df91d6a2dbdcc3ac6256ff136bfface5e7b034093a65c35eaf262ea"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/integration-ktlint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/ktlint-6d-recheck.json",
+      "sha256": "130ef58dae65327715b1540558b7f96608f2743b6732a5948981fc290f7abeb3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/ktlint-before-6d.json",
+      "sha256": "035192422bb75168e1eb7741acff0150149cf6018597c30999bdaf2fc8a39af8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/local-history-availability.json",
+      "sha256": "d38d969080a1ac026a4a19b1c986649c62cf61be96c15fd6a5dd35409c625711"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/log-storage-normalization.json",
+      "sha256": "c263f26f338a92ded8253e4781138e30a1406f8bfc7451f9bf68e4e04c1c1ac0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/materialize_host_sources.py",
+      "sha256": "c67a0b5b4014a681c5ca33ac440bfff98e1d64edb2a98928f35139a0d3068418"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory-research-final-handoff.json",
+      "sha256": "b1fab90affb37b6c1e074163ec8522db034536b4bce9ef08637ced11b5499016"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory-research-handoff.json",
+      "sha256": "4c8171323f8b419d0ab92938b57cf8a7047a68c04c4f478b82014e75bf0bc160"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory-research-merged-validation.json",
+      "sha256": "f572451cb9d62823b35b45c18af29520cdb3481afbabb973cb250b11fab04c77"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/receipt.json",
+      "sha256": "fafd095a86de4dc94868cd3481a4da1f93aa3cbb8ae5f16151a0913a672410a7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/memory/test.log",
+      "sha256": "e46d9c07c8dd1554d82004bb73e656d54f04c64c35364b52b138c27bd2df12d4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective-handoff.md",
+      "sha256": "36eef14fc8382ddd1819c2c041d89eeda583b3b6a7ae50fe266ea6606cc6311d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective/build.py",
+      "sha256": "6545f61fbe64e43b8964dfedba124ece93228a4b99556f88792b355ab186e0d0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective/junit.log",
+      "sha256": "f1083313a4f421d71aced9dfd16a474fece8696a38bf1b68b714feab9b613a15"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective/receipt.json",
+      "sha256": "7d0519748e67fd50fc7e1beba2998104cd4107ccc098b86fa2ad41888cd6eb1c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/compile.log",
+      "sha256": "730277ba250408d9e9d8dde5eb80c726aa31d51f2c33a79f829736e9d1bb1433"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+      "sha256": "ad713efbeac87db091933f546344a2fbea9903b981ab5865f27e9500c1416e85"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/test.log",
+      "sha256": "abb7848f059064aa2f710f4a5f1f644b2b7d5513734c22f47b418d87f8c2d2c5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/output-normalization.json",
+      "sha256": "da0101ebf9c2473fb7839944598bd1223d96f4446c6bc118c54fd1d911ec4246"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/performance-privacy-residuals.json",
+      "sha256": "12b750a54a84a5f57e027eaad563dc23d6727832e7834ccb34304e9bb9155225"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/baseline/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/baseline/junit.log",
+      "sha256": "e9239d3950df11ff666eec046d807c45f3dd893560d98c2e15bbe61b7ba56adf"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/baseline/receipt.json",
+      "sha256": "67bcfe9f2683ab0c8bab58c86776b8716e4c114a8ee87237259925d7689d2e6e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/build.py",
+      "sha256": "3cb119c8ebf5b3ff8c59374e692e7dec6088f27c1d8ad0b62fc3f45b4ee038f8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/fixed/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/fixed/junit.log",
+      "sha256": "bca0c1689879e26f89ff9547fb516c5abb45e834d9f86b7c4b42ee3e5e840779"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/fixed/receipt.json",
+      "sha256": "88644bffb54d1478cbf99233e0b64456dda03b7c6007648b22aaeb737f7908c2"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/handoff.json",
+      "sha256": "633dfabcfedaf170538ea01a8bb1e750bb61b6e578011cc9af0af0225994ded3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/provider-exclusions/build.py",
+      "sha256": "e569e9c4feb56ce8be9b3e44a28bf726e3c701eace5925fbc45e5eb62b3698d9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/provider-exclusions/compile.log",
+      "sha256": "6362b1ba5938ddae9a3c5c9ed70084649a71ddfea686a4582f2b15182214f3cd"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/provider-exclusions/junit.log",
+      "sha256": "031edcca5d199cbb9d3fe465b477af7cd0ab26156f324fc547d2f3c49e9a952a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/provider-exclusions/receipt.json",
+      "sha256": "5a2a2a46e402586db51c1fce68175cdf66518901633bab09e307d7c7bff71c60"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/build.py",
+      "sha256": "fed36815f7c9efc3f8659e91362e935a4f805cfee3939f05877b7cb270f1d086"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/compile.log",
+      "sha256": "6522b5fabc69dd031417391068341349ec2b6e85c4084a5e72a067f47e42f618"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/junit.log",
+      "sha256": "942a8603fa428214d8bb776b1cc25c7f250eaf0f8b4011053eef8d249a3f151d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
+      "sha256": "3de0e01313f65df2c949ef428565a4f9e2a5cb1dd8b12aa41da940c1d5ad64dd"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/release-scope-correction.json",
+      "sha256": "f6e3d8a6959e28fd047e0be07b224f6cb876ba3665ac16759b85ba8e890a5903"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/release-scope-failure.json",
+      "sha256": "3ce0957535e19d47d82ec72669637a7e685f0c5d7045e74c45585c8bfaf122b1"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/research-integration-ktlint.json",
+      "sha256": "e694cd3997fb9f7b649ed13d00c14fdf008d7d1c2711c23696f89ee6a18ba2cf"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/research/compile.log",
+      "sha256": "51dfdbbcab5740cb645814df57681e36fa7d2d9cfed27c5af1f3c2430b01c7f5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/research/receipt.json",
+      "sha256": "180b01f2cf5955eb8fdf3a1561de9bac14c752e1aa48754fdca1608baa92bd23"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/research/test.log",
+      "sha256": "b6b1f8e5c1ee87f7f72bccc9919af20ff5819d9c512ec55190f9ac17aa6c6326"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/review-coverage.json",
+      "sha256": "73c4635419f33635411bf23f3f8607c177edf38cef33a39ae835c1c0a544c872"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/run_memory.py",
+      "sha256": "1dca9cc1eae54c69b1a9941072851ed52529a2f584b094c815958b38b54b9f80"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/run_research.py",
+      "sha256": "ffe155a61036c9273c9f586d02ad608df338701c9de8f0762277e45e88cc9e7e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/SchemaFields.java",
+      "sha256": "95630e54ee988cffb462afa017aa5c2683c54d6e3243e3fd4b77d1bb5c2bca80"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/build.py",
+      "sha256": "822c11dd212f0573f0d16baf7f2c6e0ce9df6c16cd053f04424fc88e70bee622"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/compile.log",
+      "sha256": "6522b5fabc69dd031417391068341349ec2b6e85c4084a5e72a067f47e42f618"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/junit.log",
+      "sha256": "e8ca54f9472a0e9507f5647818ab362ec8c764c9b22651e8d1edaca9bff627f3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/receipt.json",
+      "sha256": "465015824afc45f64e9763ec7de731397058c73ee9caae5d91092de066563a2e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/scanner-controls.json",
+      "sha256": "27399323a218e59022d4f8a79ae3b0174cb25b76e9346c0aa461a301c34989f3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/scanner-integrity.json",
+      "sha256": "af94e27f9812e3e9814febe9a2960b32ae810d6bf9ce3b0033e1308a5e3fa9d3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-artifact-projector/receipt.json",
+      "sha256": "72caefd58b7cb0b393e01ef45b20d5090623e539b16087c844959056d0412178"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-context-residuals.json",
+      "sha256": "55e07a456e0b82d3d26c657b424b29994671fd4ebd624ab9cbb15e450c56340a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress-handoff.json",
+      "sha256": "d30fe0092ce0b08cde1123adc206e62bf9896b3e500cc69c3010009d6dede9e4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/build.py",
+      "sha256": "d84f7f7023efeddf55344c9b39f4502d5e2886f672d71b552e4c4b65f3f9c07d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/compile.log",
+      "sha256": "c54477bd30893b8ef198b944eea3ab24f2a3d88e66843239318c9640862c785d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/junit.log",
+      "sha256": "fd1a4c41758a198e6ba31e82d3dd632793897925e86183e7f204e6a161db3e80"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
+      "sha256": "ba3593d474761f51566434341eaf96bad097664df53975cb765f975fc95756cf"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/baseline/compile.log",
+      "sha256": "d546a7f0d1ceea681565e6f2458970e4fc2f84b6a3eb51eff1ae431d6c68e11f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/before-6d-receipt.json",
+      "sha256": "55592844f723bead9d50b00f8eeab6302cb2843b8eebb5190f89a2826be39313"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/build.py",
+      "sha256": "55eede01bdd84fbefff6309ccaebcc091736771c4dc93d857e28e73ee6908ef3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/fixed/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/ktlint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/tool-event-dao-override/receipt.json",
+      "sha256": "19241d63158ceecedcc386e4984caa7696750cabfd2fd779ff31c8ec0bd356a2"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/user-surface-residuals.json",
+      "sha256": "3ff8def24e04276a132f8b04efa3dfc86b5ff0e17996d09cc11d0c9ee30b4a1f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice-reader-review.json",
+      "sha256": "2be14d8b0efa8068b6f1899663db1569721e742dddc64596b194138084afa9e5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/README.md",
+      "sha256": "d9c8df34b34603ce9bc7a290c8fbc7eaf8f9b566916ad0b6e07b7f6ad25868ca"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/build.py",
+      "sha256": "c1c1662355768f299be5d0e4b2313c6a6888af0736427e32767cd1f6febc1905"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/compile-command.json",
+      "sha256": "0b39425b9ee11ab5bedafda4626917f8a92f9c4a7e069dc4bd893f46d4e5a6a6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/compile.log",
+      "sha256": "cdc3a2d6bd30ec980b32bcc619d7687e7626c9a5f301d4974b248c88ea43d62c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/compile-command.json",
+      "sha256": "2aa038b5a99dccd428c87b78ace210172b8523b073c6e2f2980b0155683b070a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/compile.log",
+      "sha256": "d66baae615a209e450415e4b1478e67547f04ab27e705c6c96b45afbb2eccd34"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/lint-receipt.json",
+      "sha256": "9377ad119f26534e7fa30be16b8d944e7f4f56db0b2f20f0d2e2fa42806e0636"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/receipt.json",
+      "sha256": "e9122fda3bb42e933727a6ecbe23c6323de3b3ef38533a024e0d31c3c8297840"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/tests.log",
+      "sha256": "a7dff38205e9028323ea51868cd18f6a0becadaaa3c61c0ed4cc7dbca3ee6847"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/compile-command.json",
+      "sha256": "9ec103c684a5e9c0b8941a1042b4612e4fdec7ae76dc01568d0fe2a65c45d151"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/compile.log",
+      "sha256": "cdc3a2d6bd30ec980b32bcc619d7687e7626c9a5f301d4974b248c88ea43d62c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/materialize.log",
+      "sha256": "23f937ef461ac92e78dfcd02513e310d857d4f1c20c3533a34869e583170500f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/receipt.json",
+      "sha256": "ea5a052097c78a54ad23098852efd69b83c6bb61080ebf49564f997b3ed30d67"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/tests.log",
+      "sha256": "b977c823ce4aaf52087d897bddfc1bff2d94f7e818a8f6b53d13cd7e9c76c5e4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/receipt.json",
+      "sha256": "34995052c49743d814564fa8d01dd6fe9735b197a5fbc1c6fbbbc652e88b284a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/tests.log",
+      "sha256": "7299705194dbcb5e96f27f73c388f3ed44e001e8204042e14e722a6468027cab"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/windows-schedule-fixture.json",
+      "sha256": "b879220a8c1c8b313a0baa6d8ec5e1a020994f9f90cdefa3375f7154c6ccb30a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/workspace-privacy-final-review.json",
+      "sha256": "d14a72a80fe3192c507690d532dc4157380ff8ca38542fa503103cdd9ff449f5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/README-scoped-tools.md",
+      "sha256": "25143d6f2ed5a0f89be2b2516f46836416b2fd619a1ed12ae57d5c4538881916"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/junit.log",
+      "sha256": "9bef864402c902c85bf2f783adb854f38885cc7dc70d5da06c1890b7dc22598d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/receipt.json",
+      "sha256": "06a53e18bb3d14de3346a6a03235a5fc1193dbf1b2d20b3808afbc125841fb01"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/run.py",
+      "sha256": "1000bf58fb89a651b021821739356b4832c1ed2c63bfcac9b52e8640ece12f46"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/junit.log",
+      "sha256": "c5abf14ba38c9b9aa6c46210d6274288a1a4201bb77ec148b78207edeb30c0d4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/receipt.json",
+      "sha256": "ff8261c47c750531bc09e42b7b079aa7dff295eeea23b1a4adbeb53ea9c57867"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/run.py",
+      "sha256": "233bf6e32ec114efde31651d83ecb24e5ff06966f854adc1999d4f0c43686498"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/compile.log",
+      "sha256": "491422a0c5fcbf2d69cbce9c08f5fdd1c4ff353a82d1749eb91381c8ecae11c5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/junit.log",
+      "sha256": "9c5495ea091018179c3e17e04b37fa2c1e1249715266ef1378c704bf92d49957"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/receipt.json",
+      "sha256": "077435aaf14bd4ad4886635c34a6066eb436fe32c2bfef422606a0a4204cc7c7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/run.py",
+      "sha256": "ce9c8e13122f722f21dba3644ea392f5ac9ac338b6027ff56107c5c211eaf7fc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/compile.log",
+      "sha256": "730277ba250408d9e9d8dde5eb80c726aa31d51f2c33a79f829736e9d1bb1433"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/receipt.json",
+      "sha256": "e5b36765b90d676e7964d1f1033ce8ed1c5150e85d5557cd27771156ed31fa8e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/run.py",
+      "sha256": "ffe155a61036c9273c9f586d02ad608df338701c9de8f0762277e45e88cc9e7e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/test.log",
+      "sha256": "5193f690312638551de6aaec3497773a8f64a4d60bec6aaf73aff7d0b4aa2d35"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-saved-query/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-saved-query/junit.log",
+      "sha256": "be86416ac5c298d2b49f0ae887404ee5e7326a3dfd7422c8a9de16e0bfc6b7e3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-saved-query/receipt.json",
+      "sha256": "c47facbdcc74d6873a4353ee1eae290e4fcd4f1be06d4c7e7288d864fc73346c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-saved-query/run.py",
+      "sha256": "c1e4e8a0c1259abf38ef6fd4981654236bde0d62c6409ffbc6d6c074a3d447ed"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/AndroidProcessPorts.kt",
+      "sha256": "792c7a14a4f793f721309e577873297333c21e4a9eef2d0e7b74ca30438fd480"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/Application.kt",
+      "sha256": "2b8509c0b50727f0d99a7a49562612c68fdf7eef29af7b9e23a7d4a31660146b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/AuthorityPorts.kt",
+      "sha256": "6aeb967e56ba2c71bb8e8649c3b94a9c32375b7cdca815fda639165b7c25c825"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/Cursor.kt",
+      "sha256": "34c21f614f028240984c9c2c6c8e6be1236a5c1a73b4597624d0e9f8af9ca089"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/README.md",
+      "sha256": "56d8d5ea402b3882455b70f44b3930f75307025aca10809d2902f125c38d60ed"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/SecretVault.kt",
+      "sha256": "1ffe67339599027ac67299691cdff63ab7dce6dd4660515b02cc0686e70ca411"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/SqlitePorts.kt",
+      "sha256": "4f27b56ab1cb2bb548d8fb424d3954302f8f485307e98ba293ec7ad9c3d70bb5"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/StoragePorts.kt",
+      "sha256": "e79fe13978b1a1aa1fff343aa46b3480eeab73afdc4faabde643f5bb822b68ad"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/ktlint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/receipt.json",
+      "sha256": "4de3cf02332d406c43e031faf680ac77965d81776f41dd8c2daedc33e817ce43"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/run.py",
+      "sha256": "7b71f06cfaf6b83efe884ecd50411b0e2275fc10259aadb176039fddf2145af7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/diagnostics/tests.log",
+      "sha256": "4df0b816e34d9a4593fafe09b9a8f7d290545dd38bdfd8e3ff6cbe2e00ac90e7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/README.md",
+      "sha256": "2cdd3705c77f81da3a0b142ae62875a80772459487faad75f252d180365b6418"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/receipt.json",
+      "sha256": "19a153531a495e69e6b5038f6396dac71a4554cf8eb9a3310ab6084aa3f71b0a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/run.py",
+      "sha256": "306813c7d01e23a97339621d20960ef1295dbc42d8564bdca1288c98ab8497fc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/gateway/tests.log",
+      "sha256": "191c324401c03b5037e0b51b9fb415d0f4a2e19873a781a11e6487b5f3cc2394"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/android-memory-gate.log",
+      "sha256": "f8205c342560bfcaad28d8c152a18c684a0611fd63a7db230224d9bbb5c29e49"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/changed-kotlin-lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/fast.log",
+      "sha256": "c464fed5e1f442537dc6bf8e6ec40219486e79e317e33d8cb4edd88e18919e1f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
+      "sha256": "7d443049225987de568e2b84f770217a0f98621c45ef8b76f204f86c589a4a01"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast.log",
+      "sha256": "4f49d768b99bbba6af124d0a4cf8965e16689675c8f16e7d285b01a01df6328f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+      "sha256": "7eab8c150b3cf6699323d8a4926d209c478f79dee5f9f45f0dadf663a23aa487"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway.log",
+      "sha256": "206a0271b9ce38b602f7aa2e5c7b05e3cd41b9617d0b8e471849efcbc7b3f83e"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/validation.json",
+      "sha256": "c3f843cdfed3ed72af76692d4135c9835dc13cb5e0a9a1acb4fa7c569db3a389"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/rebase-historical-evidence.json",
+      "sha256": "68d7537c73a9378a76b158ee5ddd8e9df7b464380b8894a647f41c0bb943b18a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/receipt.json",
+      "sha256": "94dba64ed2be9dd0a696432a358690b7ca56437795713aee355ca2c505c69f06"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/tests.log",
+      "sha256": "cfa5dce7ea1fbafffd0426b7b783f0ad672379fa8ec42a566ac01a84a387bc92"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/baseline-perf/benchmark.log",
+      "sha256": "a8a47ffd3d64b1e95d021a03ddf52fc6d3c08872e6ec60ddbad8c604d346433a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/baseline-perf/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/baseline-perf/receipt.json",
+      "sha256": "d62469c316a72208fad6052d668a0ed0fb86b6e6bff8b0bf0223c951b73b5443"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/benchmark.py",
+      "sha256": "14e819643303b13537915f63cebb9888b556ec892b400ee367e47a56757b8384"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/build.py",
+      "sha256": "90ce7dd783395f0c2a5d6f90a2374cce821e53228e229b20a78382aad5c78099"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/current-perf/benchmark.log",
+      "sha256": "e4cdb4163cfd3da875600f9a6384d1c807d1c6044c55df312f5f1ebcc8b7ad7f"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/current-perf/compile.log",
+      "sha256": "6522b5fabc69dd031417391068341349ec2b6e85c4084a5e72a067f47e42f618"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/current-perf/receipt.json",
+      "sha256": "b4557c20e306a168e41047f1356d2f12ff8e4370dbc8e49aa1f15e23b6c74889"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/receipt.json",
+      "sha256": "77d71dbfb83bdaf3298f845ab18a76837fde710a05fcdc365ba60d4f51cb100c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/research-diversity/test.log",
+      "sha256": "eba2a9b38b25a01306bc12af65f2cdb643ccd7b457109eee843d1fda1c68e4f3"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/README.md",
+      "sha256": "09690f5ca706e632558c874e0b33c4f8e0219b7a135bfb27ad5887f8a09c64e1"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/controls.json",
+      "sha256": "8915600565952cb05acf5d6d49ae9e76af3877d99b5d660bac12cb57bec7ccd7"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/live-head.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/live-head.log",
+      "sha256": "c15cfadb54e7ba6396e0151a505f59c8594ab913c841b2f1118f133c04008d56"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/live-head.stderr",
+      "sha256": "567b381e3a6a7cc4d306a3c5ca86a24eecae0181b0f7ea74f9c5d5436ed5f1b6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/merge-head.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/merge-head.log",
+      "sha256": "d5f8ec8649de9125c91084c1b89fb493c2675fb4a335b5584e45e7dd6c12f136"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/merge-head.stderr",
+      "sha256": "45675b058574cc7409c994336c707c8aef598d0a63df42a0ba77a260ef7fb43c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/public-metadata-scan.json",
+      "sha256": "11df0235d8cb62a274eb921f25f082f7c024fac94a2d2b6bd9194665a7a825cc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/qualification.json",
+      "sha256": "d1abc5a3cf6b668308dabb209a0b8500dfefe11ffe8d570f875c4d0a6ed17eca"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/rebase-validation.json",
+      "sha256": "d2c1a39a93654c1521ad03c055307560347233ebea91630b900ae0824d0baac9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/receipt.json",
+      "sha256": "40404d2eb4710de4ba79c3bb9e7e933ca18a60cc9b404e1a6e35cedd7b43a9bb"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/run.py",
+      "sha256": "ad6f345dfde586053ea42db7ad65449479a056f9afd7e0d0ce20d1fbfa680e10"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/second-rebase-validation.json",
+      "sha256": "255c80cb036ea7725851c1b94df8628507be3bfd2951b3744503034c48af5fea"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/build.py",
+      "sha256": "041a25187b583bc24a785b98d877d5817293b2e119cc410967323067b409ebc0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/junit.log",
+      "sha256": "a2f609cf919ab3fce96f29a6990464ae182a225339043069e9bfb861d2c10838"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/receipt.json",
+      "sha256": "841bf788eea7717513650d2d0418f2c8a7db4ad48527415b06956654807ee4f0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/build.py",
+      "sha256": "e4206e3ef1f3f9275c441faa65bc0584dd91f0dd7b05d221c52adec4ee5b307a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/junit.log",
+      "sha256": "ff44d8435d8da6e7de28a5235211efbe1bef947723eced07f7ed299707eed4c9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json",
+      "sha256": "45663f1d3ac07cbb5ad91c20610d5a81cad2dfb45a5dda5b05cbf0a05ceab7b6"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/build.py",
+      "sha256": "5e3e7fe1ec80d93e874d4de746dfd89da4b60cd3cd2e3fd06e4555363bbaea9b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/compile.log",
+      "sha256": "29ffed837880265d4fccb497779e17676341e24c3780845809c6c99feb0e7d2c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/junit.log",
+      "sha256": "de856a9d116dcd656478685b7873246922262a53a2a44b0048e49bfac5fff8e4"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/Agent.kt",
+      "sha256": "152a164bbd18e5f79549d2f8dc66742728e05dbacc443d4641b83b6588e2aab9"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/Diagnostics.kt",
+      "sha256": "2e2f93ea3c2d3f5076cf8f9c8aae58d4d3958fdf8258d26061f11c5d5990d780"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/ErrorClassification.kt",
+      "sha256": "e5f74ca9a89a8426a1f3b34897406f43fd81bbe131d85cd8fde14db21500ea55"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/GitHub.kt",
+      "sha256": "cee407f65421a6674c649cdf82e63c6145845c8ecd9a943b9de95fef6a4076de"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/Network.kt",
+      "sha256": "def58989570df5c430c42ddb60fc8fdf3b327cbc4f951c0b40e92b49b60fb7ab"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/ProviderWaitAuthorityChanged.kt",
+      "sha256": "fc971198ce906f46854a49770cc41433694c5d6952d39c4be01c85309d6c3edc"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/ports/ResearchProviderDeferred.kt",
+      "sha256": "0a8af5a448fe8142d34885db82f49a89ae019d13c4692779c6344083975f3169"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/receipt.json",
+      "sha256": "1c654fab9cac850938777f17bc3872b9272936fa3e1a0456d0dd23faf9d7c125"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/README.md",
+      "sha256": "68d1bad8fa75168b861e918d133cc7790cb46281dc779c6aa7eeb4be3999833d"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/dataset-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/dataset-junit.log",
+      "sha256": "2f71729df5ee11be0f09ac07c1a5071f6e94e3079474f2cb1393784abb6f7f84"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/dataset-receipt.json",
+      "sha256": "c21d68256a9db8b9996a26486a1ec139a29afcc04d076dd637fa8c1df697f8e0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/prefix-cache-junit.log",
+      "sha256": "f203ac93def31d5078a6c4b44c77e4a28feb1f40eb6807c39a8fbb7969497268"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/prefix-cache-receipt.json",
+      "sha256": "6d5bd891205a3bb3e2d71337be4e2c7d90d083d1957980a42c9b8c8609a146ea"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/run-speech.py",
+      "sha256": "615910486ec6159a6ad99ef3d49a12704f90470a7414c9fcfa4b938a1713d186"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/run.py",
+      "sha256": "317f01fb4b304f3c005dd5d7978a6080b2ddb6d412a439d439dc9cd323cee0fa"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/speech-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/speech-junit.log",
+      "sha256": "f7b15a77173213b661771fe51d134fbf84b1c80535b92a7160ffb4e34397b053"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/visuals/speech-receipt.json",
+      "sha256": "fd373bff64bc0cd2748fc12b6f5a13f683237bed9246e10d39f28add6087581a"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writer-health/build.py",
+      "sha256": "7272c7ec57934c66418f36082ad0b52cce2bb5f7fc635219f43be073852c4539"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writer-health/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writer-health/junit.log",
+      "sha256": "e249a08d42cdde0b59a375da7ec64a809fe73d2de50be90972f546862f620f61"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writer-health/receipt.json",
+      "sha256": "c0ff618cafd81e38a3fe797e1e98e9beb298b7215c4506bc0480c08eddfb841b"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writers/README.md",
+      "sha256": "9e743d1a636e2f83c0795812b6a2d774a44fbd608865f6dfeb9cc2124e5cfdd8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writers/compile.log",
+      "sha256": "6522b5fabc69dd031417391068341349ec2b6e85c4084a5e72a067f47e42f618"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writers/junit.log",
+      "sha256": "8dce9fa1e991c4685e375b9074c4a9ebb598b0097c56a8cc3abd93ee585f21f8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writers/receipt.json",
+      "sha256": "8a9fa0814a746ae5acb4cacd58660da5d339f0ec458c7be55dfbd600df520347"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/writers/run.py",
+      "sha256": "c68ee1d6c117c9780182987b1fa368209616b1c8f177f9a09de85c24cbcb14bd"
+    },
+    {
+      "path": "docs/repairs/intelligence-completion-2026-12-06-task.json",
+      "sha256": "1dcac174c27f07cd6bd67b6fb7ff54f5720a818ca6beb80991b79c5ea3fea261"
+    },
+    {
+      "path": "docs/repairs/intelligence-engine-8-2026-12-06-task.json",
+      "sha256": "8b82da54fc2a22fa3d62406e8e71fbfcf4c8ee7e3ca7661a9ee7c64774871de2"
+    },
+    {
+      "path": "docs/repairs/intelligence-engine-8-2026-12-06.md",
+      "sha256": "b03432c3e42fcd29077dbff8b1d173a590f28ddccfb2261a18f0b977d74b23f1"
+    },
+    {
+      "path": "gateway/desktop/build_windows.py",
+      "sha256": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+    },
+    {
+      "path": "gateway/desktop/native/MainWindow.Schedules.cs",
+      "sha256": "fc22e70a84aaf391cd3155a0373e6f66bb12432c5b0bd1325bd137de7308cc07"
+    },
+    {
+      "path": "gateway/desktop/workspace_actions.py",
+      "sha256": "c323c9dd9e1254ee949ed1cf55584c26aa8f274006f8a4207feec9ab6592f713"
+    },
+    {
+      "path": "gateway/export_workspace_output.py",
+      "sha256": "163a37c200e2e99b0420cdf73c972c8e0f9fa0538478fa0dcc331c2efaa1fd13"
+    },
+    {
+      "path": "gateway/manifest-v14.json",
+      "sha256": "3ae18a8a4dbd4c159ea9edb3bcf59c7d683ceb4a1d624a69c836f96b8edaf153"
+    },
+    {
+      "path": "gateway/requirements.in",
+      "sha256": "b92267a84c7afc19b3e5f8ae19d10f78aa97a6cc8825410c1bb5230377e55ce8"
+    },
+    {
+      "path": "gateway/requirements.txt",
+      "sha256": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a"
+    },
+    {
+      "path": "gateway/tests/test_gateway_admission_diagnostics.py",
+      "sha256": "f3cb4c0251f82ba61e65ffc79d42e4d92e71ef96183b9048d3aac02e8889b9f9"
+    },
+    {
+      "path": "gateway/tests/test_gateway_artifact_resume.py",
+      "sha256": "7c4a450ccdaddcb430cf89906311d019d310610782e777a3f21de956a9363302"
+    },
+    {
+      "path": "gateway/tests/test_gateway_repository_index_sync.py",
+      "sha256": "6fe57195a4f72bc51bf93dc9a3fd98c1e562151303d59f174065ac7000b053c9"
+    },
+    {
+      "path": "gateway/tests/test_gateway_schedule_recovery.py",
+      "sha256": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
+    },
+    {
+      "path": "gateway/tests/test_gateway_worker_contracts.py",
+      "sha256": "dcad613d9aedaa286804d215c0787e15781666b63e866d8edf85d3caeffc1f61"
+    },
+    {
+      "path": "gateway/v14/code_graph/sync.py",
+      "sha256": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906"
+    },
+    {
+      "path": "gateway/v14/engineering.py",
+      "sha256": "f54702159caead83789f912d10e7489d0d74ea539f1807b1cc201f8f28a82b43"
+    },
+    {
+      "path": "gateway/v14/engineering_artifacts.py",
+      "sha256": "4d63655a8df814538cb9f565bdb0179b948992a3be7a875442c5ddc749082f23"
+    },
+    {
+      "path": "gateway/v14/engineering_backend.py",
+      "sha256": "2f10cad6827db5eeee7eabbb0d1ef9534aad13e062a80577ea9709f06f6a0f35"
+    },
+    {
+      "path": "gateway/v14/engineering_routes.py",
+      "sha256": "0ed498b04da9129e78b931f96c5c6b932ac8f913609aef596414be62b9df5a7f"
+    },
+    {
+      "path": "gateway/v14/execution_binding.py",
+      "sha256": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf"
+    },
+    {
+      "path": "gateway/v14/inference_scheduler.py",
+      "sha256": "480b7d121342739fe4938bebfede567b10f5294c826f61811e82aeeaf769e30a"
+    },
+    {
+      "path": "gateway/v14/operator_schedule.py",
+      "sha256": "ad4a1f96799fea0b2b7da7c933a9e26100817743e8a36950dd8eb8b5472ba08f"
+    },
+    {
+      "path": "gateway/v14/scheduled_publications.py",
+      "sha256": "7c9dd0e00aa39e0926e96ba4e1cea1959639eb1df8cd8d41c86ec737805d801b"
+    },
+    {
+      "path": "gateway/v14/scheduled_validation.py",
+      "sha256": "bf7e25d985c2d351b1ad1b92ae31b7b06e8b5c10471d341f264f9ec67a75d0fe"
+    },
+    {
+      "path": "gateway/v14/workspace_board.py",
+      "sha256": "f006636009721872fbc9ea3d2b626eb75a246f68430a2ccb6d2f1128a50188b4"
+    },
+    {
+      "path": "gateway/v14/workspace_discovery.py",
+      "sha256": "34ddfbc75e74650b63dcd2b7b02fcb2967d3342c4ba18949ee2d54a93d5899c7"
+    },
+    {
+      "path": "gateway/v14/workspace_intelligence.py",
+      "sha256": "bd0b88ca401aa9c05bf7b31a6b51419a9310f4489be2e5c8ee3df1489a417b80"
+    },
+    {
+      "path": "gateway/v14/workspace_worker_contracts.py",
+      "sha256": "422a8c4aa6e8a1e19f93323b175400bb02358682d64126d4ac9b9b429b72e09a"
+    },
+    {
+      "path": "gateway/v14/workspace_workers.py",
+      "sha256": "99f0f8c0a1bfe28ddd6119c293d50d515dfeb835f292e4257cbe75b563593676"
+    },
+    {
+      "path": "release-scope.json",
+      "sha256": "d5734a68ebb150f8a8aea61ad29a1c731545e1b5848a88f2d49387894870065f"
+    },
+    {
+      "path": "scripts/architecture_public_pins.py",
+      "sha256": "ae23614fd0aa391ef41713ad4bfbcc3bcf4e0314055b8c6616f05e590d0b377b"
+    },
+    {
+      "path": "scripts/check_architecture_owners.py",
+      "sha256": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3"
+    },
+    {
+      "path": "scripts/generate_repository_reference.py",
+      "sha256": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39"
+    },
+    {
+      "path": "scripts/test_gitleaks_model_pin.py",
+      "sha256": "cc94bc51dcea7e6907835191a0488cf80d642442c260bc14e280e81e51da5b0f"
+    },
+    {
+      "path": "scripts/test_secret_history_integrity.py",
+      "sha256": "37c594bfed3552f92e1ece6e545ff6b4742cea47da7e58d99209f60ab77bbb36"
+    },
+    {
+      "path": "scripts/tests/test_architecture_owners.py",
+      "sha256": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3"
+    },
+    {
+      "path": "scripts/tests/test_ci_modernization.py",
+      "sha256": "dd104500e5919542ff1cba03170d50e20badb57f13a2b9c6eaf677865ae6e462"
+    },
+    {
+      "path": "scripts/tests/test_gitleaks_method_label.py",
+      "sha256": "1bafa3419a77bdf7353ac91121aada3ee5096d53eb23a9f0f16b330d89c2dfa0"
+    },
+    {
+      "path": "scripts/tests/test_repository_reference.py",
+      "sha256": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
+    },
+    {
+      "path": "scripts/tests/test_task_artifact_queries.py",
+      "sha256": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
+    },
+    {
+      "path": "scripts/validate-local.sh",
+      "sha256": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d"
+    }
+  ],
+  "followup_scans": [
+    {
+      "path": "release-scope.json",
+      "sha256": "d5734a68ebb150f8a8aea61ad29a1c731545e1b5848a88f2d49387894870065f",
+      "exit_code": 0,
+      "reason": "Exact release disclosure for the retained one-file formatter log was added after the complete scan. This file was actually rescanned using the unchanged pinned scanner and configuration."
+    }
+  ]
+}

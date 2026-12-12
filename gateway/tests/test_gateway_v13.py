@@ -110,6 +110,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(messages, original)
         self.assertLess(len(compacted), len(messages))
 
+    def test_compaction_retains_intervening_user_requirements_in_order_or_refuses(self):
+        messages = []
+        for index in range(14):
+            messages.extend([{'role': 'user', 'content': 'Constraint ' + str(index)},
+                             {'role': 'assistant', 'content': 'superseded response ' * 100}])
+        messages[8].update(name='reviewer', content=[{'type': 'text', 'text': 'Keep the previous signature.'}])
+        original = copy.deepcopy(messages)
+        for emergency in (False, True):
+            view = compact_history(messages, emergency=emergency)
+            self.assertEqual(original[::2], [row for row in view if row['role'] == 'user'])
+            roles = [row['role'] for row in view if row['role'] != 'system']
+            self.assertEqual(['user', 'assistant'] * 14, roles)
+            self.assertIn('Responses from', view[0]['content'])
+        body = {'messages': messages, 'max_tokens': 12}
+        with self.assertRaises(GatewayContractError):
+            fit_context(body, 512, lambda candidate: (900, 'SELECTED_TOKENIZER'))
+        self.assertEqual(original, body['messages'])
+
     def test_invalid_requests(self):
         for body in [[], {}, dict(request(), n=2), dict(request(), max_tokens=True),
                      dict(request(), tools=request()['tools'] * 2)]:

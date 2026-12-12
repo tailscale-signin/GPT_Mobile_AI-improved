@@ -3,11 +3,11 @@ import json
 
 from v14.execution_binding import ExecutionBindingError, canonical
 
-KEYS = {'workspace_workers', 'workspace_next_edits', 'workspace_summaries', 'workspace_task_plan',
-        'workspace_tool_profile', 'workspace_integrations', 'workspace_context_pack'}
+KEYS = {'workspace_workers', 'workspace_next_edits', 'workspace_summaries', 'workspace_task_plan', 'workspace_hypotheses',
+        'workspace_tool_profile', 'workspace_integrations', 'workspace_context_pack', 'workspace_github_captures'}
 
 
-def save(backend, job, key, value, *, member=None):
+def save(backend, job, key, value, *, member=None, transaction=None):
     if key not in KEYS:
         raise ValueError('Unsupported workspace checkpoint key')
     # Pure callers without a durable job may inspect helpers in tests; actual
@@ -35,4 +35,4 @@ def save(backend, job, key, value, *, member=None):
             data.setdefault(key, {})[member] = json.loads(raw)
         db.execute('UPDATE engineering_jobs SET data=? WHERE id=? AND lease=?',
                    (canonical(stored), job['id'], job['_execution_lease']))
-    store.tx(write)
+    return write(transaction) if transaction is not None else store.tx(write)

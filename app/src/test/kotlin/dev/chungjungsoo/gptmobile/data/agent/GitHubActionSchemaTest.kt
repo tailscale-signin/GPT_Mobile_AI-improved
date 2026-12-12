@@ -18,6 +18,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubActionSchemaTest {
+    @Test fun malformedPrInventoryOffersAnExactReadOnlyRecoveryWithoutGuessingPins() {
+        val name = "github_pr_inspect__selected"
+        val definition = GitHubOperationTool.definition("github_pr_inspect", name)
+        val schema = definition.inputSchema
+        val pins = mapOf("expected_base_sha" to JsonPrimitive("a".repeat(40)), "expected_head_sha" to JsonPrimitive("b".repeat(40)))
+        val malformed = Json.parseToJsonElement(
+            """{"action":"context","owner":"owner","repo":"repo","pull_number":2651,"review_inventory":true,"include_files":true,"include_checks":true,"include_health":true,"include_patches":false,"page":1,"check_page":1,"per_page":100,"verify_live":true,"response_detail":"full"}"""
+        ) as JsonObject
+        fun reject(arguments: JsonObject): JsonObject {
+            val failures = ToolArgumentValidator.errors(arguments, schema) + GitHubOperationArguments.errors("github_pr", arguments)
+            assertTrue(failures.isNotEmpty())
+            val result = ToolArgumentValidator.rejection("inventory", name, arguments, schema, failures)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            return (result.content as ToolResultContent.Json).value as JsonObject
+        }
+        val header = (reject(malformed)["correction_call"] as JsonObject)["arguments"] as JsonObject
+        assertEquals(JsonPrimitive("headers"), header["action"])
+        assertEquals(JsonPrimitive(2651), header["pull_number"])
+        assertEquals(JsonPrimitive("owner"), header["owner"])
+        assertEquals(JsonPrimitive("repo"), header["repo"])
+        assertTrue(pins.keys.none { it in header })
+        assertTrue(ToolArgumentValidator.errors(header, schema).isEmpty())
+        val pinned = JsonObject(malformed + pins)
+        val rejected = reject(pinned)
+        val inventory = (rejected["correction_call"] as JsonObject)["arguments"] as JsonObject
+        assertEquals(JsonObject(pinned - setOf("include_files", "include_checks", "include_health", "include_patches", "page", "check_page", "per_page")), inventory)
+        assertTrue(ToolArgumentValidator.errors(inventory, schema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_pr", inventory).isEmpty())
+        assertTrue(rejected.toString().contains("separately requested"))
+        for (unsafe in listOf(
+            JsonObject(pinned + ("page" to JsonPrimitive(2))),
+            JsonObject(pinned + ("inventory_after_page" to JsonPrimitive(4))),
+            JsonObject(pinned - "expected_base_sha")
+        )) {
+            assertNull(reject(unsafe)["correction_call"])
+        }
+    }
+
+    @Test fun compactAndProjectedPrSchemasExplainTheExclusiveInventoryMode() {
+        val original = GitHubOperationTool.definition("github_pr_inspect", "github_pr_inspect__selected")
+        val compact = GitHubActionSchema.compactRead(original)
+        val focused = requireNotNull(GitHubActionSchema.project(original, "context"))
+        for (definition in listOf(original, compact, focused)) {
+            assertTrue(definition.description.contains("expected_base_sha/expected_head_sha"))
+            assertTrue(definition.description.contains("all include_* fields"))
+        }
+    }
+
     @Test fun theActualGitHubRunnerKeepsTheCompactContractOnTheProviderWire() = runBlocking {
         val original = GitHubOperationTool.definition("github_ci")
         var executed = 0

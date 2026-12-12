@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.modelcontextprotocol.kotlin.sdk.types.Tool
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -15,7 +17,9 @@ class McpCatalogStoreTest {
     private class Vault : SecretVault {
         val records = mutableMapOf<String, ByteArray>()
         var rejectManifests = false
+        var beforePut: suspend (String) -> Unit = {}
         override suspend fun put(secretRef: String, secret: ByteArray) {
+            beforePut(secretRef)
             require(secretRef.matches(Regex("[A-Za-z0-9_-]{1,128}")))
             require(secret.size <= 64 * 1024)
             check(!rejectManifests || !secretRef.startsWith("mcp_catalog_m_"))
@@ -62,6 +66,31 @@ class McpCatalogStoreTest {
         vault.rejectManifests = true
         assertTrue(runCatching { store.save("endpoint", "identity", listOf(tool("new")), 200) }.isFailure)
         assertEquals(listOf("old"), store.load("endpoint", "identity", 200)?.map { it.name })
+    }
+
+    @Test fun notificationDuringPersistenceCannotRestoreAnInvalidatedManifest() = runBlocking {
+        val vault = Vault()
+        val store = McpCatalogStore(vault)
+        store.save("endpoint", "identity", listOf(tool("old")), 100)
+        store.save("other", "other-identity", listOf(tool("other")), 100)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var current = true
+        vault.beforePut = { ref ->
+            if (ref.startsWith("mcp_catalog_c_")) {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        val save = async { store.save("endpoint", "identity", listOf(tool("new")), 200) { current } }
+        entered.await()
+        current = false
+        val invalidate = async { store.invalidate("endpoint") }
+        release.complete(Unit)
+        save.await()
+        invalidate.await()
+        assertNull(store.load("endpoint", "identity", 200))
+        assertEquals(listOf("other"), store.load("other", "other-identity", 200)?.map { it.name })
     }
 
     @Test fun retentionIsBoundedAndDoesNotDeleteCredentials() = runBlocking {

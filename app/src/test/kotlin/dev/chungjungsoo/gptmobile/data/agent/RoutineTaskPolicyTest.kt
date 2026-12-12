@@ -183,4 +183,33 @@ class RoutineTaskPolicyTest {
             assertEquals(task, listOf("a", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
         }
     }
+
+    @Test fun causativeAndPossessiveCohortDirectivesRetainSelectedParticipants() {
+        val selected = listOf("a", "b", "c", "d", "e")
+        for (task in listOf(
+            "Rewrite: Hello; have the selected assistants respond.",
+            "Proofread: Hello; let my configured profiles participate.",
+            "Rewrite: Hello; get our enabled models to answer.",
+            "Rewrite: Hello; use my models.",
+            "Proofread: Hello and include our AI assistants.",
+            "Rewrite: Hello — now ask my providers.",
+            "Translate into French: Hello; have our contributors weigh in.",
+            "Rewrite: Hello; let the active reviewers contribute."
+        )) {
+            assertEquals(task, true, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+            assertEquals(task, emptyList<String>(), CombinedRequestScope.participants(task, emptyList(), "e", adaptive = true, research = false))
+        }
+        for (task in listOf(
+            "Rewrite: I use my models for work.",
+            "Proofread: Our chosen models are here.",
+            "Rewrite: I have my models ready.",
+            "Rewrite: I like apples and oranges."
+        )) {
+            assertEquals(task, false, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "e"), CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+        }
+    }
 }

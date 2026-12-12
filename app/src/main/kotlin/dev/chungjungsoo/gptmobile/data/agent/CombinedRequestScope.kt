@@ -12,6 +12,11 @@ object CombinedRequestScope {
         """(?i)\b(?:(?:all|both|(?:all\s+)?(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9][0-9]+)|(?:every|each)(?:\s+single)?)\s+(?:one\s+)?(?:of\s+)?(?:(?:the|my|our)\s+)?(?:(?:selected|enabled|configured|chosen|active|available|remaining)\s+)?|(?:use|ask|consult|run|include|involve)\s+(?:(?:the|my|our)\s+)?(?:selected|enabled|configured|chosen|active|available|remaining)\s+)(?:ai\s+)?(?:models?|profiles?|contributors?|assistants?|providers?|reviewers?)\b"""
     )
 
+    // Causative and possessive instructions in a separate clause can name the existing cohort.
+    private val explicitCohortDirective = Regex(
+        """(?i)(?:^|[;.!?…,—–\n]\s*|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:(?:use|ask|consult|run|include|involve)\s+(?:my|our)\s+(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\b|(?:have|let|get)\s+(?:(?:the|my|our)\s+)?(?:selected\s+|enabled\s+|configured\s+|chosen\s+|active\s+|available\s+|remaining\s+)?(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\s+(?:to\s+)?(?:respond|answer|participate|contribute|weigh\s+in)\b)"""
+    )
+
     fun isStraightforward(request: String): Boolean = request.isNotBlank() &&
         request.length <= 240 &&
         request.lines().count { it.isNotBlank() } <= 2 &&
@@ -21,7 +26,8 @@ object CombinedRequestScope {
     fun defaultMaximumWords(@Suppress("UNUSED_PARAMETER") request: String): Int? = null
 
     fun requestsExplicitParticipants(request: String): Boolean =
-        explicitParticipants.containsMatchIn(request) || explicitCohort.containsMatchIn(request)
+        explicitParticipants.containsMatchIn(request) || explicitCohort.containsMatchIn(request) ||
+            explicitCohortDirective.containsMatchIn(request)
 
     fun participants(request: String, selected: List<String>, primary: String?, adaptive: Boolean, research: Boolean): List<String> {
         if (!adaptive || research || !isStraightforward(request) || requestsExplicitParticipants(request)) return selected

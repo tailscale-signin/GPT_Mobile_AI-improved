@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Execute whole issue-intelligence owners and the real inspection routes against test transports.
 
-This scope excludes Android networking, authorization and durable task acceptance.
+The real encrypted repository store also exercises inventory paging, restart,
+refresh and concurrent observation updates. This scope excludes Android networking,
+Keystore integration, authorization and durable task acceptance.
 Unused commit and branch-policy boundaries throw if invoked. Cursor hashing and URL
 encoding are copied verbatim from the current production owners and hash-bound.
 """
@@ -39,8 +41,9 @@ def main():
             raise SystemExit(f"Missing pinned dependency: {name}")
         jars.append(matches[0].resolve())
     cp = ":".join(map(str, jars))
-    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery"]]
-    files += [test / f"{name}.kt" for name in ["GitHubIssueTriageTest", "GitHubIssueIntelligenceTest"]]
+    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore"]]
+    files += [test / f"{name}.kt" for name in ["GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest"]]
+    files += [base.parent / "agent" / f"{name}.kt" for name in ["ReplayUtf8", "ReplayJsonBytes"]]
     slices = []
 
     def line(filename, marker):
@@ -58,7 +61,6 @@ import java.security.MessageDigest
 import kotlinx.serialization.json.*
 internal object GitHubWorkspaceClient {
 """ + line("GitHubWorkspaceClient.kt", "fun segment(value:") + "\n}\n"
-    boundaries += "internal object GitHubRepositoryStateStore {\n" + line("GitHubRepositoryStateStore.kt", "fun digest(value:") + "\n}\n"
     boundaries += """internal class GitHubRequestRejected(val status: Int): Exception() {
     fun policyObservationFor(path: String): JsonObject? = error("Unused HTTP policy failure boundary")
 }
@@ -71,19 +73,32 @@ internal object GitHubCommitDetail {
 """
     port = sources / "InspectionBoundaries.kt"
     port.write_text(boundaries)
+    storage_ports = {
+        "Context.kt": 'package android.content\nopen class Context { val noBackupFilesDir: java.io.File get() = error("Unused Android storage") }\n',
+        "Injection.kt": 'package javax.inject\nannotation class Inject\nannotation class Singleton\n',
+        "ApplicationContext.kt": 'package dagger.hilt.android.qualifiers\nannotation class ApplicationContext\n',
+        "SecretVault.kt": '''package dev.chungjungsoo.gptmobile.data.security
+class SecretVault {
+    suspend fun read(key: String): ByteArray? = error("Unused Android Keystore boundary")
+    suspend fun put(key: String, value: ByteArray): Unit = error("Unused Android Keystore boundary")
+}
+''',
+    }
+    for name, content in storage_ports.items():
+        (sources / name).write_text(content)
     contract = base / "GitHubApiContract.kt"
     failure = "internal class GitHubApiContractFailure" + contract.read_text().split("internal class GitHubApiContractFailure", 1)[1]
     slices.append((contract, failure))
     failure_file = sources / "ContractFailure.kt"
     failure_file.write_text("package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n" + failure)
-    compiled_files = files + [port, failure_file]
+    compiled_files = files + [port, failure_file] + [sources / name for name in storage_ports]
     digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     receipt = {
         "scope": __doc__,
         "source_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
         "source_sha256": {str(path.relative_to(root)): digest(path) for path in files},
         "declaration_slices": [{"path": str(path.relative_to(root)), "source_sha256": digest(path), "declaration_sha256": hashlib.sha256(code.encode()).hexdigest()} for path, code in slices],
-        "ports": {"InspectionBoundaries.kt": boundaries},
+        "ports": {"InspectionBoundaries.kt": boundaries, **storage_ports},
         "dependencies": {path.name: digest(path) for path in jars},
     }
     compiled = subprocess.run([
@@ -99,6 +114,7 @@ internal object GitHubCommitDetail {
             "java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + cp, "org.junit.runner.JUnitCore",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubIssueInventoryTest",
         ], capture_output=True, text=True)
     receipt["junit_exit"] = tested.returncode if tested else None
     logs = tested.stdout + tested.stderr if tested else compiled.stdout + compiled.stderr

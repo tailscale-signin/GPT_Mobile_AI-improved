@@ -92,4 +92,53 @@ class GatewayEngineeringStoreTest {
         assertTrue(runCatching { store.add(pending.copy(request = pending.request.copy(objective = "A different task"))) }.isFailure)
         assertEquals(row, db.gatewayJobDao().submission("command-1"))
     }
+
+    @Test fun activityWindowsRetainAllEventsAndUseStableRevisionCursors() = runBlocking {
+        val store = GatewayEngineeringStore(db, settings)
+        val original = binding(1).copy(
+            updates = (1..501).map { GatewayEngineeringUpdate(it, "READ", "Observation $it", it.toDouble()) },
+            syncedRevision = 501,
+            seenRevision = 450
+        )
+        store.add(original)
+        val cached = store.bindings(7).single()
+        assertEquals((302..501).toList(), cached.updates.map { it.revision })
+        assertEquals(501, cached.retainedUpdateCount)
+        assertEquals(51, cached.unreadUpdateCount)
+        assertEquals(501, db.gatewayJobDao().events(original.request.requestId).size)
+
+        val older = store.activityPage(original.request.requestId, 302)
+        assertEquals((102..301).toList(), older.updates.map { it.revision })
+        assertEquals(102, older.nextBeforeRevision)
+        val header = requireNotNull(store.bindingHeader(original.request.requestId))
+        store.save(header.copy(updates = listOf(GatewayEngineeringUpdate(502, "READ", "New arrival", 502.0)), syncedRevision = 502))
+        assertEquals(older, store.activityPage(original.request.requestId, 302))
+
+        val earliest = store.activityPage(original.request.requestId, older.nextBeforeRevision)
+        assertEquals((1..101).toList(), earliest.updates.map { it.revision })
+        assertEquals(null, earliest.nextBeforeRevision)
+        assertTrue(!earliest.hasMore)
+        val reopened = GatewayEngineeringStore(db, settings)
+        assertEquals(earliest, reopened.activityPage(original.request.requestId, 102))
+        assertEquals(original.request, requireNotNull(reopened.bindingHeader(original.request.requestId)).request)
+    }
+
+    @Test fun savingMetadataDoesNotDropHistoryOrRewriteTheAcceptedRequest() = runBlocking {
+        val store = GatewayEngineeringStore(db, settings)
+        val original = binding(1).copy(
+            updates = (1..501).map { GatewayEngineeringUpdate(it, "READ", "Observation $it", it.toDouble()) },
+            syncedRevision = 501
+        )
+        store.add(original)
+        val header = requireNotNull(store.bindingHeader(original.request.requestId))
+        assertTrue(header.updates.isEmpty())
+        assertTrue(store.bindings(7, includeUpdates = false).single().updates.isEmpty())
+        store.save(header.copy(seenRevision = 501))
+        val restored = store.bindings(7).single()
+        assertEquals(original.request, restored.request)
+        assertEquals(200, restored.updates.size)
+        assertEquals(501, restored.retainedUpdateCount)
+        assertEquals(0, restored.unreadUpdateCount)
+        assertEquals(501, db.gatewayJobDao().events(original.request.requestId).size)
+    }
 }

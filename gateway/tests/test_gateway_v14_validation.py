@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering_validation import (validate, patch_identity, run_bounded,
                                        prepare_behavior_reports, capture_behavior_reports,
                                        validate_policy_entry, load_policy)
+from v14.workspace_resources import GIB, ResourcePool
 
 
 class IsolatedValidationTests(unittest.TestCase):
@@ -88,7 +89,12 @@ class IsolatedValidationTests(unittest.TestCase):
                 checkout = mount.removeprefix('--mount=type=bind,source=').removesuffix(',target=/workspace')
                 return run_bounded(argv[argv.index(image) + 1:], checkout, timeout)
 
+            pool = ResourcePool(observe=lambda: dict(observed_monotonic=time.monotonic(),
+                memory=dict(origin='MEASURED', total_bytes=64 * GIB, available_bytes=64 * GIB, reserve_bytes=GIB),
+                cpu=dict(origin='MEASURED', capacity_millis=8000)))
             with patch.dict(os.environ, {'GATEWAY_ENGINEERING_VALIDATION_POLICY': str(policy)}), \
+                    patch('v14.engineering_validation.host_pool', pool), \
+                    patch('v14.engineering_validation.remove_validation_container', return_value=True), \
                     patch('v14.engineering_validation.run_bounded', side_effect=observer or execute):
                 request = {'repository': 'owner/repo'}
                 data = {'head_sha': head}

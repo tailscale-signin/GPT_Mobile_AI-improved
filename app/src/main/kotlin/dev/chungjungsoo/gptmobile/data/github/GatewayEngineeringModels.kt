@@ -408,7 +408,9 @@ data class GatewayEngineeringBinding(
     val originalContext: GitHubConversationContext? = null,
     val budgetSelection: GatewayEngineeringBudgetSelection? = null,
     val workspaceCommand: GatewayWorkspacePendingCommand? = null,
-    val workspaceUnresolvedCommands: List<GatewayWorkspacePendingCommand> = emptyList()
+    val workspaceUnresolvedCommands: List<GatewayWorkspacePendingCommand> = emptyList(),
+    @kotlinx.serialization.Transient val retainedUpdateCount: Int? = null,
+    @kotlinx.serialization.Transient val unreadUpdateCount: Int? = null
 ) {
     /** Remote request identity stays immutable when a backup maps local conversation IDs. */
     val chatId: Int get() = localChatId ?: request.chatId

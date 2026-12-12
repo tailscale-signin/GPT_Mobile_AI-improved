@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -43,7 +44,62 @@ internal object GitHubIssueTriage {
         put("classification_basis", source)
         put("categories", JsonArray((typed?.let(::listOf) ?: labelled.ifEmpty { listOfNotNull(title) }).map(::JsonPrimitive)))
         issue["updated_at"]?.let { put("issue_updated_at", it) }
-        put("reported_sections", sections(issue.text("body").orEmpty()))
+        val body = issue.text("body").orEmpty()
+        put("body_truncated", body.length > 32_768)
+        val reported = sections(body.take(32_768))
+        put("reported_sections", reported)
+        put("reported_contract", contract(issue, body.take(32_768), reported, body.length > 32_768))
+    }
+
+    private fun contract(issue: JsonObject, body: String, sections: JsonObject, truncated: Boolean): JsonObject {
+        val digest = MessageDigest.getInstance("SHA-256").digest(body.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        val explicit = (sections["acceptance_criteria"] as? JsonArray).orEmpty()
+        val origin = if (explicit.isNotEmpty()) "acceptance_criteria" else "expected_behavior"
+        val lines = if (explicit.isNotEmpty()) explicit else (sections["expected_behavior"] as? JsonArray).orEmpty()
+        val criteria = mutableListOf<String>()
+        val listStart = Regex("""^\s*(?:[-*+]\s+(?:\[[ xX]]\s+)?|[0-9]+[.)]\s+)""")
+        var delimiter = ""
+        for (value in lines) {
+            val line = (value as? JsonPrimitive)?.contentOrNull ?: continue
+            val mark = fence.matchEntire(line)
+            if (mark != null) {
+                if (delimiter.isEmpty()) {
+                    delimiter = mark.groupValues[1]
+                } else if (mark.groupValues[1].startsWith(delimiter) && mark.groupValues[2].isBlank()) {
+                    delimiter = ""
+                }
+                continue
+            }
+            if (delimiter.isNotEmpty() || line.trimStart().startsWith(">") || heading.matches(line)) continue
+            val prefix = listStart.find(line)
+            val text = line.removeRange(prefix?.range ?: IntRange.EMPTY).trim()
+            if (text.isBlank() || text.lowercase(Locale.ROOT) in setOf("_no response_", "no response", "n/a", "none")) continue
+            if (prefix != null || criteria.isEmpty()) criteria += text else criteria[criteria.lastIndex] += "\n$text"
+        }
+        return buildJsonObject {
+            put("schema", "github.reported-issue-contract.v1")
+            put("source_body_prefix_sha256", digest)
+            put("source_section", origin)
+            issue["number"]?.let { put("issue_number", it) }
+            issue["updated_at"]?.let { put("issue_updated_at", it) }
+            put("authority", "UNACCEPTED_ISSUE_REPORT")
+            put("reported_reproduction_steps", sections["reproduction_steps"] ?: JsonArray(emptyList()))
+            put("projection_complete", !truncated && (sections["truncated_sections"] as? JsonArray).orEmpty().isEmpty())
+            put("verification_definition_required", criteria.isEmpty())
+            put(
+                "criteria",
+                JsonArray(
+                    criteria.mapIndexed { index, text ->
+                        buildJsonObject {
+                            put("id", "$digest:$origin:${index + 1}")
+                            put("reported_text", text)
+                            put("verification_state", "NOT_TESTED")
+                            put("authority", "EXISTING_ACCEPTED_TASK_ONLY")
+                        }
+                    }
+                )
+            )
+        }
     }
 
     private fun sections(body: String): JsonObject {

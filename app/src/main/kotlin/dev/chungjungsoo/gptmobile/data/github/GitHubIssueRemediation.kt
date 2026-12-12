@@ -434,6 +434,18 @@ internal object GitHubIssueRemediation {
             listOf("implementation_receipts", "test_receipts")
         }
         val evidence = diagnosisIds + evidenceRoles.flatMap { ids(mapping, it) }.filter { receipts[it]?.let(::good) == true }
+        val repair = GitHubRepairVerificationLedger.snapshot(
+            issue,
+            repository,
+            revisions.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else change.state,
+            if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else tests.state,
+            if (context.closureRequired) closure.state else GitHubAcceptanceLedger.State.NOT_TESTED,
+            receipts.values.filter(::good),
+            GitHubRuntimeIdentity.current(),
+            now
+        )
+        fun linked(ids: Collection<String>) = receipts.filter { (id, receipt) -> id in ids && good(receipt) }
         return buildJsonObject {
             put("id", id)
             put("requirement", requirement)
@@ -448,18 +460,18 @@ internal object GitHubIssueRemediation {
             put("issue_cohort_digest", cohortDigest)
             put("issue_acceptance", mapping)
             put("issue_verification_attempted", acceptance != null || claimsCovered || prior?.get("issue_verification_attempted") == JsonPrimitive(true))
+            put("repair_verification", repair)
             put(
-                "repair_verification",
-                GitHubRepairVerificationLedger.snapshot(
+                "issue_resolution",
+                GitHubIssueResolution.snapshot(
                     issue,
                     repository,
-                    revisions.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
-                    if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else change.state,
-                    if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else tests.state,
-                    if (context.closureRequired) closure.state else GitHubAcceptanceLedger.State.NOT_TESTED,
-                    receipts.values.filter(::good),
-                    GitHubRuntimeIdentity.current(),
-                    now
+                    stages.mapValues { it.value.state.name },
+                    linked(diagnosisIds),
+                    linked(published),
+                    linked(ids(mapping, "test_receipts")),
+                    linked(evidence + citedIds),
+                    repair
                 )
             )
             if (!context.closureOnly) put("diagnosis_proof", buildJsonObject { if (diagnosis.state == GitHubAcceptanceLedger.State.PASS) diagnosisIds.forEach { put(it, diagnosisDigest(receipts.getValue(it))) } })

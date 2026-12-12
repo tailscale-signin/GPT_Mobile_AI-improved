@@ -9,15 +9,15 @@ from v14.workspace_process import identifier
 from v14.workspace_checkpoint import save as save_checkpoint
 from v14 import workspace_worker_contracts as contracts
 
-READS = {'paths', 'search', 'read', 'repo_search', 'glob', 'symbols', 'relationships', 'explore', 'instructions'}
+READS = {'paths', 'search', 'read', 'repo_search', 'glob', 'symbols', 'syntax_symbols', 'relationships', 'explore', 'instructions'}
 ROLES = {
     'investigator': READS,
     'retrieval': READS,
     'planner': READS | {'requirements'},
-    'reviewer': READS | {'candidate_files', 'compare_candidates', 'check_output'},
-    'test worker': READS | {'discover_tests', 'checks', 'run_test', 'inspect_failure', 'check_output'},
-    'implementation worker': READS | {'checks', 'check', 'candidate_files', 'check_output'},
-    'editor': READS | {'checks', 'check', 'candidate_files', 'check_output'}
+    'reviewer': READS | {'candidate_files', 'compare_candidates', 'check_output', 'affected_tests'},
+    'test worker': READS | {'discover_tests', 'affected_tests', 'checks', 'run_test', 'inspect_failure', 'check_output'},
+    'implementation worker': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests'},
+    'editor': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests'}
 }
 READ_ONLY_ROLES = {'investigator', 'retrieval', 'planner', 'reviewer'}
 EDIT_ROLES = {'editor', 'implementation worker'}

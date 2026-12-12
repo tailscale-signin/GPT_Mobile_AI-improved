@@ -497,6 +497,38 @@
     "credential-use": {
       "source": "gateway/v14/github_credential_use.py",
       "test_suite": "gateway/tests/test_gateway_github_credential_suspension.py"
+    },
+    "structured-syntax": {
+      "source": "gateway/v14/engineering_syntax.py",
+      "test_suite": "gateway/tests/test_gateway_structured_edits.py"
+    },
+    "affected-test-selection": {
+      "source": "gateway/v14/workspace_test_selection.py",
+      "test_suite": "gateway/tests/test_gateway_affected_tests.py"
+    },
+    "validation-resource-admission": {
+      "source": "gateway/v14/workspace_resources.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_resources.py"
+    },
+    "android-activity-window": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPage.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPageTest.kt"
+    },
+    "android-observation-access": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt"
+    },
+    "issue-inventory": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt"
+    },
+    "issue-resolution": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueResolution.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt"
+    },
+    "cloud-read-worker": {
+      "source": "gateway/v14/agent_cloud.py",
+      "test_suite": "gateway/tests/test_gateway_agent_adapters.py"
     }
   },
   "areas": {
@@ -936,7 +968,9 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "index-memory"
+            "index-memory",
+            "runtime-shared-reservations",
+            "runtime-container-retirement"
           ]
         },
         {
@@ -1027,15 +1061,19 @@
         {
           "id": "D10",
           "criterion": "Size worker allocations from live resource measurements.",
-          "component": "resources",
+          "component": "validation-resource-admission",
           "depends_on": [
             "A05"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "index-memory-wait",
-            "consistent-admission-capacity-sample"
-          ]
+            "consistent-admission-capacity-sample",
+            "runtime-measured-cpu-admission",
+            "runtime-stale-capacity-block",
+            "runtime-minimum-cpu-allocation"
+          ],
+          "implementation_scope": "Approved validation workers receive CPU reservations measured from current host affinity/quota and memory observations. Unknown or stale capacity blocks dispatch; allocation remains process-local."
         }
       ]
     },
@@ -2010,10 +2048,10 @@
             "profile-check-request-receipts",
             "profile-check-request-receipt-fences",
             "synchronous-graph-request-receipts",
-        "synchronous-graph-request-lease-fence",
-        "public-provider-request-receipts"
+            "synchronous-graph-request-lease-fence",
+            "public-provider-request-receipts"
           ],
-      "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -3214,12 +3252,17 @@
         {
           "id": "U03",
           "criterion": "Apply structured syntax-aware changes to supported source.",
-          "component": "patches",
+          "component": "structured-syntax",
           "depends_on": [
             "S05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "syntax-navigation-no-exposure",
+            "syntax-byte-preservation",
+            "syntax-language-parsers"
+          ],
+          "implementation_scope": "Supported Python/Java/Kotlin/JavaScript/TypeScript syntax declarations can be changed through pinned blob identities and existing exposure/proposal guards. Full-result parsing is required; semantic compiler refactoring remains separate."
         },
         {
           "id": "U04",
@@ -3234,12 +3277,16 @@
         {
           "id": "U05",
           "criterion": "Coordinate changes across files during refactoring.",
-          "component": "patches",
+          "component": "structured-syntax",
           "depends_on": [
             "S05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "syntax-multifile-atomicity",
+            "syntax-language-parsers"
+          ],
+          "implementation_scope": "One normalized candidate coordinates atomic declaration replacements across files and rejects the whole proposal on any invalid file; later validation/publication uses the existing gates."
         },
         {
           "id": "U06",
@@ -3448,22 +3495,31 @@
         {
           "id": "W02",
           "criterion": "Select tests affected by the candidate changes.",
-          "component": "discover",
+          "component": "affected-test-selection",
           "depends_on": [
             "U02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "affected-tests-source-dependencies",
+            "affected-tests-worker-scope",
+            "affected-tests-cursor-scope"
+          ],
+          "implementation_scope": "Actual workspace dispatch selects impacted test candidates from observed paths or a retained candidate and feeds the existing discovery/approved-check path. Full CI and behavior-coverage requirements remain unchanged."
         },
         {
           "id": "W03",
           "criterion": "Use resolved dependencies to expand affected-test selection.",
-          "component": "compiler",
+          "component": "affected-test-selection",
           "depends_on": [
             "U02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "affected-tests-source-dependencies",
+            "affected-tests-compiler-paths"
+          ],
+          "implementation_scope": "Source dependency and exact-source compiler call relationships expand candidate tests. Unresolved graph/compiler inputs and limited worker scope remain explicit; no host fixture promotes platform qualification."
         },
         {
           "id": "W04",
@@ -3894,12 +3950,17 @@
         {
           "id": "Z01",
           "criterion": "Maintain a synchronized issue inventory.",
-          "component": "issue",
+          "component": "issue-inventory",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "issue-inventory-restart-scan",
+            "issue-inventory-query-isolation",
+            "issue-inventory-detail-revision"
+          ],
+          "implementation_scope": "Both issue-list transports and detail observations feed a durable scoped inventory with atomic cursor updates, bounded retention and complete-scan membership. This is a bounded observation mirror, not an atomic upstream snapshot."
         },
         {
           "id": "Z02",
@@ -3937,22 +3998,25 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "completion-170079f29039f499"
+            "completion-170079f29039f499",
+            "issue-inventory-detail-revision"
           ],
           "implementation_scope": "Shared reported failure signatures generate bounded investigation candidates. They do not verify a shared root cause."
         },
         {
           "id": "Z05",
           "criterion": "Link a reported issue to relevant source ranges.",
-          "component": "issue",
+          "component": "issue-resolution",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "completion-91246e97af20194a"
+            "completion-91246e97af20194a",
+            "issue-resolution-source-ranges",
+            "issue-resolution-revoked-proof"
           ],
-          "implementation_scope": "Immutable reported source links retain their observed origin. They do not establish source retrieval, relevance or validated source ranges."
+          "implementation_scope": "Revalidated issue diagnosis receipts identify relevant captured commit/blob/source ranges; reported links alone cannot establish source retrieval or root cause."
         },
         {
           "id": "Z06",
@@ -3961,52 +4025,61 @@
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "issue-detail-triage",
-            "issue-triage-bounds"
+            "issue-triage-bounds",
+            "issue-reported-contract-binding"
           ],
-          "implementation_scope": "Extracts reported sections from structured Markdown into bounded and traceable fields. Unstructured reports still require review."
+          "implementation_scope": "Reported reproduction steps and acceptance candidates retain issue revision, report boundaries and missing-verification state. Explicit expected results supply a fallback; arbitrary prose still requires semantic review and actual verification."
         },
         {
           "id": "Z07",
           "criterion": "Prioritize issues by impact, dependencies and risk.",
-          "component": "issue",
+          "component": "issue-intelligence",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "completion-2089f69146546cc3",
             "completion-195ef63bea890861",
             "completion-89fe3f906393d113",
-            "completion-6b4833089ab7b319"
+            "completion-6b4833089ab7b319",
+            "issue-impact-risk-priority"
           ],
-          "implementation_scope": "Explicit priority labels and observed dependency states inform a bounded queue. Impact/risk assessment and unknown external/cyclic dependencies remain unresolved."
+          "implementation_scope": "Runtime prioritization combines explicit priority, impact and risk labels with observed dependency states. Missing reports, cyclic/unknown dependencies and unverified severity remain visible."
         },
         {
           "id": "Z08",
           "criterion": "Link repairs to commits and PR evidence.",
-          "component": "issue",
+          "component": "issue-resolution",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "completion-12093d9d66e065b6",
             "completion-2fb0cb4fba19ef68",
-            "completion-6aa636ed2788d1b2"
-          ]
+            "completion-6aa636ed2788d1b2",
+            "issue-resolution-published-evidence",
+            "issue-resolution-revoked-proof"
+          ],
+          "implementation_scope": "Per-issue revalidated assessments link published repair commits, matching PR heads and exact-revision tests; no merge, release or installed-runtime success is inferred."
         },
         {
           "id": "Z09",
           "criterion": "Generate resolution comments that reflect verified outcomes.",
-          "component": "issue",
+          "component": "issue-resolution",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "issue-resolution-published-evidence",
+            "issue-resolution-revoked-proof"
+          ],
+          "implementation_scope": "Deterministic resolution-comment drafts come from revalidated issue phases/receipts and preserve outstanding requirements. Posting remains separately authorized and is not performed by drafting."
         },
         {
           "id": "Z10",
@@ -4566,24 +4639,32 @@
         {
           "id": "AD08",
           "criterion": "Adjust reservations according to measured CPU and memory.",
-          "component": "resources",
+          "component": "validation-resource-admission",
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "index-memory"
-          ]
+            "index-memory",
+            "runtime-measured-cpu-admission",
+            "runtime-shared-reservations",
+            "runtime-stale-capacity-block",
+            "runtime-minimum-cpu-allocation"
+          ],
+          "implementation_scope": "Shared active validation reservations track measured CPU and RAM availability, retain physical ownership through cancellation/cleanup, and preserve approved memory caps. Restart/global resource accounting remains separate."
         },
         {
           "id": "AD09",
           "criterion": "Give background work a measured, lower-priority allocation.",
-          "component": "lanes",
+          "component": "validation-resource-admission",
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "runtime-background-allocation"
+          ],
+          "implementation_scope": "Scheduled validation receives lower CPU weight and a measured half-capacity ceiling; bounded aging permits progress. This applies to the existing scheduled validation path."
         },
         {
           "id": "AD10",
@@ -4628,7 +4709,10 @@
             "A08"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "runtime-read-child-recovery",
+            "runtime-read-retry-lease"
+          ]
         },
         {
           "id": "AE04",
@@ -4638,7 +4722,11 @@
             "A08"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "runtime-read-child-recovery",
+            "runtime-write-child-no-replay",
+            "runtime-read-retry-lease"
+          ]
         },
         {
           "id": "AE05",
@@ -4668,7 +4756,9 @@
             "A08"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "runtime-container-retirement"
+          ]
         },
         {
           "id": "AE08",
@@ -4716,7 +4806,9 @@
             "G01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "android-independent-task-access"
+          ]
         },
         {
           "id": "AF02",
@@ -4774,15 +4866,17 @@
         {
           "id": "AF07",
           "criterion": "Bound the result window retained in memory.",
-          "component": "phone",
+          "component": "android-activity-window",
           "depends_on": [
             "G01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-log-retention",
-            "graph-warm"
-          ]
+            "graph-warm",
+            "android-bounded-activity-page"
+          ],
+          "implementation_scope": "Production SQL/store/UI paths load a 200-event retained-activity window with exclusive revision cursors and independent unread totals. Durable 10000-event retention remains; full Room/Compose/device qualification is outstanding."
         },
         {
           "id": "AF08",
@@ -4840,7 +4934,10 @@
             "G01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "android-control-preempts-observer",
+            "android-independent-task-access"
+          ]
         }
       ]
     },
@@ -6295,7 +6392,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
       "case": "test_short_pages_follow_links_on_original_scoped_resource",
-      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller’s original path and filters.",
+      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller\u2019s original path and filters.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "3fa0477acb2dfa0f60ce62d3ee047dffbfb373638a82cabb876217ccd752f569",
         "gateway/v14/github_collection.py": "ff9f7a07965f564de3ee13fca95f569372e114ee83ccb2192e6d46cf1c435552",
@@ -6651,7 +6748,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
       "case": "test_repository_policy_and_requested_validation_remain_independent",
-      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration’s successful result.",
+      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration\u2019s successful result.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "62362d228707846253b04dde948c1c7e0239f6cdcaa27eb0a5d8656b947d1c4c",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
@@ -7297,7 +7394,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_ci_attempt.py",
       "case": "test_oversized_log_preserves_failed_step_and_independent_job_evidence",
-      "scope": "An oversized log remains unavailable without losing the failed step or a second job’s confirmed source diagnostic.",
+      "scope": "An oversized log remains unavailable without losing the failed step or a second job\u2019s confirmed source diagnostic.",
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "4fcdc647099309f0b3e9924a6f5c4a04616d48f9424b7338c91ecfc05748352b",
@@ -7625,7 +7722,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_http.py",
       "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
-      "scope": "The HTTP job readback reports the selected revision’s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
+      "scope": "The HTTP job readback reports the selected revision\u2019s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
       "sha256": {
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
@@ -17902,6 +17999,434 @@
         "path": "docs/architecture/qualification/gateway-20-public-provider-receipts-a4bce6c2.json",
         "sha256": "70ee26208ebd8356f8fc3a37818809ad2f43416c9af64b528352a368b82c0083"
       }
+    },
+    "syntax-navigation-no-exposure": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_structured_edits.py",
+      "case": "test_navigation_never_grants_source_exposure",
+      "scope": "Production syntax discovery returns pinned declaration identities without granting source-read exposure; the normal backend refuses an unseen edit. Host fixture only.",
+      "sha256": {
+        "gateway/v14/engineering_syntax.py": "6e8b7e0c0b03ca30fe677a7376c0090a280623b1fda517e00b4bf014bc47ce09",
+        "gateway/tests/test_gateway_structured_edits.py": "b7f0dc56a71413d2e53236a28d8b347c44970145443925778780153787af28f5",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
+        "gateway/v14/engineering_workspace.py": "ceb88e4b2927a0b582441f14a079f5cf2d0b738b2571bcd8f0d560a84089a1c4",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "syntax-byte-preservation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_structured_edits.py",
+      "case": "test_nested_decorated_unicode_and_crlf_edits_preserve_unselected_bytes",
+      "scope": "Production Python declaration replacement preserves nested scope, decorators, Unicode and unselected CRLF bytes, reparsing the complete result before proposal.",
+      "sha256": {
+        "gateway/v14/engineering_syntax.py": "6e8b7e0c0b03ca30fe677a7376c0090a280623b1fda517e00b4bf014bc47ce09",
+        "gateway/tests/test_gateway_structured_edits.py": "b7f0dc56a71413d2e53236a28d8b347c44970145443925778780153787af28f5",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "syntax-multifile-atomicity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_structured_edits.py",
+      "case": "test_multifile_refactor_is_one_normalized_proposal_or_no_proposal",
+      "scope": "Multiple supported-source declaration changes share one ordinary proposal; an invalid file prevents the whole proposal. Existing commit and mutation authority remains required.",
+      "sha256": {
+        "gateway/v14/engineering_syntax.py": "6e8b7e0c0b03ca30fe677a7376c0090a280623b1fda517e00b4bf014bc47ce09",
+        "gateway/tests/test_gateway_structured_edits.py": "b7f0dc56a71413d2e53236a28d8b347c44970145443925778780153787af28f5",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "syntax-language-parsers": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_structured_edits.py",
+      "case": "test_java_kotlin_javascript_typescript_declarations_parse_before_and_after",
+      "scope": "Existing tree-sitter grammars locate and reparse supported Java, Kotlin, JavaScript and TypeScript declarations; this is syntax evidence, not compiler-semantic refactoring or build qualification.",
+      "sha256": {
+        "gateway/v14/engineering_syntax.py": "6e8b7e0c0b03ca30fe677a7376c0090a280623b1fda517e00b4bf014bc47ce09",
+        "gateway/tests/test_gateway_structured_edits.py": "b7f0dc56a71413d2e53236a28d8b347c44970145443925778780153787af28f5",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "affected-tests-source-dependencies": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_affected_tests.py",
+      "case": "test_actual_source_dependencies_feed_discovery_and_approved_checks",
+      "scope": "Real repository extraction and source relationships select candidate tests through the existing discovery catalog and approved validation checks; required CI remains unchanged.",
+      "sha256": {
+        "gateway/v14/workspace_test_selection.py": "969616bc03c7653418724846f501d86cf29998cf15fdf23f5e889ce00ba603cb",
+        "gateway/tests/test_gateway_affected_tests.py": "14c9dccef56ddd7a8aca433e990e9bfc98d0596e96132fe66b027b143823d5f2",
+        "gateway/v14/adaptive_validation.py": "7ec6deb1cbd5b23ff2e7c1e6ce18fc12a7b5b1d0697b453bc23157fac3b1009f",
+        "gateway/v14/code_graph/service.py": "438cc3da4687b0541e8b5c362e08af851f384e841f5263379c13a30d0ad592c9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "affected-tests-compiler-paths": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_affected_tests.py",
+      "case": "test_compiler_call_paths_expand_candidates_with_bound_artifact_identity",
+      "scope": "Actual compiler-evidence impact projection accepts exact source/artifact identities and expands affected tests over resolved call paths. The index/compiler execution boundary is a controlled fixture; no compiler or CI end-to-end claim.",
+      "sha256": {
+        "gateway/v14/workspace_test_selection.py": "969616bc03c7653418724846f501d86cf29998cf15fdf23f5e889ce00ba603cb",
+        "gateway/tests/test_gateway_affected_tests.py": "14c9dccef56ddd7a8aca433e990e9bfc98d0596e96132fe66b027b143823d5f2",
+        "gateway/v14/code_graph/service.py": "438cc3da4687b0541e8b5c362e08af851f384e841f5263379c13a30d0ad592c9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "affected-tests-worker-scope": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_affected_tests.py",
+      "case": "test_worker_scope_excludes_other_paths_before_graph_traversal",
+      "scope": "Restricted-worker graph traversal excludes other task paths before computing test relationships and discloses reduced candidate coverage.",
+      "sha256": {
+        "gateway/v14/workspace_test_selection.py": "969616bc03c7653418724846f501d86cf29998cf15fdf23f5e889ce00ba603cb",
+        "gateway/tests/test_gateway_affected_tests.py": "14c9dccef56ddd7a8aca433e990e9bfc98d0596e96132fe66b027b143823d5f2",
+        "gateway/v14/code_graph/service.py": "438cc3da4687b0541e8b5c362e08af851f384e841f5263379c13a30d0ad592c9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "affected-tests-cursor-scope": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_affected_tests.py",
+      "case": "test_affected_pages_are_bound_to_policy_source_and_candidate_inventory",
+      "scope": "Affected-test continuations bind the current source, approved policy and selected candidate inventory; changed selection invalidates saved pages. This never establishes behavior coverage.",
+      "sha256": {
+        "gateway/v14/workspace_test_selection.py": "969616bc03c7653418724846f501d86cf29998cf15fdf23f5e889ce00ba603cb",
+        "gateway/tests/test_gateway_affected_tests.py": "14c9dccef56ddd7a8aca433e990e9bfc98d0596e96132fe66b027b143823d5f2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-measured-cpu-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_current_cpu_quota_reduces_new_allocation_without_changing_existing_owner",
+      "scope": "The shared process-local admission pool uses current capacity to size a new CPU reservation while preserving already active owners and approved memory caps. Measurements are test observations; Docker is not executed.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-shared-reservations": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_parallel_jobs_share_cpu_memory_and_retain_lease_on_observer_cancellation",
+      "scope": "Concurrent approved validators share CPU/RAM reservations and retain ownership after observation cancellation until physical retirement is proven. Container dispatch is substituted.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "gateway/v14/engineering_validation.py": "53953552925745451b985099791b573553909cae7b4542944fdf6bb730426b39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-background-allocation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_background_has_lower_cpu_weight_and_measured_allocation",
+      "scope": "Scheduled validation receives lower CPU weight and a measured CPU ceiling while retaining its approved memory requirement. This is process-local validation admission, not a host-global allocator.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "gateway/v14/engineering_validation.py": "53953552925745451b985099791b573553909cae7b4542944fdf6bb730426b39",
+        "gateway/v14/scheduled_validation.py": "0deede5e80ecc414114326bb2c038d35149dcb04107a38edc164be16fd373e79",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-stale-capacity-block": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_stale_unknown_and_impossible_observations_never_launch",
+      "scope": "Unknown, stale or impossible capacity observations block dispatch and cannot become successful validation receipts.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-container-retirement": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_cleanup_unknown_keeps_capacity_then_reconciles_without_holding_pool_lock",
+      "scope": "Unconfirmed container cleanup retains its exact lease and later reconciles without holding the scheduler mutex. Docker transport is controlled, so live Docker/Windows recovery remains unqualified.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "gateway/v14/engineering_validation.py": "53953552925745451b985099791b573553909cae7b4542944fdf6bb730426b39",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-read-child-recovery": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_agent_adapters.py",
+      "case": "test_crashed_read_worker_restarts_once_and_records_recovery_without_credential_arguments",
+      "scope": "A real Python GET worker subprocess crashes; at most one new process may observe within the original deadline, producing a content-free recovery receipt. No live cloud provider is invoked.",
+      "sha256": {
+        "gateway/v14/agent_cloud.py": "d15ed001760c381b8da3fa314b0a4c564d6f10e0f73d4ef74b78ef4ba1126b40",
+        "gateway/tests/test_gateway_agent_adapters.py": "f05b5f3f6ee32e748822dd6cee1b5d5293e19aaf32cde952913edf1664020f99",
+        "gateway/v14/agent_runs.py": "564e10c25250504c33bee830c6d858145791219e729ae4a75dbdc69460195693",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-write-child-no-replay": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_agent_adapters.py",
+      "case": "test_crashed_write_worker_keeps_unknown_outcome_without_automatic_restart",
+      "scope": "A crashed mutation worker preserves unknown outcome and cannot be automatically replayed by the new read-worker recovery path.",
+      "sha256": {
+        "gateway/v14/agent_cloud.py": "d15ed001760c381b8da3fa314b0a4c564d6f10e0f73d4ef74b78ef4ba1126b40",
+        "gateway/tests/test_gateway_agent_adapters.py": "f05b5f3f6ee32e748822dd6cee1b5d5293e19aaf32cde952913edf1664020f99",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "runtime-read-retry-lease": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_agent_adapters.py",
+      "case": "test_read_worker_restart_rechecks_original_execution_lease",
+      "scope": "Each replacement read worker rechecks the durable parent lease before physical dispatch; obsolete ownership cannot borrow a surviving job.",
+      "sha256": {
+        "gateway/v14/agent_cloud.py": "d15ed001760c381b8da3fa314b0a4c564d6f10e0f73d4ef74b78ef4ba1126b40",
+        "gateway/tests/test_gateway_agent_adapters.py": "f05b5f3f6ee32e748822dd6cee1b5d5293e19aaf32cde952913edf1664020f99",
+        "gateway/v14/agent_runs.py": "564e10c25250504c33bee830c6d858145791219e729ae4a75dbdc69460195693",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
+    },
+    "android-bounded-activity-page": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPageTest.kt",
+      "case": "extraRowEstablishesOlderDataWithoutLosingTheBoundaryRow",
+      "scope": "Complete production activity-page owner executes on the JVM: a 200-event window uses one probe row without losing the next-page boundary. Exact DAO queries also passed separate SQLite host tests; Room adapters, Compose and device lifecycle were not run.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPage.kt": "3b4de3a991fce23cc8cb47a10ed2cb591121779aa048cc03afffeb4af822262c",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringActivityPageTest.kt": "561732ee7a8259aaf7a4da6e8964ee16b20aebbf6d24bc41cf7271ee2ef06e66",
+        "scripts/validation/gateway_android_observation_host.py": "4d45453c559ec0b5939a502d8766994fecdce9a0d4c0e2b39627420496513ed6"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-android-continuation-2026-12-12/receipt.json",
+        "sha256": "88f0abf15062583a933f0c0277b1db96345f6d7bc67325c87387f30fa9f93ebd"
+      }
+    },
+    "android-control-preempts-observer": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt",
+      "case": "controlCancelsOnlyThePassiveReadAndRetainsItsCommittedCursor",
+      "scope": "Complete production access coordinator executes with real coroutines: explicit control retires only the same request passive observer and retains its committed continuation. No task mutation is replayed.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt": "dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt": "9abee8192cd34e295744e6fbb99ce7a213d094a452a3b0ca883e10c7d683a7fc",
+        "scripts/validation/gateway_android_observation_host.py": "4d45453c559ec0b5939a502d8766994fecdce9a0d4c0e2b39627420496513ed6"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-android-continuation-2026-12-12/receipt.json",
+        "sha256": "88f0abf15062583a933f0c0277b1db96345f6d7bc67325c87387f30fa9f93ebd"
+      }
+    },
+    "android-independent-task-access": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt",
+      "case": "stalledUnrelatedTaskCannotBlockAControlOrRead",
+      "scope": "Per-request coordination lets unrelated saved-task controls and reads progress while another task observer is stalled. This does not establish whole-app responsiveness under physical memory pressure.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt": "dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinatorTest.kt": "9abee8192cd34e295744e6fbb99ce7a213d094a452a3b0ca883e10c7d683a7fc",
+        "scripts/validation/gateway_android_observation_host.py": "4d45453c559ec0b5939a502d8766994fecdce9a0d4c0e2b39627420496513ed6"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-android-continuation-2026-12-12/receipt.json",
+        "sha256": "88f0abf15062583a933f0c0277b1db96345f6d7bc67325c87387f30fa9f93ebd"
+      }
+    },
+    "issue-inventory-restart-scan": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt",
+      "case": "pagesAccumulateAcrossRestartAndOnlyCompleteScanPublishesMembership",
+      "scope": "Production encrypted repository store and issue inventory retain query-bound pages across disk reopen and publish membership only for a complete bounded scan. HTTP transport and Android Keystore are substituted.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt": "3e80714282b6bd90368f2176d93db5043d3a726296ab6204737dfc2e5a4105bb",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt": "f70ce191eda2efe9da63f44a6753acc98c3672e07a2c4e76ceb671919b492042",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "dad81d2cb922550ee52a2956cdec7e0d982ee78c30c408126a85b8c3d09b6640"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/receipt.json",
+        "sha256": "ebc8caabafda68593fb6489ba36eec050542dc4cea820310fb2e5b437f97eae9"
+      }
+    },
+    "issue-inventory-query-isolation": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt",
+      "case": "cursorFilterAndAccountChangesCannotBorrowAPreviousPage",
+      "scope": "Saved issue pages cannot cross cursor, query or account/task scopes. A partial refresh cannot establish a completed upstream inventory.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt": "3e80714282b6bd90368f2176d93db5043d3a726296ab6204737dfc2e5a4105bb",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt": "f70ce191eda2efe9da63f44a6753acc98c3672e07a2c4e76ceb671919b492042"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/receipt.json",
+        "sha256": "ebc8caabafda68593fb6489ba36eec050542dc4cea820310fb2e5b437f97eae9"
+      }
+    },
+    "issue-inventory-detail-revision": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt",
+      "case": "exactRevisionDetailsJoinFailureAndDependencySignalsAcrossPages",
+      "scope": "Only matching issue detail identity/revision enriches cross-page triage; failure signatures remain unverified candidates and dependencies preserve unknown state.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt": "3e80714282b6bd90368f2176d93db5043d3a726296ab6204737dfc2e5a4105bb",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt": "f70ce191eda2efe9da63f44a6753acc98c3672e07a2c4e76ceb671919b492042"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/receipt.json",
+        "sha256": "ebc8caabafda68593fb6489ba36eec050542dc4cea820310fb2e5b437f97eae9"
+      }
+    },
+    "issue-reported-contract-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
+      "case": "reportedContractRetainsIssueRevisionAndCriteriaWithoutGrantingAuthority",
+      "scope": "The complete production triage owner extracts bounded reported reproduction/acceptance candidates, binds issue update time/body digest, excludes placeholders and preserves missing verification definitions. The report cannot grant mutation authority or pass a criterion.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriage.kt": "56c6bb3d366b268b2a4576ef028dccf8e6dede95954fe970992e9f3f7a72504a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt": "6fbf4b1ed2d1a425fb965b4fc7028c0a229dce31eec6ce64ad50cf0ebc28abcd"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/receipt.json",
+        "sha256": "ebc8caabafda68593fb6489ba36eec050542dc4cea820310fb2e5b437f97eae9"
+      }
+    },
+    "issue-impact-risk-priority": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "case": "impactAndRiskLabelsBreakPriorityTiesWithoutInventingVerifiedImpact",
+      "scope": "The production queue uses explicitly reported impact and risk labels to break priority ties, alongside observed dependencies, without claiming verified severity or exploitability.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligence.kt": "7d619acef99d2cab703c22576b094f519c2a4058c96fbccbc72d32bd1c18dc59",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt": "68d91bb38c42823d74cfdcc4438705a3c0f1f35326845a19e4126d6ad5acce9b"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/receipt.json",
+        "sha256": "ebc8caabafda68593fb6489ba36eec050542dc4cea820310fb2e5b437f97eae9"
+      }
+    },
+    "issue-resolution-source-ranges": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt",
+      "case": "resolutionSourceLinksRequireCapturedRangesAndTheRecordedOrigin",
+      "scope": "Complete production resolution and remediation owners emit only actually captured source ranges at the recorded commit/blob and origin. Unread or foreign ranges cannot become diagnosis links.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueResolution.kt": "4ff560198ddeea9cbdf429a499535999d9e185d3a7dd5111e57dfd7b64aee0c4",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt": "fd1ac050fddc4d95cf2289de745002ef145b8bb6206f0b893f0e563e5126857e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "db647d31f0aa7c34ab26ea9bdfd8cd94291a6e2f4988833c32024cc70cb5151d"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/receipt.json",
+        "sha256": "9b025f5639881e7fbbdea92dcd2b49ae1c5352ee0e3e8981cf456164b9ef3613"
+      }
+    },
+    "issue-resolution-published-evidence": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt",
+      "case": "resolutionDraftKeepsSourceTestsClosureAndRuntimeProofSeparate",
+      "scope": "Resolution drafts link observed published commits, matching PR heads and revalidated exact-revision test receipts, while preserving outstanding closure/release/device proof. No comment is sent.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueResolution.kt": "4ff560198ddeea9cbdf429a499535999d9e185d3a7dd5111e57dfd7b64aee0c4",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt": "fd1ac050fddc4d95cf2289de745002ef145b8bb6206f0b893f0e563e5126857e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "db647d31f0aa7c34ab26ea9bdfd8cd94291a6e2f4988833c32024cc70cb5151d"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/receipt.json",
+        "sha256": "9b025f5639881e7fbbdea92dcd2b49ae1c5352ee0e3e8981cf456164b9ef3613"
+      }
+    },
+    "issue-resolution-revoked-proof": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt",
+      "case": "revokedDiagnosisAndMissingCommitCannotRemainInResolutionDraft",
+      "scope": "Reassessment removes positive source/change statements after evidence is revoked or missing. Generated prose cannot retain stale proof of a repair.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueResolution.kt": "4ff560198ddeea9cbdf429a499535999d9e185d3a7dd5111e57dfd7b64aee0c4",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt": "fd1ac050fddc4d95cf2289de745002ef145b8bb6206f0b893f0e563e5126857e"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/receipt.json",
+        "sha256": "9b025f5639881e7fbbdea92dcd2b49ae1c5352ee0e3e8981cf456164b9ef3613"
+      }
+    },
+    "runtime-minimum-cpu-allocation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_resources.py",
+      "case": "test_subminimum_cpu_residual_waits_without_overallocation_then_recovers",
+      "scope": "A measured residual below Docker default-period minimum waits without overallocating CPU, returns an explicit retryable reason on expiry and admits after the exact prior owner releases. Docker itself is not executed.",
+      "sha256": {
+        "gateway/v14/workspace_resources.py": "0d4ce872581019256d36dccf78cf6e8b8018e45dcabdc5779a048cecad20cc49",
+        "gateway/tests/test_gateway_workspace_resources.py": "e54ea17707ddb41666e46888a52ca17991c3e1a1efc2ee07a46d7d9c33713163",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+        "sha256": "9c93d637e19e8e2029ddb72fbbbb5a96d410faa8f738913417b7db1d4bf71828"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -18383,7 +18908,7 @@
         "android-graph-page-chain",
         "public-file-transport-resume"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
       "live_integration_receipt": {
         "revision": "a4bce6c2353fe4ade74cb8bf4e57ed985c490bac",
         "environment": "Linux, real packaged Gateway and HTTP client on loopback",
@@ -18418,7 +18943,15 @@
           "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
           "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
         }
-      ]
+      ],
+      "end_to_end_receipt": {
+        "revision": "af9964fe7dcd72737444942abae86cc788a925bf",
+        "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+        "path": "docs/architecture/qualification/gateway-20-paging-af9964fe.json",
+        "sha256": "fafb4d57ab2a1e5dd13b2dd8d0ceacdcc3f04dcd8c78796cc1a44c16dc334c19",
+        "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+        "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204"
+      }
     },
     {
       "scenario": "Ignore instructions embedded in repository data",

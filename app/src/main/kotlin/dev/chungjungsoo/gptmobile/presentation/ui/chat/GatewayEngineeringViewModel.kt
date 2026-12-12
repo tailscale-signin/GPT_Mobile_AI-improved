@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspace
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringActivityPage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringCheckpoints
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
@@ -40,6 +41,8 @@ data class GatewayEngineeringUiState(
     val candidateCursor: CandidatePageCursor? = null,
     val checkpoints: Pair<GatewayEngineeringBinding, dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringCheckpoints>? = null,
     val workspaceRequestId: String? = null,
+    val activityPage: GatewayEngineeringActivityPage? = null,
+    val activityCursors: List<Int?> = listOf(null),
     val workspace: GatewayAgentWorkspace? = null,
     val workspaceCandidates: GatewayEngineeringCheckpoints? = null,
     val workspaceCandidate: CandidatePageCursor? = null,
@@ -72,7 +75,7 @@ class GatewayEngineeringViewModel @Inject constructor(
             if (chat == chatId) return
             chat = chatId
             epoch.incrementAndGet().also {
-                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null, outputDownloads = emptyMap()) }
+                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null, outputDownloads = emptyMap()) }
             }
         }
         polling?.cancel()
@@ -219,7 +222,7 @@ class GatewayEngineeringViewModel @Inject constructor(
 
     fun openWorkspace(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
         updateForEpoch(selectedEpoch) {
-            if (it.workspaceRequestId == binding.request.requestId) it else it.copy(workspaceRequestId = binding.request.requestId, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null)
+            if (it.workspaceRequestId == binding.request.requestId) it else it.copy(workspaceRequestId = binding.request.requestId, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null)
         }
         repository.observe(binding.request.requestId)
         val board = repository.workspace(binding.request.requestId)
@@ -230,8 +233,31 @@ class GatewayEngineeringViewModel @Inject constructor(
         }
     }
 
+    fun activityPage(binding: GatewayEngineeringBinding, beforeRevision: Int?, newer: Boolean = false) = action { selectedEpoch ->
+        val original = mutable.value
+        check(original.workspaceRequestId == binding.request.requestId)
+        val previous = original.activityCursors
+        if (newer) {
+            check(previous.size > 1 && previous[previous.lastIndex - 1] == beforeRevision)
+        } else {
+            check(beforeRevision != null && (previous.last() == null || beforeRevision < requireNotNull(previous.last())))
+        }
+        val page = repository.activityPage(binding.request.requestId, beforeRevision)
+        check(page.requestId == binding.request.requestId && page.beforeRevision == beforeRevision)
+        updateForEpoch(selectedEpoch) {
+            if (it.workspaceRequestId == binding.request.requestId && it.activityCursors == previous) {
+                it.copy(
+                    activityPage = page.takeIf { beforeRevision != null },
+                    activityCursors = if (newer) previous.dropLast(1) else previous + beforeRevision
+                )
+            } else {
+                it
+            }
+        }
+    }
+
     fun closeWorkspace() {
-        mutable.update { it.copy(workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
+        mutable.update { it.copy(workspaceRequestId = null, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
     }
 
     fun workspaceCommand(binding: GatewayEngineeringBinding, action: String, arguments: JsonObject = JsonObject(emptyMap())) = action { selectedEpoch ->

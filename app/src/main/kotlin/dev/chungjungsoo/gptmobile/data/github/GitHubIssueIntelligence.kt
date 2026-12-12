@@ -22,6 +22,25 @@ internal object GitHubIssueIntelligence {
         "p2" to 2, "priority: medium" to 2, "severity: medium" to 2,
         "p3" to 3, "priority: low" to 3, "severity: low" to 3
     )
+    private val impacts = mapOf(
+        "security" to "SECURITY",
+        "security vulnerability" to "SECURITY",
+        "data loss" to "DATA_LOSS",
+        "data-loss" to "DATA_LOSS",
+        "outage" to "AVAILABILITY",
+        "crash" to "AVAILABILITY",
+        "accessibility" to "ACCESSIBILITY",
+        "performance" to "PERFORMANCE"
+    )
+    private val riskLabels = mapOf(
+        "security" to 0,
+        "security vulnerability" to 0,
+        "data loss" to 0,
+        "data-loss" to 0,
+        "breaking change" to 1,
+        "breaking-change" to 1,
+        "regression" to 1
+    )
     private val dependency = Regex("""(?im)^\s*(?:[-*]\s+)?(?:blocked by|depends on|requires issue)\s*:?\s*((?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]{0,8}(?:\s*(?:,|and)\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]{0,8})*)\s*[.]?\s*$""")
     private val issueRef = Regex("""(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([1-9][0-9]{0,8})""")
     private val failure = Regex("""(?m)^\s*(?:[-*]\s+)?(?:Error code|Failure code|Exception)\s*:\s*`?([A-Z][A-Z0-9_]{3,95}|(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*(?:Exception|Error))`?\s*$""")
@@ -79,7 +98,19 @@ internal object GitHubIssueIntelligence {
         put("body_observed", issue.text("body") != null)
         put("body_truncated", issue.text("body")?.length?.let { it > MAX_BODY } == true)
         put("labels_observed", issue["labels"] is JsonArray)
+        put("labels_truncated", issue["labels_truncated"] == JsonPrimitive(true) || (issue["labels"] as? JsonArray)?.size?.let { it > 100 } == true)
         put("reported_dependencies_truncated", observedDependencies.size > MAX_SIGNALS)
+        val normalizedLabels = labels(issue).map { it.lowercase(Locale.ROOT) }
+        put("reported_impacts", JsonArray(normalizedLabels.mapNotNull(impacts::get).distinct().sorted().map(::JsonPrimitive)))
+        put(
+            "reported_risk",
+            buildJsonObject {
+                put("basis", "EXPLICIT_LABELS")
+                normalizedLabels.mapNotNull(riskLabels::get).minOrNull()?.let { put("rank", it) }
+                put("labels", JsonArray(normalizedLabels.filter { it in riskLabels }.map(::JsonPrimitive)))
+                put("impact_or_exploit_verified", false)
+            }
+        )
         put(
             "reported_priority",
             buildJsonObject {
@@ -127,45 +158,76 @@ internal object GitHubIssueIntelligence {
     }
 
     /** Keep a bounded page advisory; missing pages and unknown dependencies never count as satisfied. */
-    fun inventory(items: List<JsonElement>, repository: String): JsonObject {
+    fun inventory(items: List<JsonElement>, repository: String): JsonObject = inventory(items, repository, false)
+
+    /** Inputs are the internally projected records of a complete, scoped inventory scan. */
+    fun retainedInventory(items: List<JsonObject>, repository: String): JsonObject = inventory(items, repository, true)
+
+    private fun inventory(items: List<JsonElement>, repository: String, retained: Boolean): JsonObject {
+        val limit = if (retained) 512 else MAX_ISSUES
         val valid = items.filterIsInstance<JsonObject>().filter { isIssue(it) && number(it) != null }
         val duplicateIds = valid.groupingBy { number(it) }.eachCount().filterValues { it > 1 }.keys
-        val rows = valid.take(MAX_ISSUES).filter { number(it) !in duplicateIds }.associateBy { requireNotNull(number(it)) }
-        val reportedDependencies = rows.mapValues { (_, issue) -> dependencies(issue, repository) }
-        val reportedPriorities = rows.mapValues { (_, issue) -> rank(issue) }
+        val rows = valid.take(limit).filter { number(it) !in duplicateIds }.associateBy { requireNotNull(number(it)) }
+        val details = rows.mapValues { (_, issue) ->
+            if (retained) (issue["issue_intelligence"] as? JsonObject) ?: detail(issue, repository) else detail(issue, repository)
+        }
+        val reportedDependencies = details.mapValues { (_, signal) ->
+            (signal["reported_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { dependency ->
+                val target = dependency.text("repository") ?: return@mapNotNull null
+                val id = (dependency["issue_number"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                target to id
+            }
+        }
+        val reportedPriorities = details.mapValues { (_, signal) -> ((signal["reported_priority"] as? JsonObject)?.get("rank") as? JsonPrimitive)?.intOrNull }
+        val reportedRisks = details.mapValues { (_, signal) -> ((signal["reported_risk"] as? JsonObject)?.get("rank") as? JsonPrimitive)?.intOrNull }
         val unresolved = reportedDependencies.mapValues { (_, references) ->
             references.filter { (target, id) ->
                 !target.equals(repository, true) || rows[id]?.text("state")?.equals("closed", true) != true
             }
         }
         fun dependencyReview(id: Int): Boolean = unresolved.getValue(id).isNotEmpty() ||
-            reportedDependencies.getValue(id).size > MAX_SIGNALS ||
-            rows.getValue(id).text("body")?.length?.let { it > MAX_BODY } == true
-        val ordered = rows.keys.sortedWith(compareBy<Int>({ dependencyReview(it) }, { reportedPriorities[it] ?: Int.MAX_VALUE }, { it }))
+            details.getValue(id)["reported_dependencies_truncated"] == JsonPrimitive(true) ||
+            details.getValue(id)["body_truncated"] == JsonPrimitive(true)
+        val ordered = rows.keys.sortedWith(compareBy<Int>({ dependencyReview(it) }, { reportedPriorities[it] ?: Int.MAX_VALUE }, { reportedRisks[it] ?: Int.MAX_VALUE }, { it }))
         val grouped = linkedMapOf<String, MutableList<Int>>()
-        for ((id, issue) in rows) signatures(issue).take(MAX_SIGNALS).forEach { grouped.getOrPut(it) { mutableListOf() } += id }
+        for ((id, signal) in details) {
+            (signal["reported_failure_signatures"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(MAX_SIGNALS)
+                .forEach { grouped.getOrPut(it) { mutableListOf() } += id }
+        }
         val candidates = grouped.filterValues { it.size > 1 }
         return buildJsonObject {
-            put("scope", "OBSERVED_PAGE_ONLY")
+            put("scope", if (retained) "COMPLETE_RETAINED_SCAN" else "OBSERVED_PAGE_ONLY")
             put("basis", "REPORTED_LABELS_DEPENDENCIES_AND_EXACT_FAILURE_SIGNATURES")
             put("execution_authority", false)
+            put("priority_order_basis", "DEPENDENCY_REVIEW_THEN_EXPLICIT_PRIORITY_THEN_EXPLICIT_RISK_THEN_ISSUE_NUMBER")
             put("all_issues_triaged", false)
-            put("input_truncated", valid.size > MAX_ISSUES)
-            put("ambiguous_issue_numbers", JsonArray(duplicateIds.filterNotNull().sorted().take(MAX_ISSUES).map(::JsonPrimitive)))
+            put("input_truncated", valid.size > limit)
+            put("ambiguous_issue_numbers", JsonArray(duplicateIds.filterNotNull().sorted().take(limit).map(::JsonPrimitive)))
             put(
                 "reported_priority_order",
                 JsonArray(
                     ordered.map { id ->
-                        val issue = rows.getValue(id)
+                        val signal = details.getValue(id)
                         buildJsonObject {
                             put("issue_number", id)
                             reportedPriorities[id]?.let { put("reported_priority_rank", it) }
+                            reportedRisks[id]?.let { put("reported_risk_rank", it) }
+                            put("reported_impacts", signal["reported_impacts"] ?: JsonArray(emptyList()))
                             put("reported_dependency_count", minOf(MAX_SIGNALS, reportedDependencies.getValue(id).size))
-                            put("reported_dependencies_truncated", reportedDependencies.getValue(id).size > MAX_SIGNALS)
+                            put("reported_dependencies_truncated", signal["reported_dependencies_truncated"] ?: JsonPrimitive(false))
                             put("unresolved_reported_dependencies", minOf(MAX_SIGNALS, unresolved.getValue(id).size))
-                            put("readiness", if (dependencyReview(id)) "DEPENDENCY_REVIEW_REQUIRED" else "NO_REPORTED_OPEN_DEPENDENCY_ON_THIS_PAGE")
-                            put("body_observed", issue.text("body") != null)
-                            put("labels_observed", issue["labels"] is JsonArray)
+                            put(
+                                "readiness",
+                                when {
+                                    dependencyReview(id) -> "DEPENDENCY_REVIEW_REQUIRED"
+                                    signal["body_observed"] != JsonPrimitive(true) -> "DETAIL_READ_REQUIRED"
+                                    retained -> "NO_REPORTED_OPEN_DEPENDENCY_IN_RETAINED_SCAN"
+                                    else -> "NO_REPORTED_OPEN_DEPENDENCY_ON_THIS_PAGE"
+                                }
+                            )
+                            put("body_observed", signal["body_observed"] ?: JsonPrimitive(false))
+                            put("labels_observed", signal["labels_observed"] ?: JsonPrimitive(false))
+                            put("labels_truncated", signal["labels_truncated"] ?: JsonPrimitive(false))
                         }
                     }
                 )

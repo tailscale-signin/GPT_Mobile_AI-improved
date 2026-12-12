@@ -1,12 +1,14 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.lifecycle.viewModelScope
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringActivityPage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringCheckpoints
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequest
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSettings
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringUpdate
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -254,6 +256,60 @@ class GatewayEngineeringViewModelTest {
             }
             runCurrent()
         }
+    }
+
+    @Test fun offlineActivityPagingKeepsOnlyOneWindowAndFailedReadsKeepThePreviousCursor() = runTest(dispatcher) {
+        model.bind(first.chatId)
+        runCurrent()
+        coEvery { repository.observe(first.request.requestId) } throws java.io.IOException("Gateway offline")
+        model.openWorkspace(first)
+        runCurrent()
+        val older = GatewayEngineeringActivityPage(first.request.requestId, 302, listOf(GatewayEngineeringUpdate(301, "READ", "Saved observation", 301.0)), true)
+        coEvery { repository.activityPage(first.request.requestId, 302) } returns older
+        model.activityPage(first, 302)
+        runCurrent()
+        assertEquals(older, model.state.value.activityPage)
+        assertEquals(listOf(null, 302), model.state.value.activityCursors)
+        assertNull(model.state.value.error)
+
+        coEvery { repository.activityPage(first.request.requestId, 301) } throws java.io.IOException("History unavailable")
+        model.activityPage(first, 301)
+        runCurrent()
+        assertEquals(older, model.state.value.activityPage)
+        assertEquals(listOf(null, 302), model.state.value.activityCursors)
+        assertEquals("History unavailable", model.state.value.error)
+
+        coEvery { repository.activityPage(first.request.requestId, null) } returns GatewayEngineeringActivityPage(first.request.requestId, null, emptyList(), false)
+        model.activityPage(first, null, newer = true)
+        runCurrent()
+        assertNull(model.state.value.activityPage)
+        assertEquals(listOf<Int?>(null), model.state.value.activityCursors)
+        coVerify(exactly = 1) { repository.observe(any()) }
+        coVerify(exactly = 0) { repository.reconnect(any(), any()) }
+        coVerify(exactly = 0) { repository.workspace(any()) }
+    }
+
+    @Test fun lateHistoryPageCannotEnterAnotherChat() = runTest(dispatcher) {
+        model.bind(first.chatId)
+        runCurrent()
+        coEvery { repository.observe(first.request.requestId) } throws java.io.IOException("Gateway offline")
+        model.openWorkspace(first)
+        runCurrent()
+        val ready = CompletableDeferred<Unit>()
+        coEvery { repository.activityPage(first.request.requestId, 302) } coAnswers {
+            withContext(NonCancellable) { ready.await() }
+            GatewayEngineeringActivityPage(first.request.requestId, 302, listOf(GatewayEngineeringUpdate(301, "READ", "Saved observation", 301.0)), true)
+        }
+        model.activityPage(first, 302)
+        runCurrent()
+        model.bind(second.chatId)
+        runCurrent()
+        ready.complete(Unit)
+        runCurrent()
+        assertNull(model.state.value.activityPage)
+        assertNull(model.state.value.workspaceRequestId)
+        assertEquals(listOf<Int?>(null), model.state.value.activityCursors)
+        assertEquals(listOf(second), model.state.value.bindings)
     }
 
     private fun binding(chatId: Int) = GatewayEngineeringBinding(

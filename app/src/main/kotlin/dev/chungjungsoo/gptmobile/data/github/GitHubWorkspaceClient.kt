@@ -168,6 +168,9 @@ class GitHubWorkspaceClient(
     }
     private val executionScope = listOf(durableIdentity, connectionUid, conversationId, taskId).joinToString(":")
     private val ownedFixtures by lazy { GitHubOwnedFixtures(repositoryState, executionScope) }
+    private val issueInventory by lazy {
+        GitHubIssueInventory(repositoryState, "${apiOrigins.hostIdentity}:$executionScope:issue-observations")
+    }
     private val releaseReceiptScope = listOf(durableIdentity, connectionUid, conversationId).joinToString(":")
     private val executionJournal by lazy {
         GitHubExecutionJournal(repositoryState, executionScope, legacyScopes = legacyCredentialIdentities.map { listOf(it, connectionUid, conversationId, taskId).joinToString(":") })
@@ -443,7 +446,24 @@ class GitHubWorkspaceClient(
         }
         if (action in GitHubInspection.actions) {
             val inspectionQuery: (suspend (String, JsonObject) -> JsonObject)? = if (action in setOf("list_issues", "branch_context") && requestCredential().token.isNotBlank()) ::graphQlInspection else null
-            return GitHubInspection(pageMetadata = restPagination::fields) { request(it) }.execute(action, root, args, page, inspectionQuery)
+            val result = GitHubInspection(pageMetadata = restPagination::fields) { request(it) }.execute(action, root, args, page, inspectionQuery)
+            val inventory = try {
+                when (action) {
+                    "list_issues" -> issueInventory.observe("$owner/$repo", args, result)
+                    "issue_context" -> (result["issue"] as? JsonObject)?.let { issueInventory.detail("$owner/$repo", it) }
+                    else -> null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                buildJsonObject {
+                    put("outcome", "RETENTION_UNAVAILABLE")
+                    put("inventory_complete", false)
+                    put("authority", "OBSERVATIONS_ONLY")
+                    put("fresh_read_required_before_mutation", true)
+                }
+            }
+            return if (inventory == null) result else JsonObject(result + ("retained_issue_inventory" to inventory))
         }
         val refQuery = ref.takeIf { it.isNotBlank() }?.let { "?ref=${segment(it)}" }.orEmpty()
 

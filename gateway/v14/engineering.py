@@ -1476,6 +1476,8 @@ class EngineeringService:
         backend.task_context_semantic_scores = self.memory.task_scores
         backend.count_context_tokens = self.count_context_tokens
         backend.recall_graph = self.graph.recall
+        backend.recall_test_impact = lambda job, paths: self.graph.recall(
+            job, '', role='coding agent', paths=paths, include_test_impact=True)
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.thread = None

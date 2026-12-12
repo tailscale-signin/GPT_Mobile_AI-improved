@@ -157,6 +157,12 @@ interface GatewayJobDao {
     @Query("SELECT * FROM (SELECT * FROM gateway_engineering_events WHERE requestId=:requestId ORDER BY revision DESC LIMIT 10000) ORDER BY revision")
     suspend fun events(requestId: String): List<GatewayEngineeringEventRecord>
 
+    @Query("SELECT * FROM gateway_engineering_events WHERE requestId=:requestId AND (:beforeRevision IS NULL OR revision<:beforeRevision) ORDER BY revision DESC LIMIT :limit")
+    suspend fun eventPage(requestId: String, beforeRevision: Int?, limit: Int): List<GatewayEngineeringEventRecord>
+
+    @Query("SELECT COUNT(*) FROM gateway_engineering_events WHERE requestId=:requestId AND revision>:afterRevision")
+    suspend fun eventCount(requestId: String, afterRevision: Int): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun saveEvents(events: List<GatewayEngineeringEventRecord>)
 

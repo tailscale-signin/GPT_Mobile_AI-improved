@@ -7,21 +7,31 @@ import dev.chungjungsoo.gptmobile.data.database.entity.GatewayEngineeringEventRe
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayMigrationRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.di.IoDispatcher
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** Normalized job/event storage; imports never send requests or replace newer saved receipts. */
 @Singleton
-class GatewayEngineeringStore @Inject constructor(private val database: ChatDatabaseV2, private val settings: SettingRepository) {
+class GatewayEngineeringStore @Inject constructor(
+    private val database: ChatDatabaseV2,
+    private val settings: SettingRepository,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
     private val json = Json { ignoreUnknownKeys = true }
     private val migrationLock = Mutex()
     private val dao get() = database.gatewayJobDao()
 
-    suspend fun migrateLegacy() = migrationLock.withLock {
+    suspend fun migrateLegacy() = withContext(ioDispatcher) { migrateLegacyOnIo() }
+
+    private suspend fun migrateLegacyOnIo() = migrationLock.withLock {
         val legacy = settings.getFeatureSettings().gatewayEngineeringJobs
         if (legacy.isEmpty()) return@withLock
         val checksum = gatewayIdentityKey(json.encodeToString(legacy))
@@ -44,19 +54,46 @@ class GatewayEngineeringStore @Inject constructor(private val database: ChatData
         }
     }
 
-    suspend fun bindings(chatId: Int? = null, includeUpdates: Boolean = true): List<GatewayEngineeringBinding> {
+    suspend fun bindings(chatId: Int? = null, includeUpdates: Boolean = true): List<GatewayEngineeringBinding> = withContext(ioDispatcher) {
         migrateLegacy()
-        return dao.bindings(chatId).map { row ->
-            val binding = json.decodeFromString<GatewayEngineeringBinding>(row.binding)
-            if (!includeUpdates) binding else binding.copy(updates = dao.events(row.requestId).map { GatewayEngineeringUpdate(it.revision, it.state, it.message, it.createdAt) })
+        database.withTransaction {
+            dao.bindings(chatId).map { row ->
+                val binding = json.decodeFromString<GatewayEngineeringBinding>(row.binding)
+                if (!includeUpdates) {
+                    binding
+                } else {
+                    binding.copy(
+                        updates = activityPageOnIo(row.requestId, null).updates,
+                        retainedUpdateCount = dao.eventCount(row.requestId, -1),
+                        unreadUpdateCount = dao.eventCount(row.requestId, binding.seenRevision)
+                    )
+                }
+            }
         }
     }
 
+    suspend fun activityPage(requestId: String, beforeRevision: Int?): GatewayEngineeringActivityPage = withContext(ioDispatcher) {
+        require(beforeRevision == null || beforeRevision >= 0)
+        migrateLegacy()
+        database.withTransaction {
+            check(dao.binding(requestId) != null) { "The saved engineering task is unavailable." }
+            activityPageOnIo(requestId, beforeRevision)
+        }
+    }
+
+    private suspend fun activityPageOnIo(requestId: String, beforeRevision: Int?): GatewayEngineeringActivityPage =
+        GatewayEngineeringActivityPage.fromDescending(
+            requestId,
+            beforeRevision,
+            dao.eventPage(requestId, beforeRevision, GatewayEngineeringActivityPage.WINDOW_SIZE + 1)
+                .map { GatewayEngineeringUpdate(it.revision, it.state, it.message, it.createdAt) }
+        )
+
     internal suspend fun permitsOutputRetention(chatId: Int): Boolean = dao.localChat(chatId)?.let { !it.isTemporary && !it.privacyModeLocked && !it.privacyModeEnabled } == true
 
-    internal suspend fun bindingHeader(requestId: String): GatewayEngineeringBinding? {
+    internal suspend fun bindingHeader(requestId: String): GatewayEngineeringBinding? = withContext(ioDispatcher) {
         migrateLegacy()
-        return dao.binding(requestId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding) }
+        dao.binding(requestId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding) }
     }
 
     suspend fun add(binding: GatewayEngineeringBinding) {

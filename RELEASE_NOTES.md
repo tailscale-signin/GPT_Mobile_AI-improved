@@ -1,5 +1,24 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 12 remaining-feature implementation
+
+Gateway now supports source-bound syntax edits across multiple files and selects
+affected tests using repository dependencies and available compiler evidence.
+Concurrent validation shares measured CPU and RAM reservations, with lower-priority
+background allocations and ownership retained until container retirement. Failed
+read-only HTTP worker processes can recover without replaying mutations.
+
+Android engineering activity uses bounded 200-event pages with offline history
+navigation, accurate unread totals and per-request observer coordination. Issue
+intelligence retains scoped inventories across restart, extracts reported
+acceptance criteria and generates resolution drafts from revalidated source,
+published change and test receipts.
+
+The December 12 remaining-feature batch identifies 241 of 400 implementations, with 159 still partial. Its host cases and existing recorded 11/18 scenario passes do not establish full Android/Windows runtime qualification, current-head CI or publication.
+
+Implementation and execution boundaries are recorded in
+[the remaining-feature checkpoint](docs/repairs/gateway20-remaining-features-2026-12-12.md).
+
 - Preserve the explicitly selected Combined participant cohort in compound requests without expanding profile authority; disclose the exact production source path. The standalone source harness is not Android or provider qualification.
 
 ## December 11 intelligence design and Suite 19

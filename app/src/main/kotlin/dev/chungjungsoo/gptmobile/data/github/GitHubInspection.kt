@@ -270,7 +270,7 @@ internal class GitHubInspection(
         if (rejection != null) throw InvalidIssueContinuation(rejection)
         val after = parts?.get(2)
         val response = graphQl(
-            "query(\$owner:String!,\$repo:String!,\$first:Int!,\$after:String,\$states:[IssueState!],\$order:IssueOrder!){repository(owner:\$owner,name:\$repo){issues(first:\$first,after:\$after,states:\$states,orderBy:\$order){totalCount pageInfo{hasNextPage endCursor} nodes{id number title state url createdAt updatedAt}}}}",
+            "query(\$owner:String!,\$repo:String!,\$first:Int!,\$after:String,\$states:[IssueState!],\$order:IssueOrder!){repository(owner:\$owner,name:\$repo){issues(first:\$first,after:\$after,states:\$states,orderBy:\$order){totalCount pageInfo{hasNextPage endCursor} nodes{id databaseId number title state url createdAt updatedAt labels(first:32){nodes{name} pageInfo{hasNextPage}}}}}}",
             buildJsonObject {
                 val repository = root.removePrefix("/repos/")
                 put("owner", repository.substringBefore('/'))
@@ -323,12 +323,18 @@ internal class GitHubInspection(
         require(!more || nodes.isNotEmpty() && end.length in 1..512 && end != after) { "GitHub issue discovery did not advance its cursor." }
         val issues = nodes.map { node ->
             buildJsonObject {
-                listOf("id", "number", "title").forEach { key -> node[key]?.let { put(key, it) } }
+                listOf("number", "title").forEach { key -> node[key]?.let { put(key, it) } }
+                put("id", node["databaseId"] ?: node.getValue("id"))
+                put("node_id", node.getValue("id"))
                 put("state", node.s("state").lowercase())
                 put("html_url", node["url"] ?: JsonNull)
                 put("updated_at", node["updatedAt"] ?: JsonNull)
                 put("created_at", node["createdAt"] ?: JsonNull)
                 put("resource_type", "issue")
+                (node["labels"] as? JsonObject)?.let { labels ->
+                    (labels["nodes"] as? JsonArray)?.let { put("labels", it) }
+                    put("labels_truncated", (labels["pageInfo"] as? JsonObject)?.get("hasNextPage") != JsonPrimitive(false))
+                }
             }
         }
         return buildJsonObject {

@@ -17,6 +17,8 @@ import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from v14.workspace_resources import GIB, WorkspaceCapacityError, host_pool, lane as resource_lane
+
 
 _validation_cancel = ContextVar('validation_cancel', default=None)
 _validation_deadline = ContextVar('validation_deadline', default=None)
@@ -402,6 +404,50 @@ def materialize_checkout(job, mirror, changes, root, cancel):
 
 
 def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
+    try:
+        return _validate(job, changes, cancel, command_index=command_index, artifacts=artifacts,
+                         retain_output=retain_output, retain_build_output=retain_build_output)
+    except WorkspaceCapacityError as error:
+        return {'status': 'BLOCKED', 'patch_identity': patch_identity(job['data']['head_sha'], changes),
+                'source_sha': job['data']['head_sha'], 'reason': str(error),
+                'resource_admission': {'reason_code': error.reason, 'retryable': error.retryable},
+                'complete_validation': False}
+
+
+def remove_validation_container(name, identity):
+    """Retire only the private container labeled for this physical lease.
+
+    A zero-byte successful inventory proves absence even when a previous create
+    or remove reply was lost. Missing cidfiles and transport errors never do.
+    """
+    from v14.validation_host import command as host_command, environment as host_environment
+    if name != 'gpt-validation-' + identity or not re.fullmatch('[0-9a-f]{32}', identity):
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix='validation-retirement-') as root:
+            def execute(argv):
+                with host_command(['docker', *argv]) as approved:
+                    return subprocess.run(approved, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, timeout=10, check=False, env=host_environment(root))
+            # Names are generated locally and matched exactly. Labels protect
+            # against accidental name reuse; cleanup cannot adopt another job.
+            rows = execute(['ps', '-aq', '--no-trunc', '--filter', 'name=^/' + name + '$'])
+            if rows.returncode != 0 or len(rows.stdout) > 4096:
+                return False
+            value = rows.stdout.strip().decode('ascii')
+            if not value:
+                return True
+            if not re.fullmatch('[a-f0-9]{64}', value):
+                return False
+            label = execute(['inspect', '--format', '{{index .Config.Labels "gpt.validation"}}', value])
+            if label.returncode != 0 or label.stdout.strip().decode('ascii') != identity:
+                return False
+            return execute(['rm', '-f', value]).returncode == 0
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
+def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
     identity = patch_identity(job['data']['head_sha'], changes)
     try:
         policy, mirror, image, commands, coverage = load_policy(job['request']['repository'])
@@ -447,10 +493,19 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
             output_patterns = workspace_outputs.patterns(policy) if retain_build_output else ()
             baseline = workspace_outputs.files(command_checkout, output_patterns)
             prepare_behavior_reports(command_coverage, command_checkout)
+            with cancellation_scope(cancel, job.get('deadline')):
+                check_cancellation()
+            memory_gib = limits['memory_gib'] if policy.get('workspace_environment') or policy.get('prepared_environment') else 2
+            reservation = host_pool.acquire(memory_bytes=memory_gib * GIB, cpus=limits['cpus'], lane=resource_lane(job),
+                                            timeout=min(30, max(.001, job.get('deadline', time.time() + timeout) - time.time())),
+                                            cancelled=lambda: cancel is not None and cancel.is_set())
+            container_name = 'gpt-validation-' + reservation.id
             cidfile = root / ('container-' + str(index))
-            argv = ['docker', 'run', '--rm', '--pull=never', '--cidfile=' + str(cidfile), '--network=none', '--cap-drop=ALL',
+            argv = ['docker', 'run', '--rm', '--pull=never', '--cidfile=' + str(cidfile),
+                    '--name=' + container_name, '--label=gpt.validation=' + reservation.id, '--network=none', '--cap-drop=ALL',
                     '--security-opt=no-new-privileges', '--read-only', '--pids-limit=256' if policy.get('prepared_environment') else '--pids-limit=128',
-                    '--memory=' + str(limits['memory_gib'] if policy.get('workspace_environment') or policy.get('prepared_environment') else 2) + 'g', '--cpus=' + str(limits['cpus']), '--user=' + checkout_container_user(),
+                    '--memory=' + str(memory_gib) + 'g', '--cpus=' + format(reservation.cpu_millis / 1000, '.3f'),
+                    '--cpu-shares=' + str(256 if reservation.lane == 'background' else 1024), '--user=' + checkout_container_user(),
                     '--tmpfs=/tmp:rw,nosuid,nodev,size=2g' if policy.get('prepared_environment') else '--tmpfs=/tmp:rw,nosuid,nodev,size=512m', '--mount=type=bind,source=' + str(command_checkout) + ',target=/workspace',
                     '--workdir=/workspace', '--env=HOME=/tmp', *['--env=' + k + '=' + v for k, v in (public_env | {'GITHUB_SHA': head}).items()], image, *command]
             try:
@@ -464,13 +519,14 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
                             log.seek(0)
                             result['output_ref'] = retain_output(log)
             finally:
-                if cidfile.exists():
-                    container = cidfile.read_text().strip()
-                    if re.fullmatch('[a-f0-9]{64}', container):
-                        from v14.validation_host import command as host_command, environment as host_environment
-                        with host_command(['docker', 'rm', '-f', container]) as cleanup:
-                            subprocess.run(cleanup, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                           stderr=subprocess.DEVNULL, timeout=15, check=False, env=host_environment(root))
+                retired = remove_validation_container(container_name, reservation.id)
+                if retired:
+                    host_pool.release(reservation)
+                else:
+                    host_pool.defer_release(reservation, lambda: remove_validation_container(container_name, reservation.id))
+            if not retired:
+                raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
+            result['resource_admission'] = reservation.receipt()
             if output_patterns:
                 result['build_outputs'] = workspace_outputs.capture(command_checkout, output_patterns, baseline, retain_build_output)
             return dict(result, command=command, command_index=index, report_snapshots=capture_behavior_reports(command_coverage, command_checkout))

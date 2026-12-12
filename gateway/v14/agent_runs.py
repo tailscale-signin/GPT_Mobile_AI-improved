@@ -87,7 +87,8 @@ class AgentRuns:
         fields = ('run_id', 'backend', 'session_id', 'remote_run_id', 'source_sha', 'state', 'model_id', 'capabilities',
                   'created_at', 'updated_at', 'deadline', 'operation_state', 'candidate_status', 'candidate_check_id',
                   'experiment_id', 'error_code', 'events_ref', 'artifacts_ref', 'usage', 'detached', 'last_operation_id',
-                  'cleanup_state', 'steer_delivery', 'observed_latest_remote_run_id', 'candidate_attribution', 'copilot_task')
+                  'cleanup_state', 'steer_delivery', 'observed_latest_remote_run_id', 'candidate_attribution', 'copilot_task',
+                  'transport_worker')
         result = dict({key: run[key] for key in fields if key in run}, comparison_scope='AGENT_SYSTEM',
                     execution_location='PROVIDER_CLOUD' if CATALOG[run['backend']][1] in {'https', 'copilot'} else 'ISOLATED_CONTAINER',
                     automatic_merge=False, candidate_validation='NOT_VALIDATED_BY_AGENT', source_binding=run.get('source_binding'))
@@ -182,7 +183,17 @@ class AgentRuns:
         if CATALOG[backend][1] == 'https':
             cancel = self.backend.cancellation(job) if job is not None and hasattr(self.backend, 'cancellation') else None
             deadline = min(job['deadline'], (run or {}).get('deadline', job['deadline'])) if job is not None else None
-            return CloudAgent(backend, config, cancel=cancel, deadline=deadline)
+            expected = self.configuration(job, backend, run)[1:3] if job is not None else None
+            def read_guard():
+                if job is not None:
+                    current = self.tx(lambda db: self.owner(db, job))
+                    if not self.privacy(current):
+                        raise AgentError('AGENT_PRIVACY_BLOCKED', 'The retained task no longer permits an external agent read.')
+                    if self.configuration(current, backend, run)[1:3] != expected:
+                        raise AgentError('AGENT_CONFIGURATION_CHANGED', 'The original runtime or account changed before the read worker started.')
+            # Terminal cleanup deliberately uses a separate authority without
+            # an active job lease. Keep its original single physical read.
+            return CloudAgent(backend, config, cancel=cancel, deadline=deadline, read_guard=read_guard if job is not None else None)
         return LocalAgent(backend, config)
 
     @credential_bound
@@ -487,6 +498,15 @@ class AgentRuns:
         if state not in SAFE_STATES:
             state = 'STATE_UNVERIFIED'
         values = {'state': state, 'next_at': self.store.now() + 15, 'error_code': result.get('error_code')}
+        worker = result.get('transport_worker')
+        if (isinstance(worker, dict) and type(worker.get('schema_version')) is int and worker['schema_version'] == 1
+                and worker.get('scope') == 'HTTP_WORKER'
+                and type(worker.get('attempts')) is int and worker['attempts'] in {1, 2}
+                and worker.get('recovered') is (worker['attempts'] == 2) and worker.get('replayed_mutation') is False):
+            values['transport_worker'] = {key: worker[key] for key in
+                ('schema_version', 'scope', 'attempts', 'recovered', 'replayed_mutation')}
+        elif 'transport_worker' in run:
+            values['transport_worker'] = None
         for key in ('session_id', 'remote_run_id'):
             if result.get(key) is not None:
                 values[key] = identifier(result[key])

@@ -33,7 +33,7 @@ internal object GitHubAcceptanceLedger {
                 subordinateProof(row)?.let { put("proof_obligations", it) }
                 taskSource(row["task_source_binding"] as? JsonObject)?.let { put("task_source_binding", it) }
                 row["acceptance_role"]?.let { put("acceptance_role", it) }
-                for (key in listOf("issue_group", "issue_number", "issue_revisions", "issue_test_revision_scope", "issue_phases", "repair_verification")) row[key]?.let { put(key, it) }
+                for (key in listOf("issue_group", "issue_number", "issue_revisions", "issue_test_revision_scope", "issue_phases", "repair_verification", "issue_resolution")) row[key]?.let { put(key, it) }
                 put("criterion", row.text(if (kind == "REQUIREMENT") "requirement" else "scope"))
                 if (kind == "REQUIREMENT") put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement")))
                 put("required", !excluded)

@@ -32,6 +32,10 @@ class WorkspaceDiscoveryTests(unittest.TestCase):
         self.assertNotIn('terminal_start', edit)
         self.assertNotIn('agent_start', test)
         self.assertIn('requirements', edit)
+        self.assertIn('syntax_symbols', tools(self.job('edit'))['actions'])
+        self.assertIn('affected_tests', tools(self.job('test'))['actions'])
+        self.assertIn('symbol_edits', edit)
+        self.assertIn('affected_tests', test)
 
     def test_moved_source_does_not_reuse_a_stale_profile(self):
         job = self.job('review')

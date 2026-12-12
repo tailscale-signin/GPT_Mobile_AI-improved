@@ -122,7 +122,7 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                                     details = binding
                                     model.openWorkspace(binding)
                                 }) {
-                                    val unread = binding.updates.count { it.revision > binding.seenRevision }
+                                    val unread = binding.unreadUpdateCount ?: binding.updates.count { it.revision > binding.seenRevision }
                                     Text(if (unread > 0) "Workspace ($unread new)" else "Workspace")
                                 }
                                 TextButton(onClick = { model.checkpoints(binding) }, enabled = !state.busy) { Text("Checkpoints") }
@@ -144,7 +144,11 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
         val recovery = gatewayRecoveryPresentation(current)
         var tab by remember(current.request.requestId) { mutableStateOf("Activity") }
         var updatePage by remember(current.request.requestId) { androidx.compose.runtime.mutableIntStateOf(0) }
-        val lastUpdatePage = (current.updates.size - 1).coerceAtLeast(0) / 20
+        val activityCursors = if (state.workspaceRequestId == current.request.requestId) state.activityCursors else listOf(null)
+        val activity = state.activityPage?.takeIf { it.requestId == current.request.requestId && it.beforeRevision == activityCursors.last() }
+        val activityUpdates = activity?.updates ?: current.updates
+        val hasEarlierActivity = activity?.hasMore ?: ((current.retainedUpdateCount ?: current.updates.size) > current.updates.size)
+        val lastUpdatePage = (activityUpdates.size - 1).coerceAtLeast(0) / 20
         AlertDialog(
             onDismissRequest = {
                 model.markSeen(current)
@@ -234,16 +238,31 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                             Text("Execution identity: ${recovery.executionIdentity}\nHardware: ${recovery.hardware}", style = MaterialTheme.typography.bodySmall)
                             GatewayEngineeringBudgetStatus(current)
                             Text("Check saved job retrieves retained progress on the original route. Confirmed operations and partial output are preserved.")
-                            if (lastUpdatePage > 0) {
+                            if (lastUpdatePage > 0 || activityCursors.size > 1 || hasEarlierActivity) {
                                 Row {
-                                    TextButton(onClick = { updatePage-- }, enabled = updatePage > 0) { Text("Newer evidence") }
-                                    TextButton(onClick = { updatePage++ }, enabled = updatePage < lastUpdatePage) { Text("Earlier evidence") }
+                                    TextButton(onClick = {
+                                        if (updatePage > 0) {
+                                            updatePage--
+                                        } else {
+                                            model.activityPage(current, activityCursors[activityCursors.lastIndex - 1], newer = true)
+                                        }
+                                    }, enabled = !state.busy && (updatePage > 0 || activityCursors.size > 1)) { Text("Newer evidence") }
+                                    TextButton(onClick = {
+                                        if (updatePage < lastUpdatePage) {
+                                            updatePage++
+                                        } else {
+                                            activityUpdates.firstOrNull()?.revision?.let { before ->
+                                                updatePage = 0
+                                                model.activityPage(current, before)
+                                            }
+                                        }
+                                    }, enabled = !state.busy && (updatePage < lastUpdatePage || hasEarlierActivity)) { Text("Earlier evidence") }
                                 }
                             }
-                            current.updates.asReversed().drop(updatePage.coerceAtMost(lastUpdatePage) * 20).take(20).forEach { update ->
+                            activityUpdates.asReversed().drop(updatePage.coerceAtMost(lastUpdatePage) * 20).take(20).forEach { update ->
                                 Text("${java.time.Instant.ofEpochSecond(update.createdAt.toLong())}\n${update.message}", style = MaterialTheme.typography.bodySmall)
                             }
-                            if (current.updates.isEmpty()) Text(current.job?.message ?: "Connecting to saved request")
+                            if (activityUpdates.isEmpty()) Text(if (activityCursors.size > 1) "No earlier activity is retained." else current.job?.message ?: "Connecting to saved request")
                             current.job?.completionVerification?.let { Text("Requirement verification\n$it", style = MaterialTheme.typography.bodySmall) }
                             current.job?.latestEvidence?.get("receipt_id")?.jsonPrimitive?.content?.let { receipt ->
                                 TextButton(onClick = { model.evidence(current, receipt) }, enabled = !state.busy) { Text("Inspect latest evidence") }

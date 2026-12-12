@@ -20,10 +20,22 @@ from v14.engineering_artifacts import EngineeringArtifacts
 from v14.engineering_validation import run_bounded, validate
 from v14.engineering_workspace import act
 from v14.execution_binding import ExecutionBindingError
+from v14.workspace_resources import GIB, ResourcePool
 
 
 class WorkspaceChecksTests(unittest.TestCase):
     def setUp(self):
+        # Docker transport is substituted below; capacity and physical retirement
+        # are explicit fixture boundaries, not measurements of the CI host.
+        self.resource_pool = ResourcePool(observe=lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=64 * GIB, available_bytes=64 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=8000)))
+        resources = patch('v14.engineering_validation.host_pool', self.resource_pool)
+        resources.start()
+        self.addCleanup(resources.stop)
+        retirement = patch('v14.engineering_validation.remove_validation_container', return_value=True)
+        retirement.start()
+        self.addCleanup(retirement.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -380,6 +392,54 @@ class WorkspaceChecksTests(unittest.TestCase):
                 patch('v14.engineering_validation.run_bounded', side_effect=self.execute), self.assertRaises(InterruptedError):
             self.action(action='check', check_index=1)
         self.assertEqual([], self.calls)
+
+    def test_validation_dispatch_uses_measured_cpu_allocation_and_records_exact_memory_cap(self):
+        self.resource_pool.observe = lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=8 * GIB, available_bytes=8 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=1500))
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(self.job, [], command_index=1)
+        self.assertEqual('PASSED', result['status'])
+        self.assertIn('--cpus=1.500', self.calls[0])
+        self.assertIn('--memory=2g', self.calls[0])
+        self.assertIn('--cpu-shares=1024', self.calls[0])
+        admission = result['commands'][0]['resource_admission']
+        self.assertEqual((1500, 2 * GIB), (admission['allocated_cpu_millis'], admission['memory_bytes']))
+        self.assertEqual(0, self.resource_pool.snapshot()['active'])
+
+    def test_scheduled_validation_has_lower_priority_without_changing_approved_command(self):
+        self.resource_pool.observe = lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=8 * GIB, available_bytes=8 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=2000))
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(dict(self.job, _scheduled_validation=True), [], command_index=1)
+        self.assertEqual('PASSED', result['status'])
+        self.assertIn('--cpus=1.000', self.calls[0])
+        self.assertIn('--cpu-shares=256', self.calls[0])
+        self.assertEqual(self.policy['commands'][1], result['commands'][0]['command'])
+
+    def test_missing_capacity_blocks_before_container_launch_without_a_passing_receipt(self):
+        self.resource_pool.observe = lambda: None
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(self.job, [], command_index=1)
+        self.assertEqual('BLOCKED', result['status'])
+        self.assertFalse(result['complete_validation'])
+        self.assertEqual('HOST_CAPACITY_UNMEASURED', result['resource_admission']['reason_code'])
+        self.assertEqual([], self.calls)
+
+    def test_uncertain_container_cleanup_keeps_reservation_and_does_not_hide_cancellation(self):
+        def interrupted(argv, *args, **kwargs):
+            if argv[0] != 'docker':
+                return self.execute(argv, *args, **kwargs)
+            self.assertEqual(1, self.resource_pool.snapshot()['active'])
+            raise InterruptedError('Original task cancelled')
+        with patch('v14.engineering_validation.run_bounded', side_effect=interrupted), \
+                patch('v14.engineering_validation.remove_validation_container', return_value=False) as retire:
+            with self.assertRaisesRegex(InterruptedError, 'Original task cancelled'):
+                validate(self.job, [], command_index=1)
+        self.assertEqual(1, self.resource_pool.snapshot()['held_for_cleanup'])
+        self.assertEqual(2 * GIB, self.resource_pool.snapshot()['reserved_memory_bytes'])
+        self.assertEqual('gpt-validation-' + retire.call_args.args[1], retire.call_args.args[0])
 
     def test_downloaded_artifacts_are_copied_into_only_the_isolated_checkout(self):
         def observe(argv, *args, **kwargs):

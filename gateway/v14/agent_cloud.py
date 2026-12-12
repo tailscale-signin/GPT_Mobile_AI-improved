@@ -34,13 +34,15 @@ def cursor(value):
 
 
 class CloudAgent:
-    def __init__(self, backend, config, *, request=None, environment=None, cancel=None, deadline=None):
+    def __init__(self, backend, config, *, request=None, environment=None, cancel=None, deadline=None, read_guard=None):
         if backend not in ORIGINS:
             raise AgentError('AGENT_BACKEND_INVALID', 'Unsupported cloud agent.')
         self.backend, self.config = backend, config
         self.request = request
         self.environment = environment
         self.cancel, self.deadline = cancel, deadline
+        self.read_guard = read_guard
+        self.last_transport = None
 
     def active(self):
         if self.cancel is not None and self.cancel.is_set():
@@ -56,6 +58,8 @@ class CloudAgent:
         """
         self.active()
         if self.request is not None:
+            if payload['method'] == 'GET' and self.read_guard:
+                self.read_guard()
             return perform(payload, request=self.request)
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
         if len(encoded) > 256 * 1024:
@@ -65,9 +69,33 @@ class CloudAgent:
                        or key.startswith('_PYI_')}
         command = ([sys.executable, 'agent-http-worker'] if getattr(sys, 'frozen', False) else
                    [sys.executable, '-I', str(Path(__file__).with_name('agent_http_worker.py'))])
+        until = time.monotonic() + (20 if payload.get('kind') == 'events' else 45)
+        self.last_transport = dict(schema_version=1, attempts=0, recovered=False, scope='HTTP_WORKER', replayed_mutation=False)
+        attempts = 2 if payload['method'] == 'GET' and self.read_guard is not None else 1
+        for attempt in range(attempts):
+            self.active()
+            if time.monotonic() >= until:
+                raise HttpFailure('AGENT_RESPONSE_DEADLINE')
+            if payload['method'] == 'GET' and self.read_guard:
+                self.read_guard()
+            self.last_transport['attempts'] = attempt + 1
+            try:
+                result = self.worker_exchange(command, environment, encoded, until)
+                self.last_transport['recovered'] = attempt > 0
+                return result
+            except HttpFailure as error:
+                # Only a positively ended transport process can be replaced.
+                # HTTP errors, invalid provider bodies, timeouts and cancellation
+                # keep their own recovery policy. A write is never dispatched twice.
+                if error.code != 'AGENT_HTTP_WORKER_EXITED' or attempt + 1 >= attempts:
+                    raise
+
+    def worker_exchange(self, command, environment, encoded, until):
+        self.active()
+        if time.monotonic() >= until:
+            raise HttpFailure('AGENT_RESPONSE_DEADLINE')
         process = subprocess.Popen(command,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
-        until = time.monotonic() + (20 if payload.get('kind') == 'events' else 45)
         pending_input = encoded
         try:
             while True:
@@ -80,8 +108,10 @@ class CloudAgent:
                     break
                 except subprocess.TimeoutExpired:
                     pending_input = None
-            if process.returncode != 0 or len(raw) > MAX_RESPONSE + 65536:
-                raise HttpFailure('AGENT_HTTP_UNCONFIRMED')
+            if process.returncode != 0:
+                raise HttpFailure('AGENT_HTTP_WORKER_EXITED')
+            if len(raw) > MAX_RESPONSE + 65536:
+                raise HttpFailure('AGENT_RESPONSE_TOO_LARGE')
             value = json.loads(raw)
             if not isinstance(value, dict):
                 raise HttpFailure('AGENT_RESPONSE_INVALID')
@@ -121,7 +151,7 @@ class CloudAgent:
                                   'headers': headers, 'body': body, 'params': params})
         except HttpFailure as error:
             code = error.code
-            if code == 'AGENT_HTTP_UNCONFIRMED':
+            if code in {'AGENT_HTTP_UNCONFIRMED', 'AGENT_HTTP_WORKER_EXITED'}:
                 code = 'AGENT_OUTCOME_UNKNOWN' if sent else 'AGENT_READ_UNAVAILABLE'
             raise AgentError(code, 'The provider did not confirm the bounded agent operation; observe its retained receipt before retrying.', dispatched=sent) from None
         except AgentError:
@@ -192,11 +222,13 @@ class CloudAgent:
             result = self.api('GET', '/v1/agents/' + session + '/runs/' + turn)
             if result.get('id') != turn or result.get('agentId') != session:
                 raise AgentError('AGENT_RESPONSE_IDENTITY_MISMATCH', 'Cursor returned a different run identity.')
-            return {'state': normalize_state(result.get('status')), 'response': result}
+            return {'state': normalize_state(result.get('status')), 'response': result,
+                    'transport_worker': self.last_transport}
         result = self.api('GET', '/v1alpha/sessions/' + session)
         if result.get('name') != 'sessions/' + session:
             raise AgentError('AGENT_RESPONSE_IDENTITY_MISMATCH', 'Jules returned a different session identity.')
-        return {'state': normalize_state(result.get('state')), 'response': result}
+        return {'state': normalize_state(result.get('state')), 'response': result,
+                'transport_worker': self.last_transport}
 
     def control(self, saved, kind, message, dispatch):
         session = identifier(saved['session_id'])

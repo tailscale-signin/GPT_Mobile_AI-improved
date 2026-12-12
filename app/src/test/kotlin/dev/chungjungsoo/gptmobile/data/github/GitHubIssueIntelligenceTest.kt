@@ -119,4 +119,22 @@ class GitHubIssueIntelligenceTest {
         assertEquals(JsonPrimitive(true), many["input_truncated"])
         assertEquals(100, many.getValue("reported_priority_order").jsonArray.size)
     }
+
+    @Test
+    fun impactAndRiskLabelsBreakPriorityTiesWithoutInventingVerifiedImpact() {
+        val rows = listOf(
+            issue(1, "", "P1"),
+            issue(2, "", "P1", "regression"),
+            issue(3, "", "P1", "security"),
+            issue(4, "", "P0", "performance"),
+            issue(5, "security outage data loss", "bug"),
+            issue(6, "Depends on #999", "P0", "data-loss")
+        )
+        val queue = GitHubIssueIntelligence.inventory(rows, "owner/repo").getValue("reported_priority_order").jsonArray.map { it.jsonObject }
+        assertEquals(listOf(4, 3, 2, 1, 5, 6).map(::JsonPrimitive), queue.map { it["issue_number"] })
+        assertEquals(JsonArray(listOf(JsonPrimitive("SECURITY"))), queue[1]["reported_impacts"])
+        assertFalse(queue.single { it["issue_number"] == JsonPrimitive(5) }.containsKey("reported_risk_rank"))
+        val risk = GitHubIssueIntelligence.detail(rows[2], "owner/repo").getValue("reported_risk").jsonObject
+        assertEquals(JsonPrimitive(false), risk["impact_or_exploit_verified"])
+    }
 }

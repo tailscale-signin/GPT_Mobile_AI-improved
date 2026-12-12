@@ -110,7 +110,7 @@ def prepare_changes(proposal, files, tree, *, head_sha=None):
         raise ValueError('Return 1–20 coordinated file changes')
     result, paths, total = [], set(), 0
     for change in changes:
-        if not isinstance(change, dict) or set(change) - {'path', 'expected_blob_sha', 'content', 'edits', 'hunks', 'delete'}:
+        if not isinstance(change, dict) or set(change) - {'path', 'expected_blob_sha', 'content', 'edits', 'hunks', 'symbol_edits', 'delete'}:
             raise ValueError('Invalid change contract')
         path = safe_path(change.get('path'))
         if path in paths:
@@ -125,12 +125,18 @@ def prepare_changes(proposal, files, tree, *, head_sha=None):
             raise ValueError('New files must have null expected_blob_sha')
         spans = exposed_ranges(original, head_sha) if original else []
         complete = original is not None and any(start == 0 and end == len(original['content']) for start, end in spans)
-        if sum(key in change for key in ('edits', 'hunks', 'content', 'delete')) != 1:
+        if sum(key in change for key in ('edits', 'hunks', 'symbol_edits', 'content', 'delete')) != 1:
             raise ValueError('Select exactly one patch representation')
+        syntax_bytes = None
         if change.get('delete') is True:
             if not complete or 'content' in change or 'edits' in change:
                 raise ValueError('Deletion requires an inspected original and no replacement')
             content = None
+        elif 'symbol_edits' in change:
+            from v14.engineering_syntax import apply as apply_symbols
+            if original is None:
+                raise ValueError('Structured edits require a read original')
+            content, syntax_bytes = apply_symbols(path, original['content'], change['symbol_edits'], spans)
         elif 'hunks' in change:
             from v14.engineering_patches import apply_hunks
             if original is None:
@@ -162,7 +168,7 @@ def prepare_changes(proposal, files, tree, *, head_sha=None):
             if not isinstance(content, str):
                 raise ValueError('File replacement requires UTF-8 text')
         if content is not None:
-            total += sum(len(edit['old'].encode()) + len(edit['new'].encode()) for edit in change['edits']) if 'edits' in change else sum(len(h['old'].encode()) + len(h['new'].encode()) for h in change['hunks']) if 'hunks' in change else len(content.encode('utf-8'))
+            total += syntax_bytes if syntax_bytes is not None else sum(len(edit['old'].encode()) + len(edit['new'].encode()) for edit in change['edits']) if 'edits' in change else sum(len(h['old'].encode()) + len(h['new'].encode()) for h in change['hunks']) if 'hunks' in change else len(content.encode('utf-8'))
             if '\0' in content or len(content.encode()) > 4 * 1024 * 1024 or total > 512 * 1024:
                 raise ValueError('Patch exceeds the text budget')
             if original and content == original['content']:

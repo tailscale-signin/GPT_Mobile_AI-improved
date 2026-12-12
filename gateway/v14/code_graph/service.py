@@ -1037,7 +1037,7 @@ class GraphService:
                 break
         return snapshot
 
-    def recall(self, job, query, *, role=None, paths=None):
+    def recall(self, job, query, *, role=None, paths=None, include_test_impact=False):
         started = time.perf_counter()
         session = job['request'].get('memory_mode') == 'SESSION_ONLY'
         disabled = ('SESSION_ONLY' if session and not (job['data'].get('actor_id') and job['data'].get('tree') and job['data'].get('head_sha') and job.get('principal')) else
@@ -1057,6 +1057,32 @@ class GraphService:
             raise PermissionError('GitHub account changed during graph retrieval')
         from v14.graph_context import rank_graph
         focus = list(paths or [])
+        if include_test_impact:
+            # A specialist's tree is narrower than the repository index. Apply
+            # that boundary before traversing either source or compiler evidence.
+            visible = {path: row for path, row in snapshot['manifest'].items()
+                       if job['data'].get('tree', {}).get(path, {}).get('sha') == row['sha']}
+            if len(visible) == len(snapshot['manifest']):
+                selected, selected_graph = snapshot, graph
+            else:
+                selected = dict(snapshot, manifest=visible,
+                                fragments={path: row for path, row in snapshot['fragments'].items() if path in visible},
+                                session_subset=True)
+                selected_graph = Graph(selected)
+            impact = selected_graph.impact(focus, 3)
+            tests = impact['tests'][:100]
+            result = {'status': 'FOUND', 'source_sha': snapshot['sha'], 'tests': tests,
+                      'unindexed_paths': impact['unindexed_paths'],
+                      'truncated': impact['truncated'] or len(impact['tests']) > len(tests),
+                      'omitted_tests': len(impact['tests']) - len(tests), 'max_depth': 3,
+                      'graph': selected_graph.metadata(), 'required_ci_unchanged': True, 'test_execution': 'NOT_RUN'}
+            if not session and any(path.endswith(('.kt', '.java')) for path in focus):
+                result['compiler_impact'] = self.compiler_evidence.impact(namespace, selected, focus, None, 3, 6)
+            if self.cancelled(job):
+                raise InterruptedError('Affected-test retrieval cancelled')
+            if not self.authorized(job['principal']) or self.backend.api('/user')['id'] != job['data']['actor_id']:
+                raise PermissionError('GitHub account changed during affected-test retrieval')
+            return result
         history = []
         if not session and (role == 'repair planner' or role == 'planner' and job['data'].get('ci')):
             # Repair history suggests where to look. Only unchanged source blobs

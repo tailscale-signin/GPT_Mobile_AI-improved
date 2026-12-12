@@ -44,12 +44,15 @@ class GatewayEngineeringRepository @Inject constructor(
     private val workspaceCommands: GatewayWorkspaceCommandStore? = null,
     private val outputDownloads: GatewayOutputDownloadStore? = null
 ) {
-    private val synchronization = Mutex()
+    private val access = GatewayEngineeringAccessCoordinator()
+    private val polling = Mutex()
     private val scheduling = Mutex()
     private val submissionLock = Mutex()
     private val lastPoll = mutableMapOf<String, Long>()
 
-    suspend fun bindings(chatId: Int? = null): List<GatewayEngineeringBinding> = store.bindings(chatId)
+    suspend fun bindings(chatId: Int? = null): List<GatewayEngineeringBinding> = store.bindings(chatId, includeUpdates = chatId != null)
+
+    suspend fun activityPage(requestId: String, beforeRevision: Int?): GatewayEngineeringActivityPage = store.activityPage(requestId, beforeRevision)
 
     internal suspend fun bindingHeaders(chatId: Int): List<GatewayEngineeringBinding> = store.bindings(chatId, includeUpdates = false)
 
@@ -80,10 +83,10 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     /** Composer guard: checking uncertainty never creates or resumes gateway execution. */
-    suspend fun hasUnconfirmedAdmission(chatId: Int, profileUid: String): Boolean = store.hasMigratedAdmission(chatId, profileUid) || bindings(chatId).any { it.request.profileId == profileUid && it.job == null && store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true }
+    suspend fun hasUnconfirmedAdmission(chatId: Int, profileUid: String): Boolean = store.hasMigratedAdmission(chatId, profileUid) || store.bindings(chatId, includeUpdates = false).any { it.request.profileId == profileUid && it.job == null && store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true }
 
     suspend fun requireNoUnconfirmedAdmission(chatId: Int, profileUid: String, excludingCommandId: String? = null) {
-        for (pending in bindings(chatId).filter { it.request.profileId == profileUid && it.request.requestId != excludingCommandId && it.job == null }) {
+        for (pending in store.bindings(chatId, includeUpdates = false).filter { it.request.profileId == profileUid && it.request.requestId != excludingCommandId && it.job == null }) {
             if (store.admissionState(pending.request.requestId)?.startsWith("REJECTED:") == true) continue
             val retained = observe(pending.request.requestId)
             check(retained.job != null && !retained.job.conversationId.isNullOrBlank()) { "The previous saved gateway submission is still unconfirmed. Reconnect to its original command before sending another turn." }
@@ -92,43 +95,43 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     suspend fun queuePlanEdit(binding: GatewayEngineeringBinding, text: String, commandId: String) {
-        val current = bindings().single { it.request.requestId == binding.request.requestId }
+        val current = requireNotNull(store.bindingHeader(binding.request.requestId)) { "The saved engineering task is unavailable." }
         check(current.job?.id == binding.job?.id && current.principalId == binding.principalId && current.gatewayId == binding.gatewayId && current.endpoint == binding.endpoint)
         conversations.queuePlanEdit(current, text, commandId)
     }
 
     suspend fun checkpoints(requestId: String): GatewayEngineeringCheckpoints {
-        val binding = bindings().single { it.request.requestId == requestId }
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val config = config(binding)
         check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed." }
         val job = requireNotNull(binding.job)
         return client.checkpoints(config, job.id).also { check(it.jobId == job.id) }
     }
 
-    suspend fun workspace(requestId: String): GatewayAgentWorkspace = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun workspace(requestId: String): GatewayAgentWorkspace = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val route = workspaceRoute(binding)
         client.workspace(route, requireNotNull(binding.job).id).also { it.requireBinding(binding) }
     }
 
-    suspend fun workspaceTree(requestId: String, headSha: String, query: String, offset: Int): GatewayWorkspaceTree = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun workspaceTree(requestId: String, headSha: String, query: String, offset: Int): GatewayWorkspaceTree = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val job = requireNotNull(binding.job)
         check(job.headSha == headSha) { "The source changed. Refresh the workspace before browsing files." }
         client.workspaceTree(workspaceRoute(binding), job.id, headSha, query, offset)
     }
 
-    suspend fun workspaceSource(requestId: String, tree: GatewayWorkspaceTree, file: GatewayWorkspaceSourcePath, startLine: Int): GatewayWorkspaceSource = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun workspaceSource(requestId: String, tree: GatewayWorkspaceTree, file: GatewayWorkspaceSourcePath, startLine: Int): GatewayWorkspaceSource = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val job = requireNotNull(binding.job)
         check(job.id == tree.jobId && job.headSha == tree.headSha && file in tree.paths) { "Select a file from the current saved source tree." }
         client.workspaceSource(workspaceRoute(binding), job.id, tree.headSha, file, startLine)
     }
 
     /** Save dispatch identity before POST. A lost response is never a second command. */
-    suspend fun workspaceCommand(requestId: String, expected: GatewayAgentWorkspace, action: String, arguments: JsonObject): GatewayWorkspaceCommandReceipt = synchronization.withLock {
+    suspend fun workspaceCommand(requestId: String, expected: GatewayAgentWorkspace, action: String, arguments: JsonObject): GatewayWorkspaceCommandReceipt = access.control(requestId) {
         requireWorkspaceArguments(arguments)
-        val binding = bindings().single { it.request.requestId == requestId }
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         expected.requireBinding(binding)
         check(binding.workspaceCommand?.settled != false) { "Check the previous workspace command before starting another operation." }
         check(expected.canRunWithUnresolvedCommands(binding, action)) { "This action is unavailable while an earlier command remains unresolved." }
@@ -148,8 +151,8 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     /** Explicit user retry uses the original id, envelope and encrypted arguments after absence readback. */
-    suspend fun retryWorkspaceCommand(requestId: String): GatewayWorkspaceCommandReceipt = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun retryWorkspaceCommand(requestId: String): GatewayWorkspaceCommandReceipt = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val command = requireNotNull(binding.workspaceCommand)
         check(!command.dismissedAbsent && command.receipt?.status == "NOT_FOUND" && command.receipt.confirmedAbsent) { "Check the saved command before retrying it." }
         val route = workspaceRoute(binding)
@@ -165,14 +168,14 @@ class GatewayEngineeringRepository @Inject constructor(
         receipt
     }
 
-    suspend fun reconcileWorkspaceCommand(requestId: String, commandId: String? = null): GatewayWorkspaceCommandReceipt? = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun reconcileWorkspaceCommand(requestId: String, commandId: String? = null): GatewayWorkspaceCommandReceipt? = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val command = if (commandId == null) {
             binding.workspaceCommand
         } else {
             (listOfNotNull(binding.workspaceCommand) + binding.workspaceUnresolvedCommands).singleOrNull { it.commandId == commandId }
         }
-        if (command == null) return@withLock null
+        if (command == null) return@control null
         check(command.jobId == binding.job?.id) { "The saved workspace command belongs to a different job." }
         val receipt = client.workspaceCommandStatus(workspaceRoute(binding), command)
         val observed = command.copy(receipt = receipt.metadataOnly())
@@ -187,8 +190,8 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     /** Retain an unknown outcome separately so safe maintenance can proceed without replay. */
-    suspend fun acknowledgeUnknownWorkspaceCommand(requestId: String) = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun acknowledgeUnknownWorkspaceCommand(requestId: String) = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val command = requireNotNull(binding.workspaceCommand)
         check(command.receipt?.status == "UNKNOWN" && !command.settled) { "Check the original command outcome before acknowledging it." }
         val route = workspaceRoute(binding)
@@ -202,8 +205,8 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     /** Closing a stale, proven-absent request is local bookkeeping, never a successful outcome. */
-    suspend fun dismissAbsentWorkspaceCommand(requestId: String) = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun dismissAbsentWorkspaceCommand(requestId: String) = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val command = requireNotNull(binding.workspaceCommand)
         check(!command.settled && command.receipt?.status == "NOT_FOUND" && command.receipt.confirmedAbsent)
         val route = workspaceRoute(binding)
@@ -281,7 +284,7 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     suspend fun discardOutputDownload(requestId: String, selected: JsonObject) {
-        val binding = bindings().single { it.request.requestId == requestId }
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         require(binding.job?.workspaceOutputs?.contains(selected) == true)
         outputDownloads?.discard(outputDownload(binding, selected))
     }
@@ -293,14 +296,14 @@ class GatewayEngineeringRepository @Inject constructor(
     suspend fun candidateDetails(requestId: String, checkId: String): String = candidatePage(requestId, checkId, 0).first
 
     suspend fun candidatePage(requestId: String, checkId: String, offset: Int, left: String? = null): Pair<String, Int?> {
-        val binding = bindings().single { it.request.requestId == requestId }
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val config = config(binding)
         check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed." }
         return client.candidatePage(config, requireNotNull(binding.job).id, checkId, offset, left)
     }
 
-    suspend fun restoreCandidate(requestId: String, expected: GatewayEngineeringJob, checkId: String) = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun restoreCandidate(requestId: String, expected: GatewayEngineeringJob, checkId: String) = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before restoring." }
         val config = config(binding)
         check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed." }
@@ -310,11 +313,11 @@ class GatewayEngineeringRepository @Inject constructor(
         val result = client.restoreCandidate(config.withGatewayIdentity(identity), expected, checkId)
         check(result.id == expected.id && result.revision > expected.revision)
         save(binding.copy(job = result))
-        lastPoll.remove(requestId)
+        polling.withLock { lastPoll.remove(requestId) }
     }
 
     suspend fun evidence(requestId: String, receiptId: String): String {
-        val binding = bindings().single { it.request.requestId == requestId }
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         val config = config(binding)
         check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed; evidence is unavailable." }
         return client.evidence(config, requireNotNull(binding.job).id, receiptId)
@@ -394,7 +397,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val repository = snapshot.repository ?: return null
         val base = requireNotNull(snapshot.base) { "This saved repository conversation has no base branch. Its transcript remains available." }
         val branch = requireNotNull(snapshot.workingBranch ?: snapshot.branch) { "This saved repository conversation has no working branch. Its transcript remains available." }
-        return submit(chatId, profileUid, repository, base, branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, selectedModel, options(), local.copy(revision = snapshot.revision), snapshot.sourceBranch, snapshot.sourceSha, admissionAllowed, bindings(chatId).lastOrNull { it.request.profileId == profileUid }?.originalContext)
+        return submit(chatId, profileUid, repository, base, branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, selectedModel, options(), local.copy(revision = snapshot.revision), snapshot.sourceBranch, snapshot.sourceSha, admissionAllowed, store.bindings(chatId, includeUpdates = false).lastOrNull { it.request.profileId == profileUid }?.originalContext)
     }
 
     private suspend fun submit(
@@ -425,7 +428,7 @@ class GatewayEngineeringRepository @Inject constructor(
         requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
-        val retainedCommands = bindings().filter { it.request.requestId == commandId }
+        val retainedCommands = store.bindings(includeUpdates = false).filter { it.request.requestId == commandId }
         check(retainedCommands.size <= 1) { "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS: Reconcile the saved command before submitting another turn." }
         retainedCommands.singleOrNull()?.let { existing ->
             // The Gateway transport profile is not the selected inference profile.
@@ -664,7 +667,7 @@ class GatewayEngineeringRepository @Inject constructor(
     suspend fun schedule() = scheduling.withLock {
         // A missing/cancelled observer is not evidence that server execution
         // ended. Conversely, cancelled jobs do not justify recreating it.
-        if (bindings().none { store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true && (it.job == null || it.job.terminal == false || it.syncedRevision < it.job.revision || conversations.needsEngineeringRefresh(it)) }) return@withLock
+        if (store.bindings(includeUpdates = false).none { store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true && (it.job == null || it.job.terminal == false || it.syncedRevision < it.job.revision || conversations.needsEngineeringRefresh(it)) }) return@withLock
         val manager = WorkManager.getInstance(context)
         val current = manager.getWorkInfosForUniqueWorkFlow(OBSERVER_WORK_NAME).first()
         if (current.any { !it.state.isFinished }) return@withLock
@@ -682,21 +685,31 @@ class GatewayEngineeringRepository @Inject constructor(
     /** Safe for foreground/background observers: never submits or resumes inference. */
     suspend fun observe(requestId: String): GatewayEngineeringBinding = poll(requestId, allowCreate = false, maxPages = 2)
 
-    private suspend fun poll(requestId: String, allowCreate: Boolean, maxPages: Int, admissionAllowed: () -> Boolean = { true }): GatewayEngineeringBinding = synchronization.withLock {
-        var binding = bindings().single { it.request.requestId == requestId }
+    private suspend fun poll(requestId: String, allowCreate: Boolean, maxPages: Int, admissionAllowed: () -> Boolean = { true }): GatewayEngineeringBinding =
+        if (allowCreate) {
+            access.control(requestId) { pollBound(requestId, true, maxPages, admissionAllowed) }
+        } else {
+            access.observe(requestId) { pollBound(requestId, false, maxPages, admissionAllowed) }
+                ?: requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
+                    .also { conversations.requireUnprotectedConversation(it.chatId) }
+        }
+
+    private suspend fun pollBound(requestId: String, allowCreate: Boolean, maxPages: Int, admissionAllowed: () -> Boolean): GatewayEngineeringBinding {
+        var binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         conversations.requireUnprotectedConversation(binding.chatId)
         val admissionState = store.admissionState(requestId)
         if (binding.job == null && admissionState?.startsWith("REJECTED:") == true) {
             if (allowCreate) throw GatewayEngineeringRequestRejected(admissionState.substringAfter(':').toIntOrNull() ?: 400, "The gateway rejected this saved command. Refresh the conversation and review a new command before submitting.")
-            return@withLock binding
+            return binding
         }
         if (binding.job?.terminal == true && binding.syncedRevision >= requireNotNull(binding.job).revision) {
             mirror(binding)
-            return@withLock binding
+            return binding
         }
-        if (!allowCreate && binding.job == null && admissionState != "PENDING" && !store.commandLookupDue(requestId)) return@withLock binding
+        if (!allowCreate && binding.job == null && admissionState != "PENDING" && !store.commandLookupDue(requestId)) return binding
         val config = config(binding)
-        if (System.nanoTime() / 1_000_000 - (lastPoll[requestId] ?: Long.MIN_VALUE / 2) < 2000 && !allowCreate) return@withLock binding
+        val previousPoll = polling.withLock { lastPoll[requestId] ?: Long.MIN_VALUE / 2 }
+        if (System.nanoTime() / 1_000_000 - previousPoll < 2000 && !allowCreate) return binding
         check(binding.principalId == client.principal(config, requireReady = false, forceRefresh = allowCreate)) { "The gateway account changed. Restore the original connection before reconnecting to this job." }
         if (binding.job == null) {
             val capability = client.capabilities(config)
@@ -716,7 +729,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 check(rejected.outcome.gatewayId == binding.gatewayId && rejected.outcome.principalId == binding.principalId && rejected.outcome.commandId == requestId && rejected.outcome.jobKind == "engineering") { "The command rejection belongs to a different gateway or account." }
                 store.rejectAdmission(requestId, rejected.outcome)
                 if (allowCreate) throw rejected
-                return@withLock binding
+                return binding
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -734,8 +747,8 @@ class GatewayEngineeringRepository @Inject constructor(
                 // A 404 only means that this read did not find a receipt. Reconnect
                 // cannot replay a command whose first POST may have been accepted.
                 store.deferCommandLookup(requestId)
-                lastPoll[requestId] = System.nanoTime() / 1_000_000
-                return@withLock binding
+                polling.withLock { lastPoll[requestId] = System.nanoTime() / 1_000_000 }
+                return binding
             } else {
                 val selection = requireNotNull(binding.executionSelection) { "This saved request predates strict execution binding. Select a profile explicitly before starting new work." }
                 val accepted = requireNotNull(binding.executionAdmission)
@@ -807,13 +820,16 @@ class GatewayEngineeringRepository @Inject constructor(
             check(snapshot.revision >= (binding.job?.revision ?: -1)) { "Gateway returned stale engineering state." }
             val cursor = snapshot.nextRevision ?: snapshot.revision
             check(cursor in binding.syncedRevision..snapshot.revision && (!snapshot.hasMoreUpdates || cursor > binding.syncedRevision)) { "Engineering update cursor did not advance." }
-            val updates = (binding.updates + snapshot.updates).distinctBy { it.revision }.sortedBy { it.revision }.takeLast(10000)
+            // Events already committed to Room are not hydrated for a network
+            // observation. Persist only this bounded page before advancing.
+            val updates = snapshot.updates.distinctBy { it.revision }.sortedBy { it.revision }
             binding = binding.copy(job = snapshot.copy(updates = emptyList()), updates = updates, syncedRevision = cursor)
             save(binding)
+            binding = binding.copy(updates = emptyList())
             more = snapshot.hasMoreUpdates
             pages++
         } while (more && pages < maxPages)
-        lastPoll[requestId] = System.nanoTime() / 1_000_000
+        polling.withLock { lastPoll[requestId] = System.nanoTime() / 1_000_000 }
         val job = requireNotNull(binding.job)
         if (job.revision > binding.notifiedRevision && job.state in setOf("MERGE_READY", "NEEDS_INPUT", "COMPLETED")) {
             val title = when (job.state) {
@@ -827,7 +843,7 @@ class GatewayEngineeringRepository @Inject constructor(
             save(binding)
         }
         mirror(binding)
-        binding
+        return binding
     }
 
     private fun verifyReceipt(binding: GatewayEngineeringBinding, job: GatewayEngineeringJob) {
@@ -848,11 +864,11 @@ class GatewayEngineeringRepository @Inject constructor(
     suspend fun syncAll(): Boolean {
         if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return false
         var success = true
-        val candidates = bindings().filter { store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true && (it.job == null || it.job.terminal != true || it.syncedRevision < it.job.revision || conversations.needsEngineeringRefresh(it)) }
+        val candidates = store.bindings(includeUpdates = false).filter { store.admissionState(it.request.requestId)?.startsWith("REJECTED:") != true && (it.job == null || it.job.terminal != true || it.syncedRevision < it.job.revision || conversations.needsEngineeringRefresh(it)) }
         // The same unavailable gateway must not monopolize the 16-job observer
         // window: failures need an attempted-at timestamp too. The mutex
         // protects the in-memory scheduling map, never remote execution.
-        val selected = synchronization.withLock {
+        val selected = polling.withLock {
             GatewayObserverPolling.select(candidates.map { it.request.requestId }, lastPoll)
         }
         for (requestId in selected) {
@@ -865,7 +881,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 success = false
             } finally {
                 withContext(NonCancellable) {
-                    synchronization.withLock {
+                    polling.withLock {
                         GatewayObserverPolling.record(lastPoll, requestId, System.nanoTime() / 1_000_000)
                     }
                 }
@@ -875,7 +891,7 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     suspend fun refreshChat(chatId: Int) {
-        val failure = GatewayObserverPolling.observeAll(bindings(chatId).map { it.request.requestId }) { observe(it) }
+        val failure = GatewayObserverPolling.observeAll(bindingHeaders(chatId).map { it.request.requestId }) { observe(it) }
         conversations.refreshChat(chatId)
         // Refresh the available transcript before reporting a saved job's failure.
         // Observation never creates or resumes that job.
@@ -883,8 +899,8 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     /** This method is invoked by explicit UI buttons; it is never registered as an AI tool. */
-    suspend fun control(requestId: String, expected: GatewayEngineeringJob, action: String) = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun control(requestId: String, expected: GatewayEngineeringJob, action: String) = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before confirming." }
         val config = config(binding)
         check(binding.principalId == client.principal(config, requireReady = action == "approve", forceRefresh = true)) { "The gateway account changed; the control request was not sent." }
@@ -894,12 +910,12 @@ class GatewayEngineeringRepository @Inject constructor(
         val result = client.control(identity?.let { config.withGatewayIdentity(it) } ?: config, expected, action)
         check(result.id == expected.id)
         save(binding.copy(job = result))
-        lastPoll.remove(requestId)
+        polling.withLock { lastPoll.remove(requestId) }
         notifications.dismiss(expected.id)
     }
 
-    suspend fun markSeen(requestId: String) = synchronization.withLock {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun markSeen(requestId: String) = access.control(requestId) {
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The saved engineering task is unavailable." }
         save(binding.copy(seenRevision = binding.syncedRevision))
     }
 

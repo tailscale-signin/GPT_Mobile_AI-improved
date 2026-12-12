@@ -1,0 +1,68 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "a9992a9c6b5d51e7ab4143fc7764c2984318157d",
+  "pull_request": 2651,
+  "intent": "Implement remaining Gateway 20 / Intelligence Engine 10 runtime features, qualify actual behavior, preserve concurrent branch updates, and merge and publish only after the applicable current-source gates pass.",
+  "implementation_tracks": [
+    "Bounded Android task recovery, synchronization and responsive controls",
+    "Durable issue inventory and evidence-based issue intelligence",
+    "Measured resource admission for parallel Gateway validation",
+    "Syntax-aware coordinated source proposals and affected-test selection"
+  ],
+  "completion_state": "IN_PROGRESS",
+  "qualification": "Host regressions, Android/Windows runtime scenarios, current-head CI, merged-main CI and publication are separate evidence stages.",
+  "integrated_upstream_head": "a18c4e42584bf5fe01cd420b58fe59c6886fcf03",
+  "retained_upstream_commits": [
+    "a4bce6c23",
+    "af9964fe7",
+    "47b2273dd",
+    "a18c4e425"
+  ],
+  "batch_1": {
+    "advanced_requirements": [
+      "U03",
+      "U05",
+      "W02",
+      "W03",
+      "D10",
+      "AD08",
+      "AD09",
+      "AF07",
+      "Z01",
+      "Z05",
+      "Z06",
+      "Z07",
+      "Z08",
+      "Z09"
+    ],
+    "implementation_identified": 241,
+    "partial_requirements": 159,
+    "recorded_end_to_end_passes": 11,
+    "mandatory_scenarios": 18,
+    "new_host_evidence_records": 28,
+    "total_host_evidence_records": 630,
+    "requirements_with_evidence": 224,
+    "source_bound_python_receipt": "docs/repairs/evidence/gateway20-remaining-2026-12-12/host-v1.json",
+    "canonical_validation": {
+      "fast": {
+        "passed": 1456,
+        "skipped": 7,
+        "exit_code": 0
+      },
+      "gateway": {
+        "passed": 3096,
+        "skipped": 40,
+        "exit_code": 0
+      },
+      "browser_bridge": {
+        "passed": 7,
+        "exit_code": 0
+      },
+      "source_state": "Executed production source is unchanged by the two subsequently integrated ledger/receipt commits. Ledger and staged scope were revalidated after integration."
+    },
+    "publication": "NOT_ATTEMPTED"
+  }
+}

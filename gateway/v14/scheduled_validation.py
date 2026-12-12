@@ -102,7 +102,7 @@ def run_tests(store, stop):
             result = 'Blocked · validation policy changed'
         elif not cancel.is_set():
             head = check_mirror(executable('git'), row['repository'], Path(mirror), cancel=cancel)
-            job = {'request': {'repository': row['repository']}, 'deadline': time.time() + 1800,
+            job = {'request': {'repository': row['repository']}, 'deadline': time.time() + 1800, '_scheduled_validation': True,
                    'data': {'head_sha': head, 'admission': {'policy_sha256': row['policy_hash']}}}
             report = validate(job, [], cancel)
             receipt = observed_run(report, head, len(commands))

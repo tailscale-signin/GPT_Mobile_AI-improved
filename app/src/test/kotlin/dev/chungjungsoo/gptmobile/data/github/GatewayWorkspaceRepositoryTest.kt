@@ -45,6 +45,7 @@ class GatewayWorkspaceRepositoryTest {
         coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
         coEvery { conversations.requireUnprotectedConversation(8) } returns ConversationPrivacyContext(8, false)
         coEvery { store.bindings(any(), any()) } answers { listOf(saved) }
+        coEvery { store.bindingHeader(request.requestId) } answers { saved }
         coEvery { store.save(any()) } coAnswers {
             saved = firstArg()
             order += "checkpoint"

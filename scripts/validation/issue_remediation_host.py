@@ -79,7 +79,7 @@ def whole(n):
     (src / p.name).write_text(p.read_text())
     manifest['whole_files'][str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
 
-for n in ['GitHubIssueRemediation', 'GitHubIssueIntent', 'GitHubRequestMaterial', 'GitHubOperationAcceptance', 'GitHubRepairVerificationLedger', 'GitHubRuntimeIdentity', 'GitHubOperationOutcome', 'GitHubEvidenceOrigin', 'GitHubWorkflowJobEvidence', 'GitHubInventoryQuery', 'GitHubPullRequestQuery', 'GitHubOperationFamily', 'GitHubRepositoryInput', 'GitHubRepositoryAcceptance']:
+for n in ['GitHubIssueRemediation', 'GitHubIssueResolution', 'GitHubEvidenceLink', 'GitHubApiOrigins', 'GitHubIssueIntent', 'GitHubRequestMaterial', 'GitHubOperationAcceptance', 'GitHubRepairVerificationLedger', 'GitHubRuntimeIdentity', 'GitHubOperationOutcome', 'GitHubEvidenceOrigin', 'GitHubWorkflowJobEvidence', 'GitHubInventoryQuery', 'GitHubPullRequestQuery', 'GitHubOperationFamily', 'GitHubRepositoryInput', 'GitHubRepositoryAcceptance']:
     whole(n)
 s = read('GitHubTaskContinuity')
 obj('GitHubTaskContinuity', [line(s, 'private val workspaceHeader ='), line(s, 'fun request(text:')])

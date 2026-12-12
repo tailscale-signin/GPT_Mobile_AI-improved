@@ -122,6 +122,97 @@ class GitHubIssueRepairOnlyTest {
         assertEquals(JsonPrimitive("FAIL"), retained(receipts + ("late-close" to close(1)))["acceptance_state"])
     }
 
+    @Test
+    fun resolutionDraftKeepsSourceTestsClosureAndRuntimeProofSeparate() {
+        val receipts = repairReceipts()
+        val result = assess(1, context(receipts), receipts, repairMapping())
+        val resolution = result.getValue("issue_resolution").jsonObject
+        assertEquals(JsonPrimitive(false), resolution["comment_posted"])
+        assertEquals(JsonPrimitive(false), resolution["mutation_authorized"])
+        assertEquals(JsonPrimitive(false), resolution["runtime_resolution_verified"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("tests"))), resolution["verified_test_receipts"])
+        assertEquals(JsonPrimitive(sha), resolution.getValue("published_commits").jsonArray.single().jsonObject["commit_sha"])
+        val prose = resolution.getValue("comment_draft").toString()
+        assertTrue(prose.contains("keeps this issue open"))
+        assertTrue(prose.contains("Exact-revision tests: PASS"))
+        assertTrue(prose.contains("still needs an execution receipt"))
+        val noTest = assess(1, context(receipts), receipts - "tests", repairMapping()).getValue("issue_resolution").jsonObject
+        assertTrue(noTest.getValue("verified_test_receipts").jsonArray.isEmpty())
+        assertTrue(JsonPrimitive("TEST") in noTest.getValue("outstanding_required_phases").jsonArray)
+    }
+
+    @Test
+    fun resolutionSourceLinksRequireCapturedRangesAndTheRecordedOrigin() {
+        val initial = repairReceipts()
+        val source = JsonObject(
+            initial.getValue("source") + mapOf(
+                "web_origin" to JsonPrimitive("https://git.example.org"),
+                "result" to buildJsonObject {
+                    put("commit_sha", sha)
+                    put(
+                        "items",
+                        JsonArray(
+                            listOf(
+                                buildJsonObject {
+                                    put("path", "app/Source.kt")
+                                    put("sha", "c".repeat(40))
+                                    put("commit_sha", sha)
+                                    put("start_line", 10)
+                                    put("end_line", 13)
+                                    put("captured_start_line", 11)
+                                    put("captured_end_line", 12)
+                                    put("truncated", true)
+                                    put("content", "partial\nverified line\nverified line\npartial")
+                                }
+                            )
+                        )
+                    )
+                }
+            )
+        )
+        val receipts = initial + ("source" to source)
+        val result = assess(1, context(receipts), receipts, repairMapping()).getValue("issue_resolution").jsonObject
+        val link = result.getValue("source_locations").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive(11), link["start_line"])
+        assertEquals(JsonPrimitive(12), link["end_line"])
+        assertEquals(JsonPrimitive("https://git.example.org/owner/repo/blob/$sha/app/Source.kt#L11-L12"), link["url"])
+        assertEquals(JsonPrimitive(false), link["root_cause_verified"])
+        val unbound = receipts + ("source" to changeResult(source, "commit_sha", JsonPrimitive("b".repeat(40))))
+        assertTrue(assess(1, context(unbound), unbound, repairMapping()).getValue("issue_resolution").jsonObject.getValue("source_locations").jsonArray.isEmpty())
+        val originalItems = source.getValue("result").jsonObject.getValue("items").jsonArray
+        val oversizedRange = JsonObject(originalItems.single().jsonObject + ("captured_end_line" to JsonPrimitive(100)))
+        val invalidRange = receipts + ("source" to changeResult(source, "items", JsonArray(listOf(oversizedRange))))
+        assertTrue(assess(1, context(invalidRange), invalidRange, repairMapping()).getValue("issue_resolution").jsonObject.getValue("source_locations").jsonArray.isEmpty())
+    }
+
+    @Test
+    fun revokedDiagnosisAndMissingCommitCannotRemainInResolutionDraft() {
+        val receipts = repairReceipts()
+        val original = context(receipts)
+        val saved = original.copy(previous = listOf(assess(1, original, receipts, repairMapping())))
+        val revoked = receipts + ("source" to JsonObject(receipts.getValue("source") + ("verification_eligible" to JsonPrimitive(false))))
+        val result = GitHubIssueRemediation.assess(saved.groups.first(), saved, null, emptySet(), false, revoked - "commit", now)
+        val resolution = result.getValue("issue_resolution").jsonObject
+        assertTrue(resolution.getValue("source_locations").jsonArray.isEmpty())
+        assertTrue(resolution.getValue("published_commits").jsonArray.isEmpty())
+        assertTrue(resolution.getValue("verified_test_receipts").jsonArray.isEmpty())
+        assertTrue(JsonPrimitive("DIAGNOSIS") in resolution.getValue("outstanding_required_phases").jsonArray)
+        assertTrue(JsonPrimitive("CHANGE") in resolution.getValue("outstanding_required_phases").jsonArray)
+    }
+
+    @Test
+    fun closureOnlyDraftCannotClaimAnySourceOrTestChange() {
+        val receipts = observations()
+        val cohort = requireNotNull(GitHubIssueRemediation.freeze("Close all issues, do not fix them.", binding, repository, receipts))
+        val context = GitHubIssueRemediation.Context(cohort)
+        val result = assess(1, context, receipts).getValue("issue_resolution").jsonObject
+        assertTrue(result.getValue("published_commits").jsonArray.isEmpty())
+        assertTrue(result.getValue("verified_test_receipts").jsonArray.isEmpty())
+        assertTrue(result.getValue("source_locations").jsonArray.isEmpty())
+        assertTrue(result.getValue("comment_draft").toString().contains("Issue closure: PASS"))
+        assertFalse(result.getValue("comment_draft").toString().contains("Source change: PASS"))
+    }
+
     private fun observations(): LinkedHashMap<String, JsonObject> = linkedMapOf(
         "inventory" to inventory(listOf(1, 2)),
         "issue-1" to receipt("github_issue", arguments("context", "issue_number" to JsonPrimitive(1)), buildJsonObject { put("issue", issue(1)) }),

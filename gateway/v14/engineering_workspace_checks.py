@@ -89,6 +89,9 @@ def act(backend, job, action):
     if kind == 'discover_tests':
         _, checks = catalog(job)
         return discover(backend, job, action, checks)
+    if kind == 'affected_tests':
+        from v14.workspace_test_selection import select
+        return select(backend, job, action)
     if kind == 'compare_candidates':
         return compare_page(backend, job, action.get('left_check_id'), action.get('right_check_id'), action.get('offset', 0))
     if kind == 'checks':

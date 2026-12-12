@@ -64,7 +64,11 @@ class GatewayEngineeringSubmissionTest {
         every { WorkManager.getInstance(context) } returns workManager
         every { workManager.getWorkInfosForUniqueWorkFlow(GatewayEngineeringRepository.OBSERVER_WORK_NAME) } returns flowOf(emptyList())
         every { workManager.enqueueUniquePeriodicWork(GatewayEngineeringRepository.OBSERVER_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, any()) } returns mockk()
-        coEvery { store.bindings(8) } returns emptyList()
+        coEvery { store.bindings(8, any()) } returns emptyList()
+        coEvery { store.bindingHeader(any()) } coAnswers {
+            val requestId = firstArg<String>()
+            store.bindings(null, false).singleOrNull { it.request.requestId == requestId }
+        }
         coEvery { store.hasMigratedAdmission(any(), any()) } returns false
         coEvery { store.commandLookupDue(any()) } returns true
         coEvery { store.deferCommandLookup(any()) } returns Unit
@@ -104,7 +108,7 @@ class GatewayEngineeringSubmissionTest {
         val binding = retainedBinding()
         val repository = repository()
         val workspace = GitHubConversationContext("github", "owner", "repo", "work", "a".repeat(40), selected.uid)
-        coEvery { store.bindings(null) } returns listOf(binding)
+        coEvery { store.bindings(null, any()) } returns listOf(binding)
         for (rejection in listOf(UnverifiedServiceTransport(), IllegalStateException("The saved conversation is unavailable."))) {
             coEvery { conversations.requireUnprotectedConversation(8) } throws rejection
 
@@ -141,7 +145,7 @@ class GatewayEngineeringSubmissionTest {
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf(selected.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = "different-current-gateway", githubTools = true)))
         coEvery { conversations.boundSnapshot(8, selected.uid, "original-chat-model") } returns (local to snapshot)
         coEvery { conversations.clientConversationId(8) } returns "local-stable-identity"
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { client.capabilities(any(), any()) } returns capability
         coEvery { client.prepareBinding(any(), any()) } returns GatewayExecutionAdmission(JsonObject(mapOf("binding_id" to JsonPrimitive("bind_" + "a".repeat(32)))), JsonObject(emptyMap()))
         val saved = slot<GatewayEngineeringBinding>()
@@ -179,13 +183,13 @@ class GatewayEngineeringSubmissionTest {
         )
         val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
         coEvery { conversations.boundSnapshot(8, any(), selected.model) } returns (local to snapshot)
-        coEvery { store.bindings(null) } returns listOf(binding)
+        coEvery { store.bindings(null, any()) } returns listOf(binding)
         val repository = repository()
 
         val wrongProfile = runCatching { repository.submitBoundTurn(8, "different-profile", selected.model, "Inspect", "command", 11, 12, "run", "read") }.exceptionOrNull()
         assertTrue(wrongProfile?.message.orEmpty().contains("GATEWAY_COMMAND_PROFILE_MISMATCH"))
 
-        coEvery { store.bindings(null) } returns listOf(binding, binding.copy(profileUid = "another-gateway"))
+        coEvery { store.bindings(null, any()) } returns listOf(binding, binding.copy(profileUid = "another-gateway"))
         val ambiguous = runCatching { repository.submitBoundTurn(8, selected.uid, selected.model, "Inspect", "command", 11, 12, "run", "read") }.exceptionOrNull()
         assertTrue(ambiguous?.message.orEmpty().contains("GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS"))
 
@@ -228,7 +232,7 @@ class GatewayEngineeringSubmissionTest {
         coEvery { conversations.boundSnapshot(8, selected.uid, selected.model) } returns (local to ordinary)
         coEvery { conversations.savedConversation(8, originalGateway.uid, originalGateway.apiUrl, "owner", selected.uid) } returns null
         coEvery { conversations.clientConversationId(8) } returns "linked-local-room"
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { client.capabilities(any(), any()) } returns capability
         coEvery { client.prepareBinding(any(), any()) } returns GatewayExecutionAdmission(JsonObject(mapOf("binding_id" to JsonPrimitive("bind_" + "a".repeat(32)))), JsonObject(emptyMap()))
         val saved = slot<GatewayEngineeringBinding>()
@@ -271,7 +275,7 @@ class GatewayEngineeringSubmissionTest {
         val snapshot = GatewayConversationSnapshot(gatewayId = "gateway", principalId = "owner", conversationId = "canonical", profileId = selected.uid, model = selected.model, repository = "owner/repo", branch = "work", base = "main", revision = 42)
         val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
         coEvery { conversations.boundSnapshot(8, selected.uid, selected.model) } returns (local to snapshot)
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.capabilities(any(), any()) } returns capability
         val failure = runCatching {
@@ -298,7 +302,7 @@ class GatewayEngineeringSubmissionTest {
         val snapshot = GatewayConversationSnapshot(gatewayId = "gateway", principalId = "owner", conversationId = "canonical", profileId = selected.uid, model = selected.model, repository = "owner/repo", branch = "work", base = "main", revision = 42)
         val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
         coEvery { conversations.boundSnapshot(8, selected.uid, selected.model) } returns (local to snapshot)
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.capabilities(savedGatewayConfig, forceRefresh = true) } returns capability
         coEvery { modelPreparation.prepareSelected(any(), any(), any(), any()) } returns GatewayModelPreparationState(originalGateway.uid, selected.model, GatewayModelPreparationPhase.BLOCKED, "The selected model is unavailable")
@@ -318,7 +322,7 @@ class GatewayEngineeringSubmissionTest {
         val snapshot = GatewayConversationSnapshot(gatewayId = "gateway", principalId = "owner", conversationId = "canonical", profileId = selected.uid, model = selected.model, repository = "owner/repo", branch = "work", base = "main", revision = 42)
         val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
         coEvery { conversations.boundSnapshot(8, selected.uid, selected.model) } returns (local to snapshot)
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.capabilities(savedGatewayConfig, forceRefresh = true) } returns capability
         coEvery { history.identity(savedGatewayConfig) } returns GatewayScopeIdentity("replacement", "owner")
@@ -436,7 +440,7 @@ class GatewayEngineeringSubmissionTest {
         val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
         coEvery { conversations.boundSnapshot(8, selected.uid, selected.model) } returns (local to snapshot)
         coEvery { conversations.clientConversationId(8) } returns "local-stable-identity"
-        coEvery { store.bindings(null) } returns emptyList()
+        coEvery { store.bindings(null, any()) } returns emptyList()
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.capabilities(savedGatewayConfig, forceRefresh = true) } returns capability
         return retained
@@ -488,7 +492,7 @@ class GatewayEngineeringSubmissionTest {
 
     @Test fun repeatedMissingReceiptsAfterDispatchNeverReplayEvenOnExplicitReconnect() = runTest {
         val pending = GatewayEngineeringBinding(originalGateway.uid, originalGateway.apiUrl, GatewayEngineeringRequest("owner/repo", "work", "main", "Original task", selected.model, chatId = 8, requestId = "original-command", profileId = selected.uid), principalId = "owner", gatewayId = "gateway")
-        coEvery { store.bindings(null) } returns listOf(pending)
+        coEvery { store.bindings(null, any()) } returns listOf(pending)
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.principal(any(), requireReady = false, forceRefresh = any()) } returns "owner"
         coEvery { client.capabilities(any(), any()) } returns capability
@@ -517,8 +521,8 @@ class GatewayEngineeringSubmissionTest {
 
     @Test fun unknownAdmissionBlocksAnotherTurnUsingReadOnlyObservation() = runTest {
         val pending = GatewayEngineeringBinding(originalGateway.uid, originalGateway.apiUrl, GatewayEngineeringRequest("owner/repo", "work", "main", "Earlier request", selected.model, chatId = 8, requestId = "original-command", profileId = selected.uid), principalId = "owner")
-        coEvery { store.bindings(8) } returns listOf(pending)
-        coEvery { store.bindings(null) } returns listOf(pending)
+        coEvery { store.bindings(8, any()) } returns listOf(pending)
+        coEvery { store.bindings(null, any()) } returns listOf(pending)
         coEvery { store.admissionState("original-command") } returns "OUTCOME_UNKNOWN"
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { client.principal(any(), requireReady = false, forceRefresh = any()) } returns "owner"
@@ -567,7 +571,7 @@ class GatewayEngineeringSubmissionTest {
         val admission = requireNotNull(binding.executionAdmission)
         var admissionState = initial
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
-        coEvery { store.bindings(null) } returns listOf(binding)
+        coEvery { store.bindings(null, any()) } returns listOf(binding)
         coEvery { store.admissionState("command") } answers { admissionState }
         coEvery { store.markAdmission("command", any()) } answers { admissionState = secondArg() }
         coEvery { client.principal(any(), requireReady = false, forceRefresh = any()) } returns "owner"
@@ -600,7 +604,7 @@ class GatewayEngineeringSubmissionTest {
         val request = binding.request
         var state = "PENDING"
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
-        coEvery { store.bindings(null) } answers { listOf(binding) }
+        coEvery { store.bindings(null, any()) } answers { listOf(binding) }
         coEvery { store.admissionState("command") } answers { state }
         coEvery { store.markAdmission("command", any()) } answers { state = secondArg() }
         coEvery { store.save(any()) } answers {

@@ -44,6 +44,12 @@ def instruction(job):
     add({'read', 'instructions'},
         'read takes path, start_line and line_count (1–200). Read exact cited ranges before editing, including every incomplete applicable instruction. '
         'instructions with paths loads path-specific conventions. Use hunks:[{start_line:1,old:exact old text,new:replacement}] for repeated anchors. ')
+    add({'syntax_symbols'},
+        'syntax_symbols takes an observed path and returns exact declaration identities for Python, Kotlin, Java, JavaScript or TypeScript. '
+        'Follow its next_cursor as cursor. Navigation does not inspect source: read the full declaration range before editing. '
+        'A normal file change may use symbol_edits:[{symbol_id,expected_sha256,replacement}] with the observed expected_blob_sha. '
+        'Replacements use exact declaration bytes; Python declarations include whole lines and indentation. '
+        'The entire resulting file must parse. Coordinate up to 20 files in one ordinary proposal and run approved checks. ')
     add({'checks'}, 'checks lists approved checks. ')
     add({'repository_assets'},
         'repository_assets with operation inventory discovers exact-source submodules, LFS declarations and dependency manifests. '
@@ -58,6 +64,12 @@ def instruction(job):
         'A missing or denied security capability is unavailable, never an empty alert inventory. ')
     add({'discover_tests'},
         'discover_tests lists cases and approved_check_indices; page its exact next_cursor as cursor, including within large files. ')
+    add({'affected_tests'},
+        'affected_tests takes paths for observed changed source, or candidate_check_id for a retained patch. '
+        'It combines source relationships and available exact-revision JVM call evidence, identifies changed tests and missing candidate coverage, '
+        'and returns a bounded discover_tests request with paths. Page next_cursor as cursor with the same selection. '
+        'Discover matching cases before selecting an approved check_index. '
+        'Candidates are not passing tests; missing or partial dependencies never waive full final validation. ')
     add({'check'},
         'check takes check_index and optionally proposal with the normal changes contract; omitting proposal tests unchanged source. '
         'Use a unique attempt_id only for a deliberate fresh execution. '

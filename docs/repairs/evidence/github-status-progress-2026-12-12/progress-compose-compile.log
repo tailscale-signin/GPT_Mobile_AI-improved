@@ -1,0 +1,3 @@
+/workspace/scratch/5dc2945036c1/progress-focused-final/ui-source/GitHubProgressWidgets.kt:136:32: warning: 'val Icons.Rounded.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.OpenInNew.
+            Icon(Icons.Rounded.OpenInNew, null, Modifier.padding(start = 8.dp).size(18.dp))
+                               ^^^^^^^^^

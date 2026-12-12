@@ -31,6 +31,20 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
     internal var expectedWriteActor: String? = null
     open suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): String = execute(path, method, body)
 
+    /** Contents larger than 1 MiB require raw media. Keep exact bytes for receipt hashes. */
+    open suspend fun readRepositoryText(owner: String, repo: String, path: String, revision: String): String {
+        require(revision.matches(Regex("[a-fA-F0-9]{40}"))) { "Repository reports require an immutable revision." }
+        require(path.length in 1..1024 && !path.startsWith('/') && '\\' !in path && path.none { it.code < 32 || it.code == 127 })
+        val segments = path.split('/')
+        require(segments.none { it.isBlank() || it == "." || it == ".." })
+        return execute(
+            "${root(owner, repo)}/contents/${segments.joinToString("/") { segment(it) }}?ref=$revision",
+            "GET",
+            null,
+            rawRepositoryText = true
+        )
+    }
+
     // Fixed query only: arbitrary GraphQL mutations still require approved write identity.
     open suspend fun pullRequestHealth(owner: String, repo: String, number: Int): String {
         root(owner, repo)
@@ -48,7 +62,7 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
         }.toString()
     }
 
-    private suspend fun execute(path: String, method: String, body: JSONObject?, readOnlyHealthQuery: Boolean = false): String = withContext(Dispatchers.IO) {
+    private suspend fun execute(path: String, method: String, body: JSONObject?, readOnlyHealthQuery: Boolean = false, rawRepositoryText: Boolean = false): String = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val privacy = dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy.capture(kotlinx.coroutines.currentCoroutineContext())
         require(path.startsWith("/") && !path.startsWith("//") && '\r' !in path && '\n' !in path)
@@ -62,19 +76,22 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
         val limits = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.rateLimitsForCredential(credential, origins.hostIdentity)
         val cache = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.forCredential(credential, origins.hostIdentity)
         val authentication = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.authenticationForCredential(credential, origins.hostIdentity)
-        val key = "${origins.rest}:${dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(credential)}:$method:$path"
+        val media = if (rawRepositoryText) "application/vnd.github.raw+json" else "application/vnd.github+json"
+        val key = "${origins.rest}:${dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(credential)}:$method:$path" + if (rawRepositoryText) ":raw" else ""
         scheduler.execute(if (method == "GET") "engineering:$key" else null, readOnly = method == "GET" || readOnlyHealthQuery) {
             check(!authentication.get()) { "GitHub authentication was rejected. Reconnect before retrying." }
             val delay = limits.retryDelayMillis()
             if (delay > 0) throw engineeringApiFailure(429, (delay / 1000 + 1).toString(), null, null, null, "", System.currentTimeMillis())
-            val cached = if (method == "GET") cache.get(key) else null
+            // JSON reserialization changes receipt bytes; compact parsed snapshots are
+            // retained by the report owner instead of caching raw source in this cache.
+            val cached = if (method == "GET" && !rawRepositoryText) cache.get(key) else null
             val requestBody = body?.toString()?.toRequestBody(JSON_MEDIA)
                 ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(JSON_MEDIA) else null
             val request = Request.Builder()
                 .tag(dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy::class.java, privacy)
                 .url(if (path == "/graphql") origins.graphQl else "${origins.rest}$path")
                 .header("Authorization", "Bearer $credential")
-                .header("Accept", "application/vnd.github+json")
+                .header("Accept", media)
                 .header("X-GitHub-Api-Version", dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClient.API_VERSION)
                 .apply { cached?.etag?.takeIf(String::isNotBlank)?.let { header("If-None-Match", it) } }
                 .method(method, requestBody)
@@ -121,9 +138,9 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
                 check(output.size() <= 4 * 1024 * 1024) { "GitHub response exceeds inspection budget" }
                 val text = output.toString(Charsets.UTF_8.name())
                 scheduler.recordBytes(output.size().toLong())
-                if (method == "GET") {
+                if (method == "GET" && !rawRepositoryText) {
                     runCatching { Json.parseToJsonElement(text) }.getOrNull()?.let { cache.put(key, response.header("ETag"), it) }
-                } else if (!readOnlyHealthQuery) {
+                } else if (method != "GET" && !readOnlyHealthQuery) {
                     cache.invalidateMutable()
                 }
                 return text

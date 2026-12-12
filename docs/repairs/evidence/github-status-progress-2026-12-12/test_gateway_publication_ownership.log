@@ -1,0 +1,10 @@
+test_concurrent_creation_and_update_get_one_dispatch_across_store_connections (test_gateway_publication_ownership.PublicationOwnershipTests.test_concurrent_creation_and_update_get_one_dispatch_across_store_connections) ... ok
+test_independent_branch_and_immutable_git_preparation_do_not_contend (test_gateway_publication_ownership.PublicationOwnershipTests.test_independent_branch_and_immutable_git_preparation_do_not_contend) ... ok
+test_process_recovery_cannot_free_a_branch_until_exact_observation_is_checkpointed (test_gateway_publication_ownership.PublicationOwnershipTests.test_process_recovery_cannot_free_a_branch_until_exact_observation_is_checkpointed) ... ok
+test_publication_scope_uses_host_repository_and_case_sensitive_branch_with_merge_base (test_gateway_publication_ownership.PublicationOwnershipTests.test_publication_scope_uses_host_repository_and_case_sensitive_branch_with_merge_base) ... ok
+test_unknown_outcome_survives_reopen_until_durable_bound_reconciliation (test_gateway_publication_ownership.PublicationOwnershipTests.test_unknown_outcome_survives_reopen_until_durable_bound_reconciliation) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.862s
+
+OK

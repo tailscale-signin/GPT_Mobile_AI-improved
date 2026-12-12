@@ -1,0 +1,3 @@
+/workspace/scratch/5dc2945036c1/raw-api-final/source/GitHubEngineeringApi.kt:130:30: warning: unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+                response.body?.byteStream()?.use { input ->
+                             ^^

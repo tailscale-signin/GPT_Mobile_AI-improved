@@ -3136,7 +3136,8 @@
         "direct github lookup",
         "general question",
         "universal tool registry",
-        "capability precache"
+        "capability precache",
+        "GitHub status progress"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt",
@@ -3155,7 +3156,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgressViewModel.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt",
@@ -3171,11 +3173,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressLoaderTest.kt"
       ],
       "documents": [
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
-        "docs/repairs/gateway20-facade-resolution-2026-12-11.md"
+        "docs/repairs/gateway20-facade-resolution-2026-12-11.md",
+        "docs/repairs/github-status-progress-2026-12-12.md"
       ],
       "commands": [],
       "invariants": [
@@ -3191,7 +3195,8 @@
         "Persisted definitions/schema costs optimize preparation, never authority. Resolve current connection/profile/model/privacy before dispatch.",
         "Separate complete local catalogs from bounded model schemas; config changes cannot expose revoked executors.",
         "Explicit child selection leaves absent parent neutral in allowlists, grants no siblings, and cannot override chat/workspace/plugin denials.",
-        "Resolve an explicit connection alias only within that suffix. Ambiguous current tool names require exact selection and cannot trigger repeated cold acquisition or imply equivalent account authority."
+        "Resolve an explicit connection alias only within that suffix. Ambiguous current tool names require exact selection and cannot trigger repeated cold acquisition or imply equivalent account authority.",
+        "Status keeps source-bound history, evidence, CI and publication separate."
       ],
       "routing": {
         "role": "user_control",

@@ -33,7 +33,9 @@ def verify_profile_checks(root, mirror, head):
     import time
     from v14.profile_checks import ProfileChecks
     source_tree = subprocess.check_output(['git', '--git-dir=' + str(mirror), 'rev-parse', head + '^{tree}'], text=True).strip()
-    def api(path, *, read_only):
+    def api(path, *, read_only, physical_observer=None):
+        # The local identity fixture accepts the production observer contract but
+        # must not fabricate physical GitHub request or timing receipts.
         assert read_only
         if '/git/ref/heads/' in path:
             return {'object': {'sha':head}}
@@ -75,6 +77,7 @@ def verify_profile_checks(root, mirror, head):
     assert before['state'] == 'FAILED' and before['exit_code'] != 0 and before['output_sha256']
     assert after['state'] == 'PASSED' and after['exit_code'] == 0 and after['output_sha256']
     assert before['patch_identity'] != after['patch_identity'] and before['head_sha'] == after['head_sha']
+    assert before['physical_requests'] == after['physical_requests'] == []
     return dict(source_sha=head, check_index=0, before=before['output_sha256'], after=after['output_sha256'],
                 image=catalog['image'], executor='real Docker', inference='not exercised')
 

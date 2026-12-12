@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "a085414236aad0ed5275961c5ce8494fd71da197",
+  "sourceCommit": "40db0b4b60bea845f141a2c0d95beb91e34bba66",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -276,7 +276,7 @@
     "tests/fixtures/voice-frontend-tokens.json": "aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4",
     "tests/gateway_capability_fixture.py": "cd14e38633f7001dbfa734a6d70c73d46d208237ca998d8ce580a02a44f9019d",
     "tests/prepared_environment_smoke.py": "0b61049113bbd0ea4eaf2109c01769b0befd8d0579503c74d063c47d5c577dd8",
-    "tests/repository_validation_smoke.py": "1a55738af7079a53d32e136c5ade3d220bb5a0573277e05d3a127e761ad04393",
+    "tests/repository_validation_smoke.py": "fcbc424f5e3a223fc1f66567684db6cba4ecb68cdd369dbc8b737c060d7f761c",
     "tests/test_academic.py": "1ba3e6d83289f788c790f846a186d87afac4c122ba9aede91c75282c7e0555a4",
     "tests/test_deep_research_overhaul.py": "75db5e20ef7d740240e709e85edba4400c7ed3290fdafe4230eace5992117104",
     "tests/test_gateway_acceptance_dependencies.py": "c52d721d24922af717ee2ebcd1522694b76d141b34750447a9d085a42fa29ddf",

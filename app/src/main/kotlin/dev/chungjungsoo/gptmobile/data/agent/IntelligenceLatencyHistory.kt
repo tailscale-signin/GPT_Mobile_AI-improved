@@ -169,7 +169,8 @@ internal class IntelligenceLatencyHistory(
     private fun isActiveAdmission(admission: Admission): Boolean {
         val now = clockMillis()
         prune(now)
-        return !admission.settled && admissionIsFresh(admission, now) &&
+        return !admission.settled &&
+            admissionIsFresh(admission, now) &&
             cohorts[admission.key]?.identity === admission.identity
     }
 

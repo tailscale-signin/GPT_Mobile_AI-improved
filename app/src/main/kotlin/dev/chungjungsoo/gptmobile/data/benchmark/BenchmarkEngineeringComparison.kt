@@ -173,7 +173,8 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
     val familyMeans = pairedDifferences.values.map { it.average() }
     val mean = familyMeans.takeIf { it.isNotEmpty() }?.average()
     val interval = pairedFamilyInterval(familyMeans)
-    val settingsVerified = validPlan && !duplicateTrial &&
+    val settingsVerified = validPlan &&
+        !duplicateTrial &&
         runs.flatMap { it.samples }.let { it.isNotEmpty() && it.all { sample -> sample.effectiveSettingsConfirmed } }
     val complete = profiles.size == 2 && buckets.size == 2 * plan.repeats && runs.all { it.finished && !it.canceled && it.stoppedReason == null } && matched == planned
     val positive = familyMeans.count { it > 0 }

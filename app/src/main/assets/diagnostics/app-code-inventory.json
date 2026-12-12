@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fec8e36f8c89fa82c608772d4455a32c69a17a02814ffd15eeca95bc3fb48786",
+  "source_digest": "4e26f66f3920394c83965170d70fd88e65abacd23b836e0046dc9b14202ff5dc",
   "file_count": 3761,
-  "indexed_line_count": 663257,
+  "indexed_line_count": 663259,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 323,
-      "indexed_line_count": 62024
+      "indexed_line_count": 62025
     },
     {
       "id": "agent_tools",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 190,
-      "indexed_line_count": 33910
+      "indexed_line_count": 33911
     },
     {
       "id": "auth_and_security",
@@ -1999,8 +1999,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "1494fabc7b5ba874d2cbb5c669abe81374551bd9107751265b0caf9e6079764e",
-      "indexed_lines": 284
+      "sha256": "23f61e57701cd99809aeffa4cb0bc1ac56231c511a0d3d2c637f1d574c5c5ebe",
+      "indexed_lines": 285
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -4883,8 +4883,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "95230f686f8aaff9cf7f784e722044a9f5604b9510db1e6439320a34a2b2feb2",
-      "indexed_lines": 249
+      "sha256": "d84e0e2710ba954a3c88df44d63b8ddd4aa84504178603ba505cc1877ccabb30",
+      "indexed_lines": 250
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringExternalExecutor.kt",

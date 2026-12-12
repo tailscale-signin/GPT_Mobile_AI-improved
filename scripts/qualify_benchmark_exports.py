@@ -355,6 +355,20 @@ def terminal_workflow_delivery(sample):
     return True if all(check is True for check in checks) else None
 
 
+def first_pass_workflow_evidence(sample):
+    """A first-pass claim must belong to a settled, consistent tool workflow."""
+    if not terminal_dispatch_evidence(sample) or sample.get("outcome") not in {"PASSED", "FAILED"}:
+        return None
+    assessment = sample.get("toolAssessment")
+    if not isinstance(assessment, dict):
+        return None
+    first_pass = assessment.get("firstPassWorkflowCompleted")
+    completed = assessment.get("workflowCompleted")
+    if type(first_pass) is not bool or type(completed) is not bool or (first_pass and not completed):
+        return None
+    return first_pass
+
+
 def engineering_call_counts(sample):
     """Require the complete, unambiguous call inventory for a verified delivery."""
     receipts = {}
@@ -461,7 +475,7 @@ def inspect_run(run, targets):
                                   sum(count[0] for count in counts), sum(count[1] for count in counts))
             if all(count is not None for count in counts) else None
         )
-        first_pass = [(by_id[f["id"]].get("toolAssessment") or {}).get("firstPassWorkflowCompleted")
+        first_pass = [first_pass_workflow_evidence(by_id[f["id"]])
                       for f in measured if f.get("category") == "tools"]
         checks["firstPassTools"] = (
             verify_observed_ratio(targets.get("firstPassTools"), TARGETS["firstPassTools"],

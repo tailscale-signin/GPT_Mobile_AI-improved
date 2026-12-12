@@ -787,6 +787,34 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"][target])
 
+    def test_first_pass_requires_consistent_terminal_workflow_evidence(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for group, field, value in (
+                ("toolAssessment", "workflowCompleted", False),
+                ("toolAssessment", "workflowCompleted", None),
+                ("toolAssessment", "workflowCompleted", 1),
+                ("toolAssessment", "firstPassWorkflowCompleted", 1),
+                (None, "requestDispatched", False),
+                (None, "requestAdmitted", False),
+                (None, "terminalReceived", False),
+                (None, "dispositionOnly", True),
+                (None, "outcome", "SKIPPED")):
+            with self.subTest(group=group, field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+                (sample[group] if group else sample)[field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["firstPassTools"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        for completed in (True, False):
+            reports = copy.deepcopy(self.three)
+            sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+            sample["toolAssessment"].update(firstPassWorkflowCompleted=False, workflowCompleted=completed)
+            reports[1]["perRunMetrics"][0]["acceptanceTargets"]["firstPassTools"].update(count=15, met=False)
+            result = self.qualify(reports)
+            self.assertIs(result["runs"]["n"]["checks"]["firstPassTools"], False)
+            self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
     def test_observed_non_progress_can_miss_the_call_relevance_target(self):
         report = self.three[1]
         sample = next(sample for sample in report["runs"][0]["samples"]

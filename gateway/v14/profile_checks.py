@@ -26,7 +26,7 @@ class ProfileCheckRequestObserver:
         self.pending = {}
         self.bound = False
 
-    def _store(self, record, *, insert):
+    def _store_many(self, records, *, insert):
         def update(db):
             self.checks.schema(db)
             row = db.execute(
@@ -37,18 +37,19 @@ class ProfileCheckRequestObserver:
                 raise ValueError('Workspace check physical request owner is missing')
             receipt = json.loads(EngineeringCipher.decrypt(db, self.key, row[0]))
             requests = receipt.setdefault('physical_requests', [])
-            position = next((index for index, item in enumerate(requests)
-                             if item.get('physical_request_id') == record['physical_request_id']), None)
-            if position is None:
-                if not insert:
-                    raise ValueError('Workspace check physical request start receipt is missing')
-                if len(requests) >= self.LIMIT:
-                    raise ValueError('Workspace check physical request receipt capacity reached')
-                requests.append(record)
-            else:
-                if insert or requests[position].get('finished') is not False:
-                    raise ValueError('Workspace check physical request receipt already retained')
-                requests[position] = record
+            for record in records:
+                position = next((index for index, item in enumerate(requests)
+                                 if item.get('physical_request_id') == record['physical_request_id']), None)
+                if position is None:
+                    if not insert:
+                        raise ValueError('Workspace check physical request start receipt is missing')
+                    if len(requests) >= self.LIMIT:
+                        raise ValueError('Workspace check physical request receipt capacity reached')
+                    requests.append(record)
+                else:
+                    if insert or requests[position].get('finished') is not False:
+                        raise ValueError('Workspace check physical request receipt already retained')
+                    requests[position] = record
             db.execute(
                 'UPDATE engineering_profile_checks SET updated=?,receipt=? WHERE owner=? AND request_id=?',
                 (time.time(), EngineeringCipher.encrypt(db, self.key, json.dumps(receipt)),
@@ -57,17 +58,22 @@ class ProfileCheckRequestObserver:
             return receipt
         return self.checks.store.tx(update)
 
+    def _store(self, record, *, insert):
+        return self._store_many((record,), insert=insert)
+
     def bind(self):
+        if self.bound:
+            return None
+        receipt = self._store_many(tuple(self.pending.values()), insert=True) if self.pending else None
         self.bound = True
-        receipt = None
-        for record in self.pending.values():
-            receipt = self._store(record, insert=True)
         return receipt
 
     def started(self, physical_request_id, *, method, path, preparation_ms,
                 queue_wait_ms, dispatch_preparation_ms):
         if physical_request_id in self.pending:
             raise ValueError('Workspace check physical request already started')
+        if not self.bound and len(self.pending) >= self.LIMIT:
+            raise ValueError('Workspace check physical request receipt capacity reached')
         record = {
             'physical_request_id': physical_request_id,
             'owner_kind': 'PROFILE_CHECK',

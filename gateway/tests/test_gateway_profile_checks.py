@@ -175,3 +175,54 @@ class ProfileCheckTests(TestCase):
         self.db.execute('DELETE FROM engineering_profile_checks')
         with self.assertRaises(ValueError):
             start(observer, 'ghr_three')
+
+    def test_prebind_receipt_batch_is_atomic_and_bounded(self):
+        import json
+
+        args = dict(self.args, action='run', request_id='receipt-batch', check_index=0)
+        with patch('v14.profile_checks.threading.Thread'):
+            self.api.execute('user', args)
+        key = fingerprint(['user', 'receipt-batch'])
+
+        def observer():
+            return ProfileCheckRequestObserver(self.api, 'user', 'receipt-batch', key)
+
+        def start(target, request_id):
+            target.started(request_id, method='GET', path='/repos/owner/repo',
+                           preparation_ms=1, queue_wait_ms=2, dispatch_preparation_ms=3)
+
+        def finish(target, request_id):
+            target.finished(request_id, status=200, success=True,
+                            response_headers_ms=4, transport_and_decode_ms=5)
+
+        def retained():
+            row = self.db.execute('SELECT receipt FROM engineering_profile_checks').fetchone()
+            return json.loads(EngineeringCipher.decrypt(self.db, key, row[0]))['physical_requests']
+
+        with patch.object(ProfileCheckRequestObserver, 'LIMIT', 2):
+            existing = observer()
+            existing.bind()
+            start(existing, 'existing')
+            finish(existing, 'existing')
+            original = retained()
+            for second in ('existing', 'overflow'):
+                pending = observer()
+                start(pending, 'new')
+                start(pending, second)
+                with self.assertRaises(ValueError):
+                    pending.bind()
+                self.assertFalse(pending.bound)
+                self.assertEqual(original, retained())
+            pending = observer()
+            start(pending, 'one')
+            start(pending, 'two')
+            with self.assertRaisesRegex(ValueError, 'capacity'):
+                start(pending, 'three')
+            self.assertEqual(2, len(pending.pending))
+            valid = observer()
+            start(valid, 'valid')
+            finish(valid, 'valid')
+            valid.bind()
+            valid.bind()
+            self.assertEqual(['existing', 'valid'], [row['physical_request_id'] for row in retained()])
+            self.assertTrue(all(row['finished'] for row in retained()))

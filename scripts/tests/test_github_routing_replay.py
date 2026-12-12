@@ -176,7 +176,7 @@ class RoutingReplayTest(unittest.TestCase):
                         target.writestr(filename, encoded)
                         inventory.append(dict(id=name.replace("-", "_"), fileName=filename, status="COMPLETED", critical=True,
                                               bytes=len(encoded), records=len(rows), evidenceRecords=len(rows), sha256=hashlib.sha256(encoded).hexdigest()))
-                    target.writestr("manifest.json", json.dumps(dict(schema=STAGED_SCHEMA, stages=inventory, usefulRecords=4,
+                    target.writestr("manifest.json", json.dumps(dict(schema=STAGED_SCHEMA, stages=inventory, usefulRecords=sum(item["evidenceRecords"] for item in inventory),
                                                                       capturedFully=False, captureCompleted=True, criticalEvidenceAvailable=True,
                                                                       emptyCriticalEvidence=False, retryRecommended=False)))
             archive()

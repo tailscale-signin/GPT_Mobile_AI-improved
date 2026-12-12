@@ -205,7 +205,8 @@ def dispatch(root, name, args):
         cfg = configuration.load(root)
         if action == 'github-connect':
             token = args.get('token', '')
-            note = test_connection(token, args.get('repository', ''), root=root)
+            note = test_connection(token, args.get('repository', ''), root=root,
+                                   request_id=args.get('request_id'))
             save_token(root, token)
             return {'message': note}
         if action == 'github-remove':
@@ -224,7 +225,8 @@ def dispatch(root, name, args):
         if action == 'github-test':
             repo = args.get('repository', '')
             try:
-                note = test_connection(token, repo, root=root)
+                note = test_connection(token, repo, root=root,
+                                       request_id=args.get('request_id'))
             except (ValueError, OSError):
                 record_check(root, 'repository', False, repo[:201])
                 raise

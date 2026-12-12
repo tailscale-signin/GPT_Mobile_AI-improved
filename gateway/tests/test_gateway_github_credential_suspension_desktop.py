@@ -3,6 +3,7 @@ from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from desktop.configuration import DEFAULTS, atomic_json
 from desktop.control_settings import Controller
 from desktop.control_store import ControlError, ControlStore, github_credentials_suspended, retained_device_grant
 from desktop.validation_policy import load_policy_snapshot
+from v14.engineering_crypto import EngineeringCipher
 
 
 class DesktopCredentialSuspensionTests(unittest.TestCase):
@@ -144,6 +146,50 @@ class DesktopCredentialSuspensionTests(unittest.TestCase):
                 self.assertEqual(suspend_at - 1, governor.observe.call_count)
                 self.assertEqual(int(suspend_at > 1), governor.bind_account.call_count)
                 self.assertTrue(github_credentials_suspended(self.root))
+
+    def test_connection_probe_retains_encrypted_installation_owned_physical_receipts(self):
+        request_id = uuid.uuid4()
+        payloads = [
+            {'full_name': 'owner/repo', 'private': False, 'default_branch': 'main'},
+            {'object': {'sha': 'a' * 40}},
+        ]
+        with patch.object(github_setup.requests, 'get',
+                          side_effect=[self.response(row) for row in payloads]):
+            result = github_setup.test_connection(
+                None, 'owner/repo', root=self.root, request_id=request_id)
+        self.assertEqual('Public access to owner/repo confirmed.', result)
+        with sqlite3.connect(self.store.path) as db:
+            row = db.execute(
+                'SELECT installation_id,request_id,receipt FROM desktop_github_request_receipts'
+            ).fetchone()
+            self.assertEqual(('desktop-suspension-fixture', request_id.hex), row[:2])
+            self.assertNotIn('owner/repo', row[2])
+            identity = 'desktop-github-check:desktop-suspension-fixture:' + request_id.hex
+            receipt = json.loads(EngineeringCipher.decrypt(db, identity, row[2]))
+        self.assertEqual('DESKTOP_INSTALLATION', receipt['owner_kind'])
+        self.assertEqual('SUCCEEDED', receipt['state'])
+        self.assertFalse(receipt['authenticated'])
+        self.assertEqual(2, len(receipt['physical_requests']))
+        self.assertEqual(
+            ['/repos/owner/repo', '/repos/owner/repo/git/ref/heads/main'],
+            [item['path'] for item in receipt['physical_requests']],
+        )
+        self.assertTrue(all(item['finished'] and item['success'] for item in receipt['physical_requests']))
+        self.assertTrue(all(item['physical_request_id'].startswith('ghd_') for item in receipt['physical_requests']))
+
+    def test_connection_probe_rejects_consumed_request_identity_before_dispatch(self):
+        request_id = uuid.uuid4()
+        payloads = [
+            {'full_name': 'owner/repo', 'private': False, 'default_branch': 'main'},
+            {'object': {'sha': 'a' * 40}},
+        ]
+        with patch.object(github_setup.requests, 'get',
+                          side_effect=[self.response(row) for row in payloads]):
+            github_setup.test_connection(None, 'owner/repo', root=self.root, request_id=request_id)
+        with patch.object(github_setup.requests, 'get') as get:
+            with self.assertRaisesRegex(ValueError, 'already used'):
+                github_setup.test_connection(None, 'owner/repo', root=self.root, request_id=request_id)
+        get.assert_not_called()
 
     def test_suspended_workspace_status_and_removal_do_not_resolve_a_fallback(self):
         addon = self.addon()

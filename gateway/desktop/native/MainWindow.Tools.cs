@@ -67,9 +67,9 @@ public partial class MainWindow
         }
         panel.Children.Add(Ui.Actions(Ui.Button("Connect",()=>Run(async()=>{
             if(string.IsNullOrWhiteSpace(token.Password))throw new InvalidOperationException("Enter a GitHub token.");
-            var result=await Call("workspace-github-connect",new JsonObject{["repository"]=repo.Text.Trim(),["token"]=token.Password});
+            var result=await Call("workspace-github-connect",new JsonObject{["repository"]=repo.Text.Trim(),["token"]=token.Password,["request_id"]=Guid.NewGuid().ToString("D")});
             token.Clear();await Load();status.Text=result.Text("message");
-        }),true),Ui.Button("Test access",()=>Run(async()=>{var r=await Call("workspace-github-test",new JsonObject{["repository"]=repo.Text.Trim()});info.Text=r.Text("message");})),
+        }),true),Ui.Button("Test access",()=>Run(async()=>{var r=await Call("workspace-github-test",new JsonObject{["repository"]=repo.Text.Trim(),["request_id"]=Guid.NewGuid().ToString("D")});info.Text=r.Text("message");})),
             Ui.Button("Remove stored token",()=>Run(async()=>{if(Confirm("Remove the Gateway credential from Windows Credential Manager?")){await Call("workspace-github-remove");await Load();}})),
             Ui.Button("Create token",()=>OpenWeb("https://github.com/settings/personal-access-tokens/new"))));
         credentialUse=Ui.Button("Reading connection policy…",()=>Run(async()=>{

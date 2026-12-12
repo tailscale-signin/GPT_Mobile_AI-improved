@@ -374,7 +374,7 @@ class GraphService:
                     edge.pop('path', None)
             return path, fragment
 
-        def read_isolated(path):
+        def read_isolated_owned(path):
             if time.monotonic() >= deadline:
                 return path, None
             try:
@@ -396,6 +396,18 @@ class GraphService:
             fragment = metadata_fragment(path, 'Source read or integrity validation failed; retry_failed is required')
             fragment.update(status='failed', retryable=True)
             return path, fragment
+
+        # physical_owner is deliberately thread-local so unrelated callers can
+        # never inherit an owner. Capture the already admitted graph operation
+        # once, then rebind that same observer inside each bounded source worker.
+        observe = getattr(self.backend, 'physical_observer', None)
+        bind = getattr(self.backend, 'physical_owner', None)
+        source_observer = observe() if callable(observe) else None
+
+        def read_isolated(path):
+            context = bind(source_observer) if source_observer is not None and callable(bind) else nullcontext()
+            with context:
+                return read_isolated_owned(path)
 
         rate_wait = None
         rate_wait_until = 0

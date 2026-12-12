@@ -312,6 +312,27 @@ class DiagnosticBundleInspectionTest(unittest.TestCase):
                 replay.load_snapshot(self.write(directory, self.fixture(), manifest_change=lambda root: root["parts"][0].update(fileName="../outside.zip")))
             self.assertFalse((Path(directory).parent / "outside.zip").exists())
 
+    def test_stage_dependency_counts_require_exact_json_types(self):
+        # Python treats True, 1 and 1.0 as equal; archive evidence must not.
+        changes = (
+            lambda reference: reference.update(records=True),
+            lambda reference: reference.update(records=1.0),
+            lambda reference: reference.update(bytes=float(reference["bytes"])),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, change in enumerate(changes):
+                parts = self.changed_part(self.fixture(), self.latest_name,
+                                          lambda root: change(root["stages"][0]["continuedFrom"]))
+                with self.subTest(change=index), self.assertRaisesRegex(ValueError, "complete dependencies"):
+                    replay.load_snapshot(self.write(directory, parts))
+                partial = replay.load_snapshot(self.write(directory, parts, missing=[
+                    dict(fileName=self.first_name, reason="STAGE_REFERENCE_MISMATCH"),
+                ]))
+                self.assertFalse(partial["dependencyClosureComplete"])
+                self.assertEqual("partial", partial["result"])
+                self.assertEqual("STAGE_REFERENCE_MISMATCH", partial["unresolvedDependencies"][0]["reason"])
+            self.assertTrue(replay.load_snapshot(self.write(directory, self.fixture()))["dependencyClosureComplete"])
+
     def test_enforces_cumulative_inflation_and_part_count_limits(self):
         parts = self.fixture(content="a" * 20000)
         expanded = []

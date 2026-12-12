@@ -520,7 +520,8 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
             reference = link["stage"]
             identity = reference.get("stage")
             stage = part["stages"].get(identity) if isinstance(identity, str) else None
-            if stage is None or any(stage[key] != reference[key] for key in ("fileName", "sha256", "bytes", "records")):
+            if stage is None or any(type(stage[key]) is not type(reference[key]) or stage[key] != reference[key]
+                                    for key in ("fileName", "sha256", "bytes", "records")):
                 unresolved.append(dict(fileName=link["fileName"], reason="STAGE_REFERENCE_MISMATCH"))
     if closure_declared and unresolved:
         raise ValueError("Diagnostic bundle claims complete dependencies, but referenced parts or stages are unresolved")

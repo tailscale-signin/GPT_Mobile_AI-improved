@@ -14,6 +14,7 @@ from release_evidence import immutable_sha
 
 NATIVE = "DETERMINISTIC_CAPABILITY_V1"
 ASSISTED = "INTELLIGENT_EXECUTION_V1"
+SUPPORTED_SUITE_VERSIONS = (17, 18, 19)
 TARGETS = {"engineeringStrict": 100, "engineeringDelivered": 100, "relevantSuccessfulCalls": 95,
            "firstPassTools": 95, "qualifiedSpeed": 100}
 
@@ -540,6 +541,8 @@ def matched_reliability(rows, exclusions=None):
 
 def qualify(exports, revision, apk, profile, suite_version=17):
     immutable_sha(revision)
+    if type(suite_version) is not int or suite_version not in SUPPORTED_SUITE_VERSIONS:
+        raise ValueError('Select an explicitly supported grading cohort')
     if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
         raise ValueError("An installed APK set digest and profile UID are required")
     rows, immutable = {}, {}
@@ -730,7 +733,7 @@ def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite-version", type=int, choices=(17, 18), default=17, help="Qualify one grading cohort per comparison")
+    parser.add_argument("--suite-version", type=int, choices=SUPPORTED_SUITE_VERSIONS, default=17, help="Qualify one grading cohort per comparison")
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--base-apk", type=Path, required=True)
     parser.add_argument("--split-apk", type=Path, action="append", default=[])

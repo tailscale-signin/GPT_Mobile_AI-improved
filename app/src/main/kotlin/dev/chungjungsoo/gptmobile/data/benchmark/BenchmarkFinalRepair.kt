@@ -32,7 +32,9 @@ data class BenchmarkFinalRepairReceipt(
     val toolsAdvertised: Int = 0,
     val policy: String = "benchmark-assisted-final-repair-v1",
     val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
-    val reasoningControlsTruncated: Boolean = false
+    val reasoningControlsTruncated: Boolean = false,
+    val failureCode: String? = null,
+    val answerChanged: Boolean? = null
 )
 
 internal fun benchmarkFinalRepairKind(test: BenchmarkCase, original: BenchmarkSample, verifiedWorkflow: Boolean): String? {
@@ -75,6 +77,7 @@ internal suspend fun benchmarkRepairFinalAnswer(
         val text = answer.toString().trim()
         val clean = completed && terminal && !rejected && finish?.lowercase() !in setOf("length", "max_tokens", "output_limit")
         val passed = clean && if (kind == "FORMAT") text == expected else validBenchmarkSpeedAnswer(test, text)
+        val changed = text.takeIf(String::isNotEmpty)?.let { benchmarkHash(it) != benchmarkHash(source.trim()) }
         val validation = text.takeIf { it.isNotEmpty() }?.let {
             benchmarkValidation(test, it, it, expected.takeIf { kind == "FORMAT" }, passed, verifiedWorkflow.takeIf { kind == "FORMAT" })
         }
@@ -98,15 +101,14 @@ internal suspend fun benchmarkRepairFinalAnswer(
             requestDispatched = true.takeIf { observed },
             inputTokenConfidence = benchmarkUsageConfidence(input),
             outputTokenConfidence = benchmarkUsageConfidence(output),
+            policy = "benchmark-assisted-final-repair-v2",
             reasoningControls = reasoningControls.observations,
-            reasoningControlsTruncated = reasoningControls.truncated
+            reasoningControlsTruncated = reasoningControls.truncated,
+            failureCode = "NO_PROGRESS_UNCHANGED_ANSWER".takeIf { clean && !passed && changed == false },
+            answerChanged = changed
         )
     }
-    val instruction = if (kind == "FORMAT") {
-        "The preceding workflow is verified. Correct only the final format: return the single confirmation code already present in your answer, without commentary, Markdown or another tool call."
-    } else {
-        "Rewrite the preceding answer once to satisfy the original word range and all original content requirements. Return only the revised answer. Do not call tools."
-    }
+    val instruction = benchmarkFinalRepairInstruction(kind, original.validation)
     val completed = try {
         withTimeoutOrNull(minOf(remainingMs, 30_000)) {
             val turns = listOf(
@@ -152,3 +154,22 @@ internal suspend fun benchmarkRepairFinalAnswer(
     }
     return snapshot(completed)
 }
+
+/** Feedback contains only measured public constraints, never an answer key or new allowance. */
+internal fun benchmarkFinalRepairInstruction(kind: String, validation: BenchmarkValidationResult?): String =
+    if (kind == "FORMAT") {
+        "The preceding workflow is verified. Correct only the final format: return the single confirmation code already present in your answer, without commentary, Markdown or another tool call."
+    } else {
+        val count = validation?.observedWordCount
+        val minimum = validation?.minimumWords
+        val maximum = validation?.maximumWords
+        val measured = if (count != null && count >= 0 && minimum != null && maximum != null && minimum in 1..10_000 && maximum in minimum..10_000) {
+            val target = minimum + (maximum - minimum) / 2
+            " The preceding answer contains $count words; the required range is $minimum to $maximum words. Aim for $target words, " +
+                if (count < minimum) "adding at least ${minimum - count} useful words." else "removing at least ${(count - maximum).coerceAtLeast(0)} words without losing required content."
+        } else {
+            ""
+        }
+        "Rewrite the preceding answer once to satisfy the original word range and all original content requirements.$measured " +
+            "Make a substantive revision; returning the same answer cannot repair the failure. Return only the revised answer. Do not call tools."
+    }

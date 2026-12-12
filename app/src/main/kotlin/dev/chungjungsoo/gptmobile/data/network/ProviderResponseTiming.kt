@@ -28,7 +28,9 @@ data class ProviderResponseTiming(
     val firstParsedPayloadMs: Long? = null,
     val httpStatus: Int? = null,
     val serverRequestId: String? = null,
-    val generationId: String? = null
+    val generationId: String? = null,
+    val servingRoute: ProviderServingRouteEvidence? = null,
+    val physicalAttemptIdHash: String? = null
 ) {
     fun evidence(): JsonObject = buildJsonObject {
         put("measurement_scope", "android_http_attempt")
@@ -46,18 +48,32 @@ data class ProviderResponseTiming(
         )
         serverRequestId?.let { put("server_request_id", it) }
         generationId?.let { put("generation_id", it) }
+        physicalAttemptIdHash?.let { put("physical_attempt_id_hash", it) }
+        servingRoute?.let { route ->
+            put(
+                "serving_route",
+                buildJsonObject {
+                    put("source", route.source)
+                    put("status", route.status.name)
+                    route.servingProvider?.let { put("provider", it) }
+                    route.responseIdHash?.let { put("response_id_hash", it) }
+                }
+            )
+        }
         put("first_ui_paint_ms", JsonNull)
     }
 }
 
-internal class ProviderResponseObserver(private val now: () -> Long = ProviderElapsedClock::now) {
+internal class ProviderResponseObserver(physicalAttemptId: String? = null, private val now: () -> Long = ProviderElapsedClock::now) {
     private val started = now()
+    private val physicalAttemptIdHash = safeProviderRequestIdentity(physicalAttemptId)?.let(::providerObservationHash)
     private var headers: Long? = null
     private var firstEvent: Long? = null
     private var firstPayload: Long? = null
     private var status: Int? = null
     private var requestId: String? = null
     private var generationId: String? = null
+    private val servingRoute = ProviderServingRouteCollector()
 
     fun headersReceived(httpStatus: Int? = null, header: (String) -> String? = { null }) {
         if (headers == null) headers = elapsed()
@@ -72,7 +88,11 @@ internal class ProviderResponseObserver(private val now: () -> Long = ProviderEl
         return snapshot()
     }
 
-    fun snapshot(): ProviderResponseTiming = ProviderResponseTiming(headers, firstEvent, firstPayload, status, requestId, generationId)
+    fun observeChatRoute(responseUrl: String, responseId: String?, provider: String?) {
+        servingRoute.observe(responseUrl, status, responseId, provider)
+    }
+
+    fun snapshot(): ProviderResponseTiming = ProviderResponseTiming(headers, firstEvent, firstPayload, status, requestId, generationId, servingRoute.snapshot(), physicalAttemptIdHash)
 
     private fun elapsed(): Long = (now() - started).coerceAtLeast(0L)
 }

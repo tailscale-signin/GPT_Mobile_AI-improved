@@ -6148,11 +6148,12 @@
       "scope": "A durable verification job parks when its PR moves, retaining the accepted revision without trying to adopt the new head.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d"
+        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-validation.json",
-        "sha256": "7f5c3f8aa07a65ee55cfc988ae19d42e4623f2c3cdb7abff49ff95311d61efa5"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "branch-adopted-validation": {
@@ -6162,11 +6163,12 @@
       "scope": "An adopted head discards the prior validation, records a fresh host receipt, and observes CI again before merge readiness.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d"
+        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-validation.json",
-        "sha256": "7f5c3f8aa07a65ee55cfc988ae19d42e4623f2c3cdb7abff49ff95311d61efa5"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "branch-adopted-clean-tree": {
@@ -6176,11 +6178,12 @@
       "scope": "The production adapter validates the exact adopted Git tree with no patch and refuses mismatched commit metadata.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "62362d228707846253b04dde948c1c7e0239f6cdcaa27eb0a5d8656b947d1c4c",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67"
+        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "ref-fence": {
@@ -6190,11 +6193,12 @@
       "scope": "Concurrent head advancement is adopted only for disjoint verified descendants.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "62362d228707846253b04dde948c1c7e0239f6cdcaa27eb0a5d8656b947d1c4c",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67"
+        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "resume-lease": {
@@ -6218,11 +6222,12 @@
       "scope": "Rate deadline survives service restart; indexing resumes from saved progress.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "88620f9c124a81bbd05d752ff9ebd9069d178d159b894369c07eabd22d26098f",
-        "gateway/v14/code_graph/index_jobs.py": "97b4c6cd1490c64ca06cd79b114493c07e124dc09b8afa5b744df6cbae063d6d"
+        "gateway/v14/code_graph/index_jobs.py": "97b4c6cd1490c64ca06cd79b114493c07e124dc09b8afa5b744df6cbae063d6d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "git-files": {
@@ -6705,11 +6710,12 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "88620f9c124a81bbd05d752ff9ebd9069d178d159b894369c07eabd22d26098f",
         "gateway/v14/code_graph/public_github.py": "eef3cfc9661225781897bdf554ae49e3233c44b23a02a99c51e425a68691b970",
-        "gateway/v14/code_graph/index_jobs.py": "97b4c6cd1490c64ca06cd79b114493c07e124dc09b8afa5b744df6cbae063d6d"
+        "gateway/v14/code_graph/index_jobs.py": "97b4c6cd1490c64ca06cd79b114493c07e124dc09b8afa5b744df6cbae063d6d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-quota-http": {
@@ -6720,11 +6726,12 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "90bbd90961fba9b05b5ff423025250f154f905161bc87bb50ce95b22f06de487",
         "gateway/v14/code_graph/public_github.py": "eef3cfc9661225781897bdf554ae49e3233c44b23a02a99c51e425a68691b970",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-tree-gitlab": {
@@ -6736,11 +6743,12 @@
         "gateway/tests/test_gateway_public_tree.py": "526ad5a9ee7eadb18339418feed6fcb0f184900f4175372aee544a906cdabfe0",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-tree-bitbucket": {
@@ -6752,11 +6760,12 @@
         "gateway/tests/test_gateway_public_tree.py": "526ad5a9ee7eadb18339418feed6fcb0f184900f4175372aee544a906cdabfe0",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-file-quota": {
@@ -6768,11 +6777,12 @@
         "gateway/tests/test_gateway_public_tree.py": "526ad5a9ee7eadb18339418feed6fcb0f184900f4175372aee544a906cdabfe0",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-tree-quota": {
@@ -6784,11 +6794,12 @@
         "gateway/tests/test_gateway_public_tree.py": "526ad5a9ee7eadb18339418feed6fcb0f184900f4175372aee544a906cdabfe0",
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/service.py": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "review-thread-comments": {
@@ -7368,11 +7379,12 @@
       "scope": "At the last dispatch boundary, a changed head or base, a closed or draft PR, and a different PR number are rejected with only a GET, whether an operation journal is installed or absent.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67"
+        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "merge-current-selection": {
@@ -7382,11 +7394,12 @@
       "scope": "A matching live open PR dispatches with the approved SHA in both modes. Only the journaling mode attaches recovery context.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67"
+        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "lost-pull-creation": {
@@ -7413,11 +7426,12 @@
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/public_github.py": "eef3cfc9661225781897bdf554ae49e3233c44b23a02a99c51e425a68691b970",
         "gateway/v14/batch.py": "456f39855e0b84329b47b225e83496f8ab3f12d64244dd050be5483a75bb1283",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "public-file-bounded-cooldown": {
@@ -7430,11 +7444,12 @@
         "gateway/v14/repository_providers.py": "5d840d77510a920140aa08a0945208fb76843fe70f1370a688259d2988275de3",
         "gateway/v14/code_graph/public_github.py": "eef3cfc9661225781897bdf554ae49e3233c44b23a02a99c51e425a68691b970",
         "gateway/v14/batch.py": "456f39855e0b84329b47b225e83496f8ab3f12d64244dd050be5483a75bb1283",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6"
+        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "branch-review-path-fence": {
@@ -7444,11 +7459,12 @@
       "scope": "Gateway rejects concurrent edits that overlap accepted review paths, including renamed paths or a directory replaced by a file. A disjoint descendant remains eligible without a write.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "62362d228707846253b04dde948c1c7e0239f6cdcaa27eb0a5d8656b947d1c4c",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67"
+        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "post-merge-large-squash": {
@@ -7633,7 +7649,12 @@
       "scope": "A simulated GitHub response with a resource reset and explicit Retry-After retains both deadlines in SQLite. After restart, the credential-wide wait fences other workloads and expires independently of the exhausted resource.",
       "sha256": {
         "gateway/tests/test_gateway_github_api_governor.py": "f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6",
-        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"
+        "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "ci-unittest-identity": {
@@ -8013,8 +8034,13 @@
       "case": "test_unqualified_scenario_blocks_release_before_comparing_revisions",
       "scope": "Block publication when any mandatory end-to-end scenario lacks a passing qualification.",
       "sha256": {
-        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1",
-        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd"
+        "scripts/check_gateway_generation.py": "cf19f545a5d96adf4deb384bc8a75ee022f72d9d6946ecf054ecf2f0b0afb1a9",
+        "scripts/tests/test_gateway_generation.py": "9c9c08664af1fa7bf588f129db5c5a06a55af7e6a1298619f3323b6ca1d58377",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "generation-release-source-binding": {
@@ -8023,8 +8049,13 @@
       "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
       "scope": "Compare qualified revisions with the release candidate and reject a later runtime change.",
       "sha256": {
-        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1",
-        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd"
+        "scripts/check_gateway_generation.py": "cf19f545a5d96adf4deb384bc8a75ee022f72d9d6946ecf054ecf2f0b0afb1a9",
+        "scripts/tests/test_gateway_generation.py": "9c9c08664af1fa7bf588f129db5c5a06a55af7e6a1298619f3323b6ca1d58377",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "locked-dependency-advisory-diagnosis": {
@@ -8131,8 +8162,13 @@
       "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
       "scope": "Permit the exact verified receipt paths to enter the scoped release inventory after a run. Reject a widened non-evidence path and reject runtime changes.",
       "sha256": {
-        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd",
-        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1"
+        "scripts/tests/test_gateway_generation.py": "9c9c08664af1fa7bf588f129db5c5a06a55af7e6a1298619f3323b6ca1d58377",
+        "scripts/check_gateway_generation.py": "cf19f545a5d96adf4deb384bc8a75ee022f72d9d6946ecf054ecf2f0b0afb1a9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "gateway-wire-producer-parity": {
@@ -8230,8 +8266,13 @@
       "case": "test_partial_implementation_blocks_release_even_after_all_scenarios_pass",
       "scope": "An isolated release-policy test rejects both partial and missing implementation even when presented with passing scenario statuses.",
       "sha256": {
-        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd",
-        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1"
+        "scripts/tests/test_gateway_generation.py": "9c9c08664af1fa7bf588f129db5c5a06a55af7e6a1298619f3323b6ca1d58377",
+        "scripts/check_gateway_generation.py": "cf19f545a5d96adf4deb384bc8a75ee022f72d9d6946ecf054ecf2f0b0afb1a9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "staged-gateway-dependency-inventory": {
@@ -8240,8 +8281,13 @@
       "case": "test_staged_tree_selects_receipt_sources_and_ignores_unstaged_changes",
       "scope": "Real Git index and commit comparisons resolve a changed evidence source to its owner and downstream requirements, ignoring unstaged ledger edits.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
-        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
+        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "historical-gateway-dependency-impact": {
@@ -8250,8 +8296,13 @@
       "case": "test_transitive_dependents_survive_a_changed_edge_and_retired_source",
       "scope": "A retired source and dependency edge still select downstream candidate suites. Unmapped changes remain explicit.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
-        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
+        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "invalid-gateway-dependency-rejected": {
@@ -8260,8 +8311,13 @@
       "case": "test_unknown_dependency_cannot_disappear_from_the_registry",
       "scope": "The production architecture registry refuses a requirement whose prerequisite is absent instead of emitting an incomplete impact report.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
-        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
+        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "cyclic-gateway-dependency-rejected": {
@@ -8270,8 +8326,13 @@
       "case": "test_dependency_cycle_cannot_be_exported_as_valid_impact_data",
       "scope": "The production architecture registry detects a prerequisite cycle and rejects it before exporting candidate impact data.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "d581d4405dd08ce1112190a0f0230e9bb20b125c310b547309efefd0c7728531",
-        "scripts/tests/test_gateway_architecture_registry.py": "da0bb285eb9596dbb4a6991858b731d7ef8d6b41266847d4a31e950e57191ce9"
+        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
+        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "schedule-cancellation-history": {
@@ -8329,11 +8390,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "paused-task-repeated": {
@@ -8346,11 +8408,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "paused-task-scope": {
@@ -8363,11 +8426,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "paused-task-uncertain": {
@@ -8380,11 +8444,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "paused-task-head": {
@@ -8397,11 +8462,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "paused-task-approval": {
@@ -8414,11 +8480,12 @@
         "gateway/v14/conversations.py": "65ec6895036049fc1178c9858452bf66923fa3ddadddfe74b4b1c6b5a576e137",
         "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
         "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
-        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d"
+        "gateway/v14/engineering_defaults.py": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "engineering-physical-usage": {
@@ -9439,11 +9506,12 @@
         "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
         "gateway/v14/engineering_workspace.py": "1f5e7e3c0c03d19bf9f3124214b9f5bc73804781f9997aae1757a2328017cf22",
         "gateway/v14/workspace_guidance.py": "e5a0a31d47860e29cc1eff68b95854fac1c61d22cc979ffd7fafbc8d1f84be5d",
-        "gateway/tests/test_gateway_continuity_authority_http.py": "c6fbfb65e64de02fb7b63a3849308eff4a4fe1e4b0ed6f5551af02039b7253b1"
+        "gateway/tests/test_gateway_continuity_authority_http.py": "c6fbfb65e64de02fb7b63a3849308eff4a4fe1e4b0ed6f5551af02039b7253b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-validation.json",
-        "sha256": "7f5c3f8aa07a65ee55cfc988ae19d42e4623f2c3cdb7abff49ff95311d61efa5"
+        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
       }
     },
     "android-gateway-accepted-job-stall-retains-its-stage-without-becoming-an-unsent-setup-or-retry": {

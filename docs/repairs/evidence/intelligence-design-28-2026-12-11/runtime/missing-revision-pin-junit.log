@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+.........E..................
+Time: 0.264
+There was 1 failure:
+1) unissuedPatchIdentityCannotCreateATestTransition(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowStateProjectionTest)
+java.lang.AssertionError: expected null, but was:<BenchmarkPublicWorkflowPlan(tool=benchmark_github_workflow, sourceCallHash=5d7963c4f471e142f5a72214a9666fb164718f9ba1066a7862ac1c5041887940, observation=PATCH_APPLIED, preferredAction=test, sessionHash=null, issuedArguments={sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb})>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotNull(Assert.java:756)
+	at org.junit.Assert.assertNull(Assert.java:738)
+	at org.junit.Assert.assertNull(Assert.java:748)
+	at dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowStateProjectionTest.unissuedPatchIdentityCannotCreateATestTransition(BenchmarkWorkflowStateProjectionTest.kt:99)
+
+FAILURES!!!
+Tests run: 27,  Failures: 1

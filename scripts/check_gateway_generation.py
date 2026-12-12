@@ -33,6 +33,56 @@ MANDATORY_SCENARIOS = {
 }
 
 
+def validate_host_execution(key, item, executed, source):
+    """Bind a new host record to its actual case and unchanged execution inputs."""
+    recorded_sources = {}
+    for field in ('source_hashes', 'source_sha256', 'whole_files',
+                  'changed_source_and_test_sha256', 'declaration_slices', 'boundary_ports'):
+        values = executed.get(field, {})
+        if isinstance(values, dict):
+            rows = values.items()
+        elif isinstance(values, list):
+            rows = ((row.get('path'), row) for row in values if isinstance(row, dict))
+        else:
+            continue
+        for path, value in rows:
+            digest = value.get('source_sha256') if isinstance(value, dict) else value
+            if isinstance(path, str) and isinstance(digest, str):
+                if path in recorded_sources and recorded_sources[path] != digest:
+                    raise ValueError(f'{key} has contradictory execution source bindings')
+                recorded_sources[path] = digest
+    for path, digest in item['sha256'].items():
+        # Early scoped JVM runners recorded their own hash as a scalar. Its
+        # exact bytes remain bound; no whole-file or device coverage is inferred.
+        runner_binding = (path.startswith('scripts/validation/') and
+                          executed.get('runner_sha256') == digest)
+        if recorded_sources.get(path) != digest and not runner_binding:
+            raise ValueError(f'{key} source binding differs from its actual execution: {path}')
+    if executed.get('schema') != 'gateway.host-evidence.v1':
+        return  # Older receipts retain their recorded scope; they are not upgraded here.
+    case = executed.get('cases', {}).get(key, {})
+    if (executed.get('outcome') != 'PASSED' or executed.get('changed_inputs') != []
+            or executed.get('unbound_repository_modules', []) != []
+            or executed.get('ending_source_revision', executed.get('source_revision')) != executed.get('source_revision')
+            or executed.get('discovery_error') is not None
+            or not re.fullmatch(r'[a-f0-9]{40}', executed.get('source_revision') or '')
+            or not executed.get('environment') or not executed.get('scope')
+            or case.get('test') != item['test'] or case.get('case') != item['case']
+            or case.get('outcome') != 'PASSED'
+            or any(executed.get('source_hashes', {}).get(path) != digest
+                   for path, digest in item['sha256'].items())):
+        raise ValueError(f'{key} is not bound to a successful unchanged execution')
+    runner = executed.get('runner', {})
+    if (not re.fullmatch(r'[a-f0-9]{64}', runner.get('sha256') or '')
+            or item['sha256'].get(runner.get('path')) != runner.get('sha256')):
+        raise ValueError(f'{key} execution runner is not bound to the recorded inputs')
+    # A changed runner makes its old execution historical through ordinary
+    # source freshness. The immutable old log remains valid historical data.
+    log = executed.get('log', {})
+    if hashlib.sha256(source(log.get('path', '')).read_bytes()).hexdigest() != log.get('sha256'):
+        raise ValueError(f'{key} execution log differs from its recorded content')
+
+
 def validate(document, root):
     components = document['components']
     hashes = {}
@@ -78,6 +128,9 @@ def validate(document, root):
     for key, item in evidence.items():
         if item['test'] not in item['sha256'] or len(item['sha256']) < 2:
             raise ValueError(f'{key} needs source and test hashes')
+        if receipt := item.get('execution_receipt'):
+            executed = recorded_json(receipt)
+            validate_host_execution(key, item, executed, source)
         for path in item['sha256']:
             if path not in hashes:
                 hashes[path] = hashlib.sha256(source(path).read_bytes()).hexdigest()
@@ -257,4 +310,4 @@ if __name__ == '__main__':
         print('All requirements have identified implementation and all mandatory scenarios passed on the candidate source.')
     else:
         count, current, historical = validate(document, ROOT)
-        print(f'{count} requirements, {current} current and {historical} historical host cases, 18 end-to-end scenarios tracked.')
+        print(f'{count} requirements, {current} current and {historical} historical host evidence records, 18 end-to-end scenarios tracked.')

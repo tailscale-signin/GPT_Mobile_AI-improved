@@ -60,7 +60,11 @@ data class ProviderRequestConfig(
     /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */
     internal val geminiAdaptiveBudget: Int? = null,
     /** Soft Instant preference; never a new strict Off admission or a capability probe. */
-    internal val preferCachedInstantReasoning: Boolean = false
+    internal val preferCachedInstantReasoning: Boolean = false,
+    /** Adapter context for explaining an omitted control; never a provider capability grant. */
+    internal val reasoningCapabilityRouting: String? = null,
+    internal val reasoningFallbackCandidatesPresent: Boolean = false,
+    internal val reasoningControlIntentionallyOmitted: Boolean = false
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

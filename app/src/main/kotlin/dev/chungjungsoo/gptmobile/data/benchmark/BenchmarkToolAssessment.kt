@@ -42,8 +42,56 @@ data class BenchmarkToolAssessment(
     val recoveryInputTokens: Int? = null,
     val recoveryOutputTokens: Int? = null,
     val recoveryElapsedMs: Long? = null,
-    val recoveryCostScope: String = "subsequent model rounds after first rejected or unhelpful call; includes necessary remaining work, not causal overhead"
+    val recoveryCostScope: String = "subsequent model rounds after first rejected or unhelpful call; includes necessary remaining work, not causal overhead",
+    val dimensions: BenchmarkToolDimensions? = null
 )
+
+/** Independent observations. Missing evidence is unknown, never a successful empty population. */
+@Serializable
+data class BenchmarkToolDimensions(
+    val schemaValid: Boolean?,
+    val issuedValuesCorrect: Boolean?,
+    val selectedToolCorrect: Boolean?,
+    val stateOrderCorrect: Boolean?,
+    val verifiedExecution: Boolean?,
+    val minimalPath: Boolean?,
+    val factualValue: Boolean?,
+    val finalFormat: Boolean?,
+    val observedCalls: Int,
+    val policy: String = "benchmark-independent-tool-dimensions-v1"
+)
+
+internal fun benchmarkToolDimensions(
+    assessment: BenchmarkToolAssessment,
+    receipts: List<BenchmarkFixtureCallReceipt>,
+    factualValue: Boolean? = null
+): BenchmarkToolDimensions {
+    fun allKnown(values: List<Boolean?>): Boolean? = when {
+        values.isEmpty() -> null
+        values.any { it == false } -> false
+        values.any { it == null } -> null
+        else -> true
+    }
+    val codes = receipts.map { it.contractFailureCode ?: it.errorCode }
+    val order = when {
+        codes.any { it == "SIMULATED_ORDER_INVALID" } -> false
+        receipts.isEmpty() || receipts.any { it.workflowStepBefore == null || it.workflowStepAfter == null } -> null
+        else -> true
+    }
+    return BenchmarkToolDimensions(
+        schemaValid = allKnown(receipts.map { it.schemaValid }),
+        issuedValuesCorrect = allKnown(receipts.map { it.argumentEvidence?.exactArguments }),
+        selectedToolCorrect = assessment.toolSelectionCorrect,
+        stateOrderCorrect = order,
+        verifiedExecution = assessment.workflowCompleted ?: assessment.executionSuccessful,
+        minimalPath = assessment.requiredSteps?.let { required ->
+            receipts.size == required && assessment.workflowCompleted == true && assessment.additionalCalls == 0
+        },
+        factualValue = factualValue,
+        finalFormat = assessment.finalFormatCompliant,
+        observedCalls = receipts.size
+    )
+}
 
 /** Field identity only. Never persists model-proposed argument values or private strings. */
 @Serializable
@@ -295,9 +343,57 @@ data class BenchmarkAssistedOutcome(
     val correctedAnswerDigest: String? = null,
     val policy: String = "benchmark-assisted-delivery-v1",
     val taskValidationPassed: Boolean? = null,
-    val repair: BenchmarkFinalRepairReceipt? = null
+    val repair: BenchmarkFinalRepairReceipt? = null,
+    val deliverySource: String? = null,
+    val publicField: String? = null,
+    val sourceReceiptIds: List<String> = emptyList(),
+    val failureCode: String? = null
 )
 
+internal data class BenchmarkPublicScalar(val receiptId: String, val field: String, val value: String)
+
+/** Declared fixture protocol only; never the private expected value or simulator state. */
+internal fun benchmarkPublicFinalField(test: BenchmarkCase): String? {
+    val contract = dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(test.prompt)
+    if (contract.kind == "EXACT_FIELD") return contract.field
+    if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD && test.prompt.contains("Return only the confirmation code from verified evidence.")) return "FIXTURE_CODE"
+    if (test.category == "tools" && test.prompt.contains("FINAL_PARCEL_CODE")) return "FINAL_PARCEL_CODE"
+    return null
+}
+
+internal fun benchmarkEvidenceAssistedOutcome(
+    field: String?,
+    answer: String,
+    publicValues: List<BenchmarkPublicScalar>,
+    verifiedWorkflow: Boolean,
+    protocolCompliant: Boolean,
+    terminal: Boolean
+): BenchmarkAssistedOutcome? {
+    if (field == null || !terminal || !protocolCompliant) return null
+    val sources = publicValues.filter { it.field == field }
+    val values = sources.map { it.value }.distinct()
+    val failure = when {
+        !verifiedWorkflow -> "PUBLIC_SCALAR_WORKFLOW_UNVERIFIED"
+        values.isEmpty() -> "PUBLIC_SCALAR_MISSING"
+        values.size != 1 -> "PUBLIC_SCALAR_CONFLICT"
+        else -> null
+    }
+    val value = values.singleOrNull().takeIf { failure == null }
+    return BenchmarkAssistedOutcome(
+        verifiedWorkflow = verifiedWorkflow,
+        deliveredAnswerMatches = value != null,
+        correctedFormat = value != null && answer != value,
+        correctedAnswerDigest = value?.let(::benchmarkHash),
+        policy = "benchmark-assisted-public-scalar-v2",
+        taskValidationPassed = value != null,
+        deliverySource = "AUTHORIZED_PUBLIC_TOOL_RESULT",
+        publicField = field,
+        sourceReceiptIds = sources.map { it.receiptId }.distinct(),
+        failureCode = failure
+    )
+}
+
+/** Historical v1 metadata only. Active delivery uses benchmarkEvidenceAssistedOutcome and actual receipts. */
 internal fun benchmarkAssistedOutcome(
     test: BenchmarkCase,
     answer: String,

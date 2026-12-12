@@ -448,6 +448,12 @@ fun ProfileBenchmarkScreen(
                         onRepeat = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id) } },
                         onMatchedMode = lastRun?.takeIf { it.executionPolicy in setOf(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) }?.let { run -> { viewModel.repeatStandardBenchmark(run.id, matchedMode = true) } },
                         onQuickRetest = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id, quickRetest = true) } },
+                        onReasoningTrial = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id, reasoningTrial = true) } },
+                        reasoningTrialIssue = lastRun?.let { run ->
+                            benchmarkRepeatPlanIssue(run, originalBatch, run.configKey)
+                                ?: selected?.let { profile -> dev.chungjungsoo.gptmobile.data.benchmark.benchmarkReasoningRepeatProfileIssue(originalBatch?.items?.singleOrNull { it.runId == run.id }?.profile, profile, localEnvironment) }
+                                ?: if (selected == null) "Select the original profile." else null
+                        },
                         onRetestBlocked = lastRun?.let { run -> { viewModel.retestBlockedWorkloads(run.id) } },
                         repeatIssue = lastRun?.let { benchmarkRepeatPlanIssue(it, originalBatch, currentKey) },
                         onRepair = lastRun?.takeIf { run ->

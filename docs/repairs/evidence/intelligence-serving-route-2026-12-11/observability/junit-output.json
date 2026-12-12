@@ -1,0 +1,5 @@
+{
+  "scope": "Exact captured JUnit stdout plus stderr. The adjacent text log removes only trailing empty lines for repository whitespace checks.",
+  "raw_sha256": "12cc196890c567bb958e6ae3df82cbcec1ba9ea52ae03cf5d7e5d1fd1747c8b0",
+  "stdout_stderr_text": "JUnit version 4.13.2\n............................\nTime: 0.262\n\nOK (28 tests)\n\n"
+}

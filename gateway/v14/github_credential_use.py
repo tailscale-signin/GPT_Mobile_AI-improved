@@ -28,6 +28,19 @@ def require_mcp_github_credential_use(name, config):
         require_managed_github_credential_use()
 
 
+class GitHubCredentialAdmissionRejected(PermissionError):
+    """A local credential-policy rejection, before its caller starts tool I/O."""
+
+
+def require_mcp_github_dispatch_admission(name, config):
+    try:
+        require_mcp_github_credential_use(name, config)
+    except PermissionError as error:
+        # Only this local control owner supplies the typed pre-I/O failure.
+        # A PermissionError from an MCP request is not evidence of non-dispatch.
+        raise GitHubCredentialAdmissionRejected(*error.args) from None
+
+
 @contextmanager
 def managed_github_credential_dispatch():
     """Check after earlier request-observation contexts, before transport starts."""

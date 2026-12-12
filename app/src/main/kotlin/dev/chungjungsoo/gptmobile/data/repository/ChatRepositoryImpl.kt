@@ -6740,7 +6740,7 @@ class ChatRepositoryImpl(
         runnerTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentTool>,
         executableTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentTool>
     ) {
-        if (catalog != null) AppLogRecorder.record("ToolCatalog", "PROGRESSIVE_CATALOG · authorized=${runnerTools.size} · initiallyAdvertised=${catalog.selected(executableTools.map { it.definition }).size} · discovery=true · permissionExpansion=false")
+        if (catalog != null) AppLogRecorder.record("ToolCatalog", "PROGRESSIVE_CATALOG · authorized=${runnerTools.size} · initiallyAdvertised=${catalog.selected(executableTools.map { it.definition }, observeAuthorization = false).size} · discovery=true · permissionExpansion=false")
     }
 
     private data class PrimaryAnswerRecovery(
@@ -7451,6 +7451,7 @@ class ChatRepositoryImpl(
                     continuedSession,
                     latestUser?.content.orEmpty(),
                     maximumCharacters = budgetSettings.responseCharacterLimit,
+                    finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
                     save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
                     // GitHub verification owns publication and buffers this session's draft.
                     // A private rewrite must never replace the unrelated database message.
@@ -7862,7 +7863,7 @@ class ChatRepositoryImpl(
                         // that are intentionally absent from the immutable wire body.
                         // The planner excludes protocol IDs from optional prose itself.
                         val semanticExchanges = exchanges + retainedProtocol
-                        val selected = catalog?.selected(tools) ?: tools
+                        val selected = catalog?.selected(tools, observeAuthorization = false) ?: tools
                         val retainedReceipts = verifiedEvidence.snapshot().first
                         val workingBrief = withContext(Dispatchers.Default) {
                             dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryPolicy.workingBrief(
@@ -8385,7 +8386,7 @@ class ChatRepositoryImpl(
             requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
                 .saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, policy, appendOnly = true)
         }
-        val agentEvents = runner.run(advertisedSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions) ?: definitions })
+        val agentEvents = runner.run(advertisedSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
         try {
             streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress).collect { send(it) }
         } finally {

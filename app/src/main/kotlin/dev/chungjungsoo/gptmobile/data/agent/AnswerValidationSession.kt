@@ -13,6 +13,7 @@ internal class AnswerValidationSession(
     private val maximumCharacters: Int = 1_048_576,
     private val save: suspend (String, Boolean) -> Unit = { _, _ -> },
     private val replaceDraft: (suspend (String, String) -> Boolean)? = null,
+    private val finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request),
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
     private var visibleDraft = ""
@@ -79,7 +80,7 @@ internal class AnswerValidationSession(
             }
             val candidate = text.toString()
             if (candidate.isNotBlank()) retained = candidate
-            val defects = AnswerCompletionChecks.failures(request, candidate, finish)
+            val defects = AnswerCompletionChecks.failures(request, candidate, finish, finalOutputContract)
             if (failure == null && completed && defects.isEmpty()) {
                 save(candidate, true)
                 if (attempt > 0 || replaceDraft == null) publish(candidate)
@@ -110,12 +111,14 @@ internal class AnswerValidationSession(
 
 /** Conservative observable defects, not a universal coherence or factual-accuracy classifier. */
 internal object AnswerCompletionChecks {
-    fun failures(request: String, answer: String, finishReason: String? = null): List<String> = buildList {
+    fun failures(request: String, answer: String, finishReason: String? = null, finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request)): List<String> = buildList {
         if (answer.isBlank()) {
             add("EMPTY_ANSWER")
             return@buildList
         }
         RequestedNumericAnswer.failure(request, answer)?.let(::add)
+        RequestedFiniteAnswer.failure(request, answer)?.let(::add)
+        finalOutputContract.failure(answer)?.let(::add)
         val policy = CombinedAnswerPolicy.from(request)
         addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })
         if (finishReason in setOf("length", "max_tokens", "MAX_TOKENS")) add("OUTPUT_TRUNCATED")

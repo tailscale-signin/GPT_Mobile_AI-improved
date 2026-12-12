@@ -65,6 +65,40 @@ class ToolArgumentRepairBudgetTest {
         assertTrue((signatures.single() as JsonPrimitive).content.matches(Regex("[a-f0-9]{64}")))
     }
 
+    @Test fun exactRejectedProposalAndConsumedBudgetSurviveRestoreWithinTheAuthorizedState() {
+        val budget = ToolArgumentRepairBudget()
+        val selected = definition.copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val arguments = buildJsonObject {
+            put("action", "context")
+            put("number", 7)
+        }
+        val errors = ToolArgumentValidator.errors(arguments, selected.inputSchema)
+        val first = budget.rejection("first", selected, arguments, errors)
+        assertEquals(JsonPrimitive(false), first.executionReceipt?.get("argument_repair_proposal_unchanged"))
+        val restored = ToolArgumentRepairBudget().apply { restore(budget.snapshot()) }
+        val repeated = restored.rejection("new-call-id", selected, arguments, errors)
+        assertEquals(JsonPrimitive(true), repeated.executionReceipt?.get("argument_repair_proposal_unchanged"))
+        assertEquals(JsonPrimitive(2), repeated.executionReceipt?.get("argument_repair_attempt"))
+        assertFalse(repeated.dispatched)
+        val changedArguments = JsonObject(arguments + ("number" to JsonPrimitive(8)))
+        val changed = restored.rejection("another-guess", selected, changedArguments, errors)
+        assertEquals(JsonPrimitive(false), changed.executionReceipt?.get("argument_repair_proposal_unchanged"))
+        assertEquals(first.executionReceipt?.get("argument_repair_signature_hash"), changed.executionReceipt?.get("argument_repair_signature_hash"))
+        assertEquals(JsonPrimitive(2), changed.executionReceipt?.get("argument_repair_attempt"))
+        val otherScope = selected.copy(githubSelectedRepository = "owner/other")
+        assertEquals(JsonPrimitive(1), restored.rejection("authorized-other", otherScope, arguments, errors).executionReceipt?.get("argument_repair_attempt"))
+        assertEquals(JsonPrimitive(2), restored.rejection("back-to-original", selected, arguments, errors).executionReceipt?.get("argument_repair_attempt"))
+        assertTrue(
+            ToolArgumentValidator.errors(
+                buildJsonObject {
+                    put("action", "context")
+                    put("issue_number", 7)
+                },
+                selected.inputSchema
+            ).isEmpty()
+        )
+    }
+
     @Test fun exhaustedRepairRetainsOnlyIndependentValidatedReadGuidance() {
         val ci = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci__account")
         val jobs = buildJsonObject {

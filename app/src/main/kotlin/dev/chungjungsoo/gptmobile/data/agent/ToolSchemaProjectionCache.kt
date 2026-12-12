@@ -14,6 +14,13 @@ internal class ToolSchemaProjectionCache(private val capacity: Int = 128) {
     private data class Entry(val source: AgentToolDefinition, val projection: AgentToolDefinition?)
     private val entries = LinkedHashMap<Key, Entry>(16, 0.75f, true)
 
+    /** Revocation or a serializer/authority change retires the former exact offer immediately. */
+    @Synchronized
+    fun retainAuthorized(definitions: Collection<AgentToolDefinition>) {
+        val allowed = definitions.filter { it.modelVisible }.associateBy { it.name }
+        entries.entries.removeAll { (_, entry) -> allowed[entry.source.name] != entry.source }
+    }
+
     @Synchronized
     fun project(tool: AgentToolDefinition, action: String? = null, concise: Boolean = false): AgentToolDefinition? {
         val key = Key(tool.name, action, concise)

@@ -74,7 +74,9 @@ data class BenchmarkProviderTimingReceipt(
     val responseHeadersMs: Long?,
     val firstParsedEventMs: Long?,
     val firstParsedPayloadMs: Long?,
-    val httpStatus: Int?
+    val httpStatus: Int?,
+    val servingRoute: dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteEvidence? = null,
+    val physicalAttemptIdHash: String? = null
 )
 
 /** Adapter reports are not provider acknowledgements. Preserve each observed setting. */
@@ -257,7 +259,13 @@ data class BenchmarkSample(
     val firstPublicProgressMs: Long? = null,
     val firstFinalAnswerMs: Long? = null,
     val outputBudgetPolicy: String? = null,
-    val fixtureExecutionPolicy: String? = null
+    val fixtureExecutionPolicy: String? = null,
+    /** Monotonic origin used only to join this attempt's intervals within the current boot. */
+    val measurementStartedMonotonicMs: Long? = null,
+    val measurementOffsetMs: Long? = null,
+    val enclosingPhaseIntervals: List<BenchmarkPhaseInterval> = emptyList(),
+    val enclosingPhaseIntervalsTruncated: Boolean = false,
+    val endToEndScope: String = "LEGACY_UNSPECIFIED"
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->
@@ -393,7 +401,9 @@ data class BenchmarkRun(
     val targetedRetestOfRunId: String? = null,
     val installedApkSetSha256: String? = null,
     /** Shared input identity before either benchmark policy changes request settings. */
-    val matchedProfileKey: String? = null
+    val matchedProfileKey: String? = null,
+    val reasoningComparisonKey: String? = null,
+    val savedReasoningSetting: Boolean? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

@@ -76,7 +76,7 @@ internal fun BenchmarkOverviewRecovery(run: BenchmarkRun, enabled: Boolean, onRe
 }
 
 @Composable
-internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean, onQuickRetest: (() -> Unit)? = null, onMatchedMode: (() -> Unit)? = null) {
+internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean, onQuickRetest: (() -> Unit)? = null, onMatchedMode: (() -> Unit)? = null, onReasoningTrial: (() -> Unit)? = null, reasoningTrialIssue: String? = null) {
     val matches = history.distinctBy { it.id }.filter { it.id != run.id && benchmarkRepeatComparisonIssue(run, it) == null }
     val scores = (listOf(run) + matches).mapNotNull { unifiedProfileBenchmarkScore(it)?.takeIf { score -> score.comparable }?.overall }.sorted()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -101,6 +101,11 @@ internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRu
             onMatchedMode?.let { compare ->
                 val target = if (run.executionPolicy == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) "deterministic" else "intelligent"
                 OutlinedButton(onClick = compare, enabled = enabled && repeatIssue == null) { Text("Run same fixtures in $target mode") }
+                Text("Change one declared execution policy. Collect at least three independent full runs per mode; exports retain exclusions and observed route/cache strata.", style = MaterialTheme.typography.labelSmall)
+            }
+            onReasoningTrial?.let { trial ->
+                OutlinedButton(onClick = trial, enabled = enabled && reasoningTrialIssue == null) { Text("Repeat with current saved reasoning setting") }
+                Text(reasoningTrialIssue ?: "Runs the original fixtures and execution policy with the setting you already saved, including Saved profile settings. Matched results require observed serving routes, controls and cache state; missing evidence is exported as an exclusion. Effective provider behavior remains unverified unless acknowledged.", style = MaterialTheme.typography.labelSmall)
             }
             onQuickRetest?.let { quick ->
                 OutlinedButton(onClick = quick, enabled = enabled && repeatIssue == null) { Text("Quick retest") }

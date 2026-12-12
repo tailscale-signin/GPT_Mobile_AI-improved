@@ -2,9 +2,11 @@
 import argparse
 from collections import defaultdict, deque
 from graphlib import CycleError, TopologicalSorter
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 from resolve_validation_base import exact_commit
@@ -74,6 +76,49 @@ def read_registry(root, revision):
     return registry(json.loads(data))
 
 
+def evidence_freshness(document, read_source):
+    """Compare recorded hashes without manufacturing a new execution outcome."""
+    observed = {}
+    records = {}
+    for key, item in document['host_evidence'].items():
+        changed, missing, invalid = [], [], []
+        bindings = item['sha256']
+        for path, expected in bindings.items():
+            if (not isinstance(expected, str) or not re.fullmatch(r'[a-f0-9]{64}', expected)
+                    or Path(path).is_absolute() or '..' in Path(path).parts):
+                invalid.append(path)
+                continue
+            if path not in observed:
+                raw = read_source(path)
+                observed[path] = hashlib.sha256(raw).hexdigest() if raw is not None else None
+            if observed[path] is None:
+                missing.append(path)
+            elif observed[path] != expected:
+                changed.append(path)
+        state = ('INVALID_BINDING' if invalid else 'SOURCE_UNAVAILABLE' if missing else
+                 'HISTORICAL_SOURCE' if changed else 'CURRENT_SOURCE')
+        records[key] = {'source_binding': state, 'changed_paths': sorted(changed),
+                        'missing_paths': sorted(missing), 'invalid_paths': sorted(invalid),
+                        'execution_receipt': item.get('execution_receipt'),
+                        'scope': item.get('scope'), 'kind': item.get('kind')}
+    requirements = {}
+    for area in document['areas'].values():
+        for row in area['requirements']:
+            listed = row['evidence']
+            requirements[row['id']] = {'listed_evidence_ids': sorted(listed),
+                'current_source_evidence_ids': sorted(key for key in listed
+                    if records[key]['source_binding'] == 'CURRENT_SOURCE'),
+                'noncurrent_source_evidence_ids': sorted(key for key in listed
+                    if records[key]['source_binding'] != 'CURRENT_SOURCE')}
+    counts = {state: sum(row['source_binding'] == state for row in records.values())
+              for state in ('CURRENT_SOURCE', 'HISTORICAL_SOURCE', 'SOURCE_UNAVAILABLE', 'INVALID_BINDING')}
+    return {'scope': 'Hash comparison only; no test is executed and no qualification status is advanced.',
+            'record_counts': counts, 'requirements_with_listed_evidence': sum(bool(row['listed_evidence_ids'])
+                for row in requirements.values()),
+            'requirements_with_current_source_evidence': sum(bool(row['current_source_evidence_ids'])
+                for row in requirements.values()), 'records': records, 'requirements': requirements}
+
+
 def report(root, base, *, staged=False):
     candidate = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     candidate = exact_commit(candidate, root)
@@ -82,6 +127,12 @@ def report(root, base, *, staged=False):
     current = read_registry(root, target)
     result = {'candidate_commit': None if staged else candidate, 'candidate_tree': target,
               'parent_commit': candidate if staged else None, 'requirements': current}
+    if current:
+        document = json.loads(subprocess.check_output(['git', 'show', target + ':' + LEDGER], cwd=root))
+        def read_source(path):
+            value = subprocess.run(['git', 'cat-file', 'blob', target + ':' + path], cwd=root, capture_output=True)
+            return value.stdout if value.returncode == 0 else None
+        result['evidence_freshness'] = evidence_freshness(document, read_source)
     if base is not None:
         base = exact_commit(base, root)
         data = subprocess.check_output(['git', 'diff', '--name-only', '-z', '--no-renames', base, target, '--'], cwd=root)

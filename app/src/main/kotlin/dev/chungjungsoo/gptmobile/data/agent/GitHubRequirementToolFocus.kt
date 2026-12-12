@@ -17,7 +17,7 @@ internal object GitHubRequirementToolFocus {
     data class Focus(val identity: String, val query: String, val operations: List<String>, val actions: Map<String, String>, val criterion: String, val stage: String)
 
     fun next(checkpoint: JsonObject?): Focus? {
-        if (checkpoint == null || checkpoint["completion_verified"] == JsonPrimitive(true)) return null
+        if (checkpoint == null || GitHubAcceptanceWork.verifiedComplete(checkpoint)) return null
         return fromRows(GitHubAcceptanceWork.outstanding(checkpoint).filterNot(GitHubAcceptanceWork::deferred))
     }
 

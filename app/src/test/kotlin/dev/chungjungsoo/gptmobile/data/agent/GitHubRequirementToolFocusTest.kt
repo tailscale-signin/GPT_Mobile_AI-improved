@@ -82,7 +82,7 @@ class GitHubRequirementToolFocusTest {
         val focus = requireNotNull(GitHubRequirementToolFocus.next(checkpoint))
         assertEquals(listOf("github_ci"), focus.operations)
         assertEquals(mapOf("github_ci" to "jobs"), focus.actions)
-        assertNull(GitHubRequirementToolFocus.next(JsonObject(checkpoint + ("completion_verified" to JsonPrimitive(true)))))
+        assertEquals(focus, GitHubRequirementToolFocus.next(JsonObject(checkpoint + ("completion_verified" to JsonPrimitive(true)))))
         assertNull(GitHubRequirementToolFocus.next(checkpoint(row("unrelated", "An unspecified observation"))))
     }
 
@@ -134,7 +134,7 @@ class GitHubRequirementToolFocusTest {
         assertEquals(stage.name, catalog.focusedOperation(selected))
         assertNull(catalog.focusedOperation(listOf(catalog.definition)))
         catalog.focusRequirement(JsonObject(checkpoint(issuePhase(1, "CHANGE")) + ("completion_verified" to JsonPrimitive(true))))
-        assertNull(catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
+        assertEquals(stage.name, catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
     }
 
     @Test fun schedulerFavorsTheRootOfALongerUnresolvedDependencyChain() {
@@ -162,13 +162,147 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.selected(definitions.filter { it.name != "github_stage_patch__native" } + catalog.definition).none { it.name == "github_stage_patch__native" })
     }
 
+    @Test fun currentCriterionExcludesDistractorsAndReleasesOnlyTheNewOutstandingPhase() {
+        val distractions = listOf("github_archive_overview", "github_historical_status").map {
+            AgentToolDefinition(it, "Historical repository archive overview", buildJsonObject { put("type", "object") }, capabilities = setOf(AgentToolCapability.GITHUB))
+        }
+        val definitions = definitions("github_ci", "github_issue") + distractions
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect repository issues and CI", githubMode = true)
+        val allowed = definitions + catalog.definition
+        catalog.focusRequirement(checkpoint(row("github_ci:jobs"), row("github_issue:list", state = "PASS")))
+        assertEquals(setOf("github_ci__native", ProgressiveToolCatalog.NAME), catalog.selected(allowed).map { it.name }.toSet())
+        assertEquals("OUTSIDE_CURRENT_REQUIREMENT", catalog.selectionOmissions(allowed)[distractions.first().name])
+        catalog.focusRequirement(checkpoint(row("github_ci:jobs", state = "PASS"), row("github_issue:list")))
+        assertEquals(setOf("github_issue__native", ProgressiveToolCatalog.NAME), catalog.selected(allowed).map { it.name }.toSet())
+        assertEquals(GitHubActionSchema.project(definitions[1], "list"), catalog.selected(allowed).first { it.name == "github_issue__native" })
+    }
+
+    @Test fun fullyVerifiedAcceptanceRetiresOffersAndAReopenedCriterionRestoresOnlyItsOwnAction() {
+        val definitions = definitions("github_ci", "github_issue")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect repository issues and CI", githubMode = true)
+        fun completed(vararg rows: JsonObject) = buildJsonObject {
+            put("completion_verified", true)
+            put(
+                "acceptance_ledger",
+                buildJsonObject {
+                    put("completion_verified", true)
+                    put("requirements", JsonArray(rows.toList()))
+                }
+            )
+        }
+        val allowed = definitions + catalog.definition
+        val done = completed(row("github_ci:jobs", state = "PASS"), row("github_issue:list", state = "PASS"))
+        assertEquals("DELIVER_VERIFIED_RESULT", catalog.nextAction(done).reason)
+        assertTrue(catalog.focusRequirement(done))
+        assertTrue(catalog.selected(allowed).isEmpty())
+        assertFalse(catalog.focusRequirement(done))
+        val contradictory = completed(row("github_ci:jobs", state = "PASS"), row("github_issue:list"))
+        assertFalse(catalog.nextAction(contradictory).reason == "DELIVER_VERIFIED_RESULT")
+        assertTrue(catalog.focusRequirement(contradictory))
+        assertEquals(setOf("github_issue__native", ProgressiveToolCatalog.NAME), catalog.selected(allowed).map { it.name }.toSet())
+        val unresolved = JsonObject(done + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, catalog.nextAction(unresolved).action)
+        catalog.focusRequirement(unresolved)
+        assertTrue(catalog.selected(allowed).any { it.name == ProgressiveToolCatalog.NAME })
+    }
+
+    @Test fun dispatchedDiscoveryCannotPinAnObsoleteActionOverTheCurrentCriterion() = runTest {
+        val definitions = definitions("github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect repository CI", githubMode = true)
+        catalog.execute(
+            "discover-logs",
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(definitions.single().name))))
+                put("action", "logs")
+            }
+        )
+        val report = checkpoint(row("github_ci:jobs"))
+        val allowed = definitions + catalog.definition
+        catalog.focusRequirement(report)
+        assertEquals(GitHubActionSchema.project(definitions.single(), "logs"), catalog.selected(allowed).first())
+        catalog.recordObservation(definitions.single().name, AgentToolResult("read-logs", ToolResultContent.Text("Observed logs"), false), arguments = buildJsonObject { put("action", "logs") })
+        catalog.focusRequirement(report)
+        assertEquals(GitHubActionSchema.project(definitions.single(), "jobs"), catalog.selected(allowed).first())
+    }
+
+    @Test fun absentCheckpointAndChangedAuthorizedContractsInvalidateTerminalOffers() {
+        val definition = definitions("github_ci").single().copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val done = buildJsonObject {
+            put("completion_verified", true)
+            put(
+                "acceptance_ledger",
+                buildJsonObject {
+                    put("completion_verified", true)
+                    put("requirements", JsonArray(listOf(row("github_ci:jobs", state = "PASS"))))
+                }
+            )
+        }
+        fun ready(): ProgressiveToolCatalog {
+            val catalog = ProgressiveToolCatalog(listOf(definition), "Inspect repository CI", githubMode = true)
+            catalog.focusRequirement(checkpoint(row("github_ci:jobs")))
+            catalog.selected(listOf(definition, catalog.definition))
+            catalog.focusRequirement(done)
+            assertTrue(catalog.selected(listOf(definition, catalog.definition)).isEmpty())
+            return catalog
+        }
+        val lost = ready()
+        assertTrue(lost.selected(emptyList(), observeAuthorization = false).isEmpty())
+        assertTrue(lost.selected(listOf(definition, lost.definition)).isEmpty())
+        assertTrue(lost.focusRequirement(null))
+        assertTrue(lost.selected(listOf(definition, lost.definition)).isNotEmpty())
+        lost.focusRequirement(done)
+        assertTrue(lost.selected(listOf(definition, lost.definition)).isNotEmpty())
+        lost.focusRequirement(JsonObject(done + ("telemetry_note" to JsonPrimitive("new scheduling observation"))))
+        assertTrue(lost.selected(listOf(definition, lost.definition)).isNotEmpty())
+        val revoked = ready()
+        assertEquals(listOf(revoked.definition), revoked.selected(listOf(revoked.definition)))
+        val changed = ready()
+        val newHead = definition.copy(githubSelectedRef = "b".repeat(40))
+        changed.bindExecutionContracts(listOf(newHead))
+        changed.focusRequirement(done)
+        assertTrue(changed.selected(listOf(newHead, changed.definition)).isNotEmpty())
+        changed.focusRequirement(checkpoint(row("github_ci:jobs")))
+        assertEquals(GitHubActionSchema.project(newHead, "jobs"), changed.selected(listOf(newHead, changed.definition)).first())
+    }
+
+    @Test fun verifiedWorkStaysClosedDuringOutputRepairButUncertaintyStillWins() {
+        val definitions = definitions("github_ci", "github_context")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect repository CI", githubMode = true)
+        val allowed = definitions + catalog.definition
+        catalog.focusRequirement(checkpoint(row("github_ci:jobs")))
+        catalog.selected(allowed)
+        val pending = dev.chungjungsoo.gptmobile.data.github.outputValidationReport()
+        val decision = catalog.nextAction(pending)
+        assertEquals(GitHubNextActionPolicy.Action.VERIFY, decision.action)
+        assertEquals("FINAL_OUTPUT_VALIDATION", decision.reason)
+        val execution = pending.getValue("execution_ledger") as JsonObject
+        val resumeVerification = JsonObject(pending + ("execution_ledger" to JsonObject(execution + ("recovery" to JsonPrimitive("RESUME_VERIFICATION")))))
+        assertEquals("FINAL_OUTPUT_VALIDATION", catalog.nextAction(resumeVerification).reason)
+        val userDecision = JsonObject(pending + ("execution_ledger" to JsonObject(execution + ("recovery" to JsonPrimitive("USER_INPUT_REQUIRED")))))
+        assertEquals("USER_INPUT_REQUIRED", catalog.nextAction(userDecision).reason)
+        catalog.focusRequirement(pending)
+        assertTrue(catalog.selected(allowed).isEmpty())
+        assertTrue(catalog.selected(emptyList(), observeAuthorization = false).isEmpty())
+        assertEquals(JsonPrimitive(false), pending["completion_verified"])
+        val unknown = JsonObject(pending + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, catalog.nextAction(unknown).action)
+        catalog.focusRequirement(unknown)
+        assertEquals(setOf("github_context__native", ProgressiveToolCatalog.NAME), catalog.selected(allowed).map { it.name }.toSet())
+        val expired = JsonObject(pending + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        assertEquals("AUTHORIZE_NEW_TIME_WINDOW", catalog.nextAction(expired).reason)
+        val output = pending.getValue("final_output") as JsonObject
+        val stale = JsonObject(pending + ("final_output" to JsonObject(output + ("verification_epoch" to JsonPrimitive(1)))))
+        assertFalse(catalog.nextAction(stale).reason == "FINAL_OUTPUT_VALIDATION")
+        catalog.focusRequirement(stale)
+        assertTrue(catalog.selected(allowed).isNotEmpty())
+    }
+
     @Test fun waitingOrVerificationRetiresTheOldCriterionProjectionAndCanResumeIt() {
         val definitions = definitions("github_ci", "github_issue")
         val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
         val active = checkpoint(row("github_ci:jobs"))
         val original = definitions.single { it.name == "github_ci__native" }
         for (terminal in listOf(
-            JsonObject(active + ("completion_verified" to JsonPrimitive(true))),
             JsonObject(active + ("execution_ledger" to buildJsonObject { put("recovery", "USER_INPUT_REQUIRED") })),
             JsonObject(active + ("stage_budget" to buildJsonObject { put("acquisition_allowed", false) })),
             JsonObject(active + ("observation_state" to JsonPrimitive("WAITING_FOR_CI")))

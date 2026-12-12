@@ -6,7 +6,7 @@ import org.junit.Test
 
 class BenchmarkRainConceptsTest {
     @Test fun newGraderAndExportAgreeWhileEarlierFixturesRetainTheirGrade() {
-        val current = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, 0).first { it.validatorVersion == BENCHMARK_RAIN_VALIDATOR }
+        val current = benchmarkSuiteForVersion(18, BenchmarkMode.STANDARD, 0).first { it.validatorVersion == BENCHMARK_RAIN_VALIDATOR }
         val old = benchmarkSuiteForVersion(17, BenchmarkMode.STANDARD, 0).single { it.id == current.id }
         val answer = "Water evaporates. Vapour condenses. Clouds develop. Droplets precipitate. " + "water ".repeat(182)
         for ((test, expected) in listOf(current to true, old to false)) {

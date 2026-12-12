@@ -328,7 +328,7 @@ internal fun planAuthorizedToolContext(
         .takeIf { effectiveGitHubMode && fullGitHubCatalog && normalized.contextTokens != Int.MAX_VALUE && it.size > 1 && allRequiredTokens > initialBudget.available }.orEmpty()
     catalog?.stageRequiredOperations(staged.map { it.name })
     val immediateRequired = if (staged.isEmpty()) required else required - staged.toSet() + staged.first()
-    val advertised = (immediateRequired + (catalog?.selected(definitions + catalog.definition) ?: definitions.filter { it.modelVisible })).distinctBy { it.name }
+    val advertised = (immediateRequired + (catalog?.selected(definitions + catalog.definition, observeAuthorization = false) ?: definitions.filter { it.modelVisible })).distinctBy { it.name }
     // Pin the immediate status/context read, not every operation mentioned in
     // a multi-step engineering task. Remaining schemas are discoverable later.
     val requestedGitHubOperations = if (requireToolExecution) {

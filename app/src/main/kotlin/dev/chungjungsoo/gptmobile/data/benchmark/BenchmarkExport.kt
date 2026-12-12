@@ -295,6 +295,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
         put("contextComparisons", benchmarkExportRecords(benchmarkContextComparisons(runs).asSequence().map { json.encodeToJsonElement(BenchmarkContextComparison.serializer(), it) }))
         put("engineeringExperimentEffort", benchmarkExportRecords(batches.asSequence().mapNotNull { benchmarkEngineeringExperimentEffort(it, runs) }.map { json.encodeToJsonElement(BenchmarkEngineeringExperimentEffort.serializer(), it) }))
         val matchedRuns = mutableListOf<BenchmarkModeTrial>()
+        val reasoningTrials = mutableListOf<BenchmarkModeTrial>()
         put(
             "perRunMetrics",
             benchmarkExportRecords {
@@ -312,6 +313,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                             val effort = benchmarkTaskEfficiency(run)
                             if (acceptance?.get("evidenceBound") == JsonPrimitive(true)) {
                                 benchmarkModeTrial(run, effort)?.let(matchedRuns::add)
+                                benchmarkReasoningTrial(run, effort)?.let(reasoningTrials::add)
                             }
                             put("bookkeeping", run.bookkeeping?.let { json.encodeToJsonElement(BenchmarkBookkeepingSummary.serializer(), it) } ?: JsonNull)
                             put("intelligence", json.encodeToJsonElement(BenchmarkIntelligenceSummary.serializer(), benchmarkIntelligenceSummary(run)))
@@ -329,6 +331,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                                                 put("testId", sample.testId)
                                                 put("attemptId", sample.attemptId)
                                                 put("evidence", json.encodeToJsonElement(BenchmarkAcceleratorEvidence.serializer(), benchmarkAcceleratorEvidence(run, sample)))
+                                                put("elapsedAccounting", json.encodeToJsonElement(BenchmarkElapsedAccounting.serializer(), benchmarkElapsedAccounting(sample)))
                                             }
                                         )
                                     }
@@ -340,6 +343,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
             }
         )
         put("matchedExecutionModes", benchmarkMatchedModes(matchedRuns))
+        put("matchedReasoningSettings", benchmarkMatchedModes(reasoningTrials))
         put("normalization", normalized.descriptor())
         if (detailed) {
             put("scoringNotes", "Scores use eligible comparable runs; missing dimensions remain unknown. Token estimates and native measurements are distinct. Raw per-trial evidence is retained in runs.")

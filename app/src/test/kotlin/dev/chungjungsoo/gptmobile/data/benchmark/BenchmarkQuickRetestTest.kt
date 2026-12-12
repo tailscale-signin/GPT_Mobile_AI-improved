@@ -33,6 +33,13 @@ class BenchmarkQuickRetestTest {
     private fun current() = source().copy(id = "retest", startedAt = 300, finished = false, readiness = null, setupMode = BenchmarkSetupMode.QUICK_RETEST, samples = emptyList())
     private fun retained() = requireNotNull(benchmarkQuickRetestSource(listOf(source()), current(), plan, 300))
 
+    @Test fun graderMeasurementAndFixturePolicyChangesCannotReusePriorQualification() {
+        val previous = source()
+        for (next in listOf(current().copy(measurementVersion = previous.measurementVersion + 1), current().copy(scoringVersion = previous.scoringVersion + 1), current().copy(fixtureSetVersion = 999), current().copy(fixtureExecutionPolicy = "future-contract"))) {
+            assertNull(benchmarkQuickRetestSource(listOf(previous), next, plan, 300))
+        }
+    }
+
     @Test fun portableScoreboardDistinguishesReadinessBlockersWithoutAdmittingRuns() {
         val quick = current()
         val missing = source().copy(readiness = null)

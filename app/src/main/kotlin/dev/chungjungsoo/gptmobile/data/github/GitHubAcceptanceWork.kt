@@ -5,11 +5,106 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Read-only planning view over the accepted ledger. Tool families are discovery hints. */
 internal object GitHubAcceptanceWork {
     data class Step(val action: String, val tools: List<String> = emptyList())
+
+    /** Retire acquisition only for a consistent native verdict over the complete accepted ledger. */
+    fun verifiedComplete(report: JsonObject?): Boolean {
+        if (report?.get("completion_verified") != JsonPrimitive(true)) return false
+        return completedAcceptance(report)
+    }
+
+    private fun completedAcceptance(report: JsonObject): Boolean {
+        val ledger = report["acceptance_ledger"] as? JsonObject ?: return false
+        if (ledger["completion_verified"] != JsonPrimitive(true)) return false
+        val rows = ledger["requirements"] as? JsonArray ?: return false
+        val criteria = rows.filterIsInstance<JsonObject>()
+        if (criteria.none { it["required"] != JsonPrimitive(false) } ||
+            criteria.size != rows.size ||
+            criteria.any { (it["id"] as? JsonPrimitive)?.isString != true || it.text("id").isBlank() } ||
+            criteria.map { it.text("id") }.distinct().size != criteria.size
+        ) {
+            return false
+        }
+        return criteria.filter { it["required"] != JsonPrimitive(false) }.all { it["state"] == JsonPrimitive("PASS") }
+    }
+
+    /** Verified work can need an output repair without reopening completed external operations. */
+    fun outputValidationPending(report: JsonObject): Boolean {
+        if (report["completion_verified"] != JsonPrimitive(false) ||
+            report["work_completion_verified"] != JsonPrimitive(true) ||
+            report["task_outcome"] != JsonPrimitive("PARTIAL") ||
+            !completedAcceptance(report)
+        ) {
+            return false
+        }
+        val output = report["final_output"] as? JsonObject ?: return false
+        val ledger = report["acceptance_ledger"] as JsonObject
+        val binding = (report["binding"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: return false
+        val request = (report["request_digest"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return false
+        val failure = output.text("failure_code").takeIf { it.startsWith("FINAL_OUTPUT_") } ?: return false
+        if (output["schema"] != JsonPrimitive("github.final-output.v1") ||
+            ledger["schema"] != JsonPrimitive("github.acceptance-ledger.v1") ||
+            output["status"] != JsonPrimitive("UNRESOLVED") ||
+            output.text("kind") !in setOf("EXACT_FIELD", "JSON_OBJECT", "MARKDOWN_TABLE", "CONSTRAINED_PROSE", "UNRESOLVED") ||
+            !output.text("verified_report_sha256").matches(Regex("[a-f0-9]{64}")) ||
+            output["binding"] != JsonPrimitive(binding) ||
+            output["accepted_request_sha256"] != JsonPrimitive(request) ||
+            ledger["request_digest"] != JsonPrimitive(request) ||
+            report["verification_failure"] != JsonPrimitive(failure)
+        ) {
+            return false
+        }
+        val execution = report["execution_ledger"] as? JsonObject ?: return false
+        if (execution["schema"] != JsonPrimitive("github.execution-ledger.v1") ||
+            execution.text("recovery") !in setOf("NONE", "DELIVER_VERIFIED_RESPONSE", "RESUME_UNFINISHED_WORK", "RESUME_VERIFICATION") ||
+            (execution["unresolved_remote_outcomes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != 0 ||
+            listOf(report, execution).any {
+                it["evidence_retention_complete"] == JsonPrimitive(false) ||
+                    it["user_input_required"] == JsonPrimitive(true) ||
+                    (it["pending_approvals"] as? JsonArray).orEmpty().isNotEmpty()
+            }
+        ) {
+            return false
+        }
+        val rows = (ledger.getValue("requirements") as JsonArray).filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
+        if (rows.isEmpty() ||
+            rows.any {
+                it.text("evaluation_state") == "INVALIDATED" ||
+                    it.text("invalidation_reason").isNotBlank() ||
+                    it.text("acceptance_mismatch") == "UNRESOLVED_USER_DECISION" ||
+                    it["waiting_for_approval"] == JsonPrimitive(true) ||
+                    (it["readiness"] as? JsonObject)?.text("authorization") in setOf("DENIED", "NOT_AUTHORIZED", "REVALIDATION_REQUIRED")
+            }
+        ) {
+            return false
+        }
+        val head = output.text("source_head_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return false
+        val epoch = (output["verification_epoch"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 } ?: return false
+        if (report["current_head_sha"]?.let { it != JsonPrimitive(head) } == true ||
+            report["verification_epoch"]?.let { it != JsonPrimitive(epoch) } == true
+        ) {
+            return false
+        }
+        val linked = rows.flatMap { (it["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().filter { receipt -> receipt.isString }.map { receipt -> receipt.content } }.toSet()
+        val revisions = ledger["revision_evidence"] as? JsonObject ?: return false
+        if (revisions["schema"] != JsonPrimitive("github.revision-evidence.v1")) return false
+        val observations = (revisions["receipts"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        if (observations.any { (it["epoch"] as? JsonPrimitive)?.takeUnless { value -> value.isString }?.longOrNull?.let { observed -> observed > epoch } == true }) return false
+        // The marker belongs to this completed proof and current source epoch;
+        // an unrelated or stale eligible receipt cannot close acquisition.
+        return observations.any {
+            it.text("receipt_id") in linked &&
+                it["source_head_sha"] == JsonPrimitive(head) &&
+                it["epoch"] == JsonPrimitive(epoch) &&
+                it["success"] == JsonPrimitive(true) &&
+                it["verification_eligible"] == JsonPrimitive(true)
+        }
+    }
 
     fun outstanding(report: JsonObject?): List<JsonObject> {
         val ledger = report?.get("acceptance_ledger") as? JsonObject
@@ -30,7 +125,19 @@ internal object GitHubAcceptanceWork {
         val rows = all.filterIsInstance<JsonObject>().groupBy { it.text("id") }.mapNotNull { (id, candidates) ->
             candidates.singleOrNull()?.let { id to it }
         }.toMap()
-        val pending = ArrayDeque(outstanding(report).mapNotNull { rows[it.text("id")] })
+        val outstanding = outstanding(report).mapNotNull { rows[it.text("id")] }
+        val decision = (report["next_action_decision"] as? JsonObject)?.takeIf {
+            it["schema"] == JsonPrimitive("github.next-action.v1") &&
+                it["mode"] == JsonPrimitive("ACTIVE") &&
+                it.text("action") in setOf("ACQUIRE", "REUSE_EVIDENCE")
+        }
+        val selected = decision?.text("criterion_digest")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { digest ->
+            outstanding.singleOrNull { GitHubEvidenceBook.digest(it.text("id")) == digest }
+        }
+        // Only the native active decision narrows priority. Unknown or restored
+        // legacy decisions retain the conservative complete outstanding view.
+        // Source receipts remain in durable storage; this only sizes the replay.
+        val pending = ArrayDeque(selected?.let(::listOf) ?: outstanding)
         val visited = mutableSetOf<String>()
         val receipts = linkedSetOf<String>()
         while (pending.isNotEmpty()) {

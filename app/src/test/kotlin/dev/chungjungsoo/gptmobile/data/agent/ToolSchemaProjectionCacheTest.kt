@@ -31,11 +31,32 @@ class ToolSchemaProjectionCacheTest {
             tool.copy(capabilities = setOf(AgentToolCapability.GITHUB)),
             tool.copy(dependsOn = setOf("authorized_guard")),
             tool.copy(contractVersion = AgentContractVersion(1, 1)),
+            tool.copy(githubSelectedRepository = "owner/other"),
+            tool.copy(githubSelectedRef = "refs/heads/other"),
+            tool.copy(normalizeMcpScalars = true),
+            tool.copy(schemaProjection = AgentToolSchemaProjection(tool.inputSchema, tool.inputSchema)),
             tool.copy(name = "github_ci__other")
         )) {
             assertNotSame(first, cache.project(changed, "logs"))
             assertEquals(GitHubActionSchema.project(changed, "logs"), cache.project(changed, "logs"))
         }
+    }
+
+    @Test fun revokedOrChangedAuthorizedDefinitionsRetireTheirCachedOffers() {
+        val cache = ToolSchemaProjectionCache()
+        val tool = tool()
+        val first = cache.project(tool, "logs")
+        cache.retainAuthorized(listOf(tool.copy()))
+        assertSame(first, cache.project(tool, "logs"))
+        cache.retainAuthorized(emptyList())
+        val reauthorized = cache.project(tool, "logs")
+        assertNotSame(first, reauthorized)
+        assertEquals(first, reauthorized)
+        cache.retainAuthorized(listOf(tool.copy(githubSelectedRepository = "owner/other")))
+        assertNotSame(reauthorized, cache.project(tool, "logs"))
+        val retained = cache.project(tool, "logs")
+        cache.retainAuthorized(listOf(tool.copy(modelVisible = false)))
+        assertNotSame(retained, cache.project(tool, "logs"))
     }
 
     @Test fun callerMutationCannotPoisonACachedProjectionOrGrantARemovedAction() {

@@ -195,6 +195,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
                 put("roundsWithAdapterSettings", sample.rounds.count { it.requestSettings.isNotEmpty() }.toString())
                 put("roundsWithPositiveSettingsConfirmation", sample.rounds.count { it.settingsConfirmedByProvider == true }.toString())
                 put("roundsWithBoundSettingsConfirmation", sample.rounds.count { it.settingsConfirmationOwner != null }.toString())
+                putAll(benchmarkServingRouteFields(sample))
                 sample.reportedCachedPromptTokens?.let { put("lastReportedCachedPromptTokens", it.toString()) }
                 sample.providerHttpStatus?.let { put("httpStatus", it.toString()) }
                 sample.reasoningTokens?.let { put("reportedReasoningTokens", it.toString()) }
@@ -204,7 +205,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
                     put("reasoningDisablePositiveUsageRounds", observedDisableRounds.count { it }.toString())
                 }
             },
-            "Observed delivery and provider usage do not establish hidden sampling settings or a provider model revision."
+            "Serving identity comes only from bound response metadata. Missing or conflicting routes remain unknown. Delivery, usage and a serving-provider name do not establish hidden sampling settings or a model revision."
         ),
         configuredProviderOverrides = benchmarkProviderSettingOverrides(requested),
         budgetOverrides = test.engineeringBudget?.let { mapOf("outputTokensPerGeneration" to it.outputTokensPerGeneration.toString(), "maxModelRounds" to it.maxModelRounds.toString(), "maxToolCalls" to it.maxToolCalls.toString(), "taskDeadlineMs" to it.taskDeadlineMs.toString(), "maxRepairAttempts" to it.maxRepairAttempts.toString()) }.orEmpty(),

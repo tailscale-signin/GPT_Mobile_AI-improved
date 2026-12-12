@@ -4,7 +4,6 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
-import java.security.MessageDigest
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.json.JsonArray
@@ -17,47 +16,24 @@ import kotlinx.serialization.json.put
 
 /** One initial rejection and one correction per unchanged constraint in the accepted task. */
 internal class ToolArgumentRepairBudget {
-    private val failures = linkedMapOf<String, Int>()
-    private val maxConstraints = 128
+    private val state = ToolArgumentRepairState()
 
     @Synchronized
-    fun snapshot(): List<JsonObject> = failures.map { (signature, attempt) ->
-        buildJsonObject {
-            put("argument_repair_signature_hash", signature)
-            put("argument_repair_attempt", attempt)
-        }
-    }
+    fun snapshot(): List<JsonObject> = state.snapshot()
 
     /** Receipts are restored only after the caller validates the durable task/recovery scope. */
     @Synchronized
-    fun restore(receipts: Iterable<JsonObject>) {
-        for (receipt in receipts) {
-            val signature = (receipt["argument_repair_signature_hash"] as? JsonPrimitive)?.contentOrNull ?: continue
-            val attempt = (receipt["argument_repair_attempt"] as? JsonPrimitive)?.intOrNull ?: continue
-            if (!signature.matches(Regex("[a-f0-9]{64}")) || attempt !in 1..2) continue
-            if (failures.size < maxConstraints || signature in failures) failures[signature] = maxOf(failures[signature] ?: 0, attempt)
-        }
-    }
+    fun restore(receipts: Iterable<JsonObject>) = state.restore(receipts)
 
     @Synchronized
     fun rejection(callId: String, definition: AgentToolDefinition, arguments: JsonObject, errors: List<String>, readRules: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.ReadRule> = emptySet(), ciRejections: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.CiRejection> = emptySet(), searchValidationOwner: GitHubSearchValidationEvidence.Owner? = null, catalog: ProgressiveToolCatalog? = null): AgentToolResult {
-        require(errors.isNotEmpty())
-        val identity = buildJsonObject {
-            put("schema", "tool.argument-repair.v1")
-            put("tool", definition.name)
-            put("contract", ToolContractFingerprint.schema(definition.inputSchema))
-            put("validator_source", dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST)
-            arguments["action"]?.let { put("action", it) }
-            if (catalog != null && arguments["names"] is JsonArray) put("names", arguments.getValue("names"))
-            put("constraints", JsonArray(errors.sorted().map(::JsonPrimitive)))
-        }
-        val signature = MessageDigest.getInstance("SHA-256").digest(identity.toString().toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val previous = failures[signature]
-        // Never grant an untracked correction opportunity when the durable ledger is full.
-        val capacityReached = previous == null && failures.size >= maxConstraints
-        val attempt = if (capacityReached) 2 else ((previous ?: 0) + 1).coerceAtMost(2)
-        if (!capacityReached) failures[signature] = attempt
+        val (signature, proposal, previous, attempt, capacityReached, unchangedProposal) = state.record(
+            definition,
+            arguments,
+            errors,
+            dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST,
+            catalogSelection = catalog != null
+        )
         val rejected = ToolArgumentValidator.rejection(callId, definition.name, arguments, definition.inputSchema, errors, readRules, ciRejections, searchValidationOwner, catalog)
         val exhausted = attempt >= 2
         val payload = (rejected.content as ToolResultContent.Json).value as JsonObject
@@ -108,6 +84,8 @@ internal class ToolArgumentRepairBudget {
                 rejected.executionReceipt.orEmpty() + buildJsonObject {
                     put("argument_repair_signature_hash", signature)
                     put("argument_repair_attempt", attempt)
+                    put("argument_repair_proposal_hash", proposal)
+                    put("argument_repair_proposal_unchanged", unchangedProposal)
                     put("argument_repair_exhausted", exhausted)
                     put("argument_repair_ledger_full", capacityReached)
                     put("argument_repair_pending", correctionPending)

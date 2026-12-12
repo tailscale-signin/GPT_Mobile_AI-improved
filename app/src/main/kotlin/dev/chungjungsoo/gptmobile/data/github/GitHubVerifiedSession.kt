@@ -103,6 +103,7 @@ internal class GitHubVerifiedSession(
     private var transportResumeHandled = false
     private var observedLoopRounds = (transportResume?.get("rounds_used") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 } ?: 0
     private var refreshDraft: String? = null
+    private var retainedDraftLineage: Pair<String, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage>? = null
     private var providerStepResumed = false
     private var statusPlanTools: List<AgentToolDefinition> = emptyList()
     private var observedAdvertisedToolCount: Int? = null
@@ -1778,6 +1779,7 @@ internal class GitHubVerifiedSession(
         var completed = false
         var failed = false
         var providerFailure: ProviderEvent.Failed? = null
+        val textLineages = mutableSetOf<dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage>()
         draftEvents(session, tools, exchanges).collect { event ->
             when (event) {
                 is ProviderEvent.RequestConfigured -> {
@@ -1787,6 +1789,7 @@ internal class GitHubVerifiedSession(
                 is ProviderEvent.TextDelta -> {
                     check(draft.length.toLong() + event.text.length <= 1_048_576) { "GitHub verification draft exceeds capacity" }
                     draft.append(event.text)
+                    if (event.text.isNotEmpty() && textLineages.size < 2) textLineages.add(event.lineage)
                 }
                 is ProviderEvent.ToolCall -> {
                     val schema = tools.singleOrNull { it.name == event.name }?.inputSchema
@@ -1869,7 +1872,13 @@ internal class GitHubVerifiedSession(
                 else -> emit(event)
             }
         }
-        return DraftRound(draft.toString(), calls, completed, failed, providerFailure)
+        val text = draft.toString()
+        if (text.isNotBlank()) {
+            val lineage = textLineages.singleOrNull()?.copy(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+                ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+            retainedDraftLineage = GitHubEvidenceBook.digest(text.trim()) to lineage
+        }
+        return DraftRound(text, calls, completed, failed, providerFailure)
     }
 
     private suspend fun FlowCollector<ProviderEvent>.handleCheckpointFailure(error: Throwable) {
@@ -2575,10 +2584,24 @@ internal class GitHubVerifiedSession(
             )
         }
         if (resumeBeforePublication(publication, report, retained, internalFault, draft, entry, originalFailure, continuationTools, continuationExchanges, resumeAcceptance)) return
-        val explanation = finalExplanation(publication, report)
+        val finalOutput = GitHubFinalOutput.project(evidence.acceptedFinalOutput(), report, retained, publication.epoch, draft, canonicalText)
+        val explanation = if (finalOutput.diagnostic == null) finalExplanation(publication, report) else ExplanationPublication()
         val composed = GitHubCompoundAnalysis.compose(canonicalText, report, conversationDiagnostic, explanation.suffix.length)
-        val displayedCanonical = composed.text
+        val displayedCanonical = finalOutput.text ?: composed.text
         report = composed.report
+        finalOutput.diagnostic?.let { diagnostic ->
+            report = JsonObject(
+                report + buildJsonObject {
+                    put("final_output", diagnostic)
+                    if (finalOutput.failure != null) {
+                        put("work_completion_verified", report["completion_verified"] ?: JsonPrimitive(false))
+                        put("completion_verified", false)
+                        put("task_outcome", "PARTIAL")
+                        put("verification_failure", finalOutput.failure)
+                    }
+                }
+            )
+        }
         val text = displayedCanonical + explanation.suffix
         if (explanation.diagnostic != null) report = JsonObject(report + ("final_explanation" to explanation.diagnostic))
         val prepared = try {
@@ -2605,7 +2628,10 @@ internal class GitHubVerifiedSession(
             )
             return
         }
-        emit(ProviderEvent.TextDelta(displayedCanonical, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+        val origin = if (finalOutput.modelDraft) dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT else dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT
+        val displayedLineage = retainedDraftLineage?.takeIf { finalOutput.modelDraft && it.first == GitHubEvidenceBook.digest(displayedCanonical) }?.second
+            ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin)
+        emit(ProviderEvent.TextDelta(displayedCanonical, displayedLineage))
         if (explanation.suffix.isNotEmpty()) {
             emit(ProviderEvent.TextDelta(explanation.heading, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
             emit(ProviderEvent.TextDelta(explanation.body, explanation.lineage))

@@ -88,6 +88,23 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_suite19_qualifies_its_explicit_fixture_without_regrading_legacy_runs(self):
+        current = copy.deepcopy(self.three)
+        for report in current:
+            run = report['runs'][0]
+            run['suiteVersion'] = 19
+            for fixture, sample in zip(run['caseManifest'], run['samples']):
+                fixture['validatorVersion'] = sample['validatorVersion'] = 'benchmark-validator-v6'
+                if 'fixtureSetVersion' in fixture:
+                    fixture['fixtureSetVersion'] = 6
+                    sample['intelligenceSemantics']['fixtureVersion'] = 6
+        result = qualification.qualify(self.three + current, self.sha, self.apk, 'p', suite_version=19)
+        self.assertEqual(('MET', 19, 3), (result['benchmarkTargetStatus'], result['suiteVersion'], result['uniqueRuns']))
+        self.assertEqual('MET', self.qualify(self.three)['benchmarkTargetStatus'])
+        self.assertEqual('INCOMPLETE', self.qualify(current)['benchmarkTargetStatus'])
+        with self.assertRaisesRegex(ValueError, 'supported grading cohort'):
+            qualification.qualify(current, self.sha, self.apk, 'p', suite_version=20)
+
     def test_reliability_requires_independent_identical_rotations_and_validator_cohorts(self):
         repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
         repeat["runs"][0]["samples"][0]["outcome"] = "FAILED"

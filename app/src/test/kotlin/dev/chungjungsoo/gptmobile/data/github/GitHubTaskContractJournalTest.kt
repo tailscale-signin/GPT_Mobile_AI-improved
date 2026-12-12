@@ -38,6 +38,7 @@ class GitHubTaskContractJournalTest {
         put("effective_tool_call_limit", 13)
         put("required_tool_names", JsonArray(listOf(JsonPrimitive("github_read"))))
         put("future_authority_constraint", "ASK")
+        put("final_output_contract", dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest("Return only the value of confirmation_code from the verified receipt.").json())
         put("acceptance_criteria", JsonArray(listOf(JsonPrimitive("Review parsing and report the result"))))
     }
 
@@ -153,7 +154,7 @@ class GitHubTaskContractJournalTest {
         journal(store).retain(updated())
         val pointer = store.getValue(pointerKey)
         val version = store.getValue(pointer.getValue("version_id").jsonPrimitive.content)
-        for (key in listOf("deadline_at_ms", "tool_call_limit", "required_tool_names", "permission_grant", "unexpected")) {
+        for (key in listOf("deadline_at_ms", "tool_call_limit", "required_tool_names", "final_output_contract", "permission_grant", "unexpected")) {
             val poisoned = JsonObject(version + ("derived" to JsonObject(version.getValue("derived").jsonObject + (key to JsonPrimitive("changed")))))
             publishForRestore(store, pointer, poisoned)
             assertTrue("Derived $key must not be imported", runCatching { journal(store).read() }.isFailure)

@@ -625,7 +625,7 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
         val output = benchmarkOutputView(raw)
         return BenchmarkToolAssessment(
             toolSelectionCorrect = calls.isNotEmpty() && calls.all { it.name == tool.definition.name },
-            argumentsCorrect = calls.isNotEmpty() && calls.all(::valid) && !rejected,
+            argumentsCorrect = calls.isNotEmpty() && calls.all(::valid),
             executionSuccessful = verified,
             resultUsed = if (complete) verified && answer == code else null,
             finalFormatCompliant = if (complete) answer == code else null,

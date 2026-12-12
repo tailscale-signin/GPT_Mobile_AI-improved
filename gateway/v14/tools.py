@@ -127,7 +127,8 @@ def install_exact_routing(runtime):
         return compile_catalog(force_refresh)[0]
 
     def dispatch(name, arguments, progress_callback=None, cancel_event=None, call_id=None):
-        from v14.github_credential_use import require_mcp_github_credential_use
+        from v14.github_credential_use import (GitHubCredentialAdmissionRejected,
+            require_mcp_github_credential_use, require_mcp_github_dispatch_admission)
         definitions, bindings = compile_catalog()
         definitions = {item['function']['name']: item for item in definitions}
         if name not in definitions:
@@ -168,14 +169,21 @@ def install_exact_routing(runtime):
             return decision.result
         if decision is not None:
             raise ExternalOutcomeUnknown('Prior gateway action state is not replayable')
+        locally_rejected = False
         try:
             def invoke():
+                nonlocal locally_rejected
                 # Recheck connection revision after queueing, immediately before I/O.
                 check_scope()
                 current_configs = runtime.load_mcp_config()
                 if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed before tool I/O')
-                require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
+                try:
+                    require_mcp_github_dispatch_admission(meta['server'], current_configs.get(meta['server']))
+                except GitHubCredentialAdmissionRejected as error:
+                    ledger.reject_before_dispatch(principal_id, job_id, action_id, str(error))
+                    locally_rejected = True
+                    raise
                 return runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
                                         progress_callback=progress_callback, cancel_event=cancel_event)
             if kind == IMMUTABLE_READ and principal_id != 'unowned':
@@ -188,7 +196,8 @@ def install_exact_routing(runtime):
             else:
                 result = invoke()
         except BaseException:
-            ledger.uncertain(principal_id, job_id, action_id)
+            if not locally_rejected:
+                ledger.uncertain(principal_id, job_id, action_id)
             raise
         return ledger.finish(principal_id, job_id, action_id, result)
     runtime.get_all_mcp_tools = catalog

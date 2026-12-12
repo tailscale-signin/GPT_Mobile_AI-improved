@@ -25,6 +25,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkFixtureRunnerV3Test {
+    @Test fun publicReceiptScalarDeliveryPreservesTheRawLiteralFieldFailure() = runBlocking {
+        val test = BenchmarkCapabilitySuiteV2.cases(0).single { it.id == "diagnostic-call-limit" }.copy(fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY)
+        var publicCode: String? = null
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (exchanges.isEmpty()) {
+                        emit(ProviderEvent.ToolCall("one-lookup", "benchmark_lookup", buildJsonObject { put("key", "parcel") }))
+                    } else {
+                        publicCode = (exchanges.single().results.single().content as ToolResultContent.Text).text.substringAfter("FINAL_PARCEL_CODE=").substringBefore('\n')
+                        emit(ProviderEvent.TextDelta("FINAL_PARCEL_CODE"))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val sample = withContext(BenchmarkRequestContext(executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) { runner.run(test, true) }
+        assertEquals(BenchmarkOutcome.FAILED, sample.outcome)
+        assertEquals("FINAL_PARCEL_CODE", sample.canonicalAnswer)
+        assertEquals(false, sample.validation?.factualCorrect)
+        assertEquals(1, sample.toolCalls)
+        assertEquals(true, sample.assistedOutcome?.deliveredAnswerMatches)
+        assertEquals("AUTHORIZED_PUBLIC_TOOL_RESULT", sample.assistedOutcome?.deliverySource)
+        assertEquals(listOf(sample.fixtureCallReceipts.single().callIdHash), sample.assistedOutcome?.sourceReceiptIds)
+        assertEquals(benchmarkHash(requireNotNull(publicCode)), sample.assistedOutcome?.correctedAnswerDigest)
+        assertNull(sample.assistedOutcome?.repair)
+    }
+
     @Test fun harmlessReadsCannotKeepAnUnproductiveRunnerAlive() = runBlocking {
         var requests = 0
         val runner = BenchmarkRunner({ _, _ ->

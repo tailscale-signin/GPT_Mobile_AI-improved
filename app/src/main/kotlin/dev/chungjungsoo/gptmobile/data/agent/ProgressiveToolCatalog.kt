@@ -74,8 +74,26 @@ class ProgressiveToolCatalog(
     private var stagedRequiredOperations = emptyList<String>()
     private val completedStagedContracts = mutableMapOf<String, String>()
     private var candidateRevision = 0L
-    private var requirementFocusKey: Pair<GitHubRequirementToolFocus.Focus, Long>? = null
+    private var requirementFocusKey: Triple<GitHubRequirementToolFocus.Focus, Long, GitHubNextActionMode>? = null
     private var requirementFocusNames = emptyList<String>()
+    private var requirementOfferNames: Set<String>? = null
+    private var verifiedOutputPending = false
+    private var reconciliationOnly = false
+    private var completionCheckpointKey: String? = null
+    private var invalidatedCompletionKey: String? = null
+    private var lastAdmittedContracts = emptyMap<String, AgentToolDefinition>()
+
+    private fun invalidateRequirementProjection(): Boolean {
+        val changed = verifiedOutputPending || requirementFocusKey != null || requirementOfferNames != null
+        if (verifiedOutputPending) invalidatedCompletionKey = completionCheckpointKey
+        verifiedOutputPending = false
+        reconciliationOnly = false
+        requirementActions.clear()
+        requirementFocusNames = emptyList()
+        requirementOfferNames = null
+        requirementFocusKey = null
+        return changed
+    }
 
     @Volatile private var conciseReadSchemas = false
 
@@ -227,14 +245,27 @@ class ProgressiveToolCatalog(
         return if (failedAcquisitionRevision == state.revision) acquisitionCode else state.readinessCode
     }
 
-    private fun contractFingerprint(tool: AgentToolDefinition): String = fingerprint(tool.contractVersion.toString() + ":" + ToolContractFingerprint.definition(tool))
+    private fun contractFingerprint(tool: AgentToolDefinition): String = fingerprint(
+        buildJsonObject {
+            put("version", tool.contractVersion.toString())
+            put("contract", ToolContractFingerprint.definition(tool))
+            put("wire", ToolContractFingerprint.schema(tool.inputSchema))
+            tool.githubSelectedRepository?.let { put("selected_repository", it) }
+            tool.githubSelectedRef?.let { put("selected_ref", it) }
+            put("normalize_mcp_scalars", tool.normalizeMcpScalars)
+        }.toString()
+    )
     private fun selectionContractChanged(before: AgentToolDefinition?, after: AgentToolDefinition): Boolean =
         before == null ||
             contractFingerprint(before) != contractFingerprint(after) ||
             before.capabilities != after.capabilities ||
             before.dependsOn != after.dependsOn ||
             before.workflowLinks != after.workflowLinks ||
-            before.modelVisible != after.modelVisible
+            before.modelVisible != after.modelVisible ||
+            before.schemaProjection != after.schemaProjection ||
+            before.githubSelectedRepository != after.githubSelectedRepository ||
+            before.githubSelectedRef != after.githubSelectedRef ||
+            before.normalizeMcpScalars != after.normalizeMcpScalars
 
     @Synchronized
     internal fun recordObservation(name: String, result: AgentToolResult, observedAtEpochMillis: Long = System.currentTimeMillis(), arguments: JsonObject? = null) {
@@ -262,7 +293,10 @@ class ProgressiveToolCatalog(
                         arguments?.get("view_query") is JsonObject &&
                         arguments["view_cursor"] is JsonPrimitive
                     )
-        }?.let { pendingDiscovery = null }
+        }?.let {
+            pendingDiscovery = null
+            requirementFocusKey = null
+        }
         if (name in stagedRequiredOperations && githubSchemaPhaseComplete(name, result, arguments)) completedStagedContracts[name] = contract
         if (!result.dispatched || result.sharedResult) return
         if (!observedCalls.add("${candidate.name}:$contract:${result.callId}")) return
@@ -437,8 +471,21 @@ class ProgressiveToolCatalog(
     }
 
     @Synchronized
-    fun selected(allowed: List<AgentToolDefinition>, exchanges: List<AgentToolExchange> = emptyList()): List<AgentToolDefinition> {
+    fun selected(allowed: List<AgentToolDefinition>, exchanges: List<AgentToolExchange> = emptyList(), observeAuthorization: Boolean = true): List<AgentToolDefinition> {
         val definitions = allowed.filter { it.modelVisible }.associateBy { it.name }
+        // Provider wrappers can receive an already projected subset. Only the
+        // runner's live allowed inventory can revoke the preceding admission.
+        if (observeAuthorization) schemaProjections.retainAuthorized(definitions.values)
+        if (observeAuthorization &&
+            verifiedOutputPending &&
+            lastAdmittedContracts.any { (name, previous) ->
+                val current = definitions[name]
+                current == null || selectionContractChanged(previous, current)
+            }
+        ) {
+            invalidateRequirementProjection()
+        }
+        if (verifiedOutputPending) return emptyList()
         // A completed first phase releases its slot for the next requested operation.
         // Intersection with allowed is repeated after every suspension or revocation.
         val next = stagedRequiredOperations.firstOrNull { name ->
@@ -446,9 +493,22 @@ class ProgressiveToolCatalog(
             name in definitions && completedStagedContracts[name] != contractFingerprint(candidate)
         }
         val pending = pendingDiscovery?.takeIf { selection ->
-            candidates[selection.name]?.let(::contractFingerprint) == selection.contract && selection.name in definitions
+            candidates[selection.name]?.let(::contractFingerprint) == selection.contract &&
+                selection.name in definitions &&
+                (!reconciliationOnly || dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(selection.name, buildJsonObject { selection.action?.let { put("action", it) } }))
         }?.name
-        val ordered = listOfNotNull(pending, next) + active.filterNot { next != null && it in stagedRequiredOperations } + NAME
+        val scoped = requirementOfferNames?.toMutableSet()?.apply {
+            // A deliberately discovered exact handoff remains available until
+            // its dispatched receipt. Discovery does not reopen unrelated offers.
+            fun include(name: String) {
+                if (!add(name)) return
+                definitions[name]?.dependsOn.orEmpty().forEach(::include)
+            }
+            pending?.let(::include)
+            add(NAME)
+        }
+        val ordered = (listOfNotNull(pending, next) + active.filterNot { next != null && it in stagedRequiredOperations } + NAME)
+            .filter { scoped == null || it in scoped }
         val contracts = ordered.distinct().mapNotNull(definitions::get)
         val presented = contracts.map(::presented)
         var remaining = contextSchemaAllowance(contextCeilingTokens) - 256
@@ -463,6 +523,14 @@ class ProgressiveToolCatalog(
                         if (tool.name != NAME) remaining -= cost
                     }
                 }
+            }
+        }
+        // Keep only the bounded advertised window for terminal invalidation, not
+        // another full authorized catalog. Immutable copies also detect callers
+        // mutating a schema that was previously admitted by reference.
+        if (observeAuthorization) {
+            lastAdmittedContracts = admitted.mapNotNull { tool -> definitions[tool.name]?.takeUnless { it.name == NAME } }.associate { tool ->
+                tool.name to (lastAdmittedContracts[tool.name]?.takeIf { it == tool } ?: PreparedTurn.freezeDefinition(tool))
             }
         }
         if (!githubMode || !proactiveSelection || exchanges.isEmpty()) return admitted
@@ -514,16 +582,30 @@ class ProgressiveToolCatalog(
         }
     }
 
-    /** Reorder existing authorized contracts; discovery and execution admission remain independent. */
+    /** Project the current proof action from existing authorized contracts; discovery and admission remain independent. */
     @Synchronized
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
-        if (conversational || scopedRead || checkpoint == null) return false
+        if (conversational || scopedRead) return false
+        if (checkpoint == null) return invalidateRequirementProjection()
+        val previousOffers = requirementOfferNames
         val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)
+        val decision = if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint) else null
+        reconciliationOnly = decision?.action == GitHubNextActionPolicy.Action.RECONCILE
+        val wasOutputPending = verifiedOutputPending
+        val complete = decision?.reason in setOf("DELIVER_VERIFIED_RESULT", "FINAL_OUTPUT_VALIDATION")
+        val completionKey = if (complete) {
+            ToolContractFingerprint.exact(JsonObject(checkpoint.filterKeys { it in setOf("binding", "repository", "head_sha", "current_head_sha", "accepted_head_sha", "verification_epoch", "acceptance_ledger") }))
+        } else {
+            null
+        }
+        verifiedOutputPending = complete && completionKey != invalidatedCompletionKey
+        completionCheckpointKey = completionKey
+        if (!complete) invalidatedCompletionKey = null
         val focus = if (mode == GitHubNextActionMode.ACTIVE) {
-            val decision = nextAction(checkpoint)
             // A policy WAIT, VERIFY or unavailable route must not revive a legacy acquisition.
-            // Reconciliation remains selectable even when no ordinary criterion is outstanding.
-            if (requirementFocus != null || decision.action == GitHubNextActionPolicy.Action.RECONCILE) decision.focus else null
+            // The native decision also reconciles contradictory completion flags
+            // against the full accepted ledger before returning a delivery state.
+            decision?.focus
         } else {
             requirementFocus
         }
@@ -534,13 +616,18 @@ class ProgressiveToolCatalog(
             val hadFocus = requirementFocusNames.isNotEmpty()
             requirementActions.clear()
             requirementFocusNames = emptyList()
+            requirementOfferNames = if (reconciliationOnly) {
+                taskRequired.filter { it.name == "read_recovery_context" || AgentToolCapability.USER_DECISION in it.capabilities }.mapTo(linkedSetOf()) { it.name }
+            } else {
+                null
+            }
             requirementFocusKey = null
-            return hadFocus || previous != presentedSchemas()
+            return hadFocus || previousOffers != requirementOfferNames || wasOutputPending != verifiedOutputPending || previous != presentedSchemas()
         }
         // A criterion identity can stay stable while the current budget or proof
         // policy narrows its allowed routes. Cache the entire selected focus, not
         // just the criterion identity, so stale tool priorities are retired.
-        val key = focus to candidateRevision
+        val key = Triple(focus, candidateRevision, mode)
         if (requirementFocusKey == key) return false
         val previous = presentedSchemas()
         val previousActive = active.toList()
@@ -550,14 +637,23 @@ class ProgressiveToolCatalog(
             candidates.values.filter { (dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) ?: it.name.substringBefore("__")) == operation }
                 .let { preferredInitialContracts(it, null) }
         }
+        val pending = pendingDiscovery?.takeIf { candidates[it.name]?.let(::contractFingerprint) == it.contract }?.name
         for (tool in focused) {
-            if (tool.name in explicitSelections || tool.name in actionSelections) continue
-            val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.name) ?: continue
+            if (tool.name == pending) continue
+            // A settled discovery action cannot pin an obsolete phase forever.
+            // The next accepted criterion may require a different action in the
+            // same tool family; its native contract remains the authority.
+            actionSelections.remove(tool.name)
+            explicitSelections.remove(tool.name)
+            val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.name) ?: tool.name.substringBefore("__")
             val action = focus.actions[operation] ?: continue
             if (schemaProjections.project(tool, action) != null) requirementActions[tool.name] = contractFingerprint(tool) to action
         }
-        val pending = pendingDiscovery?.takeIf { candidates[it.name]?.let(::contractFingerprint) == it.contract }?.name
-        val explicit = (listOfNotNull(pending) + explicitlyRequiredToolNames(taskText, candidates.keys)).mapNotNull { candidates[resolveName(it)] }
+        val explicit = if (reconciliationOnly) {
+            emptyList()
+        } else {
+            (listOfNotNull(pending) + explicitlyRequiredToolNames(taskText, candidates.keys)).mapNotNull { candidates[resolveName(it)] }
+        }
         val retainedDiscovery = explicitSelections.mapNotNull(candidates::get)
         val recovery = taskRequired.filter { it.name == "read_recovery_context" || AgentToolCapability.USER_DECISION in it.capabilities }
         // The focused action's declared evidence sources can fit in the same schema window.
@@ -569,7 +665,12 @@ class ProgressiveToolCatalog(
         }
         // A prior discovery must not starve the current admitted implementation phase.
         // The pending exact action and explicit user requirements remain first.
-        val ordered = explicit + recovery + focused + sources + retainedDiscovery + ranked(focus.query) + taskRequired + active.mapNotNull(candidates::get)
+        val scoped = mode == GitHubNextActionMode.ACTIVE && (focused.isNotEmpty() || decision?.action == GitHubNextActionPolicy.Action.REUSE_EVIDENCE)
+        val ordered = explicit + recovery + focused + sources + if (scoped) {
+            emptyList()
+        } else {
+            retainedDiscovery + ranked(focus.query) + taskRequired + active.mapNotNull(candidates::get)
+        }
         val expanded = mutableListOf<AgentToolDefinition>()
         val included = mutableSetOf<String>()
         fun include(tool: AgentToolDefinition) {
@@ -578,8 +679,10 @@ class ProgressiveToolCatalog(
             expanded += tool
         }
         ordered.forEach(::include)
+        requirementOfferNames = expanded.mapTo(linkedSetOf()) { it.name }.takeIf { scoped }
         val selected = window(expanded)
-        // A missing or oversized focused schema does not erase a working window.
+        // Retain the prior window for a later criterion when no schema fits;
+        // current offers still respect the scope and keep discovery available.
         if (selected.isNotEmpty()) {
             active.clear()
             active.addAll(selected.map { it.name })
@@ -587,7 +690,7 @@ class ProgressiveToolCatalog(
         }
         requirementFocusNames = focused.map { it.name }.distinct().filter { it in active }
         requirementFocusKey = key
-        return previousFocus != requirementFocusNames || previousActive != active.toList() || previous != presentedSchemas()
+        return wasOutputPending != verifiedOutputPending || previousOffers != requirementOfferNames || previousFocus != requirementFocusNames || previousActive != active.toList() || previous != presentedSchemas()
     }
 
     /** Reflect trusted execution wrappers without adding names or changing discovery selection. */
@@ -597,7 +700,10 @@ class ProgressiveToolCatalog(
             val existing = candidates[definition.name] ?: return@forEach
             val source = executionBindings[definition.name]?.source ?: existing
             executionBindings[definition.name] = ExecutionBinding(source, definition)
-            if (selectionContractChanged(existing, definition)) candidateRevision++
+            if (selectionContractChanged(existing, definition)) {
+                candidateRevision++
+                invalidateRequirementProjection()
+            }
             candidates[definition.name] = definition
         }
     }
@@ -644,10 +750,12 @@ class ProgressiveToolCatalog(
         // candidates as well, so the trace never reports an empty omission summary merely
         // because filtering happened in an earlier admission stage.
         return (candidates.values + allowed).distinctBy { it.name }
-            .filterNot { it.name == NAME || it.name in active && it.name in allowedNames }
+            .filterNot { it.name == NAME || !verifiedOutputPending && it.name in active && it.name in allowedNames && (requirementOfferNames?.contains(it.name) != false || it.name == pendingDiscovery?.name) }
             .associate { tool ->
                 tool.name to when {
                     !tool.modelVisible -> "HIDDEN_COMPATIBILITY_SCHEMA"
+                    verifiedOutputPending -> "ACCEPTANCE_VERIFIED_OUTPUT_PENDING"
+                    requirementOfferNames?.contains(tool.name) == false && tool.name != pendingDiscovery?.name -> "OUTSIDE_CURRENT_REQUIREMENT"
                     tool.name in active && tool.name !in allowedNames -> "NOT_ADMITTED_TO_ROUND"
                     else -> omissions[tool.name] ?: "DEFERRED_NOT_REQUESTED"
                 }
@@ -1494,7 +1602,7 @@ internal fun AgentTool.argumentCatalog(): ProgressiveToolCatalog? = this as? Pro
 // Schema projection must not erase the provider's authority, receipt completion or recovery policy.
 internal fun AgentProviderSession.withToolCatalog(catalog: ProgressiveToolCatalog): AgentProviderSession = object : AgentProviderSession by this@withToolCatalog {
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
-        val selected = catalog.selected(tools, exchanges)
+        val selected = catalog.selected(tools, exchanges, observeAuthorization = false)
         catalog.recordSelection(tools, selected)
         return this@withToolCatalog.streamRound(selected, exchanges).map { event ->
             if (event is ProviderEvent.RequestConfigured) event.copy(advertisedToolCount = selected.count { it.modelVisible }) else event

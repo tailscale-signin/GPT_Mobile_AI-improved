@@ -23,7 +23,9 @@ data class BenchmarkValidationResult(
     val timingExclusions: List<String> = emptyList(),
     val outputPolicy: String = "STRICT_RAW_ANSWER_V1",
     val conceptEvidenceVersion: String? = null,
-    val conceptWordFormsObserved: Map<String, Boolean> = emptyMap()
+    val conceptWordFormsObserved: Map<String, Boolean> = emptyMap(),
+    val conceptEvidenceScope: String? = null,
+    val contradictionReasons: List<String> = emptyList()
 )
 
 @Serializable
@@ -89,11 +91,13 @@ internal fun benchmarkValidation(
         else -> null
     }
     val concepts = benchmarkRainGradeConcepts(test, answer)
+    val contradictions = benchmarkRainContradictions(test, answer)
     val mass = expected?.takeIf { test.workload == "extraction" }?.let { Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?) kg$").matchEntire(it) }
     val number = if (mass != null) Regex("(?<![\\p{L}\\p{N}])[+-]?[0-9]+(?:\\.[0-9]+)?(?![\\p{L}\\p{N}])").find(answer)?.value else null
     val factual = when {
         mass != null -> number?.toBigDecimalOrNull()?.compareTo(mass.groupValues[1].toBigDecimal()) == 0
         test.category == "tools" && expected != null -> Regex("(?<![\\p{L}\\p{N}])${Regex.escape(expected)}(?![\\p{L}\\p{N}])").containsMatchIn(answer)
+        concepts.isNotEmpty() && test.validatorVersion == BENCHMARK_RAIN_ASSERTION_VALIDATOR -> false.takeIf { contradictions.isNotEmpty() }
         concepts.isNotEmpty() -> concepts.values.all { it }
         expected != null && test.category == "task" -> answer == expected
         else -> null
@@ -114,6 +118,7 @@ internal fun benchmarkValidation(
         reasons = buildList {
             if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
             concepts.filterValues { !it }.keys.forEach { add("MISSING_CONCEPT:$it") }
+            contradictions.forEach { add("RAIN_CONTRADICTION:$it") }
             if (factual == false) add("FACTUAL_VALUE_MISMATCH")
             if (units == false) add("UNIT_MISSING_OR_WRONG")
             if (format == false) add("OUTPUT_FORMAT_MISMATCH")
@@ -123,7 +128,9 @@ internal fun benchmarkValidation(
         timingExclusions = timingExclusions,
         outputPolicy = test.outputPolicy,
         conceptEvidenceVersion = BENCHMARK_RAIN_CONCEPT_VERSION.takeIf { concepts.isNotEmpty() },
-        conceptWordFormsObserved = if (concepts.isNotEmpty()) benchmarkRainConceptWordForms(answer) else emptyMap()
+        conceptWordFormsObserved = if (concepts.isNotEmpty()) benchmarkRainConceptWordForms(answer) else emptyMap(),
+        conceptEvidenceScope = "MENTION_COVERAGE_AND_CLOSED_CONTRADICTION_CONTROLS".takeIf { test.validatorVersion == BENCHMARK_RAIN_ASSERTION_VALIDATOR },
+        contradictionReasons = contradictions
     )
 }
 

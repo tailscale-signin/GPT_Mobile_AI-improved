@@ -24,7 +24,7 @@ from desktop.control_store import ControlStore
 from v14.engineering_backend import GitHubEngineeringBackend
 from v14.engineering_release_checks import download_github_artifact
 from v14.github_api_governor import GitHubApiGovernor
-from v14.github_credential_use import is_github_connection
+from v14.github_credential_use import GitHubCredentialAdmissionRejected, is_github_connection
 from v14.mcp import install_mcp_resilience
 from v14.mcp_protocol import MODERN_VERSION
 from v14.repository_lifecycle import SafeGit
@@ -570,6 +570,49 @@ class MCPCredentialSuspensionTests(HostPolicyFixture):
         with self.assertRaises(ExternalOutcomeUnknown):
             dispatch()
         runtime.mcp_call.assert_called_once()
+
+    def test_suspension_after_durable_intent_remains_undispatched_and_resumes_exact_identity(self):
+        runtime, dispatch = self.tool_runtime('create_issue')
+        original = runtime.gateway_action_ledger.begin
+        def suspend_after_intent(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.suspend()
+            return result
+        with patch.object(runtime.gateway_action_ledger, 'begin', side_effect=suspend_after_intent), \
+                self.assertRaisesRegex(GitHubCredentialAdmissionRejected, '^GITHUB_CREDENTIALS_SUSPENDED$'):
+            dispatch()
+        runtime.mcp_call.assert_not_called()
+        with sqlite3.connect(self.root / 'actions.sqlite3') as db:
+            identity, state, certainty, result = db.execute('SELECT action_id,state,certainty,result_json FROM gateway_actions').fetchone()
+            self.assertEqual(('not_dispatched', 'known'), (state, certainty))
+            self.assertEqual({'schema': 'gateway.action-admission.v1', 'code': 'GITHUB_CREDENTIALS_SUSPENDED', 'dispatched': False}, json.loads(result))
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIALS_SUSPENDED$'):
+            dispatch()
+        self.suspend(False)
+        runtime.mcp_call.assert_not_called()
+        # A new router instance reopens the same SQLite journal. Host resume
+        # alone performs no I/O; this explicit call uses the original identity.
+        reopened, retry = self.tool_runtime('create_issue')
+        self.assertEqual({'private': 'fixture'}, retry())
+        reopened.mcp_call.assert_called_once()
+        with sqlite3.connect(self.root / 'actions.sqlite3') as db:
+            self.assertEqual([(identity, 'completed', 'known')], db.execute('SELECT action_id,state,certainty FROM gateway_actions').fetchall())
+            self.assertEqual([('not_dispatched',), ('completed',)], db.execute('SELECT state FROM gateway_action_attempts ORDER BY attempt').fetchall())
+
+    def test_request_permission_error_is_not_local_non_dispatch_proof(self):
+        for index, error in enumerate((PermissionError('GITHUB_CREDENTIALS_SUSPENDED'),
+                                       GitHubCredentialAdmissionRejected('GITHUB_CREDENTIALS_SUSPENDED'))):
+            with self.subTest(error=type(error).__name__):
+                runtime, dispatch = self.tool_runtime('create_issue')
+                runtime.mcp_call.side_effect = error
+                identity = 'physical-' + str(index)
+                with self.assertRaises(PermissionError):
+                    dispatch(identity)
+                self.suspend()
+                self.suspend(False)
+                with self.assertRaises(ExternalOutcomeUnknown):
+                    dispatch(identity)
+                runtime.mcp_call.assert_called_once()
 
 
 if __name__ == '__main__':

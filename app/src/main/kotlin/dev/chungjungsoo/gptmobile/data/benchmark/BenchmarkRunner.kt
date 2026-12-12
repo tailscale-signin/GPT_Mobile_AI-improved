@@ -98,6 +98,11 @@ class BenchmarkRunner(
         if (first.outcome != BenchmarkOutcome.ERROR || !transient || first.outputCharacters > 0 || first.outputTokens > 0 || first.toolCalls > 0 || first.runtimeExecutions.any { it.knownDispatched } || first.phaseIntervals.any { it.nativeStage == "NATIVE_ENTRY" } || remaining <= 0) return first
         // One new session, within the original deadline, only before any text/tool activity.
         val retry = runOnce(test, supportsTools, remaining)
+        val retryOffset = if (first.measurementStartedMonotonicMs != null && retry.measurementStartedMonotonicMs != null) {
+            (retry.measurementStartedMonotonicMs - first.measurementStartedMonotonicMs).takeIf { it >= 0 }
+        } else {
+            null
+        }
         return retry.copy(
             durationMs = first.durationMs + retry.durationMs,
             firstTextMs = retry.firstTextMs?.plus(first.durationMs),
@@ -112,6 +117,10 @@ class BenchmarkRunner(
             runtimeExecutions = first.runtimeExecutions + retry.runtimeExecutions,
             localSegments = first.localSegments + retry.localSegments,
             rounds = first.rounds + retry.rounds,
+            measurementStartedMonotonicMs = first.measurementStartedMonotonicMs,
+            phaseIntervals = if (retryOffset == null) emptyList() else first.phaseIntervals + retry.phaseIntervals.map { it.copy(startedElapsedMs = it.startedElapsedMs + retryOffset) },
+            phaseElapsedMs = (first.phaseElapsedMs.keys + retry.phaseElapsedMs.keys).associateWith { first.phaseElapsedMs.getOrDefault(it, 0) + retry.phaseElapsedMs.getOrDefault(it, 0) },
+            phaseIntervalsTruncated = retryOffset == null || first.phaseIntervalsTruncated || retry.phaseIntervalsTruncated,
             generationDurationMs = benchmarkNativeGenerationDuration(first.runtimeExecutions + retry.runtimeExecutions)
         )
     }
@@ -237,7 +246,8 @@ internal fun invalidBenchmarkEnvelope(answer: String): Boolean {
 
 internal fun validBenchmarkSpeedAnswer(test: BenchmarkCase, answer: String): Boolean {
     if (invalidBenchmarkEnvelope(answer) || answer.length < 100) return false
-    if (test.validatorVersion == BENCHMARK_RAIN_VALIDATOR && !benchmarkSpeedHeadingValid(test, answer)) return false
+    if (test.validatorVersion in setOf(BENCHMARK_RAIN_VALIDATOR, BENCHMARK_RAIN_ASSERTION_VALIDATOR) && !benchmarkSpeedHeadingValid(test, answer)) return false
+    if (benchmarkRainContradictions(test, answer).isNotEmpty()) return false
     val words = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
     if ("180 to 220" in test.prompt && (words !in 180..220 || benchmarkRainGradeConcepts(test, answer).containsValue(false))) return false
     if ("about 120 words" in test.prompt && words !in 90..150) return false

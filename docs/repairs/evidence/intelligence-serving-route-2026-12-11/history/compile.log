@@ -1,0 +1,13 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/1c5a67bcb746/route-validation/history/source/BenchmarkIntelligenceEvidence.kt:82:26: warning: condition is always 'true'.
+    if (typedQuantity && typedContract != null) {
+                         ^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/1c5a67bcb746/route-validation/history/source/BenchmarkIntelligenceEvidence.kt:154:9: warning: 'when' is exhaustive so 'else' is redundant here.
+        else -> null
+        ^^^^
+/workspace/scratch/1c5a67bcb746/route-validation/history/source/BenchmarkScoreboard.kt:106:101: warning: unnecessary safe call on a non-null receiver of type 'DelegationSettings'.
+        if (delegation && (run.delegationSettings?.reviewerEnabled != true || run.delegationSettings?.researchEnabled != true)) return null
+                                                                                                    ^^
+/workspace/scratch/1c5a67bcb746/route-validation/history/source/BenchmarkScoreboard.kt:107:145: warning: unnecessary safe call on a non-null receiver of type 'DelegationBenchmarkMetrics'.
+        if (delegation && run.samples.mapNotNull { it.delegation }.any { it.workerProvider != worker?.workerProvider || it.workerModel != worker?.workerModel }) return null
+                                                                                                                                                ^^

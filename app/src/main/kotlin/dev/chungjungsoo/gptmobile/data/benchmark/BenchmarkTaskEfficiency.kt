@@ -97,7 +97,9 @@ data class BenchmarkTaskEfficiency(
     val assistedRepairAttempts: Int = 0,
     val assistedRepairInputTokens: Long? = null,
     val assistedRepairOutputTokens: Long? = null,
-    val assistedRepairElapsedMs: Long? = null
+    val assistedRepairElapsedMs: Long? = null,
+    val observations: BenchmarkEfficiencyObservations? = null,
+    val evidenceScopes: BenchmarkEvidenceScopes? = null
 )
 
 fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
@@ -167,7 +169,9 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         assistedRepairAttempts = allIn.count { it.assistedOutcome?.repair != null },
         assistedRepairInputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.inputTokens?.toLong()?.takeIf { _ -> it.inputTokenConfidence == "final_reported" } }) },
         assistedRepairOutputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
-        assistedRepairElapsedMs = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) }
+        assistedRepairElapsedMs = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) },
+        observations = samples.takeUnless { ambiguousTasks }?.let(::benchmarkEfficiencyObservations),
+        evidenceScopes = benchmarkEvidenceScopes(run)
     )
 }
 

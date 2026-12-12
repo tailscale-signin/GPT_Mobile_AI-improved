@@ -90,8 +90,9 @@ internal object BenchmarkWorkflowContract {
 
     /** A single assisted transition needs no repeated oneOf branch or unrelated optional arguments. */
     fun stepSchema(kind: String, action: String, observed: Map<String, String>): JsonObject {
-        val required = variants(kind, action).single()
-        require(observed.keys.all { it in required && it in setOf("expected_head_sha", "session_id") })
+        val required = if (action == "list") variants(kind, action)[if ("cursor" in observed) 1 else 0] else variants(kind, action).single()
+        require(observed.keys.all { it in required && it in setOf("expected_head_sha", "session_id", "path", "sha", "cursor", "job_id") })
+        require(observed.values.all { it.isNotBlank() && it.length <= 512 })
         return buildJsonObject {
             put("type", "object")
             put(

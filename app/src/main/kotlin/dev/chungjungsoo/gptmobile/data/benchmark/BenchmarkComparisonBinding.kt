@@ -16,13 +16,14 @@ data class BenchmarkComparisonBinding(
     val sampleCacheCounts: Map<String, Int>,
     val sampleCacheDigest: String,
     val outputBudgetPolicy: String,
-    val policy: String = "benchmark-comparison-binding-v1"
+    val policy: String = "benchmark-comparison-binding-v3",
+    val contractIdentity: String? = null
 ) {
     val identity: String get() = benchmarkHash(
         listOf(
             policy, sourceFingerprint ?: "source_unknown", configuredModel, observedModels, samplesWithoutObservedModel > 0,
             configuredRouteDigest, observedRoutes, samplesWithoutObservedRoute > 0, observedCacheRegime,
-            sampleCacheDigest, outputBudgetPolicy
+            sampleCacheDigest, outputBudgetPolicy, contractIdentity
         ).joinToString("\u0000")
     )
 
@@ -35,7 +36,7 @@ data class BenchmarkComparisonBinding(
             // Preserve observed/missing/mixed identity coverage without equating serving identities.
             observedModels.size, samplesWithoutObservedModel > 0,
             observedRoutes.size, samplesWithoutObservedRoute > 0,
-            observedCacheRegime, sampleCacheDigest, outputBudgetPolicy
+            observedCacheRegime, sampleCacheDigest, outputBudgetPolicy, contractIdentity
         ).joinToString("\u0000")
     )
 }
@@ -72,10 +73,7 @@ internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonB
     val samples = run.samples.filterNot { it.warmup || it.dispositionOnly }
     fun models(sample: BenchmarkSample) = sample.rounds.flatMap { it.reportedModelIds }.filter { it.isNotBlank() }.distinct()
 
-    // Only serving observations qualify; a configuration acknowledgement is not a serving receipt.
-    fun routes(sample: BenchmarkSample) = listOfNotNull(sample.settingsReceipt?.observed)
-        .flatMap { receipt -> receipt.fields.filterKeys { it in setOf("observedProviderRoute", "servingProvider", "providerRouteId") }.values }
-        .filter { it.isNotBlank() }.map(::benchmarkHash).distinct()
+    val serving = samples.map(::benchmarkServingRoutes)
     val cache = samples.map { it to benchmarkSampleObservedCache(it) }
     val cacheStates = cache.map { it.second }.toSet()
     return BenchmarkComparisonBinding(
@@ -84,12 +82,13 @@ internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonB
         observedModels = samples.flatMap(::models).distinct().sorted(),
         samplesWithoutObservedModel = samples.count { models(it).isEmpty() },
         configuredRouteDigest = benchmarkHash(listOf(run.provider, run.configKey, run.model).joinToString("\u0000")),
-        observedRoutes = samples.flatMap(::routes).distinct().sorted(),
-        samplesWithoutObservedRoute = samples.count { routes(it).isEmpty() },
+        observedRoutes = serving.flatMap { it.identities }.map(::benchmarkHash).distinct().sorted(),
+        samplesWithoutObservedRoute = serving.count { !it.complete },
         observedCacheRegime = cacheStates.singleOrNull() ?: if (cacheStates.isEmpty()) "unknown" else "mixed",
         sampleCacheCounts = cache.groupingBy { it.second }.eachCount().toSortedMap(),
         sampleCacheDigest = benchmarkHash(cache.map { (sample, state) -> "${sample.testId}:${sample.repeatIndex}:$state" }.sorted().joinToString("\u0000")),
-        outputBudgetPolicy = run.outputBudgetPolicy ?: "benchmark-output-fixed-v1"
+        outputBudgetPolicy = run.outputBudgetPolicy ?: "benchmark-output-fixed-v1",
+        contractIdentity = benchmarkHash(listOf(run.suiteVersion, run.fixtureSetVersion, run.fixtureRotationSeed, run.fixtureManifestHash, run.caseManifest?.map { it.id to it.validatorVersion }, run.executionPolicy, run.fixtureExecutionPolicy, run.measurementVersion, run.scoringVersion, run.installedApkSetSha256).joinToString("\u0000"))
     )
 }
 

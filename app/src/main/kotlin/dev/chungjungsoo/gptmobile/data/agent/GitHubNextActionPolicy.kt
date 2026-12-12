@@ -222,13 +222,15 @@ internal object GitHubNextActionPolicy {
             )
             return Decision(Action.RECONCILE, "UNKNOWN_REMOTE_OUTCOME", focus.takeIf { available(operation, action) })
         }
+        // A native format failure preserves the verified work proof. Continue
+        // only final delivery, without reviving acquisition or replaying work.
+        if (GitHubAcceptanceWork.outputValidationPending(report)) return Decision(Action.VERIFY, "FINAL_OUTPUT_VALIDATION")
         when (recovery) {
             "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION", "INSPECT_VERIFICATION_FAILURE",
             "INSPECT_EXECUTION_FAILURE", "USER_INPUT_REQUIRED", "RESUME_VERIFICATION" ->
                 return Decision(if (recovery == "RESUME_VERIFICATION") Action.VERIFY else Action.WAIT, recovery)
         }
-        if (report["completion_verified"] == JsonPrimitive(true) &&
-            (report["acceptance_ledger"] as? JsonObject)?.get("completion_verified") == JsonPrimitive(true) &&
+        if (GitHubAcceptanceWork.verifiedComplete(report) &&
             recovery != "WAITING_FOR_APPROVAL"
         ) {
             return Decision(Action.VERIFY, "DELIVER_VERIFIED_RESULT")

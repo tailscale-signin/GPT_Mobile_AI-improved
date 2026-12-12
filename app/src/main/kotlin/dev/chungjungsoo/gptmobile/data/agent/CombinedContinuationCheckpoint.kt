@@ -16,6 +16,15 @@ internal class CombinedContinuationCheckpoint(
 ) {
     private val coverage = CombinedCoverage(source.content)
     private val id = "synthesis:${source.chatId}:${source.id}:$profileUid:${WorkspaceRepository.digest(source.content)}"
+    private var outputContract: RequestedFinalOutput? = null
+
+    suspend fun acceptedFinalOutput(): RequestedFinalOutput {
+        outputContract?.let { return it }
+        val saved = workspace?.synthesisCheckpoint(id)
+        val retained = saved?.get("finalOutputContract") as? kotlinx.serialization.json.JsonObject
+        return (RequestedFinalOutput.fromJson(retained) ?: if (saved == null || "finalOutputContract" !in saved) RequestedFinalOutput.fromRequest(source.content) else RequestedFinalOutput("UNRESOLVED"))
+            .also { outputContract = it }
+    }
 
     suspend fun restore(): String {
         val saved = workspace?.synthesisCheckpoint(id) ?: return ""
@@ -26,6 +35,7 @@ internal class CombinedContinuationCheckpoint(
     fun continuationContext(draft: String): String = coverage.continuationContext(draft)
 
     suspend fun save(draft: String, index: Int, cap: Int?, reason: String) {
+        val acceptedOutput = acceptedFinalOutput()
         workspace?.saveSynthesisCheckpoint(
             id,
             source.chatId,
@@ -39,6 +49,8 @@ internal class CombinedContinuationCheckpoint(
                 put("continuationIndex", index)
                 put("terminalReason", reason)
                 put("parentRunId", runId)
+                put("finalOutputContract", acceptedOutput.json())
+                RequestedFiniteAnswer.observe(source.content, draft)?.let { put("deterministicVerification", it.json()) }
             }
         )
     }

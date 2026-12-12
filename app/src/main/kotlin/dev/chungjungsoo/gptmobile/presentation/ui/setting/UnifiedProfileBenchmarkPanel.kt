@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin
 import dev.chungjungsoo.gptmobile.data.benchmark.UnifiedBenchmarkCategory
 import dev.chungjungsoo.gptmobile.data.benchmark.UnifiedProfileBenchmarkSuite
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkBlockedWorkloadCases
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCategoryPopulation
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
 import dev.chungjungsoo.gptmobile.data.benchmark.unifiedProfileBenchmarkScore
 import java.util.Locale
@@ -46,7 +47,9 @@ internal fun UnifiedProfileBenchmarkPanel(
     onRepair: (() -> Unit)? = null,
     onQuickRetest: (() -> Unit)? = null,
     onMatchedMode: (() -> Unit)? = null,
-    onRetestBlocked: (() -> Unit)? = null
+    onRetestBlocked: (() -> Unit)? = null,
+    onReasoningTrial: (() -> Unit)? = null,
+    reasoningTrialIssue: String? = null
 ) {
     val result = remember(run) { run?.let(::unifiedProfileBenchmarkScore) }
     val blockedCases = remember(run) { run?.let(::benchmarkBlockedWorkloadCases).orEmpty().size }
@@ -87,10 +90,16 @@ internal fun UnifiedProfileBenchmarkPanel(
                 }
                 BenchmarkOverviewRecovery(it, enabled, onRepair)
             }
-            Text("Overall intelligence", style = MaterialTheme.typography.titleMedium)
+            Text("Weighted capability score", style = MaterialTheme.typography.titleMedium)
             Text(result?.overall?.let { "${score(it)} / 100" } ?: "Not fully evaluated", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             result?.let {
                 Text("${it.categories.count { category -> category.complete }} of 9 categories complete · ${it.evaluated}/${it.planned} observations · ${score(it.coveragePercent)}% coverage", style = MaterialTheme.typography.bodySmall)
+                it.population?.let { population ->
+                    Text("Original strict results: ${population.strictPassed}/${population.strictObservedCases} observed terminal cases · ${population.plannedNonWarmupCases ?: "unknown"} planned non-warmup cases · ${population.excludedWarmups} warmups excluded.", style = MaterialTheme.typography.bodySmall)
+                    Text("Offline engineering: ${population.engineeringStrictPassed}/${population.engineeringStrictObserved} strict passes · ${population.engineeringWorkflowsCompleted}/${population.engineeringWorkflowsObserved} observed workflows completed · ${population.engineeringWorkflowUnknown} workflow outcomes unknown.", style = MaterialTheme.typography.bodySmall)
+                    Text("Category scores use their displayed weights. Question and case observations overlap across categories; ${it.planned} observations do not mean ${it.planned} independent tasks. Assisted delivery preserves the original strict result.", style = MaterialTheme.typography.bodySmall)
+                    if (population.excludedDuplicateCaseIds > 0) Text("${population.excludedDuplicateCaseIds} duplicate case identities excluded from these population counts.", style = MaterialTheme.typography.bodySmall)
+                }
                 if (!it.comparable) Text(if (run?.setupMode == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.QUICK_RETEST) "Quick retest observations are diagnostic. Choose Full qualification to obtain a comparable overall score." else "An overall score is available when every required observation is evaluated. Partial results cannot be ranked against complete runs.", style = MaterialTheme.typography.bodySmall)
                 if (it.comparable && earlier?.overall != null && it.overall != null) {
                     val delta = it.overall - earlier.overall
@@ -113,6 +122,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                     }
                     observation?.score?.let { value -> LinearProgressIndicator(progress = { (value / 100.0).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) }
                     Text("Weight ${category.weight}%" + (observation?.let { " · ${it.evaluated}/${it.planned} evaluated${if (!it.complete && it.evaluated > 0) " · partial" else ""}" } ?: ""), style = MaterialTheme.typography.labelSmall)
+                    Text(benchmarkCategoryPopulation(category), style = MaterialTheme.typography.labelSmall)
                     observation?.execution?.let { execution ->
                         Text("Cases: ${execution.executedCases}/${execution.plannedCases} executed · ${execution.passedCases} passed · ${execution.unsuccessfulCases} unsuccessful · ${execution.notStartedCases} not started · ${execution.unknownCases} unknown", style = MaterialTheme.typography.bodySmall)
                     }
@@ -127,7 +137,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 Text("These are independently evaluated offline fixture levels, not live GitHub capability or cumulative readiness certification.", style = MaterialTheme.typography.labelSmall)
             }
             run?.let { BenchmarkConditionsSummary(it) }
-            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled, onQuickRetest, onMatchedMode) }
+            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled, onQuickRetest, onMatchedMode, onReasoningTrial, reasoningTrialIssue) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

@@ -156,7 +156,11 @@ internal class BenchmarkCaseExecution(
         val following = firstFailure?.let { failure ->
             (rounds.toList() + if (roundAccounted) emptyList() else listOf(roundMetrics())).filter { it.round > failure.round }
         }
+        val dimensions = benchmarkToolDimensions(assessment, receipts, validation?.factualCorrect)
         return assessment.copy(
+            policy = "benchmark-tool-dimensions-v3",
+            argumentsCorrect = dimensions.issuedValuesCorrect,
+            dimensions = dimensions,
             primaryFailureCode = benchmarkPrimaryToolFailure(receipts, assessment.finalFormatCompliant),
             recoveryAdditionalRounds = following?.size,
             recoveryInputTokens = following?.takeIf { it.all { round -> round.inputTokenConfidence == "final_reported" } }?.sumOf { it.inputTokens },
@@ -190,8 +194,22 @@ internal class BenchmarkCaseExecution(
             else -> "EXECUTED_SUCCESS"
         }
         recordFixtureDisposition(call.callId, disposition, result.errorCode?.takeIf { it.matches(Regex("(?:BENCHMARK|SIMULATED|FIXTURE|MODEL_TOOL)_[A-Z0-9_]{1,64}")) }, result)
+        if (publicFinalField != null && scenario.valid(call) && result.dispatched && !result.isError && result.errorCode == null && dispatchGate.wasAdmitted(call.callId)) {
+            val body = when (val content = result.content) {
+                is ToolResultContent.Json -> content.value
+                is ToolResultContent.Text -> JsonPrimitive(content.text)
+                else -> null
+            }
+            if (body != null) {
+                dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.publicValues(publicFinalField, body).forEach { value ->
+                    publicScalarEvidence.add(BenchmarkPublicScalar(benchmarkHash(call.callId), publicFinalField, value))
+                }
+            }
+        }
     }
     private val successful = mutableSetOf<String>()
+    private val publicFinalField = benchmarkPublicFinalField(test)
+    private val publicScalarEvidence = mutableListOf<BenchmarkPublicScalar>()
     private val code = test.expected.takeIf { test.calculatorExpression != null || test.workload == "permanent_error_decision" } ?: "PKG-${UUID.randomUUID().toString().take(8)}"
     private val scenario = BenchmarkToolScenario(test, code, assisted)
     private val expectedErrors = mutableSetOf<String>()
@@ -314,6 +332,7 @@ internal class BenchmarkCaseExecution(
             phaseIntervals = intervals,
             phaseElapsedMs = phases.elapsedByPhase(measuredAt),
             phaseIntervalsTruncated = phases.truncated,
+            measurementStartedMonotonicMs = started,
             reasoningTokens = (rounds.mapNotNull { it.reasoningTokens } + if (roundAccounted) emptyList() else listOfNotNull(roundReasoningUsage.value?.toInt())).takeIf { it.isNotEmpty() }?.sumOf { it.toLong() }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             reasoningTokenSource = benchmarkCombinedTokenSource(rounds.map { it.reasoningTokenSource } + if (roundAccounted) emptyList() else listOf(if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source)),
             reasoningTokenConfidence = benchmarkCombinedConfidence(rounds.map { it.reasoningTokenConfidence } + if (roundAccounted) emptyList() else listOf(benchmarkUsageConfidence(roundReasoningUsage))),
@@ -386,10 +405,16 @@ internal class BenchmarkCaseExecution(
             val original = validate()
             if (!assisted || !allowAssistedFinalRepair || test.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY || nativeEntryObserved || providerFailure != null || rounds.size >= maxModelRounds || !roundCompleted) return original
             val verified = scenario.verifiedWorkflow(calls.values.toList(), successful, expectedErrors)
+            if (benchmarkFinalRepairKind(test, original, verified) == null) return original
+            phases.transition("assisted_repair")
             val repair = benchmarkRepairFinalAnswer(test, original, code, verified, limitMs - (now() - started), openSession, now) { receipt ->
                 interruptedRepairOutcome = BenchmarkAssistedOutcome(verified, false, false, taskValidationPassed = false, repair = receipt)
             } ?: return original
+            val repairedAt = now()
             return original.copy(
+                phaseIntervals = phases.snapshot(repairedAt),
+                phaseElapsedMs = phases.elapsedByPhase(repairedAt),
+                phaseIntervalsTruncated = phases.truncated,
                 assistedOutcome = BenchmarkAssistedOutcome(
                     verifiedWorkflow = verified,
                     deliveredAnswerMatches = repair.outcome == "PASSED",
@@ -745,7 +770,9 @@ internal class BenchmarkCaseExecution(
                         timing.responseHeadersMs?.takeIf { it >= 0 },
                         timing.firstParsedEventMs?.takeIf { it >= 0 },
                         timing.firstParsedPayloadMs?.takeIf { it >= 0 },
-                        timing.httpStatus?.takeIf { it in 100..599 }
+                        timing.httpStatus?.takeIf { it in 100..599 },
+                        timing.servingRoute,
+                        timing.physicalAttemptIdHash
                     )
                     if (observation !in roundProviderTiming) {
                         if (roundProviderTiming.size < 32) roundProviderTiming.add(observation) else roundProviderTimingTruncated = true
@@ -835,7 +862,7 @@ internal class BenchmarkCaseExecution(
         val referenceUnits = ReferenceTextTokenizer.starts(answer).size
         val insufficientTiming = timedFixture && referenceUnits < BenchmarkSuiteRegistry.MIN_TIMING_REFERENCE_UNITS
         val basePassed = when (test.category) {
-            IntelligenceBenchmark.CATEGORY -> if (test.id.startsWith("intelligence-batch-")) intelligenceGrade!!.answers.values.all { it } && (test.validatorVersion != "benchmark-validator-v5" || intelligenceGrade.formatCompliant) else IntelligenceBenchmark.matches(answer, checkNotNull(test.expected))
+            IntelligenceBenchmark.CATEGORY -> if (test.id.startsWith("intelligence-batch-")) intelligenceGrade!!.answers.values.all { it } && (test.validatorVersion != "benchmark-validator-v5" || intelligenceGrade.formatCompliant) else IntelligenceBenchmark.matches(test, answer)
             "performance" -> calls.isEmpty() && answer.isNotBlank() && benchmarkPerformanceAnswerValid(test, answer) && segments.sumOf { it.native?.decodeTokens?.coerceAtLeast(0) ?: 0 } >= (test.performanceTrial?.minimumNativeOutputTokens ?: 0)
             "speed" -> validBenchmarkSpeedAnswer(test, answer) && calls.isEmpty() && (!test.id.startsWith("speed-short-") && !test.id.startsWith("speed-medium-") && !test.id.startsWith("speed-long-") || !insufficientTiming)
             "json" -> benchmarkJsonMatchesSchema(answer, test.responseSchemaJson) &&
@@ -853,7 +880,7 @@ internal class BenchmarkCaseExecution(
                 )
         }
         val expected = if (test.category == "tools") code else test.expected
-        val details = benchmarkValidation(test, rawAnswer, answer, expected, basePassed, if (test.category == "tools") scenario.passed(calls.values.toList(), successful, expectedErrors) else null)
+        val details = benchmarkValidation(test, rawAnswer, answer, expected, basePassed, if (test.category == "tools") scenario.verifiedWorkflow(calls.values.toList(), successful, expectedErrors) else null)
         val passed = !toolRoundLimitReached && basePassed && (test.validatorVersion !in setOf("benchmark-validator-v4", "benchmark-validator-v5", "benchmark-validator-v6", "benchmark-validator-v7") || details.formatCompliant != false && details.protocolCompliant != false)
         val exclusions = buildList {
             if (test.category == "speed") {
@@ -865,10 +892,10 @@ internal class BenchmarkCaseExecution(
         }.distinct()
         validation = details.copy(gradePassed = passed, timingExclusions = exclusions)
         val assistedDelivery = if (assisted && !toolRoundLimitReached && finishReason?.lowercase() !in setOf("length", "max_tokens", "output_limit")) {
-            benchmarkAssistedOutcome(
-                test,
+            benchmarkEvidenceAssistedOutcome(
+                publicFinalField,
                 answer,
-                code,
+                publicScalarEvidence,
                 scenario.verifiedWorkflow(calls.values.toList(), successful, expectedErrors),
                 details.protocolCompliant == true,
                 terminalReceived && !toolCallLimitReached && !toolNoProgressReached

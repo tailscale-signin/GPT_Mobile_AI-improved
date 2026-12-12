@@ -625,12 +625,15 @@ class BenchmarkBatchRunner @Inject constructor(
             var interruptedSample: BenchmarkSample? = null
             progress(BenchmarkProgress(item.profile.name, "Waiting for resources · ${test.label}", item.ordinal * suiteSize + index, batch.items.size * suiteSize))
             val admissionStarted = android.os.SystemClock.elapsedRealtime()
+            val enclosingTimeline = BenchmarkPhaseTimeline(admissionStarted, android.os.SystemClock::elapsedRealtime)
+            enclosingTimeline.transition("admission_wait")
             val queuedAt = System.currentTimeMillis()
             var enteredAdmission = false
             try {
                 InferenceAdmission.benchmark(ownerId = requestId, queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS) {
                     enteredAdmission = true
                     val admissionWaitMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
+                    enclosingTimeline.transition("case_start_checkpoint")
                     val measurementLease = InferenceAdmission.currentLease()
                     val attemptStartedAt = System.currentTimeMillis()
                     if (!test.warmup && run.firstCaseStartedAt == null) run = run.copy(firstCaseStartedAt = attemptStartedAt)
@@ -640,6 +643,7 @@ class BenchmarkBatchRunner @Inject constructor(
                     val currentBatch = checkNotNull(store.batch(batch.id))
                     val caseCheckpoint = currentBatch.copy(items = currentBatch.items.map { if (it.ordinal == item.ordinal) it.copy(activeCaseId = test.id, completedCases = benchmarkCoverage(run).executed) else it })
                     checkpoint(caseCheckpoint, run, listOf(attempt), "CASE_STARTED")
+                    enclosingTimeline.transition("client_preparation")
                     var cleanup = "not_required"
                     var cleanupDurationMs: Long? = null
                     var nativeIdentity: BenchmarkNativeIdentity? = null
@@ -687,6 +691,7 @@ class BenchmarkBatchRunner @Inject constructor(
                             if (test.workload in unsupportedBands) {
                                 BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.UNSUPPORTED, error = "Unsupported input band established by an earlier case; no request sent.", workload = test.workload, warmup = test.warmup, requestDispatched = false, failureCategory = "UNSUPPORTED_INPUT_BAND")
                             } else if (externalEngineering) {
+                                enclosingTimeline.transition("fixture_orchestration")
                                 benchmarkWithinDeadline("request", benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)) {
                                     requireNotNull(engineeringExecutor).execute(
                                         primary,
@@ -721,6 +726,7 @@ class BenchmarkBatchRunner @Inject constructor(
                                     )
                                 }
                             } else if (batch.mode == BenchmarkMode.DELEGATION) {
+                                enclosingTimeline.transition("fixture_orchestration")
                                 chats.runDelegationBenchmark(primary, test, requestId, checkNotNull(batch.delegationSettings).copy(targetProfileUid = target.uid, fallbackToAnotherProfile = false), frozenProfiles = listOfNotNull(primary, target, reviewer).associateBy { it.uid })
                             } else {
                                 val requestContext = requestContext(run, test, policy)
@@ -738,11 +744,13 @@ class BenchmarkBatchRunner @Inject constructor(
                                     observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null }
                                 )
                                 val prepared = prepareTest(test)
+                                enclosingTimeline.transition("fixture_orchestration")
                                 withContext(requestContext) {
                                     if (test.cpuExperiment != null) withContext(dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntimeTrialContext(test.cpuExperiment)) { runner.run(prepared, supportsTools) } else runner.run(prepared, supportsTools)
                                 }
                             }
                         } finally {
+                            enclosingTimeline.transition("execution_observation")
                             withContext(NonCancellable) { sampler.cancelAndJoin() }
                             runCatching { resources.observe("before_cleanup") }
                             if (usesLocal) {
@@ -754,12 +762,14 @@ class BenchmarkBatchRunner @Inject constructor(
                                 }
                             }
                             val cleanupStarted = android.os.SystemClock.elapsedRealtime()
+                            enclosingTimeline.transition("cleanup")
                             try {
                                 cleanupDetails = cleanupLocal(usesLocal, "benchmark:${run.id}:${test.id}")
                                 cleanup = benchmarkCleanupLabel(cleanupDetails)
                             } finally {
                                 cleanupDurationMs = (android.os.SystemClock.elapsedRealtime() - cleanupStarted).coerceAtLeast(0)
                                 runCatching { resources.observe("after_cleanup") }
+                                enclosingTimeline.transition("result_preparation")
                             }
                         }
                         if (sample.failureCategory == "UNSUPPORTED_INPUT_BAND") unsupportedBands += test.workload
@@ -785,6 +795,7 @@ class BenchmarkBatchRunner @Inject constructor(
                         retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
                         retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy))).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
                         if (test.cpuExperiment?.cacheRegime == "cache_hot" && retained.cacheRegime != "observed_cached_prefix") retained = retained.copy(timingEligible = false, throughputExclusion = "REQUESTED_CACHE_HOT_REUSE_NOT_OBSERVED")
+                        retained = retained.withEnclosingTiming(admissionStarted, android.os.SystemClock.elapsedRealtime(), enclosingTimeline, "admission_to_before_terminal_checkpoint")
                         val allSamples = run.samples.filterNot { it.testId == retained.testId } + retained
                         val observedTimingCache = allSamples.filter { it.category == "speed" && !it.warmup && it.knownExecuted() }.map { it.cacheRegime }.distinct()
                         run = run.copy(
@@ -794,7 +805,11 @@ class BenchmarkBatchRunner @Inject constructor(
                             cacheRegime = observedTimingCache.singleOrNull() ?: if (observedTimingCache.isEmpty()) "unknown" else "mixed_observed_reuse",
                             peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull()
                         )
+                        enclosingTimeline.transition("terminal_checkpoint")
                         checkpoint(caseCheckpoint.copy(items = caseCheckpoint.items.map { if (it.ordinal == item.ordinal) it.copy(completedCases = benchmarkCoverage(run).executed, activeCaseId = null) else it }), run, listOf(attempt.copy(state = "TERMINAL", requestDispatched = retained.requestDispatched, dispatchUncertain = retained.requestDispatched == null, sample = retained, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds)), "CASE_FINISHED")
+                        retained = retained.withEnclosingTiming(admissionStarted, android.os.SystemClock.elapsedRealtime(), enclosingTimeline, "admission_to_terminal_checkpoint_return")
+                        // The following profile checkpoint persists the observed duration of this write.
+                        run = run.copy(samples = run.samples.map { if (it.testId == retained.testId) retained else it })
                     } catch (failure: Exception) {
                         if (failure is BenchmarkStorageFailure) throw failure
                         val reason = terminationFailure(failure, "request", "$attemptId:failure")
@@ -820,9 +835,13 @@ class BenchmarkBatchRunner @Inject constructor(
                         retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
                         retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
                         retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)))
+                        retained = retained.withEnclosingTiming(admissionStarted, android.os.SystemClock.elapsedRealtime(), enclosingTimeline, "admission_to_before_terminal_checkpoint")
                         run = run.copy(samples = run.samples.filterNot { it.testId == retained.testId } + retained, resources = run.resources + resources.snapshots(), peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull(), runtimeCleanup = cleanupDetails, cleanupReceipt = cleanup)
                         // The receipt is committed before releasing measurement/native ownership.
+                        enclosingTimeline.transition("terminal_checkpoint")
                         checkpointAfterCleanup(batch.id, run, listOf(attempt.copy(state = if (reason.outcome() == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL", dispatchUncertain = retained.requestDispatched == null, requestDispatched = retained.requestDispatched, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds, sample = retained)), "CASE_INTERRUPTED")
+                        retained = retained.withEnclosingTiming(admissionStarted, android.os.SystemClock.elapsedRealtime(), enclosingTimeline, "admission_to_terminal_checkpoint_return")
+                        run = run.copy(samples = run.samples.map { if (it.testId == retained.testId) retained else it })
                         if (!childAborted || retained.recoveryAction(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1") != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) throw failure
                     }
                 }
@@ -831,6 +850,7 @@ class BenchmarkBatchRunner @Inject constructor(
                     val elapsed = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
                     val reason = terminationFailure(failure, "admission", "$attemptId:failure")
                     val waiting = benchmarkAdmissionOnlySample(test, reason, elapsed).copy(attemptId = attemptId, logicalRequestId = requestId)
+                        .withEnclosingTiming(admissionStarted, android.os.SystemClock.elapsedRealtime(), enclosingTimeline, "admission_only")
                     run = run.copy(samples = run.samples + waiting)
                     val receipt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, queuedAt, queuedAt + BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, state = "NOT_ADMITTED", requestDispatched = false, sample = waiting, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "ADMISSION")
                     checkpointAfterCleanup(batch.id, run, listOf(receipt), "CASE_NOT_ADMITTED")
@@ -1105,6 +1125,8 @@ class BenchmarkBatchRunner @Inject constructor(
             } else {
                 null
             },
+            reasoningComparisonKey = if (batch.suiteVersion >= 17 && batch.mode == BenchmarkMode.STANDARD) benchmarkReasoningComparisonKey(profile, batch.localEnvironment) else null,
+            savedReasoningSetting = profile.reasoning,
             installedApkSetSha256 = if (batch.suiteVersion >= 17) environmentCollector.capture().apkSetSha256 else null,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
             fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(batch.suiteVersion),
@@ -1128,6 +1150,7 @@ class BenchmarkBatchRunner @Inject constructor(
             fixtureSetVersion = when (batch.suiteVersion) {
                 in 10..16 -> BenchmarkIntelligenceFixtures.VERSION
                 BenchmarkSuiteRegistry.VERSION -> BenchmarkAnswerContract.VERSION
+                in 17 until BenchmarkSuiteRegistry.VERSION -> 5
                 else -> null
             },
             deviceBuild = Build.FINGERPRINT.takeIf { it.isNotBlank() },

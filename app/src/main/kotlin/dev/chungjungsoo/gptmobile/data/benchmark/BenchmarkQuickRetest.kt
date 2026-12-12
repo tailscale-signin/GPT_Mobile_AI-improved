@@ -38,8 +38,9 @@ internal data class BenchmarkQuickRetestSource(
 internal fun benchmarkObservedSetupIdentity(samples: List<BenchmarkSample>): Map<String, Set<String>> =
     samples.flatMap { sample ->
         val models = sample.rounds.flatMap { it.reportedModelIds }.map { "reportedModelId" to it }
-        val routes = sample.settingsReceipt?.observed?.fields.orEmpty()
-            .filterKeys { it in setOf("observedProviderRoute", "servingProvider", "providerRouteId") }.toList()
+        val serving = benchmarkServingRoutes(sample)
+        val routes = serving.identities.map { "observedProviderRoute" to it } +
+            if (serving.contradictory) listOf("servingRouteConflict" to "CONTRADICTORY_RESPONSE_METADATA") else emptyList()
         models + routes
     }.filter { it.second.isNotBlank() }.distinct()
         .groupBy({ it.first }, { benchmarkHash(it.second) })
@@ -52,9 +53,11 @@ private fun BenchmarkRun.observedSetupIdentity(): Map<String, Set<String>> =
 internal fun benchmarkSetupIdentityChanged(
     retained: Map<String, Set<String>>,
     fresh: Map<String, Set<String>>
-): Boolean = (retained.keys + fresh.keys).any { key ->
-    (retained[key].orEmpty() + fresh[key].orEmpty()).size > 1
-}
+): Boolean = "servingRouteConflict" in retained ||
+    "servingRouteConflict" in fresh ||
+    (retained.keys + fresh.keys).any { key ->
+        (retained[key].orEmpty() + fresh[key].orEmpty()).size > 1
+    }
 
 internal const val BENCHMARK_SETUP_REUSE_MAX_AGE_MS = 30 * 60_000L
 internal const val BENCHMARK_QUICK_READINESS_POLICY = "benchmark-readiness-quick-retest-v1"
@@ -153,6 +156,10 @@ internal fun benchmarkQuickRetestSource(
             run.executionPolicy == current.executionPolicy &&
             run.outputBudgetPolicy == current.outputBudgetPolicy &&
             run.suiteVersion == current.suiteVersion &&
+            run.measurementVersion == current.measurementVersion &&
+            run.scoringVersion == current.scoringVersion &&
+            run.fixtureSetVersion == current.fixtureSetVersion &&
+            run.fixtureExecutionPolicy == current.fixtureExecutionPolicy &&
             run.fixtureManifestHash == current.fixtureManifestHash &&
             run.caseManifest == plan &&
             run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION &&

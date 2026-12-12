@@ -1,8 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
-/** Suite eighteen versions rain concept grading independently of the seeded engineering fixtures. */
+/** Each accepted suite freezes its prompts and graders; nineteen adds explicit box labels and rain assertions. */
 internal object BenchmarkSuiteRegistry {
-    const val VERSION = 18
+    const val VERSION = 19
     const val MIN_TIMING_REFERENCE_UNITS = 128
     val quick: List<BenchmarkCase> by lazy { cases(BenchmarkMode.QUICK, 0) }
     val full: List<BenchmarkCase> by lazy { cases(BenchmarkMode.FULL, 0) }
@@ -14,6 +14,20 @@ internal object BenchmarkSuiteRegistry {
             .map { it.copy(fixtureExecutionPolicy = fixtureExecutionPolicy) }
 
     fun cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> =
+        historicalV16Cases(mode, rotationSeed).map { original ->
+            val test = if (original.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
+                original.copy(fixtureRotationSeed = rotationSeed)
+            } else {
+                original.withTypedIntelligenceFields(BenchmarkAnswerContract.VERSION)
+            }
+            if (test.category == "speed" && test.workload != "visible_answer_canary_v1" && "180 to 220" in test.prompt) {
+                test.copy(validatorVersion = BENCHMARK_RAIN_ASSERTION_VALIDATOR)
+            } else {
+                test
+            }
+        }
+
+    fun historicalV18Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> =
         historicalV17Cases(mode, rotationSeed).map { test ->
             if (test.category == "speed" && test.workload != "visible_answer_canary_v1" && "180 to 220" in test.prompt) {
                 test.copy(validatorVersion = BENCHMARK_RAIN_VALIDATOR)
@@ -60,6 +74,7 @@ internal object BenchmarkSuiteRegistry {
 internal fun benchmarkSuiteForVersion(version: Int, mode: BenchmarkMode, rotationSeed: Long = 0): List<BenchmarkCase> = when {
     version > BenchmarkSuiteRegistry.VERSION -> emptyList()
     version == BenchmarkSuiteRegistry.VERSION -> BenchmarkSuiteRegistry.cases(mode, rotationSeed)
+    version == 18 -> BenchmarkSuiteRegistry.historicalV18Cases(mode, rotationSeed)
     version == 17 -> BenchmarkSuiteRegistry.historicalV17Cases(mode, rotationSeed)
     version == 16 -> BenchmarkSuiteRegistry.historicalV16Cases(mode, rotationSeed)
     mode == BenchmarkMode.STANDARD && version < 14 -> emptyList()

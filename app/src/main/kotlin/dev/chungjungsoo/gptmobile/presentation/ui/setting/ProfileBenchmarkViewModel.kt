@@ -799,14 +799,21 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     }
 
     /** An explicit repeat uses the frozen manifest with new request identities and fresh admission. */
-    internal fun repeatStandardBenchmark(runId: String, quickRetest: Boolean = false, matchedMode: Boolean = false) {
+    internal fun repeatStandardBenchmark(runId: String, quickRetest: Boolean = false, matchedMode: Boolean = false, reasoningTrial: Boolean = false) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val run = history.value.singleOrNull { it.id == runId } ?: return
         val profile = selected.value?.takeIf { it.uid == run.profileUid } ?: return
         val policy = run.executionPolicy ?: return
         val key = benchmarkConfigKey(profile, localEnvironment.value, policy)
         val previous = batches.value.singleOrNull { it.id == run.batchId }
-        benchmarkRepeatPlanIssue(run, previous, key)?.let {
+        if (reasoningTrial) {
+            if (quickRetest || matchedMode) return
+            dev.chungjungsoo.gptmobile.data.benchmark.benchmarkReasoningRepeatProfileIssue(previous?.items?.singleOrNull { it.runId == run.id }?.profile, profile, localEnvironment.value)?.let {
+                mutableError.value = it
+                return
+            }
+        }
+        benchmarkRepeatPlanIssue(run, previous, if (reasoningTrial) run.configKey else key)?.let {
             mutableError.value = it
             return
         }

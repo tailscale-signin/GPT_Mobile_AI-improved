@@ -56,7 +56,7 @@ internal fun benchmarkQuestionAnswerObservation(
     fixtureVersion: Int,
     stringType: Boolean
 ): BenchmarkQuestionAnswerObservation {
-    val typedContract = BenchmarkAnswerContract.forFamily(question.familyId).takeIf { fixtureVersion == BenchmarkAnswerContract.VERSION }
+    val typedContract = BenchmarkAnswerContract.forFamily(question.familyId, fixtureVersion).takeIf { fixtureVersion in BenchmarkAnswerContract.LEGACY_VERSION..BenchmarkAnswerContract.VERSION }
     val typedQuantity = typedContract == BenchmarkAnswerContract.FRACTION || typedContract == BenchmarkAnswerContract.KILOGRAMS
     val diagnosticPolicy = if (typedQuantity) "intelligence-answer-observation-v3" else "intelligence-answer-observation-v2"
     fun observation(match: Boolean?, reason: String?) =
@@ -69,6 +69,16 @@ internal fun benchmarkQuestionAnswerObservation(
         return observation(true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
     }
     val expected = question.expected
+    // A whole owned box label provides a diagnostic interpretation, never a historical regrade.
+    if (question.familyId == "logic-6" && fixtureVersion in 4..BenchmarkAnswerContract.VERSION && expected in setOf("A", "B", "C")) {
+        val label = Regex("(?i)(?:box[ \t]+)?([ABC])\\.?").matchEntire(observed.trim())?.groupValues?.get(1)
+        return BenchmarkQuestionAnswerObservation(
+            label?.equals(expected, ignoreCase = true) ?: false,
+            originalValueGrade,
+            if (label?.equals(expected, ignoreCase = true) == true) "BOX_LABEL_REPRESENTATION_MISMATCH" else "INCORRECT_OR_AMBIGUOUS_BOX_LABEL",
+            "intelligence-answer-observation-v4-box-label"
+        )
+    }
     if (typedQuantity && typedContract != null) {
         benchmarkTypedQuantityDiagnostic(typedContract, expected, observed)?.let { (match, reason) ->
             return observation(match, reason)
@@ -197,7 +207,7 @@ internal fun benchmarkIntelligenceEvidence(test: BenchmarkCase, raw: String?, co
     }
     val answers = questions.associate { question ->
         question.id to if (preliminaryStatus == BenchmarkSemanticStatus.GRADED) {
-            if (batch) grade?.answers?.get(question.domain)?.takeIf { objectAnswer?.get(question.domain) is kotlinx.serialization.json.JsonPrimitive } else IntelligenceBenchmark.matches(raw.orEmpty(), question.expected)
+            if (batch) grade?.answers?.get(question.domain)?.takeIf { objectAnswer?.get(question.domain) is kotlinx.serialization.json.JsonPrimitive } else IntelligenceBenchmark.matches(test, raw.orEmpty())
         } else {
             null
         }
@@ -222,8 +232,8 @@ internal fun benchmarkIntelligenceEvidence(test: BenchmarkCase, raw: String?, co
                     answers[question.id],
                     fixtureVersion,
                     !batch ||
-                        if (fixtureVersion == BenchmarkAnswerContract.VERSION && primitive != null) {
-                            BenchmarkAnswerContract.forFamily(question.familyId).expectedJson(question.expected).isString == primitive.isString
+                        if (fixtureVersion in BenchmarkAnswerContract.LEGACY_VERSION..BenchmarkAnswerContract.VERSION && primitive != null) {
+                            BenchmarkAnswerContract.forFamily(question.familyId, fixtureVersion).expectedJson(question.expected).isString == primitive.isString
                         } else {
                             primitive?.isString == true
                         }

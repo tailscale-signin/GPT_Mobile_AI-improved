@@ -936,6 +936,7 @@ internal class GitHubEvidenceBook(
             acceptedHeadSha?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.let { put("accepted_head_sha", it.lowercase(java.util.Locale.ROOT)) }
             put("request_digest", digest(task))
             put("requested_actions", task)
+            put("final_output_contract", dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(task).json())
             GitHubIntegrationTestMode.newlyAccepted(task)?.let { put("integration_test_mode", it.name) }
             GitHubChecklistScope.newlyAcceptedPagination(task)?.let { put("integration_pagination_mode", it) }
             val criteria = GitHubRequestCompletion.requirements(task)
@@ -1129,10 +1130,19 @@ internal class GitHubEvidenceBook(
     suspend fun effectiveIntegrationTask(task: String): String = GitHubIntegrationTestMode.effectiveTask(task, taskContract ?: taskJournal.read())
 
     suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
-        val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source") }
+        val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source", "final_output_contract") }
         val request = (contract["requested_actions"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val source = if (GitHubReviewComparison.latestPullRequested(request)) GitHubReviewComparison.taskSourceBinding(request, snapshot().first, repository = repository, binding = binding) else null
         JsonObject(accepted + source?.let { mapOf("task_source_binding" to it) }.orEmpty())
+    }
+
+    /** Immutable accepted format plus the same current source fence used by receipt verification. */
+    suspend fun acceptedFinalOutput(): JsonObject? = mutex.withLock {
+        val contract = taskContract ?: taskJournal.read() ?: return@withLock null
+        JsonObject(
+            contract.filterKeys { it in setOf("binding", "repository", "request_digest", "final_output_contract") } +
+                mapOf("current_head_sha" to (observedHead?.let(::JsonPrimitive) ?: contract["accepted_head_sha"] ?: JsonNull))
+        )
     }
 
     /** Historical run receipts cannot move a diagnosis away from its accepted revision. */

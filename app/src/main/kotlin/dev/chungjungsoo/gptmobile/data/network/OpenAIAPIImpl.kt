@@ -429,7 +429,7 @@ class OpenAIAPIImpl @Inject constructor(
                 config.freeDiagnostics?.stage = "dispatch"
                 config.freeDiagnostics?.attempted()
                 dispatchStarted = true
-                val responseObserver = ProviderResponseObserver().also { activeResponseObserver = it }
+                val responseObserver = ProviderResponseObserver(physicalAttemptId = reasoningControlReceipt.physicalAttemptId).also { activeResponseObserver = it }
                 dispatchRetryGuard.dispatched()
                 requestDispatched = true
                 anyRequestDispatched = true
@@ -662,6 +662,7 @@ class OpenAIAPIImpl @Inject constructor(
         private suspend fun readJsonChatResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, reasoningControlReceipt: ReasoningControlReceipt, responseObserver: ProviderResponseObserver, usageReceipt: FreeTokenUsageReceipt, gatewayMetadata: GatewayResponseMetadata) {
             val responseBody = response.boundedResponseText()
             val decoded = decodeOpenAICompletion(NetworkClient.openAIJson, responseBody)
+            responseObserver.observeChatRoute(response.call.request.url.toString(), decoded.id, decoded.provider)
             config.freeDiagnostics?.response = FreeResponseObservation.fromHeaders("json") { response.headers[it] }.withChunk(decoded)
             usageReceipt.observe(decoded.usage, decoded.hasAssistantStreamPayload())
             usageReceipt.completed(decoded.error == null)
@@ -806,6 +807,7 @@ class OpenAIAPIImpl @Inject constructor(
                 } else {
                     null
                 }
+                responseObserver.observeChatRoute(response.call.request.url.toString(), decoded.id, decoded.provider)
                 val parsingTiming = responseObserver.parsed(decoded.hasAssistantGeneratedOutput())
                 config.freeDiagnostics?.response = config.freeDiagnostics?.response?.withChunk(decoded)
                 usageReceipt.observe(decoded.usage, decoded.hasAssistantStreamPayload())

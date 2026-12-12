@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gateway_architecture_registry import impact, LEDGER, registry, report
+from gateway_architecture_registry import evidence_freshness, impact, LEDGER, registry, report
 
 
 def fixture():
@@ -18,6 +19,27 @@ def fixture():
 
 
 class GatewayArchitectureRegistryTest(unittest.TestCase):
+    def test_freshness_separates_listed_current_changed_and_unavailable_evidence(self):
+        doc = fixture()
+        raw = {'owner.py': b'owner', 'test.py': b'def case(): pass'}
+        hashes = {path: hashlib.sha256(value).hexdigest() for path, value in raw.items()}
+        original = dict(test='test.py', case='case', sha256=hashes, kind='HOST_FIXTURE', scope='Fixture only')
+        doc['host_evidence'] = {'a': copy.deepcopy(original), 'b': copy.deepcopy(original)}
+        doc['host_evidence']['b']['sha256']['owner.py'] = '0' * 64
+        doc['areas']['A']['requirements'][0]['evidence'] = ['a']
+        doc['areas']['A']['requirements'][1]['evidence'] = ['b']
+        before = copy.deepcopy(doc)
+        observed = evidence_freshness(doc, raw.get)
+        self.assertEqual(2, observed['requirements_with_listed_evidence'])
+        self.assertEqual(1, observed['requirements_with_current_source_evidence'])
+        self.assertEqual('HISTORICAL_SOURCE', observed['records']['b']['source_binding'])
+        self.assertEqual(['owner.py'], observed['records']['b']['changed_paths'])
+        del raw['owner.py']
+        missing = evidence_freshness(doc, raw.get)
+        self.assertEqual('SOURCE_UNAVAILABLE', missing['records']['a']['source_binding'])
+        self.assertEqual(0, missing['requirements_with_current_source_evidence'])
+        self.assertEqual(before, doc)  # A report cannot refresh a hash or promote an outcome.
+
     def test_transitive_dependents_survive_a_changed_edge_and_retired_source(self):
         old = fixture()
         new = copy.deepcopy(old)

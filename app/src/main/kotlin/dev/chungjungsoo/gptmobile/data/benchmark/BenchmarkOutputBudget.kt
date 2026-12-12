@@ -304,6 +304,8 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
         timing.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }
         timing.requestIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-request" to it) }
         timing.generationIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-generation" to it) }
+        timing.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }
+        timing.servingRoute?.responseIdHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { add("provider-generation" to it) }
     }
     rounds.flatMap { it.reasoningControls }.forEach { control ->
         control.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }

@@ -15,6 +15,7 @@ internal enum class BenchmarkAnswerContract(val instruction: String, val jsonTyp
     JA_NEIN("Return JA or NEIN.", "string", "JA", "NEIN"),
     SIM_NAO("Return SIM or NÃO.", "string", "SIM", "NÃO"),
     STRUCTURE("Return STACK or QUEUE.", "string", "STACK", "QUEUE"),
+    BOX_LABEL("Return exactly one uppercase letter: A, B, or C.", "string", "A", "B", "C"),
     TEXT("Return only the requested text.");
 
     fun schema() = buildJsonObject {
@@ -30,8 +31,10 @@ internal enum class BenchmarkAnswerContract(val instruction: String, val jsonTyp
     }
 
     companion object {
-        const val VERSION = 5
-        fun forFamily(family: String): BenchmarkAnswerContract = when (family) {
+        const val LEGACY_VERSION = 5
+        const val VERSION = 6
+        fun forFamily(family: String, version: Int = LEGACY_VERSION): BenchmarkAnswerContract = when (family) {
+            "logic-6" -> if (version >= VERSION) BOX_LABEL else TEXT
             "math-2" -> FRACTION
             "grounded-reasoning-1" -> KILOGRAMS
             "logic-3" -> BOOLEAN
@@ -48,14 +51,15 @@ internal enum class BenchmarkAnswerContract(val instruction: String, val jsonTyp
     }
 }
 
-internal fun BenchmarkCase.withTypedIntelligenceFields(): BenchmarkCase {
+internal fun BenchmarkCase.withTypedIntelligenceFields(version: Int = BenchmarkAnswerContract.LEGACY_VERSION): BenchmarkCase {
+    require(version in BenchmarkAnswerContract.LEGACY_VERSION..BenchmarkAnswerContract.VERSION)
     if (intelligenceQuestions.isEmpty()) return this
     val questions = intelligenceQuestions.map { question ->
-        val contract = BenchmarkAnswerContract.forFamily(question.familyId)
-        question.copy(id = question.id.replaceFirst("v4:", "v5:"), prompt = "${question.prompt} ${contract.instruction}")
+        val contract = BenchmarkAnswerContract.forFamily(question.familyId, version)
+        question.copy(id = question.id.replaceFirst("v4:", "v$version:"), prompt = "${question.prompt} ${contract.instruction}")
     }
     val batch = id.startsWith("intelligence-batch-")
-    val fields = questions.associate { it.domain to BenchmarkAnswerContract.forFamily(it.familyId) }
+    val fields = questions.associate { it.domain to BenchmarkAnswerContract.forFamily(it.familyId, version) }
     val schema = if (batch) {
         buildJsonObject {
             put("type", "object")
@@ -73,7 +77,7 @@ internal fun BenchmarkCase.withTypedIntelligenceFields(): BenchmarkCase {
         } else {
             questions.single().prompt
         },
-        fixtureSetVersion = BenchmarkAnswerContract.VERSION,
+        fixtureSetVersion = version,
         intelligenceQuestions = questions,
         responseSchemaJson = schema,
         expected = if (batch) {

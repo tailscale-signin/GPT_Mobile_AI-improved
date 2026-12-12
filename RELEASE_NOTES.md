@@ -1,5 +1,20 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 11 intelligence design and Suite 19
+
+- Select the next tool offers from the accepted workflow state, preserve issued source/session/job identities, and retire acquisition only after a consistent complete acceptance ledger. Pending uncertain writes continue through reconciliation.
+- Persist requested final-answer formats across continuation, ground exact public fields in current eligible receipts, and apply narrow deterministic finite-answer verification. A failed or unchanged repair retains its measured outcome.
+- Introduce Suite 19 box-label and rain controls while preserving Suite 17/18 prompts and grades. Keep argument validity, workflow order, actual execution and final-answer compliance independent, and show score denominators.
+- Explain saved reasoning settings, serialized controls, route capabilities and observed provider evidence separately. Controlled repeats use the user's saved setting; they do not switch reasoning on implicitly.
+- Record enclosing timing spans and detailed interval unions, expose unattributed time and report efficiency alongside valid output. Label raw fixtures, assisted fixtures, production and device evidence separately.
+- Bind comparisons, Quick retest reuse and schema caches to their actual policy/source identities. Keep original failure records as regression fixtures without turning fixture success into a live-provider score.
+- Verify recorded execution hashes before reusing architecture evidence. A hash-only refresh cannot manufacture a new pass, and reruns preserve immutable receipts.
+- Allow an explicitly resumed Gateway action to retry when a durable local admission receipt proves it never reached MCP dispatch. Preserve unknown-write fences and original action identities, including across legacy journal migration.
+
+The December 11 intelligence design has source-bound host and scoped JVM regression evidence. Suite 19 grading, workflow projection, output contracts and reasoning/timing diagnostics do not establish fresh live-model accuracy, physical-device behavior, all mandatory Gateway scenarios, exact-head CI success or signed publication; historical Suite 17/18 outcomes remain unchanged.
+
+Implementation and exact validation scope: [December 11 intelligence design](docs/repairs/intelligence-design-28-2026-12-11.md). Existing coordinated release conditions remain in force.
+
 ## Gateway 20 qualification
 
 Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.

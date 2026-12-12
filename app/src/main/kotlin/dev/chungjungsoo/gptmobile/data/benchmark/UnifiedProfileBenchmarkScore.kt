@@ -64,7 +64,8 @@ data class UnifiedProfileBenchmarkScore(
     val capabilityTiers: List<BenchmarkCapabilityTier> = emptyList(),
     val outcomes: BenchmarkOutcomeSummary? = null,
     /** Null only for legacy serialized scores that did not record the comparison decision. */
-    val comparisonBlockers: List<String>? = null
+    val comparisonBlockers: List<String>? = null,
+    val population: BenchmarkScorePopulation? = null
 )
 
 /**
@@ -238,6 +239,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         if (planned == 0) 0.0 else evaluated * 100.0 / planned,
         capabilityTiers = tiers,
         outcomes = benchmarkOutcomeSummary(run),
-        comparisonBlockers = comparisonBlockers
+        comparisonBlockers = comparisonBlockers,
+        population = benchmarkScorePopulation(run)
     )
 }

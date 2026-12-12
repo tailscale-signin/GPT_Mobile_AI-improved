@@ -7,9 +7,9 @@ import kotlinx.serialization.json.put
 
 /** Per-run measurements for the December targets. Release authorization and live integration have separate owners. */
 internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOutcomeSummary): JsonObject? {
-    if (run.suiteVersion != 17 || run.mode !in setOf(BenchmarkMode.STANDARD, BenchmarkMode.DIAGNOSTIC)) return null
+    if (run.suiteVersion !in 17..BenchmarkSuiteRegistry.VERSION || run.mode !in setOf(BenchmarkMode.STANDARD, BenchmarkMode.DIAGNOSTIC)) return null
     val manifest = run.caseManifest.orEmpty()
-    val canonical = run.fixtureRotationSeed?.let { BenchmarkWorkloadPlanner.adapt(benchmarkSuiteForVersion(17, run.mode, it), run.fixtureContextTokens, 1280) }
+    val canonical = run.fixtureRotationSeed?.let { BenchmarkWorkloadPlanner.adapt(benchmarkSuiteForVersion(run.suiteVersion, run.mode, it), run.fixtureContextTokens, 1280) }
     val samples = run.samples.associateBy { it.testId }
     val bound = run.appCommit.matches(Regex("[0-9a-f]{40}")) &&
         run.installedApkSetSha256?.matches(Regex("[0-9a-f]{64}")) == true &&
@@ -52,6 +52,9 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
     }
     return buildJsonObject {
         put("policy", "december-10-benchmark-targets-v1")
+        put("suiteVersion", run.suiteVersion)
+        put("scoringVersion", run.scoringVersion)
+        put("fixtureSetVersion", run.fixtureSetVersion?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
         put("commit", run.appCommit)
         run.installedApkSetSha256?.let { put("installedApkSetSha256", it) }
         put("evidenceBound", bound)

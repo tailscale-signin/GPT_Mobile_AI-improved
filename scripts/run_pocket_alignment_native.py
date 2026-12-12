@@ -215,9 +215,64 @@ def validate_sealed_reconciliations(acoustic, observations, expected_audio, expe
     return reconciliations
 
 
+def validate_open_prefixes(acoustic, sources, expected_audio, expected_sources):
+    """Require the actual non-final sequence, including every withheld attempt."""
+    controls = acoustic.get("openPrefixControls")
+    if not isinstance(controls, list):
+        raise RuntimeError("Missing open prefix observations")
+    grouped = {}
+    for attempt in controls:
+        name = attempt["wav"]
+        if name not in sources:
+            raise RuntimeError("Unknown open prefix source")
+        grouped.setdefault(name, []).append(attempt)
+    recovered = initial = 0
+    for name, source in sources.items():
+        complete = source["result"]
+        rate = complete["inputRate"]
+        words = complete["words"][:8]
+        step = rate // 4
+        first = words[0]["endFrame"] + step
+        limit = min(complete["inputFrames"] - 1, 6 * rate, words[-1]["startFrame"] - 1)
+        attempts = grouped.get(name, [])
+        if len(words) < 2 or first > limit:
+            if attempts or expected_sources[name].get("initial_prefix_status"):
+                raise RuntimeError("Open prefix has no valid partial window")
+            continue
+        if not attempts:
+            raise RuntimeError("Missing eligible open prefix source")
+        known = [item["word"] for item in words]
+        for index, attempt in enumerate(attempts):
+            frames = first + index * step
+            result = attempt["result"]
+            if (attempt.get("sourceWavSha256") != expected_audio[name] or
+                    attempt.get("knownSource") != " ".join(known) or
+                    attempt.get("cropBasis") != "COMPLETE_ALIGNMENT_CONTROL_NOT_GROUND_TRUTH" or
+                    type(attempt.get("sourceStartFrame")) is not int or attempt["sourceStartFrame"] != 0 or
+                    type(attempt.get("sourceEndFrame")) is not int or attempt["sourceEndFrame"] != frames or
+                    frames > limit or attempt.get("finalSource") is not False or
+                    result.get("name") != "open_prefix_partial_pcm"):
+                raise RuntimeError("Open prefix changed the source, schedule or real audio bounds")
+            count = len(result["words"])
+            validate_native_result(result, known[:count], frames, rate)
+            if result["status"] == "ALIGNED":
+                if (index != len(attempts) - 1 or not 0 < count < len(known) or
+                        result["tokenEnds"][-1] > frames - rate * 160 // 1000):
+                    raise RuntimeError("Open prefix lacks complete guarded words or continued after success")
+                if index:
+                    recovered += 1
+                else:
+                    initial += 1
+            elif (result["status"] not in {"PREFIX_PENDING", "TEXT_MISMATCH"} or index == len(attempts) - 1):
+                raise RuntimeError("Unresolved or non-acoustic open prefix failure")
+        if expected_sources[name].get("initial_prefix_status") == "ALIGNED" and len(attempts) != 1:
+            raise RuntimeError("Publisher first-window alignment regressed")
+    return {"first_window_aligned": initial, "aligned_after_more_pcm": recovered, "observations": len(controls)}
+
+
 def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources):
     try:
-        _validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources)
+        return _validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources)
     except (KeyError, TypeError, AttributeError, IndexError, ValueError) as failure:
         raise RuntimeError("Native output has malformed source-bound acoustic evidence") from failure
 
@@ -311,6 +366,7 @@ def _validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabular
               "analysisDomainClippingRejected", "doubleScalingRejected")
     if any(projection[0].get(key) is not True for key in checks):
         raise RuntimeError("Native output did not prove exact original-domain projection and negative controls")
+    return validate_open_prefixes(acoustic, source_records, expected_audio, expected_sources)
 
 
 def main():
@@ -335,6 +391,13 @@ def main():
     for model in spec["models"]["files"]:
         if not verified(args.inputs / "model" / model["name"], model["bytes"], model["sha256"]):
             raise ValueError("Native test model does not match the production manifest")
+    baseline_path = MANIFEST.with_name("pocket-open-prefix-baseline.json")
+    baseline = json.loads(baseline_path.read_text())
+    initial_status = baseline["initial_status_by_audio_sha256"]
+    if (baseline["model_sha256"] != spec["models"]["files"][0]["sha256"] or
+            set(initial_status) != {r["sha256"] for lang in spec["dataset"]["languages"] for r in lang["recordings"]} or
+            any(status not in {"ALIGNED", "PREFIX_PENDING", "TEXT_MISMATCH"} for status in initial_status.values())):
+        raise RuntimeError("Open prefix baseline differs from the pinned model or recordings")
     fixture_args = []
     expected_audio = {}
     expected_sources = {}
@@ -348,6 +411,7 @@ def main():
             expected_audio[wav.name] = record["sha256"]
             expected_sources[wav.name] = {key: record[key] for key in ("text", "sample_rate", "sample_frames")}
             expected_sources[wav.name]["origin"] = "publisher"
+            expected_sources[wav.name]["initial_prefix_status"] = initial_status[record["sha256"]]
             reference_origins[wav.name] = "FLEURS publisher transcript"
     generated = generated_fixtures(args.generated_audio) if args.generated_audio else []
     for record in generated:
@@ -361,7 +425,7 @@ def main():
         reference_origins[wav.name] = "Fixed source phrase supplied to the real Pocket SDK"
     java = ROOT / "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java"
     test = ROOT / "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java"
-    sources = [java, test]
+    sources = [java, test, baseline_path]
     sources += [ROOT / "local-kokoro-runtime/src/main/cpp" / name for name in [
         "pocket_forced_alignment.cpp", "pocket_ctc_alignment.h", "pocket_ctc_alignment_test.cpp", "pocket_resample_fixture.cpp",
         "streaming_asr_dependencies.json", "CMakeLists.txt"
@@ -419,8 +483,9 @@ def main():
         if result.returncode:
             raise RuntimeError("Acoustic JNI regression failed; inspect native.log and acoustic-receipt.json")
         acoustic = json.loads((args.output / "acoustic-receipt.json").read_text())
-        validate_acoustic_receipt(acoustic, expected_audio, spec["models"]["files"][0]["sha256"],
-                                  spec["models"]["files"][1]["sha256"], expected_sources)
+        receipt["open_prefix"] = validate_acoustic_receipt(
+            acoustic, expected_audio, spec["models"]["files"][0]["sha256"],
+            spec["models"]["files"][1]["sha256"], expected_sources)
         projection = acoustic["sourceDomainProjection"][0]
         for key, name in [("inputPcmSha256", "comparison-24k.f32"), ("analysisPcmSha256", "comparison-analysis16k.f32")]:
             if projection.get(key) != digest(args.output / name):

@@ -89,10 +89,75 @@ class NativeReceiptTest(unittest.TestCase):
                  {"word": "center", "startFrame": 7000, "endFrame": 11000},
                  {"word": "target", "startFrame": 12000, "endFrame": 16000},
                  {"word": "after", "startFrame": 18000, "endFrame": 22000}], 24000)}
-        ], "rollingNeighborhoods": rolling, "sealedReconciliations": [],
+        ], "rollingNeighborhoods": rolling, "sealedReconciliations": [], "openPrefixControls": [cls.prefix()],
             "sourceDomainProjection": [{"basis": "PAIRED_ANALYSIS_PCM", "modelEmissionsCompared": False,
             "exactTokenProjection": True, "exactDisplayedWordProjection": True, "missingScalingRejected": True,
             "analysisDomainClippingRejected": True, "doubleScalingRejected": True}]}
+
+    @classmethod
+    def prefix(cls, frames=10000, status="ALIGNED", source=SOURCE_TEXT):
+        result = cls.result(frames, status=status, required=(source.split()[0],))
+        result.update(name="open_prefix_partial_pcm")
+        return {"wav": "source.wav", "sourceWavSha256": "audio", "knownSource": source,
+                "cropBasis": "COMPLETE_ALIGNMENT_CONTROL_NOT_GROUND_TRUTH", "sourceStartFrame": 0,
+                "sourceEndFrame": frames, "finalSource": False, "result": result}
+
+    def test_streaming_prefix_recovery_requires_more_pcm_before_the_last_word(self):
+        for status in ("PREFIX_PENDING", "TEXT_MISMATCH"):
+            receipt = self.receipt()
+            receipt["openPrefixControls"] = [self.prefix(status=status), self.prefix(14000)]
+            before = copy.deepcopy(receipt)
+            self.validate(receipt)
+            self.assertEqual(before, receipt)
+            with self.assertRaisesRegex(RuntimeError, "first-window alignment regressed"):
+                runner.validate_open_prefixes(receipt, {"source.wav": receipt["records"][0]},
+                    {"source.wav": "audio"}, {"source.wav": {"initial_prefix_status": "ALIGNED"}})
+
+    def test_streaming_prefix_rejects_missing_and_misattributed_or_unstable_evidence(self):
+        for mutate in (
+            lambda a: a.clear(),
+            lambda a: a.pop(0),
+            lambda a: a.pop(),
+            lambda a: a[0].update(sourceWavSha256="changed"),
+            lambda a: a[0].update(sourceStartFrame=1),
+            lambda a: a[1].update(finalSource=True),
+            lambda a: a[1].update(knownSource="another source"),
+            lambda a: a[1].update(sourceEndFrame=18000),
+            lambda a: a[0]["result"].update(status="NATIVE_ERROR"),
+            lambda a: a[0]["result"].update(tokenStarts=[1]),
+            lambda a: a[1]["result"].update(minimumWordScore=.004),
+            lambda a: a[1]["result"]["words"][0].update(word="center"),
+            lambda a: a[1]["result"]["tokenEnds"].__setitem__(-1, 13000),
+            lambda a: a.insert(0, self.prefix()),
+            lambda a: a.append(self.prefix(18000)),
+        ):
+            receipt = self.receipt()
+            attempts = [self.prefix(status="PREFIX_PENDING"), self.prefix(14000)]
+            mutate(attempts)
+            receipt["openPrefixControls"] = attempts
+            with self.subTest(mutate=mutate), self.assertRaises(RuntimeError):
+                self.validate(receipt)
+        receipt = self.receipt()
+        del receipt["openPrefixControls"]
+        with self.assertRaisesRegex(RuntimeError, "Missing open prefix"):
+            self.validate(receipt)
+
+    def test_streaming_prefix_enforces_right_context_and_cannot_use_full_source(self):
+        receipt = self.receipt()
+        result = receipt["openPrefixControls"][0]["result"]
+        result["tokenEnds"][-1] = result["words"][0]["endFrame"] = 7441
+        with self.assertRaisesRegex(RuntimeError, "guarded words"):
+            self.validate(receipt)
+        receipt["openPrefixControls"] = [self.prefix(status="TEXT_MISMATCH"),
+            self.prefix(14000, "PREFIX_PENDING"), self.prefix(18000)]
+        with self.assertRaisesRegex(RuntimeError, "schedule"):
+            self.validate(receipt)
+        baseline = json.loads(runner.MANIFEST.with_name("pocket-open-prefix-baseline.json").read_text())
+        manifest = json.loads(runner.MANIFEST.read_text())
+        self.assertEqual(manifest["models"]["files"][0]["sha256"], baseline["model_sha256"])
+        self.assertEqual({r["sha256"] for lang in manifest["dataset"]["languages"] for r in lang["recordings"]},
+                         set(baseline["initial_status_by_audio_sha256"]))
+        self.assertEqual(9, list(baseline["initial_status_by_audio_sha256"].values()).count("ALIGNED"))
 
     def test_context_retry_preserves_initial_rejection_and_strict_final_alignment(self):
         receipt = self.receipt(with_retry=True)
@@ -211,6 +276,7 @@ class NativeReceiptTest(unittest.TestCase):
                               initialAttempt=attempt, result=result)
                 windows.append(window)
         receipt["rollingNeighborhoods"] = windows
+        receipt["openPrefixControls"] = [self.prefix(8000, source=" ".join(names))]
         self.validate(receipt, source_text=" ".join(names), frames=40000)
         receipt["rollingNeighborhoods"] = windows[:2]
         with self.assertRaisesRegex(RuntimeError, "planned known-source context cases"):

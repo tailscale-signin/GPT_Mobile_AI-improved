@@ -204,36 +204,48 @@ public final class PocketForcedAlignmentNativeIntegration {
         int words = Math.min(PocketForcedAlignment.MAX_PREFIX_WORDS, fixture.target.words.length);
         if (words < 2) return;
         Target known = target(String.join(" ", Arrays.copyOf(fixture.target.words, words)), vocabulary);
-        int cut = Math.min(Math.min(fixture.wave.samples.length, fixture.wave.rate * PocketForcedAlignment.MAX_PREFIX_SECONDS),
-            wordInterval(complete, fixture.target, 0)[1] + fixture.wave.rate / 4);
-        if (cut >= wordInterval(complete, fixture.target, words - 1)[0]) return;
-        Wave partial = new Wave(Arrays.copyOf(fixture.wave.samples, cut), fixture.wave.rate);
-        PocketForcedAlignment.Result result = model.alignPrefix(partial.samples, partial.rate,
-            known.tokens, known.owners, 0, false);
-        int count = result.tokenStartFrames.length;
-        Target accepted = known;
-        if (result.status.equals("ALIGNED")) {
-            require(count > 0 && count < known.tokens.length, "Partial PCM forced a future known-source token");
-            int last = known.owners[count - 1];
-            require(last >= 0, "Open prefix ended on a separator");
-            for (int i = count; i < known.owners.length; ++i)
-                require(known.owners[i] != last, "Open prefix published an unfinished source word");
-            accepted = new Target(Arrays.copyOf(known.tokens, count), Arrays.copyOf(known.owners, count),
-                Arrays.copyOf(known.words, last + 1));
-            bounds(result, partial, accepted);
-            require(result.tokenEndFrames[count - 1] <= cut - partial.rate * 160 / 1000,
-                "Live prefix omitted its real acoustic right context");
-        } else {
-            require(count == 0 && result.tokenEndFrames.length == 0 && result.tokenScores.length == 0,
-                "Pending or rejected prefix exposed candidate spans");
+        // Match PocketCaptionCapture's quarter-second cadence. A pending prefix
+        // cannot publish a cue or advance the source anchor. Only additional real
+        // samples may resolve it, never padding or a complete-source fallback.
+        int step = fixture.wave.rate / 4;
+        int initial = wordInterval(complete, fixture.target, 0)[1] + step;
+        int limit = Math.min(Math.min(fixture.wave.samples.length - 1,
+            fixture.wave.rate * PocketForcedAlignment.MAX_PREFIX_SECONDS),
+            wordInterval(complete, fixture.target, words - 1)[0] - 1);
+        if (initial > limit) return;
+        String audioDigest = digest(fixture.path);
+        for (int cut = initial; cut <= limit; cut += step) {
+            Wave partial = new Wave(Arrays.copyOf(fixture.wave.samples, cut), fixture.wave.rate);
+            PocketForcedAlignment.Result result = model.alignPrefix(partial.samples, partial.rate,
+                known.tokens, known.owners, 0, false);
+            int count = result.tokenStartFrames.length;
+            Target accepted = known;
+            if (result.status.equals("ALIGNED")) {
+                require(count > 0 && count < known.tokens.length, "Partial PCM forced a future known-source token");
+                int last = known.owners[count - 1];
+                require(last >= 0, "Open prefix ended on a separator");
+                for (int i = count; i < known.owners.length; ++i)
+                    require(known.owners[i] != last, "Open prefix published an unfinished source word");
+                accepted = new Target(Arrays.copyOf(known.tokens, count), Arrays.copyOf(known.owners, count),
+                    Arrays.copyOf(known.words, last + 1));
+                bounds(result, partial, accepted);
+                require(result.tokenEndFrames[count - 1] <= cut - partial.rate * 160 / 1000,
+                    "Live prefix omitted its real acoustic right context");
+            } else {
+                require(count == 0 && result.tokenEndFrames.length == 0 && result.tokenScores.length == 0,
+                    "Pending or rejected prefix exposed candidate spans");
+            }
+            records.add("{\"wav\":" + json(fixture.path.getFileName().toString())
+                + ",\"sourceWavSha256\":" + json(audioDigest)
+                + ",\"knownSource\":" + json(String.join(" ", known.words))
+                + ",\"cropBasis\":\"COMPLETE_ALIGNMENT_CONTROL_NOT_GROUND_TRUTH\""
+                + ",\"sourceStartFrame\":0,\"sourceEndFrame\":" + cut
+                + ",\"finalSource\":false,\"result\":" + record("open_prefix_partial_pcm", result, accepted) + "}");
+            if (result.status.equals("ALIGNED")) return;
+            require(result.status.equals("PREFIX_PENDING") || result.status.equals("TEXT_MISMATCH"),
+                "Unexpected live prefix failure: " + result.status);
         }
-        records.add("{\"wav\":" + json(fixture.path.getFileName().toString())
-            + ",\"sourceWavSha256\":" + json(digest(fixture.path))
-            + ",\"knownSource\":" + json(String.join(" ", known.words))
-            + ",\"cropBasis\":\"COMPLETE_ALIGNMENT_CONTROL_NOT_GROUND_TRUTH\""
-            + ",\"sourceStartFrame\":0,\"sourceEndFrame\":" + cut
-            + ",\"finalSource\":false,\"result\":" + record("open_prefix_partial_pcm", result, accepted) + "}");
-        require(result.status.equals("ALIGNED"), "Real partial PCM did not yield a stable complete prefix: " + result.status);
+        throw new AssertionError("No stable complete word before the final known word or six-second limit");
     }
 
     private static String contextAttempt(String audioSha256, Target known, Target required,

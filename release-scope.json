@@ -5915,7 +5915,8 @@
     "docs/repairs/evidence/gateway20-branch-revision-2026-12-12/host.log",
     "docs/repairs/gateway20-branch-revision-review-2026-12-12.md",
     "gateway/tests/test_gateway_branch_revision.py",
-    "gateway/v14/engineering_branch_review.py"
+    "gateway/v14/engineering_branch_review.py",
+    "scripts/testdata/pocket-open-prefix-baseline.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

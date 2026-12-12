@@ -371,7 +371,18 @@ def _read_manifest(archive: zipfile.ZipFile) -> dict:
         data = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError("Diagnostic manifest exceeds the inspection limit")
-    manifest = json.loads(data)
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate diagnostic manifest key")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ValueError("Non-finite diagnostic manifest number")
+
+    manifest = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid diagnostic manifest")
     return manifest
@@ -564,7 +575,6 @@ def load_snapshot(path: Path) -> dict:
                 if remaining < 0:
                     raise ValueError("Expanded bundle exceeds the inspection memory limit")
                 parts[entry.filename] = data.decode("utf-8")
-        manifest = json.loads(parts["manifest.json"])
         if manifest.get("schema") != "gptmobile.conversation.debug.bundle.v3":
             raise ValueError("Unsupported bundle schema")
         rows = manifest.get("files", [])

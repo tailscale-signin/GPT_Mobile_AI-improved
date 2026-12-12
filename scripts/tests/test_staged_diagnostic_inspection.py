@@ -97,6 +97,26 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
                 with self.subTest(manifest=invalid), self.assertRaises(ValueError):
                     replay.load_snapshot(self.write(directory, invalid, body))
 
+    def test_rejects_ambiguous_manifest_keys_and_nonfinite_values(self):
+        manifest, body = self.fixture()
+        encoded = json.dumps(manifest)
+        malformed = (
+            (encoded.replace('"captureCompleted": true', '"captureCompleted": false, "captureCompleted": true'), "Duplicate"),
+            (encoded.replace('"records": 1', '"records": 2, "records": 1'), "Duplicate"),
+            (encoded[:-1] + ', "extra": NaN}', "Non-finite"),
+            (encoded[:-1] + ', "extra": Infinity}', "Non-finite"),
+            (encoded[:-1] + ', "extra": -Infinity}', "Non-finite"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for raw, reason in malformed:
+                self.assertNotEqual(encoded, raw)
+                path = Path(directory) / "capture.zip"
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("critical-app-logs.jsonl", body)
+                    archive.writestr("manifest.json", raw)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    replay.load_snapshot(path)
+
     def test_rejects_incomplete_final_line(self):
         manifest, body = self.fixture()
         body = body.rstrip(b"\n")
@@ -212,6 +232,17 @@ class DiagnosticBundleInspectionTest(unittest.TestCase):
             for index, change in enumerate(changes):
                 with self.subTest(change=index), self.assertRaises(ValueError):
                     replay.load_snapshot(self.write(directory, self.fixture(), manifest_change=change))
+
+    def test_rejects_ambiguous_nested_manifest_even_with_updated_outer_digest(self):
+        parts = self.fixture()
+        with zipfile.ZipFile(io.BytesIO(parts[self.latest_name])) as archive:
+            entries = {entry: archive.read(entry) for entry in archive.namelist()}
+        raw = entries["manifest.json"]
+        entries["manifest.json"] = raw.replace(b'"records": 1', b'"records": 2, "records": 1', 1)
+        self.assertNotEqual(raw, entries["manifest.json"])
+        parts[self.latest_name] = self.archive_bytes(entries)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "Duplicate"):
+            replay.load_snapshot(self.write(directory, parts))
 
     def test_rejects_inner_stage_corruption_even_after_outer_digest_is_updated(self):
         parts = self.changed_part(self.fixture(), self.latest_name, lambda root: root["stages"][0].update(sha256="0" * 64))

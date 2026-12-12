@@ -252,6 +252,65 @@ def visible_successful_debt_evidence(sample, allowance, debt):
             and sample["outputTokens"] == round_receipt["outputTokens"])
 
 
+def visible_failed_debt_evidence(sample, allowance, debt):
+    """Match the retired cutoff boundary before using a failed probe's debt."""
+    cutoff = ("length", "max_tokens", "output_limit")
+    failure = sample.get("failure")
+    if failure is not None and not isinstance(failure, dict):
+        return False
+    failure = failure or {}
+    details = failure.get("providerFailureDetails")
+    if details is not None and not isinstance(details, dict):
+        return False
+    details = details or {}
+    code = failure.get("code")
+    if code is None:
+        code = sample.get("failureCategory")
+    reason = sample.get("finishReason")
+    if (sample.get("outcome") not in ("PARTIAL", "ERROR", "FAILED")
+            or sample.get("category") != "speed"
+            or sample.get("workload") != "visible_answer_canary_v1"
+            or failure.get("owner") == "user"
+            or code not in ("OUTPUT_BUDGET_EXHAUSTED", "NO_VISIBLE_ANSWER", "OUTPUT_LIMIT", "MODEL_QUALITY")
+            or not isinstance(reason, str) or reason.lower() not in cutoff
+            or sample.get("terminalReceived") is not True or sample.get("requestDispatched") is not True
+            or (sample.get("requestAdmitted") is not None and sample.get("requestAdmitted") is not True)
+            or type(sample.get("providerHttpStatus")) is not int or not 200 <= sample["providerHttpStatus"] <= 299
+            or sample.get("cleanupReceipt") != "not_required"
+            or sample.get("runtimeCleanup") is not None or sample.get("runtimeExecutions") not in (None, [])
+            or sample.get("gatewayJobIdHash") is not None
+            or any(type(sample.get(key, 0)) is not int or sample.get(key, 0) != 0
+                   for key in ("toolCalls", "reconnectAttempts"))
+            or details.get("requires_reconciliation") is True or details.get("remote_acceptance") == "UNKNOWN"):
+        return False
+    output = sample.get("outputTokens")
+    missing = (type(output) is int and output == 0 and sample.get("estimatedTokens") is True
+               and sample.get("outputTokenConfidence") == "unknown" and sample.get("outputTokenSource") == "unknown")
+    if not missing and (type(output) is not int or not debt <= output <= allowance):
+        return False
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
+    if not isinstance(rounds, list) or len(rounds) > 1 or any(not isinstance(row, dict) for row in rounds):
+        return False
+    if rounds:
+        row = rounds[0]
+        if row.get("terminalReceived") is not True:
+            return False
+        finish = row.get("finishReason")
+        if finish is not None and (not isinstance(finish, str) or finish.lower() not in cutoff):
+            return False
+        if row.get("reasoningTokenConfidence") == "final_reported" and (
+                type(row.get("reasoningTokens")) is not int or row["reasoningTokens"] != debt):
+            return False
+        if row.get("outputTokenConfidence") == "final_reported":
+            measured = row.get("outputTokens")
+            if (type(measured) is not int or not debt <= measured <= allowance
+                    or sample.get("outputTokenConfidence") == "final_reported" and measured != output):
+                return False
+    return True
+
+
 def visible_calibration_debt_evidence(stages, budget):
     """Recompute current calibration allowances from independently reported stage debt."""
     if not 2 <= len(stages) <= 4:
@@ -282,8 +341,7 @@ def visible_calibration_debt_evidence(stages, budget):
             reserve = min(ceiling - visible, peak + max(peak, 2 * (peak - low)))
             source = "successful-probe-reasoning-plus-visible-envelope"
         elif stage.get("passed") is False:
-            reason = sample.get("finishReason")
-            if not isinstance(reason, str) or reason.lower() not in ("length", "max_tokens", "output_limit"):
+            if not visible_failed_debt_evidence(sample, cap, debt):
                 return False
             reserve = debt
             source = "reported-reasoning-plus-visible-envelope"
@@ -926,7 +984,8 @@ def sample_qualification_projection(sample):
               "referenceDecodeTokens", "referenceTokens", "throughputExclusion",
               "answerTruncated", "finishReason", "estimatedTokens", "outputCharacters", "toolCalls", "reconnectAttempts",
               "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
-              "outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence")
+              "outputTokens", "outputTokenConfidence", "outputTokenSource", "reasoningTokens", "reasoningTokenConfidence",
+              "cleanupReceipt")
     projection = {field: sample.get(field) for field in fields}
     usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence",
                     "round", "terminalReceived", "finishReason", "estimatedOutput",
@@ -953,6 +1012,13 @@ def sample_qualification_projection(sample):
     }
     failure = sample.get("failure")
     projection["failureCode"] = failure.get("code") if isinstance(failure, dict) else failure
+    details = failure.get("providerFailureDetails") if isinstance(failure, dict) else None
+    projection["failedDebtDisqualifiers"] = {
+        "failureOwner": failure.get("owner") if isinstance(failure, dict) else None,
+        "failureDetails": ({key: details.get(key) for key in ("requires_reconciliation", "remote_acceptance")}
+                           if isinstance(details, dict) else details),
+        "gatewayJobPresent": sample.get("gatewayJobIdHash") is not None,
+    }
     for group, keys in (
             ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
             ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",

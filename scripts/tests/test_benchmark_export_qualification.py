@@ -1104,6 +1104,11 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                                                rounds=[dict(round=0, terminalReceived=True, finishReason="stop",
                                                             outputTokens=debt + 1, outputTokenConfidence="final_reported",
                                                             reasoningTokens=debt, reasoningTokenConfidence="final_reported")])
+                    else:
+                        probe["sample"].update(category="speed", workload="visible_answer_canary_v1",
+                                               requestAdmitted=True, requestDispatched=True, terminalReceived=True,
+                                               providerHttpStatus=200, cleanupReceipt="not_required",
+                                               failureCategory="OUTPUT_BUDGET_EXHAUSTED", failure=None)
                     stages.append(probe)
                 pos = receipt["probes"].index(original)
                 receipt["probes"][pos:pos + 1] = stages
@@ -1130,6 +1135,19 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                         self.assertFalse(qualification.visible_budget_evidence(run, invalid_stages))
                 for index, stage in enumerate(stages[:-1]):
                     if not stage["passed"]:
+                        for key, value in (("failureCategory", "AUTHENTICATION"),
+                                           ("failure", {"code": "OUTPUT_LIMIT", "owner": "user"}),
+                                           ("failure", {"code": "OUTPUT_LIMIT", "providerFailureDetails": {"remote_acceptance": "UNKNOWN"}}),
+                                           ("failure", {"code": "OUTPUT_LIMIT", "providerFailureDetails": {"requires_reconciliation": True}}),
+                                           ("cleanupReceipt", None), ("providerHttpStatus", None),
+                                           ("runtimeCleanup", {}), ("gatewayJobIdHash", "job"),
+                                           ("toolCalls", 1), ("reconnectAttempts", 1),
+                                           ("outputTokens", None), ("outputTokens", debts[index] - 1),
+                                           ("rounds", [dict(round=0, terminalReceived=True, finishReason="stop")])):
+                            with self.subTest(stage=index, failed_key=key):
+                                invalid_stages = copy.deepcopy(stages)
+                                invalid_stages[index]["sample"][key] = value
+                                self.assertFalse(qualification.visible_budget_evidence(run, invalid_stages))
                         continue
                     for key, value in (("rounds", []), ("providerHttpStatus", 429),
                                        ("providerHttpStatus", None), ("requestAdmitted", None),
@@ -1598,6 +1616,22 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         same = copy.deepcopy(run)
         same["readiness"]["probes"][0]["sample"]["storageRef"] = "export-local-reference"
         self.assertEqual(original, qualification.observed_qualification_digest(same))
+
+    def test_completed_export_binds_failed_debt_receipt_inputs(self):
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        sample = run["readiness"]["probes"][0]["sample"]
+        sample["failure"] = dict(code="OUTPUT_LIMIT", owner="request", providerFailureDetails={})
+        original = qualification.observed_qualification_digest(run)
+        for key, value in (("cleanupReceipt", "not_required"), ("outputTokenSource", "unknown"),
+                           ("gatewayJobIdHash", "job"), ("failure", dict(code="OUTPUT_LIMIT", owner="user")),
+                           ("failure", dict(code="OUTPUT_LIMIT", owner="request",
+                                            providerFailureDetails={"requires_reconciliation": True})),
+                           ("failure", dict(code="OUTPUT_LIMIT", owner="request",
+                                            providerFailureDetails={"remote_acceptance": "UNKNOWN"}))):
+            with self.subTest(key=key):
+                changed = copy.deepcopy(run)
+                changed["readiness"]["probes"][0]["sample"][key] = value
+                self.assertNotEqual(original, qualification.observed_qualification_digest(changed))
 
     def test_completed_export_binds_successful_debt_receipt_inputs(self):
         run = copy.deepcopy(self.three[1]["runs"][0])

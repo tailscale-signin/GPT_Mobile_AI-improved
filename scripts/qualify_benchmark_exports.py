@@ -96,7 +96,72 @@ def single_workload_readiness_evidence(probes, passed, checks, check_id, probe_i
     return check.get("sample") == matching[0]["sample"]
 
 
-def visible_readiness_terminal_evidence(probes, passed, checks):
+def visible_budget_evidence(run, stages):
+    """Reject a declared remote envelope that contradicts its final probe."""
+    if run.get("local") is True:
+        return True
+    readiness = run["readiness"]
+    policy = "benchmark-visible-answer-v2"
+    budgets = readiness.get("outputBudgets")
+    declared = (run.get("outputBudgetPolicy"), readiness.get("outputBudgetPolicy"))
+    if policy not in declared and not budgets:
+        return True  # Historical exports did not declare this envelope.
+    if any(value not in (None, policy) for value in declared):
+        return False
+    budget = budgets.get("speed") if isinstance(budgets, dict) else None
+    if not isinstance(budget, dict) or budget.get("policy") != policy or budget.get("category") != "speed":
+        return False
+    allowance, visible, reasoning, ceiling = (budget.get(key) for key in
+        ("outputTokens", "visibleAnswerReserveTokens", "reasoningReserveTokens", "ceilingTokens"))
+    if (any(type(value) is not int for value in (allowance, visible, reasoning, ceiling))
+            or not (0 < visible and 0 <= reasoning and visible + reasoning <= allowance <= ceiling)
+            or budget.get("reasoningMandatory") is True and reasoning == 0):
+        return False
+    sample = stages[-1]["sample"]
+    previous, source = budget.get("previousOutputTokens"), budget.get("sourceProbeId")
+    if len(stages) == 1:
+        if previous is not None or source is not None:
+            return False
+    else:
+        prior = stages[-2].get("sample")
+        if (not isinstance(prior, dict) or not execution_identity_bound(prior)
+                or source != prior.get("attemptId") or type(previous) is not int
+                or not visible <= previous < allowance):
+            return False
+        prior_cap = prior.get("effectiveRequestOutputTokens")
+        if prior_cap is None:
+            prior_cap = prior.get("requestedOutputTokens")
+        if prior_cap is not None and (type(prior_cap) is not int or prior_cap != previous):
+            return False
+    if sample.get("outputBudgetPolicy") not in (None, policy):
+        return False
+    cap = sample.get("effectiveRequestOutputTokens")
+    if cap is None:
+        cap = sample.get("requestedOutputTokens")
+    if cap is not None and (type(cap) is not int or cap != allowance):
+        return False
+    # Mirror the app's final usage contradiction checks. Missing/estimated
+    # counts are not provider confirmation and are not treated as measured zero.
+    rounds = sample.get("rounds") or []
+    if not isinstance(rounds, list) or any(not isinstance(row, dict) for row in rounds):
+        return False
+    projections = [sample] + (rounds if len(rounds) == 1 else [])
+    outputs, debts = [], []
+    for projection in projections:
+        for confidence, field, values in (("outputTokenConfidence", "outputTokens", outputs),
+                                          ("reasoningTokenConfidence", "reasoningTokens", debts)):
+            if projection.get(confidence) == "final_reported" and projection.get(field) is not None:
+                value = projection[field]
+                if type(value) is not int:
+                    return False
+                values.append(value)
+    return (len(set(outputs)) <= 1 and len(set(debts)) <= 1
+            and all(0 < value <= allowance for value in outputs)
+            and all(0 <= value < allowance and value <= allowance - visible for value in debts)
+            and not (outputs and debts and debts[0] >= outputs[0]))
+
+
+def visible_readiness_terminal_evidence(run, probes, passed, checks):
     """Only the final admitted calibration stage can qualify the workload."""
     stages = [probe for probe in probes
               if isinstance(probe.get("id"), str) and probe["id"].startswith("readiness-visible-answer-")]
@@ -107,7 +172,8 @@ def visible_readiness_terminal_evidence(probes, passed, checks):
     if any(probe.get("state") != "TERMINAL" for probe in stages) or stages[-1] not in passed:
         return False
     check = next(check for check in checks if check["id"] == "workload:visible-answer")
-    return check.get("sample") == stages[-1]["sample"]
+    return (check.get("sample") == stages[-1]["sample"]
+            and visible_budget_evidence(run, stages))
 
 
 def manifest_readiness_checks(run):
@@ -202,7 +268,7 @@ def readiness_terminal_evidence(run):
                 and not single_workload_readiness_evidence(probes, passed, checks, check_id, probe_id)):
             return False
     if ("workload:visible-answer" in required
-            and not visible_readiness_terminal_evidence(probes, passed, checks)):
+            and not visible_readiness_terminal_evidence(run, probes, passed, checks)):
         return False
     # Full schema readiness requires three fresh observations of one exact
     # schema and one loaded configuration (local) or wire format (remote).

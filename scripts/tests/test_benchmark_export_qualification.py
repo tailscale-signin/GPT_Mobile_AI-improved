@@ -588,6 +588,41 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual("MET" if expected else "INCOMPLETE",
                                  self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_declared_remote_visible_budget_rejects_conflicting_final_evidence(self):
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        readiness = run["readiness"]
+        policy = "benchmark-visible-answer-v2"
+        run["outputBudgetPolicy"] = readiness["outputBudgetPolicy"] = policy
+        readiness["outputBudgets"] = {"speed": dict(
+            policy=policy, category="speed", outputTokens=2640,
+            visibleAnswerReserveTokens=880, reasoningReserveTokens=1760, ceilingTokens=4096)}
+        probe = next(p for p in readiness["probes"] if p["id"] == "readiness-visible-answer-0")
+        check = next(c for c in readiness["checks"] if c["id"] == "workload:visible-answer")
+        probe["sample"].update(outputBudgetPolicy=policy, effectiveRequestOutputTokens=2640,
+                               outputTokens=2500, outputTokenConfidence="final_reported",
+                               reasoningTokens=1600, reasoningTokenConfidence="final_reported")
+        check["sample"] = copy.deepcopy(probe["sample"])
+        self.assertTrue(qualification.readiness_terminal_evidence(run))
+        for field, value in (("effectiveRequestOutputTokens", 4096), ("reasoningTokens", 1800),
+                             ("outputTokens", 3000), ("outputTokens", 1600),
+                             ("rounds", [dict(outputTokens=2499, outputTokenConfidence="final_reported")])):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(run)
+                receipt = changed["readiness"]
+                sample = next(p["sample"] for p in receipt["probes"] if p["id"] == probe["id"])
+                sample[field] = value
+                next(c for c in receipt["checks"] if c["id"] == check["id"])["sample"] = copy.deepcopy(sample)
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        for field, value in (("reasoningReserveTokens", True), ("ceilingTokens", 2000),
+                             ("sourceProbeId", "unrelated"), ("category", "tools")):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(run)
+                changed["readiness"]["outputBudgets"]["speed"][field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        changed = copy.deepcopy(run)
+        changed["readiness"].pop("outputBudgets")
+        self.assertFalse(qualification.readiness_terminal_evidence(changed))
+
     def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
         digest = "a" * 64
         mode = "NATIVE_JSON_SAFE_V1"

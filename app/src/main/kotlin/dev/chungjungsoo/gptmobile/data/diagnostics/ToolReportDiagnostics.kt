@@ -28,28 +28,8 @@ internal object ToolReportDiagnostics {
     private val graphReasons = setOf("GRAPH_HTTP_REJECTED", "GRAPH_TRANSPORT_UNAVAILABLE", "GRAPH_TLS_REJECTED", "GRAPH_OPERATION_FAILED", "GRAPH_REQUEST_REJECTED", "GRAPH_REVISION_MISMATCH", "GRAPH_JOB_CHANGED", "GRAPH_JOB_ACK_MISSING", "GRAPH_INTERNAL_STORAGE", "GRAPH_INTERNAL_IO", "GRAPH_INTERNAL_SERVER")
     private val phases = setOf("PREFLIGHT_REJECTED", "READ_FAILED", "OBSERVED", "OUTCOME_UNKNOWN", "PARTIAL_ACCEPTED", "COMPLETED", "FAILED", "PRECHECK_REJECTED") + RepositoryOperationReportContract.toolDispatchPhases
 
-    private fun searchFailure(event: ToolEvent?, result: AgentToolResult): String? {
-        if (event == null || event.callId != result.callId || !result.isError) return null
-        val receipt = result.executionReceipt ?: return null
-        if (receipt["schema"] != JsonPrimitive("gptmobile.search-operation.v1") ||
-            receipt["callId"] != JsonPrimitive(result.callId) ||
-            receipt["errorCode"] != JsonPrimitive(result.errorCode) ||
-            receipt["state"] != JsonPrimitive(if (result.dispatched) "FAILED" else "PRECHECK_REJECTED")
-        ) {
-            return null
-        }
-        val aggregate = receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION") &&
-            receipt["provider"] == JsonPrimitive("selected_search_engines") &&
-            receipt["completedProviders"] == JsonPrimitive(0)
-        val directResponse = event.modelToolName.substringBefore("__") == "web_search" &&
-            receipt["phase"] == JsonPrimitive("PROVIDER_RESPONSE") &&
-            (receipt["requestSent"] == JsonPrimitive(true) || receipt["bodyReceived"] == JsonPrimitive(true))
-        return when {
-            result.errorCode == "CHALLENGE" && result.dispatched && (aggregate || directResponse) -> "UPSTREAM_CHALLENGE"
-            aggregate && result.errorCode in setOf("SEARCH_PROVIDERS_UNAVAILABLE", "BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED") -> "NO_ENGINE_SUCCEEDED"
-            else -> null
-        }
-    }
+    private fun searchFailure(event: ToolEvent?, result: AgentToolResult): String? =
+        event?.let { SearchFailureReport.observation(it.modelToolName, it.callId, result) }
 
     private fun readerRefusal(event: ToolEvent?, result: AgentToolResult): String? {
         val receipt = result.executionReceipt ?: return null
@@ -240,6 +220,7 @@ internal object ToolReportDiagnostics {
         searchFailure(event, result)?.let { observation ->
             put("search_failure_observation", observation)
             val receipt = requireNotNull(result.executionReceipt)
+            putAll(SearchFailureReport.recoveryFields(event.modelToolName, event.callId, result))
             if (receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION")) {
                 fun count(key: String) = (receipt[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..1024 }
                 val attempted = count("attemptCount")

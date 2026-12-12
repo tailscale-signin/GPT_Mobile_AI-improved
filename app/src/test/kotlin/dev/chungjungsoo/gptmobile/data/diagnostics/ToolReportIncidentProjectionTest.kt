@@ -26,6 +26,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReportIncidentProjectionTest {
+    @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
+        val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)
+        assertEquals("TOOL_UNAVAILABLE", ToolReportDiagnostics.reportCode(call, result))
+        assertEquals("UNSUPPORTED_TOOL_SCHEMA", result.errorCode)
+        assertFalse(result.dispatched)
+        val fields = ToolReportDiagnostics.fields(call, result)
+        assertFalse(fields.toString().contains("private"))
+        assertFalse(fields.containsKey("http_status"))
+        assertFalse(fields.containsKey("requires_reconciliation"))
+        assertNull(ToolReportDiagnostics.reportCode(call, result.copy(errorCode = "UNSUPPORTED_TOOL_SCHEMA private schema")))
+    }
+
+    @Test fun searchCooldownProjectsToAReadinessFailureWithBackoffAndZeroDispatches() {
+        val call = event("""{"query":"private keywords"}""").copy(modelToolName = "web_search")
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Text("private provider details"),
+            true,
+            errorCode = "PROVIDER_COOLDOWN",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("schema", "gptmobile.search-operation.v1")
+                put("callId", call.callId)
+                put("errorCode", "PROVIDER_COOLDOWN")
+                put("phase", "SEARCH_AGGREGATION")
+                put("provider", "selected_search_engines")
+                put("state", "PRECHECK_REJECTED")
+                put("completedProviders", 0)
+                put("attemptCount", 3)
+                put("dispatchedAttemptCount", 0)
+                put("budgetRejectedAttemptCount", 0)
+            }
+        )
+        assertEquals("SOURCE_UNAVAILABLE", ToolReportDiagnostics.reportCode(call, result))
+        val fields = ToolReportDiagnostics.fields(call, result)
+        assertEquals(0, fields["search_dispatched_attempt_count"])
+        assertEquals(0, fields["search_budget_rejected_attempt_count"])
+        assertEquals("tool_precheck", fields["failed_stage"])
+        assertEquals("RETRY_AFTER_BACKOFF", fields["recovery_action"])
+        val context = IssueReportContext.fromFields("TOOL_RESULT", fields, 1_800_000_000_000)
+        assertEquals("tool_precheck", context.stage)
+        assertEquals("RETRY_AFTER_BACKOFF", context.recoveryAction)
+        assertFalse(fields.toString().contains("private"))
+        assertNull(ToolReportDiagnostics.reportCode(call.copy(callId = "other"), result))
+        assertNull(ToolReportDiagnostics.reportCode(call.copy(modelToolName = "read_url"), result))
+        assertFalse("recovery_action" in ToolReportDiagnostics.fields(call.copy(callId = "other"), result))
+    }
+
     @Test fun verificationReserveRefusalRetainsItsReasonAndRemainingAllowance() {
         val call = event("""{"view_cursor":"private cursor"}""").copy(modelToolName = "github_search")
         val result = AgentToolResult(

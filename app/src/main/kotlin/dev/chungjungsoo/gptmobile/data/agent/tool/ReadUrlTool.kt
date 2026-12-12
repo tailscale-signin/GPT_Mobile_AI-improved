@@ -290,7 +290,7 @@ class ReadUrlTool(
                 var documentSha256: String? = null
                 val rawText = if (documentExtension == null) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
                 val document = if (documentExtension != null && documentContext != null) {
-                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256)
+                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256, bodyReceived = boundedBody.consumedBytes > 0)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         val file = java.io.File.createTempFile("research-", ".$documentExtension", documentContext.cacheDir)
                         try {
@@ -852,30 +852,3 @@ internal suspend fun copyCompleteDocument(read: suspend (ByteArray) -> Int, writ
         total += count
     }
 }
-
-private fun documentExtractionHandoff(callId: String, url: URI, includeDomains: List<String>, excludeDomains: List<String>, pageStart: Int, pageLimit: Int, textOffset: Int, expectedSha256: String?) = AgentToolResult(
-    callId,
-    ToolResultContent.Json(
-        buildJsonObject {
-            put("outcome", "DOCUMENT_EXTRACTION_REQUIRED")
-            put("coverage", "unread")
-            put("message", "The document exceeds the inline reader limit. Resume with the bounded extraction arguments below; no full-text evidence has been verified.")
-            put("nextTool", "read_url")
-            put(
-                "arguments",
-                buildJsonObject {
-                    put("url", url.toString())
-                    put("extractDocument", true)
-                    put("documentPageStart", pageStart)
-                    put("documentPageLimit", pageLimit)
-                    if (textOffset > 0) put("documentTextOffset", textOffset)
-                    expectedSha256?.let { put("expectedDocumentSha256", it) }
-                    put("includeDomains", JsonArray(includeDomains.map(::JsonPrimitive)))
-                    put("excludeDomains", JsonArray(excludeDomains.map(::JsonPrimitive)))
-                }
-            )
-        }
-    ),
-    isError = true,
-    errorCode = "DOCUMENT_EXTRACTION_REQUIRED"
-)

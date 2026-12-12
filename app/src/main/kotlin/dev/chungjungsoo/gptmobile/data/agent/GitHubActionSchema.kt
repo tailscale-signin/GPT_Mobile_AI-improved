@@ -99,7 +99,7 @@ internal object GitHubActionSchema {
             "job" -> "job_id run_id run_attempt expected_head_sha"
             "logs" -> "job_id run_id run_attempt expected_head_sha start_line end_line start_offset"
             "dispatch" -> "workflow_id ref expected_head_sha inputs execution_id"
-            "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> "run_id expected_head_sha execution_id"
+            "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> "run_id run_attempt expected_head_sha execution_id"
             else -> null
         }
         "github_pr", "github_issue" -> when (action) {

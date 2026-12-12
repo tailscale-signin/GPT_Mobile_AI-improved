@@ -1889,11 +1889,17 @@ class GitHubTool(
             return null
         }
         val runId = requireNotNull(args["run_id"]?.jsonPrimitive?.content?.toLongOrNull()?.takeIf { it > 0 }) { "A positive run_id is required." }
+        val expectedHead = requireNotNull(args["expected_head_sha"]?.jsonPrimitive?.content?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }) { "The exact expected_head_sha is required for a workflow mutation." }
+        val expectedAttempt = requireNotNull(args["run_attempt"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }) { "The exact positive run_attempt is required for a workflow mutation." }
         val response = getGitHubApi("$base/runs/$runId")
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, args, response, text)
         val run = jsonParser.parseToJsonElement(text).jsonObject
         dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.validateRun(run, args)
+        require(
+            expectedHead.equals(run["head_sha"]?.jsonPrimitive?.content, ignoreCase = true) &&
+                run["run_attempt"]?.jsonPrimitive?.intOrNull == expectedAttempt
+        ) { "The workflow mutation no longer matches the exact admitted revision and attempt." }
         if (action == "cancel_workflow") {
             workspaceClient.fixtureWorkflowPlan(args, cancelling = true)?.let { fixture ->
                 require(dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.runMatches(run, fixture, args.getValue("ref").jsonPrimitive.content, args.getValue("expected_head_sha").jsonPrimitive.content, runId)) { "The current run no longer matches the owned workflow, ref, commit and attempt; cancellation was not dispatched." }
@@ -1901,6 +1907,35 @@ class GitHubTool(
         }
         observed(run)
         val status = run["status"]?.jsonPrimitive?.content.orEmpty()
+        if (action == "rerun_failed_jobs") {
+            when (
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.admit(
+                    expectedHead,
+                    expectedAttempt,
+                    run["head_sha"]?.jsonPrimitive?.content,
+                    run["run_attempt"]?.jsonPrimitive?.intOrNull,
+                    status,
+                    run["conclusion"]?.jsonPrimitive?.content
+                )
+            ) {
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Decision.EXACT_SCOPE_CHANGED -> error("The workflow mutation no longer matches the exact admitted revision and attempt.")
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Decision.RUN_ACTIVE -> return stopped("CI_RUN_ACTIVE", "The run is $status. Wait for completion before rerunning; no retry or cancellation was sent.", run)
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Decision.STATE_UNAVAILABLE -> return stopped("CI_STATE_UNAVAILABLE", "The run state is unavailable or unrecognized. Inspect action=run before retrying; no mutation was sent.", run)
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Decision.NO_ELIGIBLE_FAILURES -> {
+                    return successResult(
+                        callId,
+                        buildJsonObject {
+                            put("status", "no_failed_jobs")
+                            put("run_id", runId)
+                            put("run_attempt", expectedAttempt)
+                            put("head_sha", expectedHead)
+                            put("message", "This exact completed attempt has no eligible failed-job conclusion. No rerun was sent; use rerun_all only when a complete rerun is intended.")
+                        }.toString()
+                    ).copy(dispatched = false)
+                }
+                dev.chungjungsoo.gptmobile.data.github.GitHubCiRerunPolicy.Decision.DISPATCH_FAILED_JOBS -> Unit
+            }
+        }
         if (status == "completed" && action == "cancel_workflow") {
             return successResult(
                 callId,
@@ -1924,16 +1959,6 @@ class GitHubTool(
         }
         if (action != "cancel_workflow" && status != "completed") {
             return stopped("CI_RUN_ACTIVE", "The run is $status. Wait for completion before rerunning; no retry or cancellation was sent.", run)
-        }
-        if (action == "rerun_failed_jobs" && run["conclusion"] == JsonPrimitive("success")) {
-            return successResult(
-                callId,
-                buildJsonObject {
-                    put("status", "no_failed_jobs")
-                    put("run_id", runId)
-                    put("message", "This completed run succeeded. No failed-job rerun was sent; use rerun_all only when a complete rerun is intended.")
-                }.toString()
-            ).copy(dispatched = false)
         }
         return null
     }

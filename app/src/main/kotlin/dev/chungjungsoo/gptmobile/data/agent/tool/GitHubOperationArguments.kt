@@ -105,7 +105,13 @@ internal object GitHubOperationArguments {
             )
             "github_issue" -> listOf(listOf("list") to emptyList(), listOf("headers", "context", "comments", "history") to listOf("issue_number"), listOf("create") to listOf("title"), listOf("update") to listOf("issue_number", "expected_updated_at"), dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.issueActions.toList() to listOf("issue_number", "expected_updated_at")) +
                 dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagement.requiredFields.map { (action, required) -> listOf(action) to required }
-            "github_ci" -> listOf(listOf("failure", "workflows", "definitions", "runs", "status") to emptyList(), listOf("run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel", "jobs") to listOf("run_id"), listOf("job", "logs", "jobs") to listOf("job_id"), listOf("dispatch") to listOf("workflow_id", "ref", "expected_head_sha"))
+            "github_ci" -> listOf(
+                listOf("failure", "workflows", "definitions", "runs", "status") to emptyList(),
+                listOf("run", "artifacts", "jobs") to listOf("run_id"),
+                listOf("rerun", "rerun_failed_jobs", "rerun_all", "cancel") to listOf("run_id", "run_attempt", "expected_head_sha"),
+                listOf("job", "logs", "jobs") to listOf("job_id"),
+                listOf("dispatch") to listOf("workflow_id", "ref", "expected_head_sha")
+            )
             else -> return null
         }
         val default = when (operation) {
@@ -341,7 +347,8 @@ internal object GitHubOperationArguments {
                     }
                 }
                 when (text("action")) {
-                    "run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> required("run_id")
+                    "run", "artifacts" -> required("run_id")
+                    "rerun", "rerun_failed_jobs", "rerun_all", "cancel" -> required("run_id", "run_attempt", "expected_head_sha")
                     "job", "logs" -> required("job_id")
                     "jobs" -> if ("run_id" !in args && "job_id" !in args) ciError(CiRule.MISSING_SELECTOR, setOf("run_id", "job_id"), "jobs requires run_id to list jobs, or job_id to inspect one job; obtain IDs from action=runs")
                     "dispatch" -> {

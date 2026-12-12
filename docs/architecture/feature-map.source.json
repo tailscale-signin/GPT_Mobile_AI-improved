@@ -749,6 +749,7 @@
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
+        "Failed-job reruns require the exact observed revision and attempt, dispatch only the failed-jobs endpoint for an eligible completed failure, and leave active or non-failing attempts unchanged.",
         "Publication requires current source and applicable verification.",
         "Workers cannot grant controller or mutation authority.",
         "Settle interrupted phone-index work only with exact local ownership/unwind proof; preserve unrelated unknown remote operations.",

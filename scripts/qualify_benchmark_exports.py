@@ -101,6 +101,41 @@ def visible_readiness_terminal_evidence(probes, passed, checks):
     return check.get("sample") == stages[-1]["sample"]
 
 
+def manifest_readiness_checks(run):
+    """Derive mandatory workload and schema checks from the frozen case population."""
+    manifest = run.get("caseManifest")
+    version = run.get("suiteVersion")
+    if not isinstance(manifest, list) or not manifest or type(version) is not int:
+        return None
+    required = set()
+    schemas = set()
+    tools = speed = engineering = False
+    for case in manifest:
+        if not isinstance(case, dict) or not isinstance(case.get("category"), str) or not case["category"]:
+            return None
+        schema = case.get("responseSchemaJson")
+        if schema is not None:
+            if not isinstance(schema, str) or not schema.strip():
+                return None
+            schemas.add("json:" + hashlib.sha256(schema.encode("utf-8")).hexdigest())
+        tools |= case["category"] == "tools"
+        speed |= case["category"] == "speed"
+        engineering |= case.get("workload") == "github_engineering_fixture_v1"
+    required.update(schemas)
+    if not schemas or run.get("readiness", {}).get("policy") == "benchmark-readiness-scoped-v1":
+        required.add("initialization")
+    # A target-qualified run cannot omit the tool prerequisite on the basis of
+    # unsupported capability: its planned tool fixtures must actually qualify.
+    if tools:
+        required.add("tools")
+    if version >= 16:
+        if speed:
+            required.add("workload:visible-answer")
+        if engineering:
+            required.update(("tools", "workload:engineering-chain"))
+    return required
+
+
 def readiness_terminal_evidence(run):
     """Recompute full readiness from serialized checks and fresh probe receipts."""
     readiness = run.get("readiness")
@@ -122,6 +157,9 @@ def readiness_terminal_evidence(run):
             or any(not isinstance(key, str) or not key.strip() for key in required)
             or len(set(required)) != len(required) or not isinstance(checks, list)
             or any(not isinstance(check, dict) or not isinstance(check.get("id"), str) for check in checks)):
+        return False
+    manifest_required = manifest_readiness_checks(run)
+    if manifest_required is None or not manifest_required.issubset(required):
         return False
     for key in required:
         matching = [check for check in checks if check["id"] == key]
@@ -145,6 +183,8 @@ def readiness_terminal_evidence(run):
             return False
         passed.append(probe)
     passed_ids = {probe["id"] for probe in passed}
+    if "initialization" in manifest_required and "readiness-text" not in passed_ids:
+        return False
     # Workload checks are not interchangeable: an initialization probe cannot
     # establish tool, engineering-chain or visible-answer readiness.
     for check_id, probe_id in (("tools", "readiness-tools"),

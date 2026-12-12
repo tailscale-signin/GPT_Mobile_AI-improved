@@ -66,6 +66,17 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                                                          attemptId=run_id + "-readiness",
                                                          physicalRequestIds=[run_id + "-readiness"],
                                                          requestDispatched=True, terminalReceived=True))])
+        if mode == "STANDARD":
+            readiness = run["readiness"]
+            for key, probe_id in (("tools", "readiness-tools"),
+                                  ("workload:engineering-chain", "readiness-engineering-chain"),
+                                  ("workload:visible-answer", "readiness-visible-answer-0")):
+                sample = dict(testId=probe_id, outcome="PASSED",
+                              attemptId=run_id + probe_id, physicalRequestIds=[run_id + probe_id],
+                              requestDispatched=True, terminalReceived=True)
+                readiness["requiredCheckIds"].append(key)
+                readiness["checks"].append(dict(id=key, status="PASSED", sample=sample))
+                readiness["probes"].append(dict(id=probe_id, state="TERMINAL", passed=True, sample=sample))
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
                        evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
         for name, limit in qualification.TARGETS.items():
@@ -458,6 +469,30 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[1]["runs"][0]["readiness"] = {"ready": True}
         self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_manifest_required_checks_cannot_be_omitted_from_receipt(self):
+        for key, probe_id in (("initialization", "readiness-text"),
+                              ("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain"),
+                              ("workload:visible-answer", "readiness-visible-answer-0")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(self.three)
+                readiness = reports[1]["runs"][0]["readiness"]
+                readiness["requiredCheckIds"].remove(key)
+                readiness["checks"] = [c for c in readiness["checks"] if c["id"] != key]
+                readiness["probes"] = [p for p in readiness["probes"] if p["id"] != probe_id]
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        run = copy.deepcopy(self.three[0]["runs"][0])
+        schema = '{"type":"object","description":"é"}'
+        run["caseManifest"][0]["responseSchemaJson"] = schema
+        key = "json:" + hashlib.sha256(schema.encode("utf-8")).hexdigest()
+        self.assertEqual({key}, qualification.manifest_readiness_checks(run))
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+        run["readiness"]["policy"] = "benchmark-readiness-scoped-v1"
+        self.assertEqual({key, "initialization"}, qualification.manifest_readiness_checks(run))
+        run["caseManifest"][0]["responseSchemaJson"] = True
+        self.assertIsNone(qualification.manifest_readiness_checks(run))
+        self.assertFalse(qualification.readiness_terminal_evidence(run))
+
     def test_required_workload_readiness_cannot_borrow_an_unrelated_probe(self):
         for key, probe_id in (("tools", "readiness-tools"),
                               ("workload:engineering-chain", "readiness-engineering-chain"),
@@ -466,8 +501,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 reports = copy.deepcopy(self.three)
                 run = reports[1]["runs"][0]
                 readiness = run["readiness"]
-                readiness["requiredCheckIds"].append(key)
-                readiness["checks"].append(dict(id=key, status="PASSED"))
+                readiness["probes"] = [p for p in readiness["probes"] if p["id"] != probe_id]
                 result = self.qualify(reports)
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
@@ -476,8 +510,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 probe["sample"].update(testId=probe_id, attemptId=probe_id + "-attempt",
                                        physicalRequestIds=[probe_id + "-physical"])
                 readiness["probes"].append(probe)
-                if key == "workload:visible-answer":
-                    readiness["checks"][-1]["sample"] = copy.deepcopy(probe["sample"])
+                check = next(c for c in readiness["checks"] if c["id"] == key)
+                check["sample"] = copy.deepcopy(probe["sample"])
                 self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
                 probe["passed"] = False
                 self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
@@ -502,9 +536,9 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 run = reports[1]["runs"][0]
                 readiness = run["readiness"]
                 key = "workload:visible-answer"
-                readiness["requiredCheckIds"].append(key)
-                check = dict(id=key, status="PASSED")
-                readiness["checks"].append(check)
+                check = next(c for c in readiness["checks"] if c["id"] == key)
+                check.pop("sample")
+                readiness["probes"] = [p for p in readiness["probes"] if not p["id"].startswith("readiness-visible-answer-")]
                 stages = []
                 for ordinal, index in enumerate(indices):
                     probe = copy.deepcopy(readiness["probes"][0])

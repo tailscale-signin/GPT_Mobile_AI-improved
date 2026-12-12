@@ -1,0 +1,36 @@
+{
+  "schema": "gateway20.host-qualification.v1",
+  "source_revision": "723257fb4e0f0f4fc15934112813ad49357e275f",
+  "qualified_at": "2026-12-12",
+  "environment": "Linux host, CPython 3.12, persistent SQLite engineering store and mocked bounded GitHub HTTP transport",
+  "scope": "Caller-owned synchronous authenticated and anonymous-public repository graph indexing. The production source-worker pool explicitly propagates the already admitted physical-request observer into each bounded worker without sharing it with unrelated callers. API, archive fallback and raw-source requests retain encrypted caller, revision, timing and result records without an engineering job ID.",
+  "observed_outcomes": {
+    "focused_owner_propagation_cases": {"passed": 6, "failed": 0},
+    "graph_transport_and_credential_cases": {"passed": 209, "failed": 0},
+    "complete_gateway_gate": {
+      "python_suites": 214,
+      "python_cases_reported": 3130,
+      "environment_skips": 40,
+      "browser_cases_passed": 7,
+      "product_failures": 0,
+      "sparse_checkout_dependency_errors": 2,
+      "dependency_suites_rerun_passed": 37
+    }
+  },
+  "complete_gateway_log_sha256": "88c16ea02b34a6a7723cd7674785f34ba7d7ff29fc9b2b0975428506d2bb927b",
+  "source_sha256": {
+    "gateway/v14/code_graph/sync_receipts.py": "b4f069f17d5ca41d2fa7341ce6e885190f2ea7d653237e33267f80e74dfec2da",
+    "gateway/v14/code_graph/service.py": "f83ea3e13fa41a0facf49794c49adf6b158896e379eca418723d854192e17da6",
+    "gateway/v14/code_graph/public_github.py": "5b9f7275282036e959d1e0ae609c6def7b2d6b905eba013cf3dd54c6f85bdd1e",
+    "gateway/v14/engineering_backend.py": "1c8a5cf1b269d30baff5aab2686eadb6e23d86bc5c86ccde5fc4ab7724165371",
+    "gateway/tests/test_gateway_graph_index_jobs.py": "7e68fd4b64380d327029a53f46fb7c5f8b682a924d075cc758a61c4cd3fd00dc",
+    "gateway/tests/test_gateway_v14_code_graph.py": "8e082e413546f6fde1ed12361da071e5ab766638b2c87e16b153ab9651449fdb",
+    "gateway/tests/test_gateway_public_tree.py": "0fc40233c3f8db9023d687acfe5c159c6deeda6174df7c52c94161bea9e9c3cf"
+  },
+  "limitations": [
+    "No reusable live GitHub REST credential was available; authenticated HTTP behavior remains bounded by the existing backend transport suites.",
+    "Catalog-only probes and unrelated synchronous non-job GitHub adapters remain outside this qualification.",
+    "The receipt grants no task, mutation, completion, merge or release authority."
+  ],
+  "status": "PASSED"
+}

@@ -175,7 +175,14 @@ class ProfileChecks:
             db.execute('INSERT INTO engineering_profile_checks VALUES(?,?,?,?,?,?,?)',(owner,name,signature,self.boot,'RUNNING',time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt))))
             return True,receipt
         start,receipt = self.store.tx(claim)
-        receipt = observer.bind() or receipt
+        observed_receipt = observer.bind()
+        if observed_receipt is not None:
+            # Binding the read receipts reloads stored state. Preserve the
+            # interrupted projection for an old-boot RUNNING row, without
+            # replacing a terminal result that arrived during binding.
+            if receipt['state'] == 'INTERRUPTED' and observed_receipt['state'] == 'RUNNING':
+                observed_receipt['state'] = 'INTERRUPTED'
+            receipt = observed_receipt
         if start:
             threading.Thread(target=self.run, args=(owner, name, key, receipt.copy(), edits), daemon=True).start()
         return receipt

@@ -14,6 +14,84 @@ from v14.engineering_validation import load_policy, named_test_results, patch_id
 from v14.execution_binding import fingerprint
 
 
+class ProfileCheckRequestObserver:
+    """Retain physical GitHub reads under the real profile-check owner."""
+    LIMIT = 256
+
+    def __init__(self, checks, owner, request_id, key):
+        self.checks = checks
+        self.owner = owner
+        self.request_id = request_id
+        self.key = key
+        self.pending = {}
+        self.bound = False
+
+    def _store(self, record):
+        def update(db):
+            self.checks.schema(db)
+            row = db.execute(
+                'SELECT receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?',
+                (self.owner, self.request_id),
+            ).fetchone()
+            if not row:
+                return None
+            receipt = json.loads(EngineeringCipher.decrypt(db, self.key, row[0]))
+            requests = receipt.setdefault('physical_requests', [])
+            position = next((index for index, item in enumerate(requests)
+                             if item.get('physical_request_id') == record['physical_request_id']), None)
+            if position is None:
+                if len(requests) >= self.LIMIT:
+                    raise ValueError('Workspace check physical request receipt capacity reached')
+                requests.append(record)
+            else:
+                requests[position] = record
+            db.execute(
+                'UPDATE engineering_profile_checks SET updated=?,receipt=? WHERE owner=? AND request_id=?',
+                (time.time(), EngineeringCipher.encrypt(db, self.key, json.dumps(receipt)),
+                 self.owner, self.request_id),
+            )
+            return receipt
+        return self.checks.store.tx(update)
+
+    def bind(self):
+        self.bound = True
+        receipt = None
+        for record in self.pending.values():
+            receipt = self._store(record)
+        return receipt
+
+    def started(self, physical_request_id, *, method, path, preparation_ms,
+                queue_wait_ms, dispatch_preparation_ms):
+        record = {
+            'physical_request_id': physical_request_id,
+            'owner_kind': 'PROFILE_CHECK',
+            'owner': self.owner,
+            'request_id': self.request_id,
+            'method': method,
+            'path': path,
+            'preparation_ms': preparation_ms,
+            'queue_wait_ms': queue_wait_ms,
+            'dispatch_preparation_ms': dispatch_preparation_ms,
+            'started_at_ms': int(time.time() * 1000),
+            'finished': False,
+        }
+        self.pending[physical_request_id] = record
+        if self.bound:
+            self._store(record)
+
+    def finished(self, physical_request_id, *, status, success,
+                 response_headers_ms, transport_and_decode_ms):
+        record = self.pending.get(physical_request_id)
+        if record is None:
+            raise ValueError('Workspace check physical request start receipt is missing')
+        record.update(status=status, success=success,
+                      response_headers_ms=response_headers_ms,
+                      transport_and_decode_ms=transport_and_decode_ms,
+                      finished_at_ms=int(time.time() * 1000), finished=True)
+        if self.bound:
+            self._store(record)
+
+
 class ProfileChecks:
     def __init__(self, service):
         self.service = service
@@ -44,16 +122,21 @@ class ProfileChecks:
         common = dict(repository=repo, branch=branch, head_sha=head, profile_binding=binding, executor='gateway', image=image, policy_sha256=policy)
         backend = self.service.backend
         api = '/repos/' + repo
-        ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True)
-        if ref.get('object', {}).get('sha') != head:
-            raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
         action = args.get('action')
         if action == 'catalog':
+            ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True)
+            if ref.get('object', {}).get('sha') != head:
+                raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
             return dict(common, checks=[dict(index=i, argv=cmd) for i, cmd in enumerate(commands)], network='none')
         name = args.get('request_id')
         if action not in {'run', 'status'} or not isinstance(name, str) or not re.fullmatch('[A-Za-z0-9_-]{1,64}', name):
             raise ValueError('Use catalog, or run/status with a stable request_id')
         key = fingerprint([owner, name])
+        observer = ProfileCheckRequestObserver(self, owner, name, key)
+        ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True,
+                          physical_observer=observer)
+        if ref.get('object', {}).get('sha') != head:
+            raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
         if action == 'run':
             index, edits = args.get('check_index'), args.get('changes', [])
             if type(index) is not int or not 0 <= index < len(commands) or not isinstance(edits, list) or len(edits)>20:
@@ -92,6 +175,7 @@ class ProfileChecks:
             db.execute('INSERT INTO engineering_profile_checks VALUES(?,?,?,?,?,?,?)',(owner,name,signature,self.boot,'RUNNING',time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt))))
             return True,receipt
         start,receipt = self.store.tx(claim)
+        receipt = observer.bind() or receipt
         if start:
             threading.Thread(target=self.run, args=(owner, name, key, receipt.copy(), edits), daemon=True).start()
         return receipt
@@ -120,13 +204,16 @@ class ProfileChecks:
                 backend.stopping.wait(seconds)
                 return self.is_set()
         cancel = Cancel()
+        observer = ProfileCheckRequestObserver(self, owner, name, key)
+        observer.bind()
         try:
-            commit = backend.api(root+'/git/commits/'+head, read_only=True)
+            commit = backend.api(root+'/git/commits/'+head, read_only=True, physical_observer=observer)
             tree = commit['tree']['sha']
             prepare_source(job, backend.token(read_only=True), tree, cancel)
             changes = []
             if edits:
-                observed = backend.api(root+'/git/trees/'+tree+'?recursive=1', read_only=True)
+                observed = backend.api(root+'/git/trees/'+tree+'?recursive=1', read_only=True,
+                                       physical_observer=observer)
                 if observed.get('truncated') is not False:
                     raise ValueError('Repository tree is incomplete')
                 entries = {e['path']:e for e in observed['tree']}
@@ -143,5 +230,12 @@ class ProfileChecks:
         except Exception as error:
             receipt.update(state='INTERRUPTED' if cancel.is_set() else 'FAILED', error_type=type(error).__name__)
         receipt['finished_at'] = time.time()
-        self.store.tx(lambda db: db.execute('UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=?',
-            (receipt['state'],time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt)),owner,name,self.boot)))
+        def finish(db):
+            row = db.execute('SELECT receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?',
+                             (owner, name)).fetchone()
+            if row:
+                retained = json.loads(EngineeringCipher.decrypt(db, key, row[0]))
+                receipt['physical_requests'] = retained.get('physical_requests', [])
+            db.execute('UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=?',
+                (receipt['state'],time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt)),owner,name,self.boot))
+        self.store.tx(finish)

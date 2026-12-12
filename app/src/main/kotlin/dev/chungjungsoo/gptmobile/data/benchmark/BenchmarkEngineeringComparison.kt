@@ -90,6 +90,26 @@ internal fun benchmarkEngineeringTaskResult(plan: BenchmarkEngineeringPlan, test
     }
 }
 
+/** A retained run must belong to the frozen experiment before its task observations can qualify. */
+internal fun benchmarkEngineeringRunBoundToPlan(run: BenchmarkRun, plan: BenchmarkEngineeringPlan): Boolean {
+    val cases = run.caseManifest.orEmpty()
+    val caseIds = cases.map { it.id }.toSet()
+    return run.id.isNotBlank() &&
+        run.mode == BenchmarkMode.GITHUB_INTEGRATION &&
+        run.batchId == plan.id &&
+        run.engineeringPlan?.valid() == true &&
+        run.engineeringPlan.identityDigest() == plan.identityDigest() &&
+        run.profileUid in plan.profileUids &&
+        run.configKey == plan.profileConfigKeys[run.profileUid] &&
+        run.appCommit == plan.sourceCommit &&
+        run.executionPolicy == plan.executionPolicy &&
+        run.engineeringRepeatIndex in 0 until plan.repeats &&
+        run.fixtureManifestHash == plan.fixtureManifestHash &&
+        plan.matches(cases, requireExternalReceipts = true) &&
+        run.samples.map { it.testId }.distinct().size == run.samples.size &&
+        run.samples.all { it.testId in caseIds }
+}
+
 internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): BenchmarkEngineeringComparison {
     val plan = requireNotNull(runs.first().engineeringPlan)
     val profiles = plan.profileUids
@@ -108,13 +128,9 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
     }
     val validPlan = plan.matches(manifest, requireExternalReceipts = true) &&
         runs.all {
-            it.engineeringPlan?.valid() == true &&
-                it.engineeringPlan.identityDigest() == plan.identityDigest() &&
-                it.configKey == plan.profileConfigKeys[it.profileUid] &&
-                it.engineeringRepeatIndex in 0 until plan.repeats &&
-                it.appCommit == plan.sourceCommit &&
+            benchmarkEngineeringRunBoundToPlan(it, plan) &&
                 it.caseManifest == manifest &&
-                it.executionPolicy == plan.executionPolicy
+                it.engineeringContextVariant == null
         }
     val buckets = runs.groupBy { it.profileUid to it.engineeringRepeatIndex }
     val duplicateTrial = buckets.any { it.value.size != 1 } || runs.map { it.id }.distinct().size != runs.size
@@ -124,7 +140,7 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
         for (test in manifest) {
             val values = profiles.mapIndexed { index, uid ->
                 val run = buckets[uid to repeat]?.singleOrNull()
-                val sample = run?.samples?.singleOrNull { it.testId == test.id }
+                val sample = run?.samples?.singleOrNull { it.testId == test.id }.takeIf { validPlan && !duplicateTrial }
                 val value = sample?.let { benchmarkEngineeringTaskResult(plan, test, it) }
                 if (value != null) {
                     eligible[index]++
@@ -157,7 +173,8 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
     val familyMeans = pairedDifferences.values.map { it.average() }
     val mean = familyMeans.takeIf { it.isNotEmpty() }?.average()
     val interval = pairedFamilyInterval(familyMeans)
-    val settingsVerified = runs.flatMap { it.samples }.let { it.isNotEmpty() && it.all { sample -> sample.effectiveSettingsConfirmed } }
+    val settingsVerified = validPlan && !duplicateTrial &&
+        runs.flatMap { it.samples }.let { it.isNotEmpty() && it.all { sample -> sample.effectiveSettingsConfirmed } }
     val complete = profiles.size == 2 && buckets.size == 2 * plan.repeats && runs.all { it.finished && !it.canceled && it.stoppedReason == null } && matched == planned
     val positive = familyMeans.count { it > 0 }
     val negative = familyMeans.count { it < 0 }
@@ -195,7 +212,7 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
         mean?.times(100), interval?.first?.times(100), interval?.second?.times(100),
         plan.practicalMarginPercentagePoints, winner.takeIf { state == BenchmarkEngineeringComparisonState.SUPERIOR_ON_SUITE },
         exclusions, settingsVerified, first, final, falseCompletions, best,
-        comparisonPolicy = "benchmark-engineering-comparison-v3"
+        comparisonPolicy = "benchmark-engineering-comparison-v4"
     )
 }
 

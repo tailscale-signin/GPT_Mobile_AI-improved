@@ -190,6 +190,37 @@ class BenchmarkEngineeringComparisonTest {
         }
     }
 
+    @Test fun foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults() {
+        val fixture = BenchmarkEngineeringTestFixtures()
+        val original = fixture.runs()
+        val first = original.first()
+        val malformed = listOf(
+            first.copy(id = ""),
+            first.copy(batchId = "foreign-experiment"),
+            first.copy(mode = BenchmarkMode.FULL),
+            first.copy(fixtureManifestHash = null),
+            first.copy(fixtureManifestHash = benchmarkHash("different manifest")),
+            first.copy(samples = first.samples + first.samples.first()),
+            first.copy(samples = first.samples + first.samples.first().copy(testId = "foreign-case"))
+        )
+        for (run in malformed) {
+            val runs = listOf(run) + original.drop(1)
+            assertTrue(benchmarkEngineeringMetricResults(runs).isEmpty())
+            val result = benchmarkEngineeringComparison(runs)
+            assertEquals(BenchmarkEngineeringComparisonState.INCOMPARABLE, result.state)
+            assertEquals(0, result.matchedTasks)
+            assertEquals(listOf(0, 0), result.eligibleCounts)
+            assertNull(result.deltaPercentagePoints)
+            assertNull(result.winnerUid)
+            assertFalse(result.settingsVerified)
+        }
+        assertEquals(BenchmarkEngineeringComparisonState.SUPERIOR_ON_SUITE, benchmarkEngineeringComparison(original).state)
+        assertTrue(benchmarkEngineeringMetricResults(original).isNotEmpty())
+        val incomplete = listOf(first.copy(samples = first.samples.dropLast(1))) + original.drop(1)
+        assertEquals(BenchmarkEngineeringComparisonState.INCOMPLETE, benchmarkEngineeringComparison(incomplete).state)
+        assertTrue(benchmarkEngineeringMetricResults(incomplete).isNotEmpty())
+    }
+
     @Test fun bestAttemptNeverReplacesTheFinalDeliveredArtifact() {
         val fixture = BenchmarkEngineeringTestFixtures()
         val runs = fixture.runs { _, _, _ -> false }.map { run ->
@@ -258,7 +289,7 @@ class BenchmarkEngineeringComparisonTest {
         assertTrue(clearDifference in 0.000001..0.0001)
         assertEquals(0.5, exactPairedSignProbability(2, 0), 1e-12)
         assertEquals(1.0, exactPairedSignProbability(0, 0), 0.0)
-        assertEquals("benchmark-engineering-comparison-v3", benchmarkEngineeringComparison(BenchmarkEngineeringTestFixtures().runs()).comparisonPolicy)
+        assertEquals("benchmark-engineering-comparison-v4", benchmarkEngineeringComparison(BenchmarkEngineeringTestFixtures().runs()).comparisonPolicy)
     }
 
     @Test fun unanimousWinsRetainFiniteSampleUncertainty() {

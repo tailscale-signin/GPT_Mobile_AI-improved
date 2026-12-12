@@ -87,6 +87,15 @@ def execution_identity_bound(sample):
             and all(isinstance(value, str) and bool(value.strip()) for value in physical))
 
 
+def single_workload_readiness_evidence(probes, passed, checks, check_id, probe_id):
+    """Bind a single-shot workload check to its unique terminal probe."""
+    matching = [probe for probe in probes if probe.get("id") == probe_id]
+    if len(matching) != 1 or matching[0] not in passed:
+        return False
+    check = next(check for check in checks if check["id"] == check_id)
+    return check.get("sample") == matching[0]["sample"]
+
+
 def visible_readiness_terminal_evidence(probes, passed, checks):
     """Only the final admitted calibration stage can qualify the workload."""
     stages = [probe for probe in probes
@@ -189,7 +198,8 @@ def readiness_terminal_evidence(run):
     # establish tool, engineering-chain or visible-answer readiness.
     for check_id, probe_id in (("tools", "readiness-tools"),
                                ("workload:engineering-chain", "readiness-engineering-chain")):
-        if check_id in required and probe_id not in passed_ids:
+        if (check_id in required
+                and not single_workload_readiness_evidence(probes, passed, checks, check_id, probe_id)):
             return False
     if ("workload:visible-answer" in required
             and not visible_readiness_terminal_evidence(probes, passed, checks)):

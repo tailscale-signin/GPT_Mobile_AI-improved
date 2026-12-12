@@ -516,6 +516,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 probe["passed"] = False
                 self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_single_workload_readiness_binds_the_unique_terminal_probe(self):
+        for key, probe_id in (("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain")):
+            for defect in ("missing-sample", "unrelated-sample", "stale-attempt",
+                           "duplicate-pass", "duplicate-failure"):
+                with self.subTest(key=key, defect=defect):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    readiness = run["readiness"]
+                    check = next(c for c in readiness["checks"] if c["id"] == key)
+                    probe = next(p for p in readiness["probes"] if p["id"] == probe_id)
+                    self.assertTrue(qualification.readiness_terminal_evidence(run))
+                    if defect == "missing-sample":
+                        check.pop("sample")
+                    elif defect == "unrelated-sample":
+                        check["sample"] = copy.deepcopy(readiness["probes"][0]["sample"])
+                    elif defect == "stale-attempt":
+                        check["sample"] = dict(probe["sample"], attemptId="stale-attempt")
+                    else:
+                        duplicate = copy.deepcopy(probe)
+                        duplicate["sample"].update(attemptId="new-attempt",
+                                                   physicalRequestIds=["new-physical"])
+                        if defect == "duplicate-failure":
+                            duplicate["passed"] = False
+                            duplicate["sample"]["outcome"] = "FAILED"
+                        readiness["probes"].append(duplicate)
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+
     def test_visible_readiness_requires_final_contiguous_terminal_stage(self):
         for indices, failed, running, bound, expected in (
             ([0], set(), set(), -1, True),

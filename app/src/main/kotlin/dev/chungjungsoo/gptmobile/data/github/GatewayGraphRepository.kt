@@ -27,19 +27,22 @@ class GatewayGraphRepository @Inject constructor(
     private val settings: SettingRepository,
     private val connections: ToolConnectionRepository,
     private val client: GatewayEngineeringClient,
-    private val state: GitHubRepositoryStateStore
+    private val state: GitHubRepositoryStateStore,
+    private val syncConditions: GatewayIndexSyncConditions
 ) {
     private val operations = GatewayGraphCoordination()
     private val synchronization = GatewayGraphCoordination()
 
     /** Refresh the shared branch mirror without changing any conversation/task's accepted SHA. */
-    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, progress: GatewayIndexSyncProgress? = null, pageSize: Int = 16, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
+    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, progress: GatewayIndexSyncProgress? = null, pageSize: Int = 16, beforeRead: suspend () -> Unit = {}, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
         require(pageSize in 1..100)
         progress?.entering(GatewayIndexSyncProgress.Stage.ADMISSION)
+        beforeRead()
         check(admissionAllowed()) { "The repository synchronization conversation changed." }
         val admitted = admission(context, null)
         val config = admitted.gateway.engineeringConfig()
         progress?.entering(GatewayIndexSyncProgress.Stage.CAPABILITIES)
+        beforeRead()
         val capability = client.capabilities(config)
         val principal = capability.requireGraphReadiness()
         if (capability.codeGraph?.repositorySync != 1 || capability.gatewayId.isNullOrBlank()) return@withLock false
@@ -50,6 +53,8 @@ class GatewayGraphRepository @Inject constructor(
         var committedRevision: String? = null
         try {
             progress?.entering(GatewayIndexSyncProgress.Stage.STATUS_READ)
+            beforeRead()
+            check(admissionAllowed()) { "The repository synchronization conversation changed." }
             val statusResponse = executeForMap(context, buildJsonObject { put("action", "status") }, admitted.gateway.uid, refreshReadiness = false)
             remote = GatewayIndexSyncObservation.remote(statusResponse, context.commitSha)
             val head = statusResponse.result.text("observed_branch_head")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: context.commitSha
@@ -64,6 +69,11 @@ class GatewayGraphRepository @Inject constructor(
                 val request = mirror.request(selected.commitSha, pageSize)
                 val page = try {
                     progress?.entering(GatewayIndexSyncProgress.Stage.TRANSFER_READ)
+                    // A newly constrained device waits before its next remote
+                    // read. A received page still commits under current source
+                    // authority; resource policy never revokes that authority.
+                    beforeRead()
+                    check(admissionAllowed()) { "The repository synchronization conversation changed." }
                     executeForMap(selected, request, admitted.gateway.uid, refreshReadiness = false).also {
                         remote = GatewayIndexSyncObservation.remote(it, selected.commitSha)
                     }.result
@@ -194,6 +204,15 @@ class GatewayGraphRepository @Inject constructor(
             val config = admitted.gateway.engineeringConfig()
             val capability = if (refreshReadiness) client.refreshCapabilities(config) else client.capabilities(config)
             val principal = capability.requireGraphReadiness()
+            suspend fun withLocalSyncConditions(result: JsonObject, include: Boolean = true): JsonObject {
+                val decision = if (include && capability.codeGraph?.repositorySync == 1) {
+                    val currentFeatures = settings.getFeatureSettings()
+                    if (currentFeatures.githubBlobCache) syncConditions.observe(currentFeatures.readiness.warmMeteredNetworks) else GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.CACHE_DISABLED)
+                } else {
+                    null
+                }
+                return GatewayIndexSyncPolicy.withLocalConditions(result, decision)
+            }
             val frozenConfig = capability.gatewayId?.let { config.withGatewayIdentity(GatewayScopeIdentity(it, principal)) } ?: config
             val scope = GitHubRepositoryStateStore.digest(
                 buildJsonObject {
@@ -271,13 +290,16 @@ class GatewayGraphRepository @Inject constructor(
                     // The account/repository/revision already owns a saved job.
                     // A second caller observes that job instead of issuing a new
                     // indexing command or replacing its acknowledgement fence.
-                    requireSharing()
-                    return@withLock GatewayGraphResponse(saved, "status", admitted.gateway.uid, admitted.gateway.name, durableIndexJobs = durableJobs, modelAccess = modelAccess)
-                }
-                if (saved["has_more"] == JsonPrimitive(false) && arguments["retry_failed"] != JsonPrimitive(true)) {
+                    val locallyObserved = withLocalSyncConditions(saved)
                     verifyAdmission(context, expectedGatewayProfileUid, admitted)
                     requireSharing()
-                    return@withLock GatewayGraphResponse(saved, "status", admitted.gateway.uid, admitted.gateway.name, durableIndexJobs = durableJobs, modelAccess = modelAccess)
+                    return@withLock GatewayGraphResponse(locallyObserved, "status", admitted.gateway.uid, admitted.gateway.name, durableIndexJobs = durableJobs, modelAccess = modelAccess)
+                }
+                if (saved["has_more"] == JsonPrimitive(false) && arguments["retry_failed"] != JsonPrimitive(true)) {
+                    val locallyObserved = withLocalSyncConditions(saved)
+                    verifyAdmission(context, expectedGatewayProfileUid, admitted)
+                    requireSharing()
+                    return@withLock GatewayGraphResponse(locallyObserved, "status", admitted.gateway.uid, admitted.gateway.name, durableIndexJobs = durableJobs, modelAccess = modelAccess)
                 }
                 if (saved["has_more"] == JsonPrimitive(true) && arguments["retry_failed"] != JsonPrimitive(true) && !background) {
                     val cursor = saved.text("index_cursor")?.takeIf(String::isNotBlank)
@@ -321,6 +343,7 @@ class GatewayGraphRepository @Inject constructor(
             }
             val confirmed = attempt?.let { retained.confirm(it) }
             val observed = if (action == "status") retained.reconcileObserved(result, requireAttemptIdentity = expectedAttempt != null) else retained.observation()
+            val locallyObserved = withLocalSyncConditions(result, include = action == "status")
             verifyAdmission(context, expectedGatewayProfileUid, admitted)
             requireSharing()
             val synchronized = if (action == "status" && capability.codeGraph?.repositorySync == 1) {
@@ -331,7 +354,7 @@ class GatewayGraphRepository @Inject constructor(
                 null
             }
             GatewayGraphResponse(
-                JsonObject(result - "confirmed_sync_request_id" + synchronized?.let { mapOf("phone_index_sync" to it) }.orEmpty()),
+                JsonObject(locallyObserved - "confirmed_sync_request_id" + synchronized?.let { mapOf("phone_index_sync" to it) }.orEmpty()),
                 action,
                 admitted.gateway.uid,
                 admitted.gateway.name,

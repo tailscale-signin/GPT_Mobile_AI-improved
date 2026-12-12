@@ -3703,7 +3703,12 @@
         "gateway/v14/code_graph/sync.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncConditions.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphOverview.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
@@ -3714,10 +3719,14 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+        "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/gateway20-passive-index-sync-2026-12-11.md"
+      ],
       "invariants": [
         "Keep the previous verified snapshot until all compressed pages and the complete target generation validate under current authority.",
         "Retain a bounded subtree frontier and immutable source identities across restart; partial coverage stays explicit.",
@@ -3725,7 +3734,10 @@
         "Repository map readiness requires the selected source revision, and an identified active background index job is reused instead of starting duplicate work.",
         "Repository/ref coordination is bounded and preserves accepted transfer checkpoints and the last verified snapshot.",
         "Recovery distinguishes target, last verified manifest and pending transfer revisions; cursor hashes and remote acceptance require their original retained proofs and current source/privacy authority.",
-        "A failed transfer reduces page size and backs off while retaining its exact transfer identity and offset. Verified progress resets deferral."
+        "A failed transfer reduces page size and backs off while retaining its exact transfer identity and offset. Verified progress resets deferral.",
+        "Use the shared automatic sync gate with current metered-network preference and local network, battery, charging, power-saving and thermal observations; unknown conditions defer optional reads.",
+        "Resource deferral preserves an accepted page and its authorized transfer checkpoint, stops the next logical read and does not consume transfer-failure backoff.",
+        "Only local phone observations may explain resource deferral; strip remotely supplied phone_index_sync_conditions on every graph-result path. Portable ports do not establish framework, disk or device qualification."
       ],
       "routing": {
         "role": "evidence",
@@ -5250,6 +5262,67 @@
         "decline": "Stop before dispatch for temporary chats, missing authority, stale object revisions, incomplete sets or unresolved prior writes",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt#dependencyAdditionUsesDatabaseIdAndFreshMembershipReadback",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt#lostResponsesStayFencedEvenWhenRemoteStateMatchesAndArgumentsChange",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-credential-suspension",
+      "title": "Durable host control of GitHub credential use",
+      "terms": [
+        "suspend GitHub connections",
+        "resume GitHub connections",
+        "credential-use suspension",
+        "host credential admission",
+        "pending GitHub writes"
+      ],
+      "paths": [
+        "gateway/desktop/account_address.py",
+        "gateway/desktop/control_store.py",
+        "gateway/desktop/github_setup.py",
+        "gateway/desktop/native/MainWindow.Tools.cs",
+        "gateway/desktop/native_bridge.py",
+        "gateway/desktop/repository_validation.py",
+        "gateway/desktop/workspace_actions.py",
+        "gateway/v14/copilot_tasks.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/engineering_release_checks.py",
+        "gateway/v14/engineering_source.py",
+        "gateway/v14/github_credential_use.py",
+        "gateway/v14/mcp.py",
+        "gateway/v14/repository_lifecycle.py",
+        "gateway/v14/tools.py",
+        "gateway/v14/package.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_control_settings.py",
+        "gateway/tests/test_gateway_github_credential_suspension.py",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py",
+        "gateway/tests/test_gateway_package_runtime.py"
+      ],
+      "commands": [
+        "python3 gateway/check_gateway.py",
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-credential-suspension-2026-12-12.md"
+      ],
+      "invariants": [
+        "Use the existing host ControlStore, exact local command authority, installation identity, observed revision and durable command receipt for suspend/resume. A locally named remote principal is not host authority.",
+        "Recheck the current policy before secret resolution/fallback, current retained-result delivery and actual HTTP, signed download, Git and GitHub MCP dispatch boundaries.",
+        "Keep paired/local recovery controls, protocol cancellation and replies available. Do not turn a policy refusal into a transport circuit failure.",
+        "Resume changes host admission; it cannot settle or replay uncertain mutations, resume paused jobs automatically, revoke tokens at providers or undo work already delivered externally.",
+        "Require the new admission owner in authenticated package composition. Portable fixtures and source review do not establish WPF, real credential-manager or live-provider qualification."
+      ],
+      "routing": {
+        "role": "user_control",
+        "entry": "gateway/desktop/native_bridge.py",
+        "proof": "Existing durable host command receipts plus current credential-admission checks at dispatch",
+        "admission": "Exact host-local Boolean command with observed installation and revision; ordinary paired recovery access remains separate",
+        "decline": "Refuse remote authority, stale resume, malformed existing state and suspended secret/dispatch paths",
+        "positive_fixture": "gateway/tests/test_gateway_control_settings.py#test_github_suspension_is_immediate_durable_and_requires_explicit_resume",
+        "negative_fixture": "gateway/tests/test_gateway_github_credential_suspension.py#test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health",
         "plugins": [],
         "tools": [],
         "decline_terms": []

@@ -42,6 +42,8 @@ def download(backend, job, artifact_id, maximum):
 
 
 def download_github_artifact(token, governor, root, artifact_id, maximum, cancel, *, observation=None):
+    from v14.github_credential_use import managed_github_credential_dispatch, require_managed_github_credential_use
+    require_managed_github_credential_use()
     if type(artifact_id) is not int or artifact_id <= 0:
         raise ValueError('Artifact identity is invalid')
     if cancel.is_set():
@@ -52,7 +54,7 @@ def download_github_artifact(token, governor, root, artifact_id, maximum, cancel
     def observe(role):
         return observation(role, path) if observation is not None else nullcontext({'status': None})
     with governor.lease(token, cancelled=cancel.is_set):
-        with observe('ARTIFACT_REDIRECT') as receipt, \
+        with observe('ARTIFACT_REDIRECT') as receipt, managed_github_credential_dispatch(), \
                 requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False, stream=True) as response:
             receipt['status'] = response.status_code
             governor.observe(token, response.status_code, response.headers)
@@ -69,7 +71,7 @@ def download_github_artifact(token, governor, root, artifact_id, maximum, cancel
     raw = bytearray()
     if cancel.is_set():
         raise InterruptedError('Artifact verification cancelled')
-    with observe('ARTIFACT_DOWNLOAD') as receipt, \
+    with observe('ARTIFACT_DOWNLOAD') as receipt, managed_github_credential_dispatch(), \
             requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as response:
         receipt['status'] = response.status_code
         response.raise_for_status()

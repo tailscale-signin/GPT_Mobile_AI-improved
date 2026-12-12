@@ -16,20 +16,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 class GatewayIndexSyncService @Inject constructor(
     private val settings: SettingRepository,
     private val rooms: ChatRoomV2Dao,
-    private val graphs: GatewayGraphRepository
+    private val graphs: GatewayGraphRepository,
+    private val conditions: GatewayIndexSyncConditions
 ) {
     private val synchronization = Mutex()
     private val retry = GatewayIndexSyncBackoff()
     private var nextRepository = 0
 
-    suspend fun synchronizeKnownRepositories() {
+    suspend fun synchronizeKnownRepositories(): Long =
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.whileForegroundIdle { synchronizeIdleRepositories() }
-    }
+            ?: GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
 
     private suspend fun synchronizeIdleRepositories() = synchronization.withLock {
-        if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock
+        if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
         val features = settings.getFeatureSettings()
-        if (!features.githubBlobCache) return@withLock
+        if (!features.githubBlobCache) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
+        val decision = conditions.observe(features.readiness.warmMeteredNetworks)
+        if (!decision.allowed) {
+            AppLogRecorder.operationCaptureEpoch()?.let { capture ->
+                AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = GatewayIndexSyncDeferred(decision))), "I")
+            }
+            return@withLock decision.nextCheckMillis
+        }
         val profiles = settings.fetchPlatformV2s()
         // Private/temporary conversations need their request-scoped privacy
         // authority. An unrelated network callback must not reconstruct it.
@@ -37,9 +45,9 @@ class GatewayIndexSyncService @Inject constructor(
             .sortedByDescending { it.updatedAt }.mapNotNull { room -> features.conversationGitHub[room.id]?.let { room.id to it } }
             .filter { (_, selected) -> GatewayIndexSyncEligibility.configured(selected, profiles, features) }
             .distinctBy { (_, context) -> listOf(context.connectionUid, context.owner.lowercase(), context.repo.lowercase(), context.ref, context.mainProfileUid) }
-        if (eligible.isEmpty()) return@withLock
+        if (eligible.isEmpty()) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
         repeat(minOf(4, eligible.size)) {
-            if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock
+            if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
             val scope = GitHubRepositoryStateStore.digest(listOf(selected.connectionUid, selected.owner, selected.repo, selected.ref, selected.mainProfileUid, selected.commitSha).joinToString("\n"))
@@ -49,7 +57,13 @@ class GatewayIndexSyncService @Inject constructor(
             var recovery: GatewayIndexSyncObservation.Recovery? = null
             try {
                 val completed = withTimeoutOrNull(12_000) {
-                    graphs.synchronize(selected, observe = { recovery = it }, progress = progress, pageSize = pageSize) {
+                    graphs.synchronize(
+                        selected,
+                        observe = { recovery = it },
+                        progress = progress,
+                        pageSize = pageSize,
+                        beforeRead = { conditions.observe(settings.getFeatureSettings().readiness.warmMeteredNetworks).requireAllowed() }
+                    ) {
                         val current = rooms.getChatRoom(roomId)
                         val live = settings.getFeatureSettings()
                         current != null &&
@@ -73,6 +87,11 @@ class GatewayIndexSyncService @Inject constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (deferred: GatewayIndexSyncDeferred) {
+                // Resource conditions do not consume failure budget or discard a
+                // verified page. The existing owner resumes the retained cursor.
+                if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = deferred, context = selected, recovery = recovery, progress = progress)), "I")
+                return@withLock deferred.decision.nextCheckMillis
             } catch (failure: Exception) {
                 retry.record(scope, android.os.SystemClock.elapsedRealtime(), false, recovery, progress.stage)
                 // Index presence never grants access. Admission is rechecked on
@@ -80,6 +99,7 @@ class GatewayIndexSyncService @Inject constructor(
                 if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure, context = selected, recovery = recovery, progress = progress)), "W")
             }
         }
+        GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
     }
 }
 
@@ -134,6 +154,10 @@ internal object GatewayIndexSyncObservation {
         val reason: String
         val repair: String
         when (val cause = observed) {
+            is GatewayIndexSyncDeferred -> {
+                reason = cause.decision.reason.name
+                repair = "WAIT_FOR_AUTOMATIC_SYNC_CONDITIONS"
+            }
             is GatewayGraphAdmissionException -> {
                 val repairs = admissionRepairs[cause.code]
                 reason = cause.code.takeIf { repairs != null } ?: "GRAPH_ADMISSION_REJECTED"
@@ -175,6 +199,7 @@ internal object GatewayIndexSyncObservation {
             put(
                 "failure_kind",
                 when (observed) {
+                    is GatewayIndexSyncDeferred -> "RESOURCE_DEFERRAL"
                     is GatewayGraphAdmissionException -> "ADMISSION"
                     is GatewayGraphUnavailableException -> "PREREQUISITE"
                     is GatewayMirrorFailure -> "MIRROR"

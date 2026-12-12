@@ -127,6 +127,7 @@ def install_exact_routing(runtime):
         return compile_catalog(force_refresh)[0]
 
     def dispatch(name, arguments, progress_callback=None, cancel_event=None, call_id=None):
+        from v14.github_credential_use import require_mcp_github_credential_use
         definitions, bindings = compile_catalog()
         definitions = {item['function']['name']: item for item in definitions}
         if name not in definitions:
@@ -135,10 +136,12 @@ def install_exact_routing(runtime):
         if snapshot is None:
             raise CatalogBindingError("Binding changed during dispatch admission")
         schema, config_revision, meta = snapshot
-        if meta['server'] not in runtime.load_mcp_config():
+        current_configs = runtime.load_mcp_config()
+        if meta['server'] not in current_configs:
             raise CatalogBindingError('Connection no longer enabled')
-        if revision(runtime.load_mcp_config()) != config_revision:
+        if revision(current_configs) != config_revision:
             raise CatalogBindingError('Connection revision changed before dispatch')
+        require_mcp_github_credential_use(meta['server'], current_configs[meta['server']])
         try:
             validate_arguments(schema, arguments)
         except SchemaValidationError as exc:
@@ -158,6 +161,10 @@ def install_exact_routing(runtime):
         action_id = logical_action_id(job_id, identity_binding, arguments)
         decision = ledger.begin(principal_id, job_id, action_id, binding, arguments, model_call_id=model_call_id, operation_kind=kind)
         if isinstance(decision, ActionReplay):
+            current_configs = runtime.load_mcp_config()
+            if revision(current_configs) != config_revision:
+                raise CatalogBindingError('Connection revision changed while reading its receipt')
+            require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             return decision.result
         if decision is not None:
             raise ExternalOutcomeUnknown('Prior gateway action state is not replayable')
@@ -165,15 +172,19 @@ def install_exact_routing(runtime):
             def invoke():
                 # Recheck connection revision after queueing, immediately before I/O.
                 check_scope()
-                if revision(runtime.load_mcp_config()) != config_revision:
+                current_configs = runtime.load_mcp_config()
+                if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed before tool I/O')
+                require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
                 return runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
                                         progress_callback=progress_callback, cancel_event=cancel_event)
             if kind == IMMUTABLE_READ and principal_id != 'unowned':
                 cache_key = immutable_reads.key(principal_id, binding, arguments)
                 result = immutable_reads.execute(cache_key, invoke, cancel_event)
-                if revision(runtime.load_mcp_config()) != config_revision:
+                current_configs = runtime.load_mcp_config()
+                if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed while reading')
+                require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             else:
                 result = invoke()
         except BaseException:

@@ -227,9 +227,12 @@ class CopilotTasks:
         return self.tx(read)
 
     def _api(self, method, path, token, body=None, before_dispatch=None, *, task=None, role=None):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         governor = self.backend.github_governor
         queued = time.monotonic()
         with governor.lease(token, mutating=method != 'GET', cancelled=self.stopped):
+            require_managed_github_credential_use()
             if before_dispatch:
                 before_dispatch()
             if (task is None) != (role is None):
@@ -240,6 +243,7 @@ class CopilotTasks:
                                       max(0, int((time.monotonic() - queued) * 1000)))
             started, status, success, failed, dispatched = time.monotonic(), None, False, False, False
             try:
+                require_managed_github_credential_use()
                 dispatched = True
                 with self.request(method, 'https://api.github.com' + path,
                                   headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',

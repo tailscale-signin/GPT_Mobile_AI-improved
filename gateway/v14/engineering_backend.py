@@ -196,7 +196,7 @@ class ReadOnlyGraphGitHub:
         try:
             self.backend.token(read_only=True)
             return True
-        except ValueError:
+        except (ValueError, PermissionError):
             return False
 
     def api(self, path, method='GET', body=None, job=None, text=False, *, page_info=None):
@@ -260,6 +260,8 @@ class GitHubEngineeringBackend:
         return Cancellation()
 
     def token(self, *, read_only=False):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         root = os.getenv('GATEWAY_DESKTOP_ROOT')
         if root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1':
             from desktop.github_credentials import read_token
@@ -360,7 +362,7 @@ class GitHubEngineeringBackend:
         try:
             self.token()
             return True
-        except ValueError:
+        except (ValueError, PermissionError):
             return False
 
     def graph_reader(self):
@@ -398,6 +400,7 @@ class GitHubEngineeringBackend:
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
             expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None, result_projection=None,
             physical_observer=None):
+        from v14.github_credential_use import managed_github_credential_dispatch, require_managed_github_credential_use
         graphql_read = is_graphql_read(path, method, body)
         mutating = method not in {'GET', 'HEAD'} and not graphql_read
         if read_only and (mutating or body is not None and not graphql_read):
@@ -479,7 +482,8 @@ class GitHubEngineeringBackend:
             # A settings rotation cannot substitute another account after the
             # identity response or while a durable dispatch fence is written.
             with self.github_governor.lease(token, cancelled=admission_stopped):
-                with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, \
+                require_managed_github_credential_use()
+                with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, managed_github_credential_dispatch(), \
                         requests.get('https://api.github.com/user', headers=headers, timeout=(10, 30),
                                      allow_redirects=False, stream=True) as identity:
                     observation['status'] = identity.status_code
@@ -496,7 +500,9 @@ class GitHubEngineeringBackend:
                 raise ExecutionBindingError('EXECUTION_BINDING_REQUIRED', 'A fenced execution binding is required before dependent writes.')
             operation = self.operations.prepare(job, method, path, body, context=operation_context) if operation_context else self.operations.prepare(job, method, path, body)
             if operation['state'] == 'COMPLETED':
-                return self.operations.service.artifacts.json_value(job, operation['response_ref'])
+                value = self.operations.service.artifacts.json_value(job, operation['response_ref'])
+                require_managed_github_credential_use()
+                return value
             # Physical intent is recorded only after API admission succeeds.
         try:
             resource = ('code_search' if path.startswith('/search/code?') or path == '/search/code'
@@ -505,6 +511,7 @@ class GitHubEngineeringBackend:
             with self.github_governor.lease(token, mutating=mutating, cancelled=admission_stopped,
                                            resource=resource, reserve=capacity_reserve):
                 admitted_at = time.monotonic()
+                require_managed_github_credential_use()
                 if operation:
                     self.operations.dispatch(job, operation)
                 if before_dispatch is not None:
@@ -515,6 +522,9 @@ class GitHubEngineeringBackend:
                         preparation_ms=max(0, int((queued_at - started) * 1000)),
                         queue_wait_ms=max(0, int((admitted_at - queued_at) * 1000)),
                         dispatch_preparation_ms=max(0, int((time.monotonic() - admitted_at) * 1000)))
+                # Durable fences and observation callbacks can wait after API
+                # admission. A captured token cannot bypass a later suspension.
+                require_managed_github_credential_use()
                 dispatched_at = time.monotonic()
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
@@ -527,7 +537,7 @@ class GitHubEngineeringBackend:
                         if parsed.scheme != 'https' or parsed.username or not parsed.hostname or not (parsed.hostname.endswith('.blob.core.windows.net') or parsed.hostname.endswith('.actions.githubusercontent.com')):
                             raise ValueError('Untrusted log download destination')
                         # GitHub credentials never accompany the signed storage redirect.
-                        with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, \
+                        with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, managed_github_credential_dispatch(), \
                                 requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as download:
                             observation['status'] = download.status_code
                             download.raise_for_status()

@@ -29,7 +29,7 @@
   ],
   "merge_verified": false,
   "publication_verified": false,
-  "observed_remote_head": "94766bec7fe67b0d60a24d3a435dbb73933848a4",
+  "observed_remote_head": "d0ef56d930b47e0ab94cb967843b4b0621a1a0bb",
   "preserved_remote_commits": [
     "01d0bd7a3887817ad94f2bde4c98cb4aa7574bb6",
     "eeaee1ca7ee6deb9e40b5ce5495e1edc27a913eb",
@@ -50,7 +50,12 @@
     "11fb4549b2f4d62bf39511b4a934afa428f89e33",
     "8872421ae8247a76290c69531118e933dc343872",
     "a31309c5c546a1677384fb090d615ac74779ce59",
-    "94766bec7fe67b0d60a24d3a435dbb73933848a4"
+    "94766bec7fe67b0d60a24d3a435dbb73933848a4",
+    "1b5ebc194b6840b67e1ce2371d5ab89a83602932",
+    "9a047fbd45bf6e516af057b07d77a41a2622bd26",
+    "3d5fcc095f470336560758d35ec408dc5b6f96bd",
+    "522de66d5bf75199d557e4eedc96082cdb23da5c",
+    "d0ef56d930b47e0ab94cb967843b4b0621a1a0bb"
   ],
   "implemented_in_this_candidate": [
     "Encrypted incremental changed-block backup and verified parent-chain restore",
@@ -64,7 +69,9 @@
     "Issue investigation queues, explicit repair-only scope, planner and acceptance corrections",
     "Unique authorized tool alias resolution preserving explicit connection suffixes",
     "Stateless GitHub token format handling, complete token redaction, memory exclusion and generated-credential admission",
-    "Guarded native milestone and issue dependency management through the existing persistent mutation journal, exact approval and qualified pagination owners"
+    "Guarded native milestone and issue dependency management through the existing persistent mutation journal, exact approval and qualified pagination owners",
+    "Durable local GitHub credential-use suspension through existing host controls, with dispatch-boundary checks, unknown-write fences and package-required startup ownership",
+    "Battery/network-aware passive phone index synchronization with preserved authority and checkpoints, separate deferral cadence and local-only status provenance"
   ],
   "remaining_work": [
     "178 requirements remain partial in the reviewed ledger; broader implementation is still required",
@@ -72,19 +79,27 @@
     "Full Android compilation and native facade/approval integration remain blocked by unknown cgroup headroom and insufficient observed RAM under the unchanged 8,960 MiB gate.",
     "Exact pushed-head required CI, review policies, main qualification and signed publication remain outstanding"
   ],
-  "validation_boundary": "Complete canonical Gateway selection after graph integration: 2971 passed, 40 skipped, 7 browser passed, 661 source inputs unchanged. Full authentication service: 277 passed. Canonical host fast: 1410 passed, 7 skipped. Scoped JVM populations: 52 original+20 token+27 management+26 refreshed memory;11 management reruns overlap the original population and 9 original issue-intelligence bindings remain historical. All 79 changed Kotlin files pass pinned ktlint. Full Android admission remains UNKNOWN under the 8,960 MiB requirement; no new mandatory scenario or release qualification.",
+  "validation_boundary": "Complete canonical Gateway selection after suspension and packaging correction: 3,019 passed, 40 skipped, 7 browser tests passed, 664 input hashes unchanged. Current canonical host fast: 1,411 passed, 7 skipped; metadata, secrets, regex and resources passed. Focused suspension: 71 passed, including 47 new methods; passive sync: 26 portable cases and independent replay of those same cases. All 112 changed Kotlin files passed pinned ktlint. Full authentication: 277 passed with source bindings unchanged. Full Android admission remains UNKNOWN under the unchanged 8,960 MiB requirement; no new mandatory scenario or release qualification.",
   "current_progress": {
     "implementation_identified": 222,
     "partial": 178,
-    "requirements_with_evidence": 204,
-    "host_evidence_records": 512,
-    "components": 121,
+    "requirements_with_evidence": 205,
+    "host_evidence_records": 586,
+    "components": 122,
     "new_mandatory_scenario_passes": 0,
-    "current_host_evidence_records": 503,
+    "current_host_evidence_records": 577,
     "historical_host_evidence_records": 9
   },
   "active_followups": [
-    "Durable managed-host credential suspension under development in an isolated worktree",
-    "Read back exact pushed tree and required CI without treating a draft checkpoint as release qualification"
-  ]
+    "Deliver the verified suspension/passive-sync checkpoint using an expected-head nonforce update and read back the exact tree and CI",
+    "Implement version-bound configuration/database backup and failed-trial state restoration in isolated worktree",
+    "Audit all178partialrequirements by actual remaining code routes versus qualification boundaries"
+  ],
+  "previous_delivered_checkpoint": {
+    "commit": "34500ad4d520d255c05493f2325a8f54dd1faec7",
+    "tree": "6d7bc406ab32ee0d60979adfe4104064f0384ef8",
+    "readback_verified": true
+  },
+  "latest_report": "docs/repairs/gateway20-suspension-and-passive-sync-2026-12-12.md",
+  "gateway_source_checkpoint": "38e88bb70916ffd41c15f67cbd01239333d421a5"
 }

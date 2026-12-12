@@ -138,14 +138,15 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
                 .collectLatest { (available, _) ->
                     if (available) {
                         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                            try {
+                            val nextCheckMillis = try {
                                 repositoryIndexes.synchronizeKnownRepositories()
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
                                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("RepositoryIndex", "SYNC_SLICE_DEFERRED · reason=${failure.javaClass.simpleName}", "W")
+                                dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
                             }
-                            kotlinx.coroutines.delay(90_000)
+                            kotlinx.coroutines.delay(nextCheckMillis)
                         }
                     }
                 }

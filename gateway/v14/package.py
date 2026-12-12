@@ -96,6 +96,7 @@ REQUIRED.update({
     'v14/events.py',
     'v14/execution_binding.py',
     'v14/execution_budget_receipt.py',
+    'v14/github_credential_use.py',
     'v14/graph_context.py',
     'v14/inference_budget.py',
     'v14/inference_execution.py',

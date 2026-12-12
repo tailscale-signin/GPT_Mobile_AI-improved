@@ -25,6 +25,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
 import java.util.UUID
@@ -84,12 +85,79 @@ class GatewayGraphRepositoryTest {
         coEvery { settings.fetchPlatformV2s() } coAnswers { profiles }
         coEvery { settings.getFeatureSettings() } coAnswers { features }
         coEvery { connections.getConnection("github") } returns connection
-        return GatewayGraphRepository(settings, connections, GatewayEngineeringClient(http), state)
+        val conditions = mockk<GatewayIndexSyncConditions> {
+            every { observe(any()) } returns GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.HARDWARE_UNKNOWN)
+        }
+        return GatewayGraphRepository(settings, connections, GatewayEngineeringClient(http), state, conditions)
     }
 
     @Test fun cancelledSynchronizationObservesTheVerifiedMirrorWithoutPromotingTheTargetOrAcceptingTheRemoteIndex() = observeCancelledSynchronization(false)
 
     @Test fun selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor() = observeCancelledSynchronization(true)
+
+    @Test fun optionalResourceDeferralRejectsTheTransferBeforeAnyHttpRequest() = runTest {
+        var requests = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                error("Resource-deferred transfer reached HTTP")
+            }
+        ).use { http ->
+            val decision = GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.BATTERY_SAVER)
+            val failure = runCatching { repository(http).synchronize(context, beforeRead = { decision.requireAllowed() }) }.exceptionOrNull()
+            assertTrue(failure is GatewayIndexSyncDeferred)
+            assertEquals(0, requests)
+        }
+    }
+
+    @Test fun activeSavedIndexCannotForgeLocalPhoneSynchronizationConditions() = savedIndexUsesLocalConditions(true)
+
+    @Test fun completedSavedIndexCannotForgeLocalPhoneSynchronizationConditions() = savedIndexUsesLocalConditions(false)
+
+    private fun savedIndexUsesLocalConditions(active: Boolean) = runTest {
+        val capability = ready.replace("\"schema_version\":1,\"enabled\":true", "\"schema_version\":1,\"enabled\":true,\"durable_index_jobs\":true,\"repository_sync\":1")
+        var graphRequests = 0
+        val saved = buildJsonObject {
+            put("repository", context.repository.fullName)
+            put("commit_sha", context.commitSha)
+            put("phone_index_sync_conditions", GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.BATTERY_SAVER).status())
+            if (active) {
+                put(
+                    "index_job",
+                    buildJsonObject {
+                        put("id", "saved-job")
+                        put("generation", 1)
+                        put("state", "RUNNING")
+                    }
+                )
+            } else {
+                put("has_more", false)
+            }
+        }
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(capability, HttpStatusCode.OK, headers)
+                } else {
+                    graphRequests++
+                    val arguments = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive("status"), arguments["action"])
+                    respond(saved.toString(), HttpStatusCode.OK, headers)
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val response = repository(http).executeForMap(
+                context,
+                buildJsonObject {
+                    put("action", "index")
+                    put("background", true)
+                }
+            )
+            assertEquals("status", response.operation)
+            assertEquals(1, graphRequests)
+            assertEquals(JsonPrimitive("HARDWARE_UNKNOWN"), response.result.getValue("phone_index_sync_conditions").jsonObject["reason"])
+        }
+    }
 
     @Test fun synchronizationTransportFailureKeepsTheOriginalOperationAndCapabilitiesStage() = runTest {
         val progress = GatewayIndexSyncProgress()
@@ -165,14 +233,14 @@ class GatewayGraphRepositoryTest {
         ) { install(HttpTimeout) }.use { http ->
             val owner = async(Dispatchers.Default) {
                 repository(http, state).synchronize(context.copy(commitSha = "b".repeat(40)), observe = { observation = it }, progress = progress) {
-                    ++admissionChecks < 3 || !revokeAfterRead
+                    ++admissionChecks < 4 || !revokeAfterRead
                 }
             }
             entered.await()
             owner.cancelAndJoin()
         }
         assertEquals(1, graphRequests)
-        assertEquals(3, admissionChecks)
+        assertEquals(4, admissionChecks)
         assertEquals(GatewayIndexSyncProgress.Stage.STATUS_READ, progress.stage)
         if (revokeAfterRead) {
             assertEquals(null, observation)

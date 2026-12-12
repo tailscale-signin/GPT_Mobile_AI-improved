@@ -54,6 +54,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -266,6 +267,11 @@ internal fun RepositoryGraphStatusContent(
                     }
                 }
                 Text(listOfNotNull(jobMessage, jobError).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (jobState == "FAILED") colors.error else colors.onSurfaceVariant, modifier = Modifier.testTag("github_repository_map_job_state"))
+            }
+            if (!state.onPhone) {
+                GatewayIndexSyncPolicy.deferralMessage(state.indexStatus?.get("phone_index_sync_conditions") as? JsonObject)?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.testTag("github_repository_map_sync_conditions"))
+                }
             }
             if (metadata != null) {
                 val maintenance = state.indexStatus?.get("maintenance") as? JsonObject

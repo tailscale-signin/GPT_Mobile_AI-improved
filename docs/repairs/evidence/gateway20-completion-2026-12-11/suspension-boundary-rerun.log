@@ -1,0 +1,8 @@
+test_cli_signed_connection_rechecks_held_session_and_catalogue_freshness (test_gateway_signed_mcp_manifest.SignedManifestTests.test_cli_signed_connection_rechecks_held_session_and_catalogue_freshness) ... 2026-12-11 22:28:30,079 [INFO] Initialized supervised MCP session: signed-fixture protocol=2024-11-05
+ok
+test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit (test_gateway_desktop.SettingsTests.test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.374s
+
+OK

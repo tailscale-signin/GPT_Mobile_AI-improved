@@ -32,6 +32,7 @@ def preparation_lock(mirror, cancel):
 
 
 def prepare_source(job, token, expected_tree, cancel):
+    from v14.github_credential_use import require_managed_github_credential_use
     policy, mirror, _, _, _ = load_policy(job['request']['repository'])
     repository = repository_name(job['request']['repository'])
     head = job['data']['head_sha']
@@ -46,7 +47,8 @@ def prepare_source(job, token, expected_tree, cancel):
         except ValueError:
             remaining = max(1, min(900, job['deadline'] - time.time()))
             run(prefix + ['fetch', '--quiet', '--no-tags', 'https://github.com/' + repository + '.git', head],
-                env=git_environment(token), cancel=cancel, timeout=remaining, label='Prepare pinned source')
+                env=git_environment(token), cancel=cancel, timeout=remaining, label='Prepare pinned source',
+                credential_admission=require_managed_github_credential_use)
             observed = run(prefix + ['rev-parse', '--verify', head + '^{commit}'],
                            env=git_environment(), cancel=cancel, label='Verify pinned source')
         tree = run(prefix + ['rev-parse', '--verify', head + '^{tree}'],
@@ -69,6 +71,7 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
                        expected_tree=None, expected_base_tree=None):
     """Read only approved immutable Git objects; never resolve live remote refs."""
     from v14.engineering_backend import blob_sha, safe_path
+    from v14.github_credential_use import require_managed_github_credential_use
     sha = re.compile(r'[a-f0-9]{40}')
     if not isinstance(revision, str) or not sha.fullmatch(revision):
         raise ValueError('Local source requires an exact commit')
@@ -108,7 +111,8 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
                     raise InterruptedError('Local source read stopped')
                 run(prefix + ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules',
                               'https://github.com/' + repository + '.git', commit],
-                    env=fetch_env, timeout=remaining, cancel=cancel, label='Fetch pinned Git revision')
+                    env=fetch_env, timeout=remaining, cancel=cancel, label='Fetch pinned Git revision',
+                    credential_admission=require_managed_github_credential_use)
                 fetched.append(commit)
                 actual = git_read(['rev-parse', '--verify', commit + '^{commit}'])
             if actual != commit:

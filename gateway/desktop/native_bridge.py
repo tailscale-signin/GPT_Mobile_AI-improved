@@ -335,7 +335,7 @@ def confirmed_settings_receipt(value, pending):
 
 def settings_payload(args):
     """Retain only the exact bounded, noncredential settings command."""
-    from desktop.control_store import FIELDS
+    from desktop.control_store import HOST_FIELDS
     from urllib.parse import urlsplit
     if not isinstance(args, dict) or set(args) - {'command_id', 'installation_id', 'owner_principal', 'expected_revision', 'changes'}:
         raise ValueError('Invalid settings command.')
@@ -345,7 +345,7 @@ def settings_payload(args):
     bound_text(original.get('owner_principal'))
     changes = original.get('changes')
     if (type(original.get('expected_revision')) is not int or original['expected_revision'] < 0 or
-            not isinstance(changes, dict) or not changes or set(changes) - FIELDS or
+            not isinstance(changes, dict) or not changes or set(changes) - HOST_FIELDS or
             any(type(value) not in (str, int, bool) for value in changes.values())):
         raise ValueError('Invalid settings command.')
     if isinstance(changes.get('backend'), str):

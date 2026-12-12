@@ -18,6 +18,44 @@ FAILURE_FIXTURE = Path(__file__).parent / "fixtures/github-engineering-failure-r
 
 
 class RoutingReplayTest(unittest.TestCase):
+    def test_chunk_metadata_is_consistent_across_the_whole_logical_record(self):
+        value = {"text": "\U0001f600 payload"}
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        split = encoded.index("\U0001f600") + 1
+        parts = [encoded[:split], encoded[split:]]
+        digest = hashlib.sha256(encoded.encode()).hexdigest()
+        chunks = [
+            dict(kind="diagnostic_record_chunk", content=part, recordSha256=digest,
+                 recordId="sha256:" + digest, chunkSha256=hashlib.sha256(part.encode()).hexdigest(),
+                 chunkIndex=index, offsetUtf16=len("".join(parts[:index]).encode("utf-16-le")) // 2,
+                 chunkCount=2, recordCharacters=len(encoded.encode("utf-16-le")) // 2)
+            for index, part in enumerate(parts)
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chunks.zip"
+
+            def decode(records):
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("records.jsonl", "".join(json.dumps(row) + "\n" for row in records))
+                with ZipFile(path) as archive:
+                    return list(replay.logical_rows(archive, "records.jsonl"))
+
+            self.assertEqual([value, {"plain": True}, value], decode(chunks + [{"plain": True}] + chunks))
+            for index, field, replacement in (
+                (0, "chunkCount", 3),
+                (0, "recordCharacters", 100),
+                (0, "chunkIndex", False),
+                (0, "offsetUtf16", False),
+                (1, "chunkCount", 2.0),
+                (1, "recordCharacters", float(chunks[1]["recordCharacters"])),
+            ):
+                with self.subTest(index=index, field=field):
+                    invalid = copy.deepcopy(chunks)
+                    invalid[index][field] = replacement
+                    with self.assertRaisesRegex(ValueError, "Invalid staged row chunk"):
+                        decode(invalid)
+
     def test_engineering_failure_fixture_replays_typed_outcomes_without_reauthorizing_work(self):
         first = replay.replay([FAILURE_FIXTURE])
         second = replay.replay([FAILURE_FIXTURE])

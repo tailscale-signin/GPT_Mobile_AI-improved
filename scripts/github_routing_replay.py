@@ -37,6 +37,7 @@ def logical_rows(archive, name):
     pending = []
     digest = None
     offset = 0
+    count = characters = None
     with archive.open(name) as stream:
         for line in stream:
             row = json.loads(line)
@@ -47,15 +48,22 @@ def logical_rows(archive, name):
                 continue
             content = row["content"].encode("utf-8")
             current = row["recordSha256"]
-            check(row["chunkIndex"] == len(pending) and row["offsetUtf16"] == offset
-                  and row["recordId"] == "sha256:" + current and (not pending or current == digest)
+            chunk_count, record_characters = row["chunkCount"], row["recordCharacters"]
+            check(type(chunk_count) is int and chunk_count > len(pending)
+                  and type(record_characters) is int and record_characters > offset
+                  and type(row["chunkIndex"]) is int and row["chunkIndex"] == len(pending)
+                  and type(row["offsetUtf16"]) is int and row["offsetUtf16"] == offset
+                  and isinstance(current, str) and DIGEST.fullmatch(current)
+                  and row["recordId"] == "sha256:" + current
+                  and (not pending or (current, chunk_count, record_characters) == (digest, count, characters))
                   and row["chunkSha256"] == sha256(content).hexdigest(), "Invalid staged row chunk")
-            digest = current
+            digest, count, characters = current, chunk_count, record_characters
             pending.append(content)
             offset += len(row["content"].encode("utf-16-le")) // 2
-            if len(pending) == row["chunkCount"]:
+            check(offset <= characters, "Invalid staged row chunk")
+            if len(pending) == count:
                 data = b"".join(pending)
-                check(row["recordCharacters"] == offset and sha256(data).hexdigest() == digest, "Invalid staged row digest")
+                check(characters == offset and sha256(data).hexdigest() == digest, "Invalid staged row digest")
                 row = json.loads(data)
                 check(isinstance(row, dict), "Malformed staged row")
                 yield row

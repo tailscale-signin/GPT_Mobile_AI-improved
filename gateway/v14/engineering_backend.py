@@ -166,6 +166,17 @@ class ReadOnlyGraphGitHub:
 
     def __init__(self, backend):
         self.backend = backend
+        self._physical = threading.local()
+
+    @contextmanager
+    def physical_owner(self, observer):
+        """Bind a real graph-operation owner to reads on this worker thread."""
+        previous = getattr(self._physical, 'observer', None)
+        self._physical.observer = observer
+        try:
+            yield
+        finally:
+            self._physical.observer = previous
 
     def available(self):
         try:
@@ -180,14 +191,18 @@ class ReadOnlyGraphGitHub:
         # Leave observed capacity for interactive status, CI and repository work.
         # Identity/status reads still work while large source batches are deferred.
         source_read = '/git/blobs/' in path or '/git/trees/' in path
+        observer = getattr(self._physical, 'observer', None)
         return self.backend.api(path, method=method, text=text, read_only=True,
                                 capacity_reserve=self.SOURCE_REQUEST_RESERVE if source_read else 0,
+                                physical_observer=observer,
                                 **({'page_info': page_info} if page_info is not None else {}))
 
     def download_graph_artifact(self, repository, artifact_id, maximum):
         from v14.engineering_release_checks import download_github_artifact
+        observer = getattr(self._physical, 'observer', None)
         return download_github_artifact(self.backend.token(read_only=True), self.backend.github_governor,
-                                        '/repos/' + repository, artifact_id, maximum, self.backend.stopping)
+                                        '/repos/' + repository, artifact_id, maximum, self.backend.stopping,
+                                        observation=observer.context if observer is not None else None)
 
     def paged(self, path, key=None, job=None, maximum=1000):
         # The common paginator calls this adapter's guarded GET path on every page.
@@ -367,7 +382,8 @@ class GitHubEngineeringBackend:
                     logger.warning('Unable to retain GitHub auxiliary request evidence')
 
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
-            expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None):
+            expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None,
+            physical_observer=None):
         if read_only and (method not in {'GET', 'HEAD'} or body is not None):
             raise PermissionError('Read-only GitHub access cannot dispatch a mutation')
         started = time.monotonic()
@@ -380,6 +396,9 @@ class GitHubEngineeringBackend:
                 raise PermissionError('GITHUB_ACCOUNT_CHANGED')
         if before_dispatch is not None and (not callable(before_dispatch) or not mutating or expected_actor is None or job is not None):
             raise ValueError('An external dispatch fence requires a scoped GitHub mutation')
+        if physical_observer is not None and (job is not None or not callable(getattr(physical_observer, 'started', None))
+                                               or not callable(getattr(physical_observer, 'finished', None))):
+            raise ValueError('A non-job physical request observer requires explicit start and finish handlers')
         bound_actor = expected_actor if expected_actor is not None else job_actor if mutating else None
         operation = None
         dispatched_at = None
@@ -387,9 +406,10 @@ class GitHubEngineeringBackend:
         response_recorded = False
         response_headers_ms = None
         physical_request_id = None
+        physical_recorded = False
 
         def recorded(value, status, success):
-            nonlocal response_recorded
+            nonlocal response_recorded, physical_recorded
             response_recorded = True
             if text and isinstance(value, str) and path.endswith('/logs'):
                 value = engineering_ci_failure.log_excerpt(value)
@@ -406,6 +426,11 @@ class GitHubEngineeringBackend:
                     'transport_and_decode_ms': int((received_at - dispatched_at) * 1000), 'result': value})
                 if receipt:
                     job['data']['latest_evidence'] = receipt
+            if physical_observer is not None and not physical_recorded:
+                physical_recorded = True
+                physical_observer.finished(physical_request_id, status=status, success=success,
+                    response_headers_ms=response_headers_ms,
+                    transport_and_decode_ms=max(0, int((time.monotonic() - dispatched_at) * 1000)))
             return value
         if not path.startswith('/') or path.startswith('//') or self.stopping.is_set() or job and self.cancelled(job['id']):
             raise InterruptedError('Engineering operation stopped')
@@ -460,6 +485,11 @@ class GitHubEngineeringBackend:
                 if before_dispatch is not None:
                     before_dispatch()
                 physical_request_id = 'ghr_' + uuid.uuid4().hex
+                if physical_observer is not None:
+                    physical_observer.started(physical_request_id, method=method, path=path,
+                        preparation_ms=max(0, int((queued_at - started) * 1000)),
+                        queue_wait_ms=max(0, int((admitted_at - queued_at) * 1000)),
+                        dispatch_preparation_ms=max(0, int((time.monotonic() - admitted_at) * 1000)))
                 dispatched_at = time.monotonic()
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
@@ -518,6 +548,17 @@ class GitHubEngineeringBackend:
             transport_error = isinstance(error, (requests.Timeout, requests.ConnectionError,
                                                   requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError))
             failed_redirect = text and observed_status == 302
+            if physical_observer is not None and dispatched_at is not None and not physical_recorded:
+                physical_recorded = True
+                try:
+                    physical_observer.finished(physical_request_id, status=observed_status, success=False,
+                        response_headers_ms=response_headers_ms,
+                        transport_and_decode_ms=max(0, int((time.monotonic() - dispatched_at) * 1000)))
+                except Exception:
+                    # A read that already failed retains its original transport
+                    # or decode error; its unfinished encrypted admission record
+                    # remains evidence that completion could not be journaled.
+                    logger.warning('Unable to retain non-job GitHub request failure evidence')
             if job and dispatched_at is not None and not response_recorded:
                 received_at = time.monotonic()
                 if isinstance(error, requests.Timeout):

@@ -13,8 +13,9 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.engine import GraphStore
-from v14.code_graph.index_jobs import GraphIndexJobs
+from v14.code_graph.index_jobs import GraphIndexJobs, GraphRequestObserver
 from v14.code_graph.index_errors import IndexFailure
+from v14.code_graph.service import validate
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.github_api_governor import GitHubApiRateWait
@@ -80,6 +81,59 @@ class IndexJobTests(unittest.TestCase):
         self.assertIsNotNone(job)
         self.jobs._step(job)
         return self.jobs.status('principal', self.request)
+
+    def test_physical_request_receipts_are_encrypted_owner_bound_and_restart_safe(self):
+        self.enqueue()
+        claimed = self.jobs._take()
+        observer = GraphRequestObserver(self.jobs, claimed)
+        request_id = 'ghr_' + '1' * 32
+        private_path = '/repos/private-owner/private-repository/git/blobs/' + 'b' * 40
+        observer.started(request_id, method='GET', path=private_path, request_role='GRAPH_API',
+                         preparation_ms=2, queue_wait_ms=3, dispatch_preparation_ms=4)
+        observer.finished(request_id, status=200, success=True,
+                          response_headers_ms=5, transport_and_decode_ms=6)
+
+        page_request = dict(self.request, action='status', request_receipt_after=0, request_receipt_limit=1)
+        page = self.jobs.status('principal', page_request)['physical_requests']
+        self.assertEqual('github.graph-index-requests.v1', page['schema'])
+        self.assertEqual(claimed['id'], page['graph_job_id'])
+        self.assertEqual(request_id, page['requests'][0]['started']['physical_request_id'])
+        self.assertEqual(private_path, page['requests'][0]['started']['path'])
+        self.assertTrue(page['requests'][0]['finished']['success'])
+        self.assertFalse(page['requests'][0]['completion_authority'])
+
+        def raw(db):
+            return db.execute('SELECT started,finished FROM code_graph_request_receipts WHERE request_id=?',
+                              (request_id,)).fetchone()
+        started, finished = self.storage.tx(raw)
+        self.assertNotIn(private_path, started)
+        self.assertNotIn('principal', started)
+        self.assertNotIn(request_id, started)
+        self.assertNotIn(request_id, finished)
+
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            restored_page = restored.status('principal', page_request)['physical_requests']
+            self.assertEqual(page, restored_page)
+        finally:
+            restored.close()
+
+        self.jobs._finish(claimed, state='CANCELLED')
+        with self.assertRaises(PermissionError):
+            observer.started('ghr_' + '2' * 32, method='GET', path='/user')
+
+    def test_physical_request_receipt_page_is_status_only_and_bounded(self):
+        base = dict(self.request)
+        for request in (
+                dict(base, request_receipt_limit=1),
+                dict(base, action='status', request_receipt_after=0),
+                dict(base, action='status', request_receipt_after=-1, request_receipt_limit=1),
+                dict(base, action='status', request_receipt_limit=0),
+                dict(base, action='status', request_receipt_limit=101)):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                validate(request)
+        valid = dict(base, action='status', request_receipt_after=0, request_receipt_limit=100)
+        self.assertIs(valid, validate(valid))
 
     def test_durable_priority_paths_survive_restart_and_are_identity_bound(self):
         self.enqueue(paths=['gateway/v14/health.py'])

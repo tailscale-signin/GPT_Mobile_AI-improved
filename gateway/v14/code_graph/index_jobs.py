@@ -3,6 +3,7 @@
 Only source reads and local index checkpoints run here. Every batch rechecks the
 gateway principal, GitHub identity, repository access, and immutable revision.
 """
+from contextlib import contextmanager, nullcontext
 import json
 import logging
 import re
@@ -23,6 +24,40 @@ TERMINAL = frozenset({'COMPLETED', 'CANCELLED', 'FAILED'})
 LEASE_SECONDS = 300
 MAX_BATCHES = 512
 MAX_JOBS = 1024
+MAX_REQUEST_RECEIPTS = 4096
+
+
+class GraphRequestObserver:
+    """Encrypted physical-request journal bound to one claimed graph job."""
+    def __init__(self, jobs, claimed):
+        self.jobs, self.claimed = jobs, claimed
+
+    def started(self, request_id, **details):
+        self.jobs._request_started(self.claimed, request_id, details)
+
+    def finished(self, request_id, **details):
+        self.jobs._request_finished(self.claimed, request_id, details)
+
+    @contextmanager
+    def context(self, role, path):
+        request_id = 'ghr_' + uuid.uuid4().hex
+        self.started(request_id, method='GET', path=path, request_role=role,
+                     preparation_ms=0, queue_wait_ms=0, dispatch_preparation_ms=0)
+        receipt, success, failed, started = {'status': None}, False, False, time.monotonic()
+        try:
+            yield receipt
+            success = True
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            try:
+                self.finished(request_id, status=receipt.get('status'), success=success,
+                              response_headers_ms=None,
+                              transport_and_decode_ms=max(0, int((time.monotonic() - started) * 1000)))
+            except Exception:
+                if not failed:
+                    raise
 
 
 class GraphIndexJobs:
@@ -59,6 +94,9 @@ class GraphIndexJobs:
                    'id TEXT PRIMARY KEY, namespace TEXT NOT NULL, kind TEXT NOT NULL, '
                    'state TEXT NOT NULL, updated REAL NOT NULL, next_at REAL NOT NULL, '
                    'lease_until REAL NOT NULL, payload TEXT NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_request_receipts ('
+                   'request_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, namespace TEXT NOT NULL, '
+                   'principal TEXT NOT NULL, generation INTEGER NOT NULL, started TEXT NOT NULL, finished TEXT)')
 
     def _transaction(self, operation):
         def transact(db):
@@ -77,6 +115,77 @@ class GraphIndexJobs:
         db.execute('INSERT OR REPLACE INTO code_graph_index_jobs VALUES(?,?,?,?,?,?,?,?)',
                    (job['id'], job['namespace'], job['kind'], job['state'], job['updated_at'],
                     job.get('next_at', 0), job.get('lease_until', 0), payload))
+
+    def _request_started(self, claimed, request_id, details):
+        def save(db):
+            job = self._read(db, claimed['id'])
+            if (not job or job.get('namespace') != claimed['namespace'] or job.get('principal') != claimed['principal']
+                    or job.get('generation') != claimed['generation'] or job.get('lease') != claimed.get('lease')
+                    or job.get('state') != 'RUNNING' or self.now() >= min(job['deadline'], job['lease_until'])):
+                raise PermissionError('Repository index request owner changed before dispatch')
+            count = db.execute('SELECT COUNT(*) FROM code_graph_request_receipts '
+                               'WHERE job_id=? AND generation=?',
+                               (job['id'], job['generation'])).fetchone()[0]
+            if count >= MAX_REQUEST_RECEIPTS:
+                raise ValueError('Repository index request receipt capacity reached')
+            value = {'physical_request_id': request_id, 'graph_job_id': job['id'],
+                     'namespace': job['namespace'], 'principal': job['principal'],
+                     'generation': job['generation'], 'request_role': details.get('request_role', 'GRAPH_API'),
+                     'method': details['method'], 'path': details['path'],
+                     'preparation_ms': details.get('preparation_ms', 0),
+                     'queue_wait_ms': details.get('queue_wait_ms', 0),
+                     'dispatch_preparation_ms': details.get('dispatch_preparation_ms', 0),
+                     'observed_at_ms': int(self.now() * 1000), 'completion_authority': False}
+            existing = db.execute('SELECT 1 FROM code_graph_request_receipts LIMIT 1').fetchone()
+            encoded = EngineeringCipher.records(db, create=existing is None).encrypt(
+                'graph-request:' + request_id + ':started', json.dumps(value, sort_keys=True, separators=(',', ':')))
+            db.execute('INSERT INTO code_graph_request_receipts VALUES(?,?,?,?,?,?,NULL)',
+                       (request_id, job['id'], job['namespace'], job['principal'], job['generation'], encoded))
+        self._transaction(save)
+
+    def _request_finished(self, claimed, request_id, details):
+        value = {'physical_request_id': request_id, 'graph_job_id': claimed['id'],
+                 'generation': claimed['generation'], 'status': details.get('status'),
+                 'success': details.get('success') is True,
+                 'response_headers_ms': details.get('response_headers_ms'),
+                 'transport_and_decode_ms': details.get('transport_and_decode_ms', 0),
+                 'observed_at_ms': int(self.now() * 1000), 'completion_authority': False}
+        def save(db):
+            encoded = EngineeringCipher.records(db).encrypt(
+                'graph-request:' + request_id + ':finished', json.dumps(value, sort_keys=True, separators=(',', ':')))
+            changed = db.execute('UPDATE code_graph_request_receipts SET finished=? '
+                                 'WHERE request_id=? AND job_id=? AND namespace=? AND principal=? '
+                                 'AND generation=? AND finished IS NULL',
+                                 (encoded, request_id, claimed['id'], claimed['namespace'], claimed['principal'],
+                                  claimed['generation'])).rowcount
+            if changed != 1:
+                raise ValueError('Repository index request receipt could not be retained')
+        self._transaction(save)
+
+    @staticmethod
+    def _request_page(db, job, after, limit):
+        rows = db.execute('SELECT rowid,request_id,started,finished FROM code_graph_request_receipts '
+                          'WHERE job_id=? AND namespace=? AND principal=? AND generation=? AND rowid>? '
+                          'ORDER BY rowid LIMIT ?',
+                          (job['id'], job['namespace'], job['principal'], job['generation'], after, limit + 1)).fetchall()
+        cipher = EngineeringCipher.records(db) if rows else None
+        requests_page = []
+        for sequence, request_id, started, finished in rows[:limit]:
+            admission = json.loads(cipher.decrypt('graph-request:' + request_id + ':started', started))
+            result = json.loads(cipher.decrypt('graph-request:' + request_id + ':finished', finished)) if finished else None
+            if (admission.get('physical_request_id') != request_id or admission.get('graph_job_id') != job['id']
+                    or admission.get('namespace') != job['namespace'] or admission.get('principal') != job['principal']
+                    or admission.get('generation') != job['generation']
+                    or result is not None and (result.get('physical_request_id') != request_id
+                                               or result.get('graph_job_id') != job['id']
+                                               or result.get('generation') != job['generation'])):
+                raise ValueError('Repository index request receipt identity changed')
+            requests_page.append({'sequence': sequence, 'started': admission, 'finished': result,
+                                  'completion_authority': False})
+        return {'schema': 'github.graph-index-requests.v1', 'graph_job_id': job['id'],
+                'generation': job['generation'], 'requests': requests_page,
+                'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
+                'has_more': len(rows) > limit, 'completion_authority': False}
 
     def _scope(self, principal, request):
         if not getattr(self.service, 'authorized', lambda value: True)(principal):
@@ -112,12 +221,20 @@ class GraphIndexJobs:
 
     def status(self, principal, request):
         namespace, _ = self._scope(principal, request)
-        return self.status_in_scope(namespace, request['commit_sha'])
+        return self.status_in_scope(namespace, request['commit_sha'],
+                                    receipt_after=request.get('request_receipt_after'),
+                                    receipt_limit=request.get('request_receipt_limit'))
 
-    def status_in_scope(self, namespace, commit_sha):
+    def status_in_scope(self, namespace, commit_sha, *, receipt_after=None, receipt_limit=None):
         # The caller has already authorized this namespace and revision during this request.
         key = self._key(namespace, commit_sha)
-        return self.view(self._transaction(lambda db: self._read(db, key)))
+        def read(db):
+            job = self._read(db, key)
+            result = self.view(job)
+            if result is not None and receipt_limit is not None:
+                result['physical_requests'] = self._request_page(db, job, receipt_after or 0, receipt_limit)
+            return result
+        return self._transaction(read)
 
     def handle(self, principal, request):
         with self._admission_lock():
@@ -337,6 +454,14 @@ class GraphIndexJobs:
                         graph.get('pending_files'), result.get('has_more'), result.get('index_cursor'))
 
     def _step(self, job):
+        if not self._owned(job):
+            return
+        bind = getattr(getattr(self.service, 'backend', None), 'physical_owner', None)
+        context = bind(GraphRequestObserver(self, job)) if callable(bind) else nullcontext()
+        with context:
+            return self._step_owned(job)
+
+    def _step_owned(self, job):
         if not self._owned(job):
             return
         principal, request = job['principal'], job['request']

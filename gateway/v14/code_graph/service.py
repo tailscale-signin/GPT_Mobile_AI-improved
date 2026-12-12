@@ -69,6 +69,13 @@ def validate(request):
     for name in ('retry_failed', 'background', 'auto_refresh'):
         if name in request and type(request[name]) is not bool:
             raise ValueError('Invalid graph option')
+    receipt_fields = {'request_receipt_after', 'request_receipt_limit'} & set(request)
+    if receipt_fields:
+        if request['action'] != 'status' or 'request_receipt_limit' not in request:
+            raise ValueError('Physical request receipts are available only through graph status')
+        after, limit = request.get('request_receipt_after', 0), request['request_receipt_limit']
+        if type(after) is not int or not 0 <= after < 2 ** 63 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid physical request receipt page')
     if 'paths' in request and (not isinstance(request['paths'], list) or len(request['paths']) > 100 or any(not isinstance(p, str) or len(p) > 400 for p in request['paths'])):
         raise ValueError('Invalid impact paths')
     if request['action'] == 'unreachable':
@@ -460,7 +467,9 @@ class GraphService:
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}
             elif self._index_jobs is not None:
-                result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
+                result['index_job'] = self.index_jobs.status_in_scope(
+                    namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                    receipt_limit=request.get('request_receipt_limit'))
             result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head, access_scope=namespace,
                                   maintenance=self.maintenance.status(namespace)), request.get('budget_bytes', 16000))
             if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
@@ -503,7 +512,9 @@ class GraphService:
                         'graph': {'repository': request['repository'], 'branch': request['branch'], 'commit_sha': request['commit_sha'],
                                   'processing_complete': False, 'coverage_complete': False, 'complete': False}}
                 if action == 'status' and self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
+                    result['index_job'] = self.index_jobs.status_in_scope(
+                        namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                        receipt_limit=request.get('request_receipt_limit'))
                 return result
             graph = None if action in {'status', 'metrics'} else self.resolved(namespace, snapshot)[0]
             notes = lambda: self.store.notes(namespace, snapshot, request.get('query', ''))
@@ -513,7 +524,9 @@ class GraphService:
                 result = {'has_more': bool(cursor), 'index_cursor': cursor,
                           'issues': [{'path': p, 'status': f['status'], 'warnings': f['warnings']} for p, f in snapshot['fragments'].items() if f['status'] != 'indexed'][:50]}
                 if self._index_jobs is not None:
-                    result['index_job'] = self.index_jobs.status_in_scope(namespace, request['commit_sha'])
+                    result['index_job'] = self.index_jobs.status_in_scope(
+                        namespace, request['commit_sha'], receipt_after=request.get('request_receipt_after'),
+                        receipt_limit=request.get('request_receipt_limit'))
             elif action == 'query':
                 related = [{**{key: note[key] for key in ('id', 'kind', 'sha', 'review_required', 'historical', 'same_commit') if key in note},
                             'content_preview': note.get('content', '')[:200], 'full_content_action': 'notes'} for note in self.store.notes(namespace, snapshot, request.get('query', ''), relevant_only=True)[:4]]

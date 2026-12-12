@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import unittest
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -411,6 +412,51 @@ class EngineeringCredentialTests(unittest.TestCase):
             self.assertEqual({'id': 42}, reader.api('/user'))
             self.assertEqual({'id': 42}, self.backend.api('/repos/owner/repo'))
             self.assertEqual(2, request.call_count)
+
+    def test_graph_owner_journals_each_physical_request_at_the_dispatch_boundary(self):
+        self.config['github-official'] = self.connection('graph-receipt-credential')
+        reader = self.backend.graph_reader()
+        observer = SimpleNamespace(started=Mock(), finished=Mock())
+        with patch('requests.request') as request, reader.physical_owner(observer):
+            response = request.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {}
+            response.iter_content.return_value = [b'{"id":42}']
+            self.assertEqual({'id': 42}, reader.api('/repos/owner/repo'))
+        request_id = observer.started.call_args.args[0]
+        self.assertRegex(request_id, r'^ghr_[a-f0-9]{32}$')
+        self.assertEqual('GET', observer.started.call_args.kwargs['method'])
+        self.assertEqual('/repos/owner/repo', observer.started.call_args.kwargs['path'])
+        observer.finished.assert_called_once()
+        self.assertEqual(request_id, observer.finished.call_args.args[0])
+        self.assertEqual(200, observer.finished.call_args.kwargs['status'])
+        self.assertTrue(observer.finished.call_args.kwargs['success'])
+
+        observer.started.side_effect = PermissionError('stale graph lease')
+        observer.finished.reset_mock()
+        with patch('requests.request') as request, reader.physical_owner(observer), self.assertRaises(PermissionError):
+            reader.api('/user')
+        request.assert_not_called()
+        observer.finished.assert_not_called()
+
+    def test_graph_artifact_redirect_and_storage_download_share_the_real_owner(self):
+        self.config['github-official'] = self.connection('graph-artifact-credential')
+        reader = self.backend.graph_reader()
+        observer = SimpleNamespace(context=Mock(side_effect=lambda role, path: nullcontext({'status': None})))
+        redirect = Mock(status_code=302, headers={
+            'Location': 'https://fixture.blob.core.windows.net/object?private-signature=fixture'})
+        redirect.__enter__ = Mock(return_value=redirect)
+        redirect.__exit__ = Mock(return_value=False)
+        storage = Mock(status_code=200, headers={})
+        storage.iter_content.return_value = [b'graph-artifact']
+        storage.__enter__ = Mock(return_value=storage)
+        storage.__exit__ = Mock(return_value=False)
+        with reader.physical_owner(observer), patch(
+                'v14.engineering_release_checks.requests.get', side_effect=[redirect, storage]):
+            self.assertEqual(b'graph-artifact', reader.download_graph_artifact('owner/repo', 7, 32))
+        path = '/repos/owner/repo/actions/artifacts/7/zip'
+        self.assertEqual([('ARTIFACT_REDIRECT', path), ('ARTIFACT_DOWNLOAD', path)],
+                         [call.args for call in observer.context.call_args_list])
 
     def test_authenticated_identity_joins_rotated_credential_to_exhausted_account(self):
         self.config['github-official'] = self.connection('original-quota-credential')

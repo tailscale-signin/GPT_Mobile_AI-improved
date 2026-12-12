@@ -1097,6 +1097,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertIs(result["runs"]["n"]["checks"]["firstPassTools"], False)
             self.assertEqual("MISSED", result["benchmarkTargetStatus"])
 
+    def test_malformed_workflow_receipts_withhold_qualification_without_crashing(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, value, check in (
+                ("fixtureCallReceipts", None, "relevantSuccessfulCalls"),
+                ("fixtureCallReceipts", {}, "relevantSuccessfulCalls"),
+                ("fixtureCallReceipts", "bad", "relevantSuccessfulCalls"),
+                ("fixtureCallReceipts", [None], "relevantSuccessfulCalls"),
+                ("fixtureCallReceipts", [3], "relevantSuccessfulCalls"),
+                ("toolAssessment", "bad", "engineeringDelivered"),
+                ("toolAssessment", [], "engineeringDelivered"),
+                ("validation", True, "engineeringDelivered"),
+                ("validation", [None], "engineeringDelivered")):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample[field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"][check])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+
+    def test_completed_export_binds_complete_call_receipts(self):
+        reports = copy.deepcopy(self.three)
+        duplicate = copy.deepcopy(reports[1])
+        sample = next(s for s in duplicate["runs"][0]["samples"]
+                      if s["workload"] == "github_engineering_fixture_v1")
+        sample["fixtureCallReceipts"][0]["resultDigest"] = "changed"
+        self.assertEqual("MET", self.qualify([*reports, copy.deepcopy(reports[1])])["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify([*reports, duplicate])
+
     def test_observed_non_progress_can_miss_the_call_relevance_target(self):
         report = self.three[1]
         sample = next(sample for sample in report["runs"][0]["samples"]

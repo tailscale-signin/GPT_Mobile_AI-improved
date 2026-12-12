@@ -406,11 +406,14 @@ def terminal_workflow_delivery(sample):
             or not terminal_dispatch_evidence(sample)
             or sample.get("outcome") not in {"PASSED", "FAILED"}):
         return None
-    completed = (sample.get("toolAssessment") or {}).get("workflowCompleted")
-    validation = sample.get("validation") or {}
+    assessment = sample.get("toolAssessment")
+    validation = sample.get("validation")
+    if not isinstance(assessment, dict):
+        return None
+    completed = assessment.get("workflowCompleted")
     if completed is False:
         return False
-    if completed is not True:
+    if completed is not True or not isinstance(validation, dict):
         return None
     checks = [validation.get(key) for key in ("factualCorrect", "formatCompliant", "protocolCompliant")]
     if any(check is False for check in checks):
@@ -436,7 +439,12 @@ def engineering_call_counts(sample):
     """Require the complete, unambiguous call inventory for a verified delivery."""
     receipts = {}
     ordinals = set()
-    for call in sample.get("fixtureCallReceipts") or []:
+    inventory = sample.get("fixtureCallReceipts")
+    if not isinstance(inventory, list):
+        return None
+    for call in inventory:
+        if not isinstance(call, dict):
+            return None
         call_id, ordinal, round_index = call.get("callIdHash"), call.get("ordinal"), call.get("round")
         if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or ordinal < 1:
             return None
@@ -450,7 +458,9 @@ def engineering_call_counts(sample):
             return None
         ordinals.add(ordinal)
         receipts[call_id] = call
-    assessment = sample.get("toolAssessment") or {}
+    assessment = sample.get("toolAssessment")
+    if not isinstance(assessment, dict):
+        return None
     if (not receipts or type(assessment.get("attemptedCalls")) is not int
             or assessment["attemptedCalls"] != len(receipts) or ordinals != set(range(1, len(receipts) + 1))):
         return None
@@ -710,16 +720,14 @@ def sample_qualification_projection(sample):
             ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
             ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",
                                 "attemptedCalls", "successfulCalls"))):
-        receipt = sample.get(group) or {}
-        projection[group] = {key: receipt.get(key) for key in keys}
+        receipt = sample.get(group)
+        projection[group] = ({key: receipt.get(key) for key in keys}
+                             if isinstance(receipt, dict) else receipt)
     projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
     projection["providerCache"] = provider_cache_projection(sample)
-    # Call-ID/ordinal and relevance attribution must not change in a completed
-    # snapshot, even if the summed successful-call count remains the same.
-    call_fields = ("callIdHash", "ordinal", "round", "disposition",
-                   "dispatched", "schemaValid", "relevantProgress")
-    projection["calls"] = [{field: call.get(field) for field in call_fields}
-                           for call in sample.get("fixtureCallReceipts") or []]
+    # Inventory deduplication compares complete retained receipts. Bind that same
+    # evidence, including malformed members, rather than a lossy field subset.
+    projection["calls"] = sample.get("fixtureCallReceipts")
     return projection
 
 
@@ -940,6 +948,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v2",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,

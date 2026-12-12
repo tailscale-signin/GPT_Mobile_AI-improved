@@ -297,6 +297,108 @@ class EngineeringQueueControlTests(unittest.TestCase):
         self.assertEqual('already_terminal', cancellation_outcome('copilot', {'state': 'COMPLETED', 'progress': {'remote_task_confirmed': True}}))
         self.assertEqual('unconfirmed', cancellation_outcome('copilot', {'state': 'COMPLETED', 'progress': {'remote_task_confirmed': False}}))
 
+    def test_local_supervisor_securely_removes_only_exact_reconciled_terminal_engineering_task(self):
+        private = 'private deletion marker 7e88c28f'
+        job = self.store.create('owner', dict(self.request, objective=private, request_id='delete-terminal'))
+        self.service.evidence.append(job, 'fixture', {'private': private, 'success': True, 'trusted': True})
+        artifact = self.service.artifacts.put_json(job, {'private': private}, 'deletion-fixture')
+        target = '/gateway/admin/retained-work/' + job['id']
+        headers = {'X-Gateway-Management': 'fixture-supervisor'}
+        with TestClient(self.app(), client=('127.0.0.1', 9011)) as client:
+            observed = client.get(target, headers=headers).json()
+            request = dict(observed['control_target'], command_id='delete-terminal-task-1',
+                           confirmation='delete-terminal-task')
+            active = client.post(target + '/remove', headers=headers, json=request)
+            self.assertEqual(409, active.status_code, active.text)
+            stopped = client.post(target + '/cancel', headers=headers,
+                                  json=dict(observed['control_target'], command_id='stop-before-delete'))
+            self.assertEqual(200, stopped.status_code, stopped.text)
+            terminal = client.get(target, headers=headers).json()
+            request.update(revision=terminal['control_target']['revision'])
+            removed = client.post(target + '/remove', headers=headers, json=request)
+            self.assertEqual(200, removed.status_code, removed.text)
+            self.assertTrue(removed.json()['deleted'])
+            receipt = removed.json()['receipt']
+            self.assertEqual('COMPLETE', receipt['wal_cleanup'])
+            self.assertEqual('CANCELLED', receipt['terminal_state'])
+            self.assertNotIn('owner', json.dumps(receipt))
+            self.assertEqual(404, client.get(target, headers=headers).status_code)
+            repeated = client.post(target + '/remove', headers=headers, json=request)
+            self.assertEqual(receipt['job_id_sha256'], repeated.json()['receipt']['job_id_sha256'])
+        self.assertIsNone(self.store.get(job['id']))
+        def absent(db):
+            self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_evidence WHERE job_id=?', (job['id'],)).fetchone()[0])
+            self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_artifacts WHERE job_id=?', (job['id'],)).fetchone()[0])
+            self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_artifact_chunks WHERE artifact_id=?', (artifact['result_ref'],)).fetchone()[0])
+            row = db.execute('SELECT receipt_json FROM gateway_job_deletion_receipts WHERE command_id=?', ('delete-terminal-task-1',)).fetchone()
+            self.assertNotIn(job['id'], row[0])
+            self.assertNotIn('owner', row[0])
+            self.assertEqual(0, db.execute('PRAGMA freelist_count').fetchone()[0])
+            retained = []
+            for table_row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+                table = table_row[0]
+                quoted = '"' + table.replace('"', '""') + '"'
+                for column in db.execute('PRAGMA table_info(' + quoted + ')').fetchall():
+                    name = column[1]
+                    field = '"' + name.replace('"', '""') + '"'
+                    if db.execute('SELECT 1 FROM ' + quoted + ' WHERE instr(CAST(' + field + ' AS BLOB),?)>0 LIMIT 1',
+                                  (private.encode(),)).fetchone():
+                        retained.append(table + '.' + name)
+            self.assertEqual([], retained)
+        self.store.tx(absent)
+        wal = Path(self.temp.name) / 'jobs.db-wal'
+        self.assertTrue(not wal.exists() or wal.stat().st_size == 0)
+
+    def test_terminal_removal_refuses_stale_owner_unknown_operation_and_changed_command(self):
+        job = self.store.create('owner', dict(self.request, request_id='delete-fences'))
+        stopped = self.store.control(job['id'], 'owner', 'cancel', job['revision'])
+        control = RetainedWorkControl(self.runtime, self.service)
+        target = control.read(job['id'])['control_target']
+        payload = dict(target, command_id='delete-fenced', confirmation='delete-terminal-task')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            control.remove(job['id'], dict(payload, principal_id='another-owner'))
+        def uncertain(db):
+            from v14.engineering_operations import EngineeringOperations
+            EngineeringOperations.schema(db)
+            db.execute('INSERT INTO engineering_operations VALUES(?,?,?,?,?)',
+                       ('unknown-delete', job['id'], stopped['revision'], 'UNKNOWN_OUTCOME', '{}'))
+        self.store.tx(uncertain)
+        with self.assertRaisesRegex(ValueError, 'Reconcile'):
+            control.remove(job['id'], payload)
+        self.store.tx(lambda db: db.execute("UPDATE engineering_operations SET state='COMPLETED' WHERE id='unknown-delete'"))
+        deleted = control.remove(job['id'], payload)
+        self.assertTrue(deleted['deleted'])
+        with self.assertRaisesRegex(ValueError, 'cannot change'):
+            control.remove(job['id'], dict(payload, revision=payload['revision'] + 1))
+
+    def test_terminal_removal_preserves_other_turns_in_a_shared_conversation(self):
+        private = 'deleted shared objective 2389a4'
+        job = self.store.create('owner', dict(self.request, objective=private, request_id='delete-shared'))
+        conversation = job['conversation_id']
+        def share(db):
+            self.store.conversations.message(db, conversation, 'other-command', 'user',
+                                             'preserved later turn', 'sent', 'other-command:user', self.time)
+            db.execute('INSERT INTO gateway_commands VALUES(?,?,?,?,?,?,?,?)',
+                       ('owner', 'other-command', 'f' * 64, conversation, 'engineering',
+                        'eng_' + '1' * 32, '{}', self.time))
+        self.store.tx(share)
+        self.store.control(job['id'], 'owner', 'cancel', job['revision'])
+        control = RetainedWorkControl(self.runtime, self.service)
+        target = control.read(job['id'])['control_target']
+        control.remove(job['id'], dict(target, command_id='delete-shared-task',
+                                       confirmation='delete-terminal-task'))
+        def preserved(db):
+            row = db.execute('SELECT title,history_complete,history_limitation FROM gateway_conversations WHERE id=?',
+                             (conversation,)).fetchone()
+            self.assertEqual(('Retained conversation', 0, 'task_deleted'), tuple(row))
+            messages = db.execute('SELECT turn_id,content FROM gateway_messages WHERE conversation_id=?',
+                                  (conversation,)).fetchall()
+            self.assertEqual([('other-command', 'preserved later turn')], [tuple(item) for item in messages])
+            self.assertEqual(1, db.execute('SELECT COUNT(*) FROM gateway_commands WHERE conversation_id=?',
+                                          (conversation,)).fetchone()[0])
+            self.assertFalse(any(private in str(value) for item in messages for value in item))
+        self.store.tx(preserved)
+
     def test_native_bridge_manager_http_stop_and_receipt_preserve_original_owner(self):
         from desktop import native_bridge
         from desktop.configuration import DEFAULTS

@@ -12,6 +12,7 @@ import re
 JOB_ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 COMMAND_ID = re.compile(r'[A-Za-z0-9_.:-]{1,128}')
 TARGET_FIELDS = {'gateway_id', 'principal_id', 'job_kind', 'revision', 'generation'}
+DELETE_FIELDS = TARGET_FIELDS | {'command_id', 'confirmation'}
 
 
 class RetainedWorkError(ValueError):
@@ -47,6 +48,10 @@ class RetainedWorkControl:
     def schema(db):
         db.execute('CREATE TABLE IF NOT EXISTS gateway_job_admin_commands ('
                    'command_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, fingerprint TEXT NOT NULL, receipt_json TEXT NOT NULL)')
+        # Deletion receipts deliberately retain no raw task, owner or job identity.
+        # They make an exact explicit retry idempotent without recreating deleted work.
+        db.execute('CREATE TABLE IF NOT EXISTS gateway_job_deletion_receipts ('
+                   'command_id TEXT PRIMARY KEY, job_hash TEXT NOT NULL, fingerprint TEXT NOT NULL, receipt_json TEXT NOT NULL)')
 
     @staticmethod
     def validate_id(job_id):
@@ -329,3 +334,166 @@ class RetainedWorkControl:
                          observed_at=self.store.now())
             self._settle(final, fingerprint)
             return self.response(final)
+
+    def remove(self, job_id, payload):
+        """Purge one confirmed terminal engineering task from the local journal.
+
+        This is a local-supervisor action, not task authority. It refuses active,
+        leased, uncertain-operation and non-engineering work. The retained receipt
+        contains hashes and counts only, so a successful retry cannot resurrect or
+        disclose the deleted task identity.
+        """
+        self.validate_id(job_id)
+        if not isinstance(payload, dict) or set(payload) != DELETE_FIELDS:
+            raise RetainedWorkError('invalid_removal_command', 'Read the exact terminal task before confirming deletion.', 400)
+        command = payload['command_id']
+        target = {key: payload[key] for key in TARGET_FIELDS}
+        if (not isinstance(command, str) or not COMMAND_ID.fullmatch(command) or
+                payload['confirmation'] != 'delete-terminal-task' or
+                target['job_kind'] != 'engineering' or target['generation'] is not None or
+                any(not isinstance(target[key], str) or not target[key] or len(target[key]) > 512
+                    for key in ('gateway_id', 'principal_id')) or
+                type(target['revision']) is not int or target['revision'] < 0):
+            raise RetainedWorkError('invalid_removal_command', 'Read the exact terminal task before confirming deletion.', 400)
+        if target['gateway_id'] != self.store.conversations.gateway_id():
+            raise RetainedWorkError('retained_work_identity_changed', 'The selected Gateway installation changed.')
+        job_hash = hashlib.sha256(job_id.encode()).hexdigest()
+        fingerprint = hashlib.sha256(json.dumps([job_hash, target], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+        def purge(db):
+            self.schema(db)
+            old = db.execute('SELECT job_hash,fingerprint,receipt_json FROM gateway_job_deletion_receipts WHERE command_id=?',
+                             (command,)).fetchone()
+            if old:
+                if tuple(old[:2]) != (job_hash, fingerprint):
+                    raise RetainedWorkError('removal_command_changed', 'A deletion command cannot change its original task target.')
+                return json.loads(old[2])
+            row = db.execute('SELECT principal,state,revision,lease,data FROM engineering_jobs WHERE id=?', (job_id,)).fetchone()
+            if row is None:
+                raise RetainedWorkError('retained_work_not_found', 'The original task is not retained.', 404)
+            if (row['principal'], row['revision']) != (target['principal_id'], target['revision']):
+                raise RetainedWorkError('retained_work_changed', 'The terminal task changed. Read it before confirming deletion.')
+            if row['state'] not in {'COMPLETED', 'CANCELLED', 'FAILED'} or row['lease'] is not None:
+                raise RetainedWorkError('retained_work_not_terminal', 'Stop the task and confirm its terminal state before deletion.')
+            operations = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'"
+            ).fetchone()
+            if operations and db.execute(
+                    "SELECT 1 FROM engineering_operations WHERE job_id=? AND state!='COMPLETED' LIMIT 1",
+                    (job_id,)).fetchone():
+                raise RetainedWorkError('retained_work_reconciliation_required',
+                                        'Reconcile every dispatched operation before deleting this task.')
+
+            db.execute('PRAGMA secure_delete=ON')
+            artifact_ids = [item[0] for item in db.execute('SELECT id FROM engineering_artifacts WHERE job_id=?', (job_id,))]
+            # Append-only guards protect normal execution. This exact local purge
+            # removes their rows in the same transaction, then restores the guards.
+            db.execute('DROP TRIGGER IF EXISTS engineering_evidence_no_delete')
+            db.execute('DROP TRIGGER IF EXISTS engineering_ownership_no_delete')
+            removed = 0
+            task = json.loads(row['data'])
+            conversation_id, command_id = task.get('conversation_id'), task.get('command_id')
+            if (not isinstance(conversation_id, str) or not conversation_id or
+                    not isinstance(command_id, str) or not command_id):
+                raise RetainedWorkError('retained_work_removal_incomplete',
+                                        'The task conversation identity cannot be safely removed.')
+            other_commands = db.execute(
+                'SELECT 1 FROM gateway_commands WHERE conversation_id=? AND job_id<>? LIMIT 1',
+                (conversation_id, job_id)).fetchone()
+            if other_commands is None:
+                message_ids = [item[0] for item in db.execute(
+                    'SELECT id FROM gateway_messages WHERE conversation_id=?', (conversation_id,))]
+                # Remove every conversation-scoped projection only when no other
+                # accepted task shares it. This includes metadata added by newer
+                # schemas without teaching this version each table name.
+                for table_row in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                    table = table_row[0]
+                    columns = {column[1] for column in db.execute(
+                        'PRAGMA table_info("' + table.replace('"', '""') + '")')}
+                    if 'conversation_id' in columns:
+                        quoted = '"' + table.replace('"', '""') + '"'
+                        removed += db.execute('DELETE FROM ' + quoted + ' WHERE conversation_id=?',
+                                              (conversation_id,)).rowcount
+                removed += db.execute('DELETE FROM gateway_conversation_catalog WHERE conversation_id=?',
+                                      (conversation_id,)).rowcount
+                removed += db.execute('DELETE FROM gateway_conversations WHERE id=?',
+                                      (conversation_id,)).rowcount
+            else:
+                message_ids = [item[0] for item in db.execute(
+                    'SELECT id FROM gateway_messages WHERE conversation_id=? AND turn_id=?',
+                    (conversation_id, command_id))]
+                removed += db.execute(
+                    'DELETE FROM gateway_pending_instructions WHERE conversation_id=? AND command_id=?',
+                    (conversation_id, command_id)).rowcount
+                # A first task may have supplied the conversation title. Do not
+                # retain that deleted objective when later tasks share the thread.
+                db.execute("UPDATE gateway_conversations SET title='Retained conversation',active_kind=NULL,"
+                           "active_job=NULL,history_complete=0,history_limitation='task_deleted' WHERE id=?",
+                           (conversation_id,))
+            for message_id in message_ids:
+                removed += db.execute('DELETE FROM gateway_message_parts WHERE message_id=?', (message_id,)).rowcount
+                removed += db.execute('DELETE FROM gateway_message_publications WHERE message_id=?', (message_id,)).rowcount
+                removed += db.execute('DELETE FROM gateway_messages WHERE id=?', (message_id,)).rowcount
+            for table_row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                table = table_row[0]
+                if table == 'gateway_job_deletion_receipts':
+                    continue
+                columns = {column[1] for column in db.execute('PRAGMA table_info("' + table.replace('"', '""') + '")')}
+                quoted = '"' + table.replace('"', '""') + '"'
+                if 'job_id' in columns:
+                    removed += db.execute('DELETE FROM ' + quoted + ' WHERE job_id=?', (job_id,)).rowcount
+                if {'parent_job_id', 'child_job_id'} & columns:
+                    clauses = [name + '=?' for name in ('parent_job_id', 'child_job_id') if name in columns]
+                    removed += db.execute('DELETE FROM ' + quoted + ' WHERE ' + ' OR '.join(clauses),
+                                          tuple(job_id for _ in clauses)).rowcount
+            for artifact_id in artifact_ids:
+                removed += db.execute('DELETE FROM engineering_artifact_chunks WHERE artifact_id=?', (artifact_id,)).rowcount
+            db.execute("UPDATE gateway_conversations SET active_kind=NULL,active_job=NULL,history_complete=0,"
+                       "history_limitation='task_deleted' WHERE active_kind='engineering' AND active_job=?", (job_id,))
+            removed += db.execute('DELETE FROM engineering_jobs WHERE id=?', (job_id,)).rowcount
+            from v14.evidence import EvidenceLedger
+            from v14.engineering_ownership import schema as ownership_schema
+            EvidenceLedger.schema(db)
+            ownership_schema(db)
+            # Older databases already carry the ownership schema marker, so its
+            # idempotent installer may return before restoring the purge guard.
+            db.execute("CREATE TRIGGER IF NOT EXISTS engineering_ownership_no_delete "
+                       "BEFORE DELETE ON engineering_ownership_history "
+                       "BEGIN SELECT RAISE(ABORT,'Retain ownership history with its job'); END")
+            remaining = 0
+            for table_row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                table = table_row[0]
+                columns = {column[1] for column in db.execute('PRAGMA table_info("' + table.replace('"', '""') + '")')}
+                if 'job_id' in columns and table != 'gateway_job_deletion_receipts':
+                    quoted = '"' + table.replace('"', '""') + '"'
+                    remaining += db.execute('SELECT COUNT(*) FROM ' + quoted + ' WHERE job_id=?', (job_id,)).fetchone()[0]
+            if remaining:
+                raise RetainedWorkError('retained_work_removal_incomplete', 'Task deletion left retained job rows.')
+            receipt = {'schema_version': 1, 'actor': 'local:manager', 'command_id': command,
+                       'job_id_sha256': job_hash, 'principal_sha256': hashlib.sha256(target['principal_id'].encode()).hexdigest(),
+                       'terminal_state': row['state'], 'terminal_revision': row['revision'],
+                       'deleted_at': self.store.now(), 'deleted_rows': removed,
+                       'logical_rows_removed': True, 'sqlite_secure_delete': True,
+                       'database_compaction': 'PENDING', 'wal_cleanup': 'PENDING',
+                       'storage_media_erasure_guaranteed': False,
+                       'external_backups_covered': False}
+            db.execute('INSERT INTO gateway_job_deletion_receipts VALUES(?,?,?,?)',
+                       (command, job_hash, fingerprint, json.dumps(receipt)))
+            return receipt
+
+        receipt = self.store.tx(purge)
+        # Rebuild pages that may contain superseded pre-deletion task revisions,
+        # then remove their WAL frames. A retry repeats this bounded cleanup even
+        # when only the hash-only deletion receipt remains.
+        with self.runtime.durable_job_lock:
+            db = self.runtime._durable_connect()
+            try:
+                db.execute('PRAGMA secure_delete=ON')
+                db.execute('VACUUM')
+                checkpoint = db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+            finally:
+                db.close()
+        result = dict(receipt, database_compaction='COMPLETE',
+                      wal_cleanup='COMPLETE' if checkpoint and checkpoint[0] == 0 else 'PENDING')
+        return {'deleted': True, 'job_id': job_id, 'receipt': result}

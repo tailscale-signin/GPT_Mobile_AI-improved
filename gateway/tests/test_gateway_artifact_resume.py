@@ -63,6 +63,73 @@ class ArtifactPagingTests(TestCase):
         collect(backend, job, 1, base, head, artifacts=restored)
         self.assertEqual(list(range(1, 8)), pages)
 
+    def test_resume_after_each_file_page_is_bound_to_the_fresh_first_page_and_principal(self):
+        from v14.pull_file_inventory import collect
+        job = self.job
+        base, head = 'b' * 40, 'a' * 40
+        job['data'].update(head_sha=head, actor_id=72, permission_scope='read')
+        stopped, pages, changed = {4}, [], False
+        def api(path, job):
+            if '/files?' not in path:
+                return dict(head=dict(sha=head), base=dict(sha=base, ref=job['request']['base']),
+                            state='open', changed_files=2305)
+            page = int(path.rsplit('=', 1)[1])
+            pages.append(page)
+            if page in stopped:
+                raise InterruptedError('fixture interruption')
+            rows = [dict(filename=f'src/f{i}.py', patch='untrusted bulk patch', contents_url='private-token')
+                    for i in range((page - 1) * 100, min(page * 100, 2305))]
+            if page == 1 and changed:
+                rows[0]['filename'] = 'src/moved.py'
+            if page == 3:
+                rows[9].update(status='renamed', previous_filename='src/original.py')
+            return rows
+        backend = Mock()
+        backend.root.return_value = '/repos/owner/repo'
+        backend.api.side_effect = api
+        def scan():
+            return collect(backend, job, 9, base, head, artifacts=EngineeringArtifacts(self.store))
+        with self.assertRaises(InterruptedError):
+            scan()
+        self.assertEqual([1, 2, 3, 4], pages)
+        pages.clear()
+        stopped.clear()
+        paths, receipt = scan()
+        self.assertEqual([1] + list(range(4, 25)), pages)
+        self.assertEqual((2305, 2, True, None), (len(paths), receipt['retained_pages_read'], receipt['complete'], receipt['next_page']))
+        self.assertEqual('src/original.py', receipt['renamed']['src/f209.py'])
+        self.assertNotIn('private-token', json.dumps(receipt))
+        pages.clear()
+        self.assertEqual(receipt['inventory_sha256'], scan()[1]['inventory_sha256'])
+        self.assertEqual([1], pages)
+        changed = True
+        pages.clear()
+        _, fresh = scan()
+        self.assertEqual(list(range(1, 25)), pages)
+        self.assertNotEqual(receipt['inventory_sha256'], fresh['inventory_sha256'])
+        pages.clear()
+        job['data']['actor_id'] += 1
+        _, other = scan()
+        self.assertEqual(list(range(1, 25)), pages)
+        self.assertNotEqual(fresh['page_scope_sha256'], other['page_scope_sha256'])
+
+    def test_forged_file_cursor_is_not_followed(self):
+        from v14.pull_file_inventory import collect
+        job = self.job
+        base, head = 'b' * 40, 'a' * 40
+        job['data'].update(head_sha=head, actor_id=7, permission_scope='read')
+        backend = Mock()
+        backend.root.return_value = '/repos/owner/repo'
+        backend.api.side_effect = [dict(head=dict(sha=head), base=dict(sha=base, ref=job['request']['base']),
+                                        state='open', changed_files=650),
+                                   [dict(filename=f'source/{i}') for i in range(100)]]
+        artifacts = Mock()
+        artifacts.pinned_json.return_value = dict(next_page=900, rows=[])
+        with self.assertRaisesRegex(ValueError, 'Invalid retained PR file continuation'):
+            collect(backend, job, 1, base, head, artifacts=artifacts)
+        self.assertEqual(2, backend.api.call_count)
+        artifacts.put_json.assert_not_called()
+
     def test_digest_bound_resume_rejects_other_artifact_and_other_principal(self):
         reference = self.service.artifacts.put(self.job, [b'retained'], purpose='resume')
         with self.assertRaises(ExecutionBindingError) as changed:

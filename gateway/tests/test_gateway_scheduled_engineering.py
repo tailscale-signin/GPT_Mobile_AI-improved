@@ -323,6 +323,9 @@ class ScheduledEngineeringTests(unittest.TestCase):
         result = self.latest(key)['result']
         self.assertEqual([2, 1, 4], [row['number'] for row in result['issues']['items']])
         self.assertEqual(3, result['issue_count'])
+        proof = result['issues']['completeness']
+        self.assertEqual((4, True, 'TERMINAL_LINK'), (proof['observed_count'], proof['complete'], proof['terminal_reason']))
+        self.assertFalse(proof['completion_authority'])
         self.assertFalse(result['closure_authorized'])
         self.assertFalse(result['mutations'])
         self.issue_rows = [self.issue(2, ['security'], assigned=True), self.issue(5)]
@@ -358,6 +361,10 @@ class ScheduledEngineeringTests(unittest.TestCase):
         self.assertEqual(488, preview['result']['issues']['preview_omitted_items'])
         full = schedules(self.root, 'schedule-evidence', {'id': key, 'due': 160})['receipt']
         self.assertEqual(500, len(full['result']['issues']['items']))
+        proof = full['result']['issues']['completeness']
+        self.assertEqual((500, 10, False, 'PAGE_BOUND_REACHED'),
+                         (proof['observed_count'], proof['pages'], proof['complete'], proof['terminal_reason']))
+        self.assertEqual(proof, preview['result']['issues']['completeness'])
 
     def test_foreign_pagination_duplicate_records_and_wrong_issue_state_remain_unverified(self):
         scenarios = [

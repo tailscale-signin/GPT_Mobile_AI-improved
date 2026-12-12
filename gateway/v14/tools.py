@@ -156,6 +156,20 @@ def install_exact_routing(runtime):
         job_id = str(current_gateway_job_id.get() or ("internal_" + model_call_id if model_call_id else "internal_" + uuid.uuid4().hex))
         principal_id = str(current_device.get() or 'unowned')
         kind = operation_class(meta['tool'], arguments)
+        if kind != MUTATION:
+            # Scope even the replay path. Credential and schema revisions can
+            # remain unchanged while the selected authorization scope changes.
+            scope = meta.get('authorizationScope')
+            if scope is not None and (not isinstance(scope, str) or not scope.strip() or len(scope) > 256):
+                raise CatalogBindingError('Invalid read authorization scope')
+            binding['readScope'] = scope
+            binding['readPolicy'] = 'endpoint-selector-v1'
+        def require_current_scope():
+            if kind != MUTATION:
+                current = runtime.mcp_tool_metadata.get(name)
+                if (not current or current.get('authorizationScope') != scope
+                        or current.get('server') != binding['server'] or current.get('tool') != binding['tool']):
+                    raise CatalogBindingError('Read authorization scope changed')
         identity_binding = dict(binding)
         if kind == MUTABLE_READ:
             identity_binding['observationId'] = model_call_id or uuid.uuid4().hex
@@ -166,6 +180,7 @@ def install_exact_routing(runtime):
             if revision(current_configs) != config_revision:
                 raise CatalogBindingError('Connection revision changed while reading its receipt')
             require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
+            require_current_scope()
             return decision.result
         if decision is not None:
             raise ExternalOutcomeUnknown('Prior gateway action state is not replayable')
@@ -184,6 +199,7 @@ def install_exact_routing(runtime):
                     ledger.reject_before_dispatch(principal_id, job_id, action_id, str(error))
                     locally_rejected = True
                     raise
+                require_current_scope()
                 return runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
                                         progress_callback=progress_callback, cancel_event=cancel_event)
             if kind == IMMUTABLE_READ and principal_id != 'unowned':
@@ -195,6 +211,7 @@ def install_exact_routing(runtime):
                 require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             else:
                 result = invoke()
+            require_current_scope()
         except BaseException:
             if not locally_rejected:
                 ledger.uncertain(principal_id, job_id, action_id)

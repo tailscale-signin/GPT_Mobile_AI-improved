@@ -22,7 +22,7 @@ from desktop import configuration
 from desktop.github_setup import configured_connection, durable_github_governor
 from desktop.repository_validation import repository_name
 from v14.engineering_backend import GitHubEngineeringBackend
-from v14.github_collection import next_query
+from v14.github_collection import Inventory, next_query
 from v14.workspace_github_surface import record as security_record
 
 PR_KIND = 'Watch pull request commits'
@@ -227,11 +227,9 @@ def collection(reader, path, project, *, key=None, cursor=False):
     original = urlsplit(path)
     query = parse_qsl(original.query, keep_blank_values=True)
     position = ('after', '') if cursor else ('page', '1')
-    positions, identities, result, total = set(), set(), [], None
+    inventory = Inventory(path, key, PAGE_SIZE * MAX_PAGES, PAGE_SIZE)
     for page in range(1, MAX_PAGES + 1):
-        if position in positions:
-            raise ValueError('GitHub repeated a collection continuation.')
-        positions.add(position)
+        inventory.begin(position)
         controls = [position] if position[1] else []
         info = {}
         def projection(document):
@@ -249,26 +247,14 @@ def collection(reader, path, project, *, key=None, cursor=False):
                            projection=projection, page_info=info)
         if 'link' not in info:
             raise ValueError('Scheduled collections require observed pagination metadata.')
-        count = value.get('total_count')
-        if count is not None and total is not None and count != total:
-            raise ValueError('GitHub collection counts changed while reading.')
-        total = count if count is not None else total
-        for row in value['items']:
-            identity = positive(row.get('id', row.get('number')), 'collection record')
-            if identity in identities:
-                raise ValueError('GitHub returned overlapping collection pages.')
-            identities.add(identity)
-            result.append(row)
         position = next_query(info['link'], original, query, PAGE_SIZE, page,
                               pagination_parameters={'after', 'before'} if cursor else {'page', 'after', 'before'})
-        if total is not None and (len(result) > total or position is None and len(result) != total):
-            raise ValueError('GitHub collection did not match its observed total.')
+        inventory.observe(value['items'], value.get('total_count'), position, require_id=True)
         if position is None:
-            return {'items': result, 'complete': True, 'observed_count': len(result), 'pages': page}
-        if not value['items']:
-            raise ValueError('GitHub returned an empty continuation page.')
-    return {'items': result, 'complete': False, 'observed_count': len(result), 'pages': MAX_PAGES,
-            'reason': 'PAGE_BOUND_REACHED'}
+            return {'items': inventory.rows, 'complete': True, 'observed_count': len(inventory.rows),
+                    'pages': page, 'completeness': inventory.receipt('TERMINAL_LINK')}
+    return {'items': inventory.rows, 'complete': False, 'observed_count': len(inventory.rows),
+            'pages': MAX_PAGES, 'reason': 'PAGE_BOUND_REACHED', 'completeness': inventory.receipt('PAGE_BOUND_REACHED')}
 
 
 def check_record(value):

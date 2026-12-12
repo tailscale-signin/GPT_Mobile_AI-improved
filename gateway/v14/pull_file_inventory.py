@@ -1,7 +1,5 @@
 """Changed-file coverage for a specific PR base/head, including GitHub's 3,000-file REST ceiling."""
-import hashlib
 import io
-import json
 import re
 import threading
 import time
@@ -9,6 +7,7 @@ import time
 import requests
 
 from desktop.repository_validation import check_mirror, git_prefix, repository_name
+from v14.github_collection import digest
 from v14.engineering_source import preparation_lock, prepare_source
 from v14.engineering_validation import cancellation_scope, load_policy, run_bounded
 from v14.validation_host import executable
@@ -186,26 +185,30 @@ def collect(backend, job, pull, base, head, *, artifacts=None):
     resumed_pages = 0
     remote_pages = 0
     scope = job['data'].get('permission_scope')
-    if not scope or artifacts is None or limit <= 500:
+    actor = job['data'].get('actor_id')
+    if not scope or type(actor) is not int or actor <= 0 or not job.get('principal') or limit <= 500:
         artifacts = None
-    prefix = hashlib.sha256(json.dumps([job['request']['repository'], pull, base, head, expected,
-                                        job['data'].get('actor_id'), scope, job['data'].get('permission_revision'),
-                                        job['request'].get('execution_binding_id')]).encode()).hexdigest()
-    saved = None
-    pending = []
+    binding = digest(['pr-files:v2', job.get('id'), job.get('principal'), job['request']['repository'],
+                      pull, base, head, job['request']['base'], expected, limit, 100,
+                      actor, scope, job['data'].get('permission_revision'), job['request'].get('execution_binding_id')])
+    chain = binding
+    resume_page = None
     for start in range(0, max(1, limit), 100):
         page = 1 + start // 100
-        # Checkpoint groups of four pages to amortize journal and PR revalidation.
-        slot = (page - 2) % 4
-        purpose = 'pr-files-' + prefix + '-' + str((page - 2) // 4)
-        if page > 1 and slot == 0:
-            saved = artifacts.pinned_json(job, purpose) if artifacts is not None and reason is None else None
-            if saved is not None and (not isinstance(saved, list) or len(saved) != min(4, (limit - start + 99) // 100)):
-                raise ValueError('Invalid retained PR file page group')
-        restored = saved is not None and page > 1
+        # Each lookup depends on the freshly authorized first page and the
+        # preceding validated filename/rename projection, never a naked offset.
+        purpose = 'pr-files-v2-' + chain
+        saved = artifacts.pinned_json(job, purpose) if artifacts is not None and page > 1 and reason is None else None
+        restored = saved is not None
+        if restored and (not isinstance(saved, dict) or saved.get('scope_sha256') != binding
+                         or saved.get('previous_sha256') != chain or saved.get('page') != page
+                         or saved.get('next_page') != (page + 1 if start + 100 < limit else None)
+                         or not isinstance(saved.get('rows'), list)
+                         or saved.get('sha256') != digest([chain, page, saved['rows']])):
+            raise ValueError('Invalid retained PR file continuation')
         try:
             if restored:
-                rows = saved[slot]
+                rows = saved['rows']
                 resumed_pages += 1
             else:
                 rows = backend.api(endpoint + '/files?per_page=100&page=' + str(page), job=job)
@@ -226,7 +229,7 @@ def collect(backend, job, pull, base, head, *, artifacts=None):
                 reason = 'DUPLICATE_OR_INVALID_FILENAME'
                 continue
             paths[path] = previous
-            if artifacts is not None and page > 1 and not restored:
+            if artifacts is not None:
                 item = {'filename': path}
                 if previous:
                     item.update(status='renamed', previous_filename=previous)
@@ -234,13 +237,22 @@ def collect(backend, job, pull, base, head, *, artifacts=None):
         if len(rows) != min(100, limit - start):
             reason = 'INCOMPLETE_REMOTE_PAGE'
             break
-        if artifacts is not None and page > 1 and reason is None and not restored:
-            pending.append(compact)
-            if slot == 3 or start + 100 >= limit:
-                if revision() != expected:
-                    raise ValueError('PR changed before file page checkpoint')
-                artifacts.put_json(job, pending, purpose)
-                pending = []
+        if artifacts is not None and reason is None:
+            previous = chain
+            chain = digest([previous, page, compact])
+            next_page = page + 1 if start + 100 < limit else None
+            if page > 1 and not restored:
+                try:
+                    if revision() != expected:
+                        raise ValueError('PR changed before file page checkpoint')
+                except requests.RequestException as error:
+                    if not temporary_api_failure(error):
+                        raise
+                    reason, interrupted = 'GITHUB_API_UNAVAILABLE_DURING_REVALIDATION', True
+                    break
+                artifacts.put_json(job, dict(scope_sha256=binding, previous_sha256=previous, page=page,
+                                             next_page=next_page, rows=compact, sha256=chain), purpose)
+            resume_page = next_page
 
     source = 'GITHUB_PR_FILES'
     if reason is None and expected > REST_FILE_LIMIT:
@@ -290,6 +302,11 @@ def collect(backend, job, pull, base, head, *, artifacts=None):
                 'renamed': {path: old for path, old in paths.items() if old is not None},
                 'remote_pages_read': remote_pages, 'retained_pages_read': resumed_pages,
                 'remote_revision_revalidated': not interrupted, 'local_inventory_complete': local_inventory_complete}
+    coverage['inventory_sha256'] = digest([binding, sorted(paths.items())])
+    if artifacts is not None:
+        coverage['page_scope_sha256'] = binding
+        coverage['checkpoint_sha256'] = chain
+        coverage['next_page'] = resume_page
     if interrupted:
         coverage['recovery_action'] = 'REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS'
     if reason:

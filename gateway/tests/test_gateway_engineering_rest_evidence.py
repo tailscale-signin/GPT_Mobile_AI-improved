@@ -22,6 +22,58 @@ class RestCollectionTests(unittest.TestCase):
             return {'items': rows, 'total_count': total}
         return github_collection.collect(read, '/repos/owner/repo/issues?state=open', 'items', None, maximum), calls
 
+    def test_bounded_thousands_of_commits_releases_issues_files_and_checks(self):
+        from urllib.parse import parse_qs, urlsplit
+        job = dict(data=dict(head_sha='a' * 40, actor_id=12), request={'repository': 'owner/repo'})
+        for endpoint, key, column in (('commits', None, 'sha'), ('releases', None, 'id'),
+                                      ('issues', None, 'id'), ('pulls/7/files', None, 'filename'),
+                                      ('commits/' + 'a' * 40 + '/check-runs', 'check_runs', 'id')):
+            path = '/repos/owner/repo/' + endpoint
+            def read(resource, job, page_info):
+                page = int(parse_qs(urlsplit(resource).query)['page'][0])
+                page_info['link'] = (f'<https://api.github.com{path}?per_page=100&page={page + 1}>; rel="next"'
+                                     if page < 30 else None)
+                rows = [{column: f'{i:040x}' if column == 'sha' else f'file-{i}' if column == 'filename' else i}
+                        for i in range((page - 1) * 100 + 1, 100 * page + 1)]
+                return {key: rows, 'total_count': 3000} if key else rows
+            rows = github_collection.collect(read, path, key, job, 3000)
+            self.assertEqual(3000, len(rows))
+            receipt = job['data']['collection_receipts'][-1]
+            self.assertEqual((30, 3000, True, False), (receipt['pages'], receipt['observed_count'],
+                                                      receipt['complete'], receipt['completion_authority']))
+        self.assertEqual(5, len({r['scope_sha256'] for r in job['data']['collection_receipts']}))
+
+    def test_incomplete_reads_supersede_prior_success_without_retaining_link_values(self):
+        job = dict(data={}, request={})
+        path = '/repos/owner/repo/commits'
+        def read(resource, job, page_info):
+            page_info['link'] = link
+            return [{'sha': 'a' * 40}]
+        link = None
+        github_collection.collect(read, path, None, job, 1)
+        link = '<https://api.github.com/repos/owner/repo/commits?per_page=1&after=private-marker>; rel="next"'
+        with self.assertRaisesRegex(ValueError, 'pagination bound'):
+            github_collection.collect(read, path, None, job, 1)
+        receipt, = job['data']['collection_receipts']
+        self.assertFalse(receipt['complete'])
+        self.assertEqual('PAGE_BOUND_REACHED', receipt['terminal_reason'])
+        self.assertNotIn('private-marker', json.dumps(receipt))
+        for index in range(40):
+            link = None
+            github_collection.collect(read, path + '?path=' + str(index), None, job, 1)
+        self.assertEqual(32, len(job['data']['collection_receipts']))
+
+    def test_overlapping_commit_or_file_pages_cannot_establish_completeness(self):
+        for column in ('filename', 'sha'):
+            job = dict(data={}, request={})
+            def read(resource, job, page_info):
+                page_info['link'] = ('<https://api.github.com/repos/owner/repo/commits?per_page=5&page=2>; rel="next"'
+                                     if resource.endswith('page=1') else None)
+                return [{column: 'same'}]
+            with self.assertRaisesRegex(ValueError, 'Duplicate'):
+                github_collection.collect(read, '/repos/owner/repo/commits', None, job, 5)
+            self.assertFalse(job['data']['collection_receipts'][-1]['complete'])
+
     def test_full_terminal_page_proves_exact_bound(self):
         rows = [{'id': i} for i in range(100)]
         result, calls = self.collect([(rows, None, 100)])

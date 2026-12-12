@@ -513,8 +513,8 @@ class IntelligenceLatencyHistoryTest {
         repeat(3) { history.record("A", 7000L) }
         org.junit.Assert.assertFalse(history.revalidatePrivacy(expired) { allow() })
         val evicted = history.begin("B")
-        history.begin("C")
         history.begin("A")
+        history.begin("C")
         org.junit.Assert.assertFalse(history.revalidatePrivacy(evicted) { allow() })
         assertEquals(1, policyReads)
         val fresh = history.begin("A")

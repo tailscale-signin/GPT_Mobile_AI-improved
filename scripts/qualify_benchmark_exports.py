@@ -86,6 +86,52 @@ def execution_identity_bound(sample):
             and all(isinstance(value, str) and bool(value.strip()) for value in physical))
 
 
+def readiness_terminal_evidence(run):
+    """Recompute full readiness from serialized checks and fresh probe receipts."""
+    readiness = run.get("readiness")
+    if not isinstance(readiness, dict):
+        return False
+    # Kotlin's computed ready property has no serialized backing field.
+    if ("ready" in readiness and readiness["ready"] is not True
+            or readiness.get("reuse") is not None
+            or readiness.get("policy") == "benchmark-readiness-quick-retest-v1"
+            or readiness.get("executionPolicy") != run.get("executionPolicy")
+            or readiness.get("rootFailure") is not None
+            or readiness.get("scopedBlockedCheckIds")):
+        return False
+    started, finished = readiness.get("startedAt"), readiness.get("finishedAt")
+    if type(started) is not int or type(finished) is not int or not 0 <= started <= finished:
+        return False
+    required, checks = readiness.get("requiredCheckIds"), readiness.get("checks")
+    if (not isinstance(required, list) or not required
+            or any(not isinstance(key, str) or not key.strip() for key in required)
+            or len(set(required)) != len(required) or not isinstance(checks, list)
+            or any(not isinstance(check, dict) or not isinstance(check.get("id"), str) for check in checks)):
+        return False
+    for key in required:
+        matching = [check for check in checks if check["id"] == key]
+        if len(matching) != 1 or matching[0].get("status") != "PASSED":
+            return False
+    probes = readiness.get("probes")
+    if not isinstance(probes, list) or not probes:
+        return False
+    passed = []
+    for probe in probes:
+        if not isinstance(probe, dict) or type(probe.get("passed")) is not bool:
+            return False
+        if not probe["passed"]:
+            continue  # Retain failed calibration attempts; they cannot qualify readiness.
+        sample = probe.get("sample")
+        if (probe.get("state") != "TERMINAL" or not isinstance(sample, dict)
+                or not isinstance(probe.get("id"), str) or not probe["id"].strip()
+                or sample.get("testId") != probe["id"] or sample.get("outcome") != "PASSED"
+                or sample.get("answerTruncated") is True
+                or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)):
+            return False
+        passed.append(probe)
+    return bool(passed)
+
+
 def missing_execution_identity(sample):
     """A dispatched terminal failure or warmup needs ownership just like a pass."""
     return (sample.get("outcome") == "PASSED" or terminal_dispatch_evidence(sample)) and not execution_identity_bound(sample)
@@ -444,7 +490,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             # The app's evidenceBound flag requires successful readiness and actual
             # terminal, non-disposition passing samples. Recheck those exported
             # facts here instead of accepting a stale summary as qualification.
-            if ((run.get("readiness") or {}).get("ready") is not True
+            if (not readiness_terminal_evidence(run)
                     or any(sample.get("outcome") == "PASSED" and
                            not terminal_dispatch_evidence(sample)
                            for sample in run.get("samples", []))):

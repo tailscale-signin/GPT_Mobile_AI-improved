@@ -56,8 +56,16 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         samples[-1]["timingEligible"] = True
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
                    profileUid="p", suiteVersion=17, finished=True, local=False, caseManifest=fixtures, samples=samples,
-                   setupMode="FULL_QUALIFICATION", readiness={"ready": True}, fixtureManifestHash="c" * 64,
+                   setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64,
                    matchedProfileKey="d" * 64, fixtureRotationSeed=5)
+        run["readiness"] = dict(startedAt=1, finishedAt=2, executionPolicy=policy,
+                                requiredCheckIds=["initialization"],
+                                checks=[dict(id="initialization", status="PASSED")],
+                                probes=[dict(id="readiness-text", state="TERMINAL", passed=True,
+                                             sample=dict(testId="readiness-text", outcome="PASSED",
+                                                         attemptId=run_id + "-readiness",
+                                                         physicalRequestIds=[run_id + "-readiness"],
+                                                         requestDispatched=True, terminalReceived=True))])
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
                        evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
         for name, limit in qualification.TARGETS.items():
@@ -401,6 +409,38 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_full_readiness_is_recomputed_from_serialized_checks_and_probe_receipts(self):
+        # Computed Kotlin properties need not be present in a serialized receipt.
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, value in (
+            ("ready", False), ("finishedAt", None), ("requiredCheckIds", []),
+            ("checks", []), ("checks", [dict(id="initialization", status="FAILED")]),
+            ("checks", [dict(id="initialization", status="PASSED")] * 2),
+            ("probes", []), ("reuse", {}), ("executionPolicy", "other"),
+            ("policy", "benchmark-readiness-quick-retest-v1"),
+        ):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"][field] = value
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+        for field, value in (("state", "RUNNING"), ("passed", False), ("sample", None)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"]["probes"][0][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        for field, value in (("outcome", "FAILED"), ("terminalReceived", False),
+                             ("requestDispatched", False), ("answerTruncated", True),
+                             ("attemptId", None), ("physicalRequestIds", [])):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                reports[1]["runs"][0]["readiness"]["probes"][0]["sample"][field] = value
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        reports[1]["runs"][0]["readiness"] = {"ready": True}
+        self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_terminal_flag_and_allocated_identity_cannot_replace_dispatch(self):
         for field, value in (("requestDispatched", False), ("requestDispatched", None),
                              ("requestAdmitted", False)):
@@ -530,7 +570,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                         report = reports[1]
                         sample = dict(attemptId="probe-attempt", physicalRequestIds=["probe-physical"],
                                       requestDispatched=True, terminalReceived=True)
-                        report["runs"][0]["readiness"]["probes"] = [{"sample": sample}]
+                        report["runs"][0]["readiness"]["probes"].append(
+                            dict(id="failed-probe", state="TERMINAL", passed=False, sample=sample))
                     sample["outcome"] = "FAILED"
                     self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
                     sample[field] = value
@@ -543,9 +584,6 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         run = reports[1]["runs"][0]
         for index, sample in enumerate(run["samples"]):
             sample.update(endToEndDurationMs=100 + index, admissionWaitMs=index)
-        run["readiness"]["probes"] = [{"sample": dict(
-            testId="probe", outcome="PASSED", attemptId="probe-attempt",
-            physicalRequestIds=["probe-physical"], requestDispatched=True, terminalReceived=True)}]
         self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
         for field in ("endToEndDurationMs", "admissionWaitMs"):
             changed = copy.deepcopy(reports[1])
@@ -672,6 +710,10 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             run["id"] += "-extra"
             run["fixtureRotationSeed"] = 97
             report["perRunMetrics"][0]["runId"] = run["id"]
+            for probe in run["readiness"]["probes"]:
+                sample = probe["sample"]
+                sample["attemptId"] += "-extra"
+                sample["physicalRequestIds"] = [value + "-extra" for value in sample["physicalRequestIds"]]
             for sample in run["samples"]:
                 sample["attemptId"] += "-extra"
                 sample["physicalRequestIds"] = [value + "-extra" for value in sample["physicalRequestIds"]]

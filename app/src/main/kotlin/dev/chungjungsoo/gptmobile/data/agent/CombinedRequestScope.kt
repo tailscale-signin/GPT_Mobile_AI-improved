@@ -9,7 +9,7 @@ object CombinedRequestScope {
     // Explicitly selected cohorts also appear inside compound requests, not just at the start.
     // Preserve the existing selection; this is never permission to add a profile.
     private val explicitCohort = Regex(
-        """(?i)\b(?:(?:all|every|each|both)\s+(?:one\s+)?(?:of\s+)?(?:(?:the|my|our)\s+)?(?:(?:selected|enabled|configured|chosen|active|available|remaining)\s+)?|(?:use|ask|consult|run|include|involve)\s+(?:(?:the|my|our)\s+)?(?:selected|enabled|configured|chosen|active|available|remaining)\s+)(?:ai\s+)?(?:models?|profiles?|contributors?|assistants?|providers?|reviewers?)\b"""
+        """(?i)\b(?:(?:all|both|(?:all\s+)?(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9][0-9]+)|(?:every|each)(?:\s+single)?)\s+(?:one\s+)?(?:of\s+)?(?:(?:the|my|our)\s+)?(?:(?:selected|enabled|configured|chosen|active|available|remaining)\s+)?|(?:use|ask|consult|run|include|involve)\s+(?:(?:the|my|our)\s+)?(?:selected|enabled|configured|chosen|active|available|remaining)\s+)(?:ai\s+)?(?:models?|profiles?|contributors?|assistants?|providers?|reviewers?)\b"""
     )
 
     fun isStraightforward(request: String): Boolean = request.isNotBlank() &&

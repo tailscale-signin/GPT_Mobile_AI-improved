@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1ae16afbae5ce9283a4fa871d64b27e996196e427b2dd3df93f7f6cd8bd90c05",
+  "source_digest": "e7a9f588829d5dd22d9d2d20a6aafdcb592e31b9894279699a00532eb74d6321",
   "file_count": 3764,
-  "indexed_line_count": 663939,
+  "indexed_line_count": 663993,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 335,
-      "indexed_line_count": 123395
+      "indexed_line_count": 123449
     },
     {
       "id": "authentication_service",
@@ -1348,7 +1348,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "410e666e1f1c0e89af37af2f413e92831035149f0b2588b1dc396ac2302e6505",
+      "sha256": "1d80c958bcd3c222032630f2ea891386c62f56a86127e1861d26c58ed3f7a802",
       "indexed_lines": 36
     },
     {
@@ -24980,8 +24980,8 @@
       "path": "gateway/v14/code_graph/public_github.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "eef3cfc9661225781897bdf554ae49e3233c44b23a02a99c51e425a68691b970",
-      "indexed_lines": 182
+      "sha256": "5b9f7275282036e959d1e0ae609c6def7b2d6b905eba013cf3dd54c6f85bdd1e",
+      "indexed_lines": 186
     },
     {
       "path": "gateway/v14/code_graph/recovery.py",
@@ -24994,8 +24994,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
-      "indexed_lines": 1028
+      "sha256": "f83ea3e13fa41a0facf49794c49adf6b158896e379eca418723d854192e17da6",
+      "indexed_lines": 1074
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -25148,8 +25148,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "78522fc43389bfa52ea6619241fa6e898f1eb5cb8839dae488c6fa74c27497e2",
-      "indexed_lines": 1922
+      "sha256": "1c8a5cf1b269d30baff5aab2686eadb6e23d86bc5c86ccde5fc4ab7724165371",
+      "indexed_lines": 1926
     },
     {
       "path": "gateway/v14/engineering_backup.py",

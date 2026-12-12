@@ -118,6 +118,30 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun quantifiedSelectedCohortsNeverSilentlyLoseParticipants() {
+        val selected = listOf("a", "b", "c", "d", "e")
+        for (task in listOf(
+            "Rewrite: Hello; use all five of my enabled models.",
+            "Proofread: Hello; have 4 of our configured assistants respond.",
+            "Rewrite: Hello; include every single selected profile.",
+            "Rewrite: Hello; ask each single one of my active reviewers.",
+            "Translate into French: Hello; involve all 5 chosen AI contributors.",
+            "Rewrite: Hello; consult the five configured models.",
+            "Rewrite: Hello; consult every one of my enabled assistants.",
+            "Proofread: Hello; include the configured profiles."
+        )) {
+            assertEquals(task, true, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+            assertEquals(task, emptyList<String>(), CombinedRequestScope.participants(task, emptyList(), "e", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: Our chosen models are here.", "Rewrite: I like five apples and oranges.", "Proofread: Every single apple was ripe.", "Rewrite: The meeting went well.")) {
+            assertEquals(task, false, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "e"), CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+        }
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

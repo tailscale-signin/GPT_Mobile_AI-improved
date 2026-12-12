@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from desktop.configuration import atomic_json, DEFAULTS
-from desktop.control_store import ControlStore, ControlError, FIELDS
+from desktop.control_store import ControlStore, ControlError, FIELDS, HOST_FIELDS, CREDENTIAL_SUSPENSION_MIGRATION, github_credentials_suspended, require_github_credential_use
 from desktop.control_security import server_secret, tls_identity
 from desktop.control_server import create_app, proxy_permission
 from desktop.control_settings import Controller
@@ -59,6 +59,194 @@ class ControlSettingsTests(unittest.TestCase):
     def command(self, changes, revision=0, command_id=None):
         return {'installation_id': 'installed-pc-123', 'expected_revision': revision,
                 'command_id': command_id or uuid.uuid4().hex, 'changes': changes}
+
+    def test_github_suspension_is_immediate_durable_and_requires_explicit_resume(self):
+        require_github_credential_use(self.root)
+        suspended = self.store.patch('local:single-user', self.command({'github_credentials_suspended': True}), local=True)
+        self.assertEqual('applied', suspended['status'])
+        self.assertTrue(suspended['snapshot']['desired']['github_credentials_suspended'])
+        self.assertTrue(suspended['snapshot']['effective']['github_credentials_suspended'])
+        self.assertFalse(any(item['field'] == 'github_credentials_suspended' for item in suspended['snapshot']['pending']))
+        reopened = ControlStore(self.root)
+        self.assertTrue(reopened.snapshot(local=True)['effective']['github_credentials_suspended'])
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIALS_SUSPENDED$'):
+            require_github_credential_use(self.root)
+        resumed = reopened.patch('local:single-user', self.command({'github_credentials_suspended': False}, suspended['revision']), local=True)
+        self.assertEqual('applied', resumed['status'])
+        self.assertFalse(github_credentials_suspended(self.root))
+        require_github_credential_use(self.root)
+
+    def test_github_suspension_commits_while_runtime_work_and_other_settings_are_pending(self):
+        original = self.store.snapshot(local=True)
+        self.store.patch('local:single-user', self.command({'workers': 3}), local=True)
+        controller = Controller(SimpleNamespace(root=self.root, cfg=dict(DEFAULTS)))
+        baseline = {key: original['effective'][key] for key in ('workers', 'active_chats', 'backend', 'model', 'public_repository_maps', 'debug_mode')}
+        controller.runtime = Mock(return_value={'effective': baseline, 'pending_work': 1, 'blocking_jobs': ['active-job'], 'engineering_ready': True})
+        suspended = controller.local('control-settings-patch', self.command({'github_credentials_suspended': True}, 1))
+        controller.runtime.assert_not_called()
+        self.assertEqual('applied', suspended['status'])
+        self.assertTrue(github_credentials_suspended(self.root))
+        self.assertFalse(self.store.apply_observed(original['revision'], original['effective'], []))
+        controller.reconcile()
+        controller.runtime.assert_called_once_with()
+        snapshot = self.store.snapshot(local=True)
+        self.assertTrue(snapshot['desired']['github_credentials_suspended'])
+        self.assertTrue(snapshot['effective']['github_credentials_suspended'])
+        self.assertEqual(['workers'], [item['field'] for item in snapshot['pending']])
+        self.assertEqual(['active-job'], snapshot['pending'][0]['blocking_jobs'])
+        self.store.apply_observed(snapshot['revision'], dict(snapshot['effective'], github_credentials_suspended=False),
+                                  snapshot['pending'] + [{'field': 'github_credentials_suspended', 'reason': 'waiting_for_jobs', 'blocking_jobs': ['active-job']}])
+        self.assertTrue(self.store.snapshot(local=True)['effective']['github_credentials_suspended'])
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIALS_SUSPENDED$'):
+            require_github_credential_use(self.root)
+
+    def test_stale_resume_and_replayed_superseded_resume_cannot_undo_newer_suspension(self):
+        owner = 'local:single-user'
+        self.store.patch(owner, self.command({'github_credentials_suspended': True}), local=True)
+        stale = self.command({'github_credentials_suspended': False}, 1)
+        self.store.patch(owner, self.command({'github_credentials_suspended': True}, 1), local=True)
+        rejected = self.store.patch(owner, stale, local=True)
+        self.assertEqual(('rejected', 'not_dispatched', 'settings_changed_elsewhere'),
+                         (rejected['status'], rejected['dispatch_state'], rejected['error']['code']))
+        resume = self.command({'github_credentials_suspended': False}, 2)
+        self.store.patch(owner, resume, local=True)
+        self.store.patch(owner, self.command({'github_credentials_suspended': True}, 3), local=True)
+        reopened = ControlStore(self.root)
+        self.assertEqual(rejected, reopened.patch(owner, stale, local=True))
+        replayed = reopened.patch(owner, resume, local=True)
+        self.assertEqual('superseded', replayed['status'])
+        self.assertEqual(4, replayed['snapshot']['revision'])
+        self.assertTrue(github_credentials_suspended(self.root))
+        with self.assertRaises(ControlError) as conflict:
+            reopened.patch(owner, dict(resume, expected_revision=4), local=True)
+        self.assertEqual('command_identity_conflict', conflict.exception.code)
+
+    def test_paired_grants_cannot_suspend_or_resume_even_with_a_retained_host_field(self):
+        _, grant = self.paired()
+        owner = grant['principal_id']
+        with self.store.tx() as db:
+            db.execute('UPDATE gateway_control_devices SET fields=? WHERE id=?', (json.dumps(sorted(HOST_FIELDS)), grant['device_id']))
+        self.store.patch('local:single-user', self.command({'github_credentials_suspended': True}), local=True)
+        self.assertNotIn('github_credentials_suspended', self.store.snapshot(owner)['writable_fields'])
+        for value in (False, True):
+            receipt = self.store.patch(owner, self.command({'github_credentials_suspended': value}, 1))
+            self.assertEqual(('rejected', 'field_permission_required'), (receipt['status'], receipt['error']['code']))
+            self.assertTrue(github_credentials_suspended(self.root))
+
+    def test_connected_accounts_including_local_named_http_principals_cannot_resume(self):
+        self.store.patch('local:single-user', self.command({'github_credentials_suspended': True}), local=True)
+        for principal in ('account:connected-owner', 'local:single-user'):
+            connected = ControlStore(self.root, connected_account=principal)
+            snapshot = connected.snapshot(principal)
+            self.assertTrue(snapshot['effective']['github_credentials_suspended'])
+            self.assertNotIn('github_credentials_suspended', snapshot['writable_fields'])
+            receipt = connected.patch(principal, self.command({'github_credentials_suspended': False}, 1))
+            self.assertEqual('field_permission_required', receipt['error']['code'])
+            self.assertTrue(github_credentials_suspended(self.root))
+
+    def test_new_pairing_and_account_key_grants_exclude_host_credential_authority(self):
+        with self.assertRaises(ControlError) as invalid:
+            self.store.pairing_create({'fields': sorted(HOST_FIELDS), 'repositories': ['owner/repo']})
+        self.assertEqual('invalid_pairing_scope', invalid.exception.code)
+        invitation = self.store.pairing_create({'repositories': ['owner/repo']})
+        with self.store.tx() as db:
+            fields = json.loads(db.execute('SELECT fields FROM gateway_control_pairing WHERE id=?', (invitation['pairing_id'],)).fetchone()[0])
+        self.assertNotIn('github_credentials_suspended', fields)
+        from desktop.account_address import tag
+        key = b'account-key-fixture'
+        with patch('desktop.account_address.credential_key', return_value=key):
+            grant = self.store.connect_account_key(self.public_key, tag(key, 'credential generation', 'installed-pc-123'), self.secret)
+            self.assertNotIn('github_credentials_suspended', self.store.snapshot(grant['principal_id'])['writable_fields'])
+            with self.store.tx() as db:
+                fields = json.loads(db.execute('SELECT fields FROM gateway_control_devices WHERE id=?', (grant['device_id'],)).fetchone()[0])
+            self.assertNotIn('github_credentials_suspended', fields)
+
+    def test_github_suspension_requires_one_exact_boolean_host_command(self):
+        for value in (1, 0, 'true', 'false', None):
+            receipt = self.store.patch('local:single-user', self.command({'github_credentials_suspended': value}), local=True)
+            self.assertEqual('invalid_setting_value', receipt['error']['code'])
+        mixed = self.store.patch('local:single-user', self.command({'github_credentials_suspended': True, 'workers': 3}), local=True)
+        self.assertEqual('credential_suspension_command_required', mixed['error']['code'])
+        self.assertEqual(0, self.store.snapshot(local=True)['revision'])
+        self.assertFalse(github_credentials_suspended(self.root))
+
+    def test_github_policy_reads_do_not_create_a_pristine_or_legacy_control_store(self):
+        pristine = self.root / 'not-created'
+        require_github_credential_use(pristine)
+        self.assertFalse(pristine.exists())
+        legacy = self.root / 'legacy'
+        path = legacy / 'data' / 'jobs.sqlite3'
+        path.parent.mkdir(parents=True)
+        with sqlite3.connect(path) as db:
+            db.execute('CREATE TABLE gateway_jobs (id TEXT PRIMARY KEY)')
+        before = path.read_bytes()
+        require_github_credential_use(legacy)
+        self.assertFalse(github_credentials_suspended(legacy))
+        self.assertEqual(before, path.read_bytes())
+        with sqlite3.connect(path) as db:
+            self.assertEqual(['gateway_jobs'], [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")])
+
+    def test_pre_feature_settings_migrate_once_without_resetting_other_admission_state(self):
+        _, grant = self.paired()
+        with self.store.tx() as db:
+            row = db.execute('SELECT desired,effective FROM gateway_control_settings WHERE id=1').fetchone()
+            documents = [json.loads(value) for value in row]
+            for value in documents:
+                value.pop('github_credentials_suspended')
+            db.execute('UPDATE gateway_control_settings SET desired=?,effective=? WHERE id=1', tuple(json.dumps(value) for value in documents))
+            db.execute('DELETE FROM gateway_control_migrations WHERE name=?', (CREDENTIAL_SUSPENSION_MIGRATION,))
+            db.execute('UPDATE engineering_admission_settings SET enabled=0 WHERE principal=?', (grant['principal_id'],))
+        before = self.store.path.read_bytes()
+        require_github_credential_use(self.root)
+        self.assertEqual(before, self.store.path.read_bytes())
+        reopened = ControlStore(self.root)
+        self.assertFalse(reopened.snapshot(local=True)['desired']['github_credentials_suspended'])
+        with reopened.tx() as db:
+            self.assertEqual(0, db.execute('SELECT enabled FROM engineering_admission_settings WHERE principal=?', (grant['principal_id'],)).fetchone()[0])
+            self.assertEqual(1, db.execute('SELECT COUNT(*) FROM gateway_control_migrations WHERE name=?', (CREDENTIAL_SUSPENSION_MIGRATION,)).fetchone()[0])
+
+    def test_malformed_existing_credential_flags_fail_closed_without_repair(self):
+        with self.store.tx() as db:
+            row = db.execute('SELECT desired,effective FROM gateway_control_settings WHERE id=1').fetchone()
+            original = tuple(row)
+        baseline = [json.loads(value) for value in original]
+        invalid = []
+        for left, right in ((True, False), ('false', 'false'), (0, 0), (None, None)):
+            invalid.append(tuple(json.dumps(dict(value, github_credentials_suspended=flag)) for value, flag in zip(baseline, (left, right))))
+        missing = [{key: value for key, value in item.items() if key != 'github_credentials_suspended'} for item in baseline]
+        invalid.extend([(json.dumps(missing[0]), original[1]), tuple(json.dumps(item) for item in missing),
+                        ('[]', original[1]), ('{invalid', original[1]),
+                        (original[0] + ' ' * 65536, original[1]),
+                        ('{"github_credentials_suspended":true,"github_credentials_suspended":false}', original[1])])
+        try:
+            for documents in invalid:
+                with sqlite3.connect(self.store.path) as db:
+                    db.execute('UPDATE gateway_control_settings SET desired=?,effective=? WHERE id=1', documents)
+                before = self.store.path.read_bytes()
+                with self.subTest(documents=documents), self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
+                    require_github_credential_use(self.root)
+                self.assertEqual(before, self.store.path.read_bytes())
+        finally:
+            with sqlite3.connect(self.store.path) as db:
+                db.execute('UPDATE gateway_control_settings SET desired=?,effective=? WHERE id=1', original)
+
+    def test_unreadable_or_incomplete_existing_policy_cannot_enable_credential_fallback(self):
+        with patch('desktop.control_store.sqlite3.connect', side_effect=sqlite3.OperationalError('private filesystem detail')):
+            with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
+                require_github_credential_use(self.root)
+        corrupt = self.root / 'corrupt' / 'data' / 'jobs.sqlite3'
+        corrupt.parent.mkdir(parents=True)
+        corrupt.write_bytes(b'not a sqlite database')
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
+            require_github_credential_use(corrupt.parent.parent)
+        with self.store.tx() as db:
+            db.execute('DELETE FROM gateway_control_settings')
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
+            require_github_credential_use(self.root)
+        with sqlite3.connect(self.store.path) as db:
+            db.execute('DROP TABLE gateway_control_settings')
+        with self.assertRaisesRegex(PermissionError, '^GITHUB_CREDENTIAL_POLICY_UNAVAILABLE$'):
+            require_github_credential_use(self.root)
 
     def test_lost_response_reuses_one_commit_and_rejects_changed_body(self):
         _, grant = self.paired()

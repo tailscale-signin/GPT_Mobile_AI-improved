@@ -178,6 +178,8 @@ class SafeGit:
             raise RepositoryLifecycleError('REPOSITORY_DISK_LIMIT', 'The gateway host needs more free disk space before this repository operation.')
 
     def run(self, args, cwd, token, *, timeout=300, maximum=4 * 1024 * 1024, input_bytes=None, lfs_url=None):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         if not self.executable:
             raise RepositoryLifecycleError('REPOSITORY_GIT_REQUIRED', 'Install Git on the gateway host before using repository operations.', 412)
         self.disk_budget(cwd)
@@ -188,6 +190,7 @@ class SafeGit:
         env.update(GIT_CONFIG_COUNT=str(index + 1))
         env['GIT_CONFIG_KEY_' + str(index)] = 'lfs.storage'
         env['GIT_CONFIG_VALUE_' + str(index)] = str(workspace / 'lfs-storage')
+        require_managed_github_credential_use()
         process = subprocess.Popen([self.executable, *args], cwd=cwd, env=env,
                                    shell=False, stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name == 'posix')
@@ -522,11 +525,14 @@ class RepositoryLifecycle:
         self._tx(save)
 
     def _api(self, path, token, method='GET', body=None, *, row):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
         governor = self.backend.github_governor
         queued = time.monotonic()
         stopped = lambda: self.backend.stopping.is_set() or time.monotonic() >= row.get('_deadline', float('inf'))
         with governor.lease(token, mutating=method not in {'GET', 'HEAD'}, cancelled=stopped):
+            require_managed_github_credential_use()
             self._authorize(row['principal'])
             if stopped():
                 raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
@@ -540,6 +546,7 @@ class RepositoryLifecycle:
                 self._tx(lambda db: self._require_request_owner(db, row))
                 if stopped():
                     raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
+                require_managed_github_credential_use()
                 dispatched = True
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
@@ -610,10 +617,12 @@ class RepositoryLifecycle:
         return workspace
 
     def _git(self, row, args, cwd, token, **kwargs):
+        from v14.github_credential_use import require_managed_github_credential_use
         self._authorize(row['principal'])
         remaining = row.get('_deadline', time.monotonic() + 300) - time.monotonic()
         if remaining <= 0:
             raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
+        require_managed_github_credential_use()
         return self.git.run(args, cwd, token, timeout=min(300, remaining), **kwargs)
 
     def _source(self, row, token, workspace):

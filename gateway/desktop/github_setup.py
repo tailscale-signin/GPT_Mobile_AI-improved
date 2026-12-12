@@ -44,6 +44,8 @@ def durable_github_governor(root):
 
 
 def configured_connection(root, config):
+    from desktop.control_store import require_github_credential_use
+    require_github_credential_use(root)
     saved = read_token(root)
     if saved is not None:
         return 'Windows Credential Manager', saved
@@ -61,7 +63,15 @@ def configured_connection(root, config):
     return GitHubEngineeringBackend.configured_credential(addons, read_only=True)
 
 
-def test_connection(token, repository, *, governor=None):
+def test_connection(token, repository, *, governor=None, root=None):
+    from desktop.control_store import require_github_credential_use
+    from v14.github_credential_use import require_managed_github_credential_use
+    def require_current():
+        if root is None:
+            require_managed_github_credential_use()
+        else:
+            require_github_credential_use(root)
+    require_current()
     if repository and (not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}', repository) or
                        {'.', '..'} & set(repository.split('/'))):
         raise ValueError('Enter a repository as owner/name.')
@@ -77,6 +87,7 @@ def test_connection(token, repository, *, governor=None):
         try:
             lease = governor.lease(token) if token is not None else nullcontext()
             with lease:
+                require_current()
                 with requests.get('https://api.github.com' + path, headers=headers, auth=lambda request: request,
                                   allow_redirects=False, stream=True, timeout=(5, 10)) as response:
                     status = response.status_code
@@ -93,6 +104,8 @@ def test_connection(token, repository, *, governor=None):
                     return GitHubEngineeringBackend.read_response(response, False)
         except GitHubApiRateWait:
             raise ValueError('GitHub limited these requests. Try again later.') from None
+        except PermissionError:
+            raise
         except (requests.RequestException, OSError):
             raise ValueError('Could not reach GitHub from this PC.') from None
 
@@ -155,8 +168,14 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
 
     def refresh_status():
         try:
+            from desktop.control_store import github_credentials_suspended
+            if github_credentials_suspended(root):
+                status.set('GitHub connections are suspended by this host. Resume in Gateway GitHub settings.')
+                return
             source, _ = configured_connection(root, config)
             status.set('GitHub connection configured · ' + source)
+        except PermissionError:
+            status.set('The host GitHub credential policy is unavailable. Restore it before using a connection.')
         except ValueError:
             status.set('Connect an account for private repositories or saved jobs.')
 
@@ -180,7 +199,7 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
                     _, token = configured_connection(root, config)
                 except ValueError:
                     token = None
-        except ValueError as error:
+        except (ValueError, PermissionError) as error:
             result_text.set(str(error))
             return
         pending_token = token if connecting else None
@@ -189,8 +208,8 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
 
         def work():
             try:
-                results.put((True, test_connection(token, target, governor=pacing)))
-            except ValueError as error:
+                results.put((True, test_connection(token, target, governor=pacing, root=root)))
+            except (ValueError, PermissionError) as error:
                 results.put((False, str(error)))
             except Exception:
                 results.put((False, 'GitHub returned an unreadable response.'))

@@ -199,12 +199,13 @@ def dispatch(root, name, args):
     if action.startswith('repo'):
         return repositories(root, action, args)
     if action.startswith('github-'):
+        from desktop.control_store import github_credentials_suspended
         from desktop.github_setup import configured_connection, test_connection
         from desktop.github_credentials import save_token, remove_token
         cfg = configuration.load(root)
         if action == 'github-connect':
             token = args.get('token', '')
-            note = test_connection(token, args.get('repository', ''))
+            note = test_connection(token, args.get('repository', ''), root=root)
             save_token(root, token)
             return {'message': note}
         if action == 'github-remove':
@@ -212,17 +213,24 @@ def dispatch(root, name, args):
             record_check(root, 'repository', None)
         if action == 'github-copilot':
             configuration.save_copilot_enabled(root, args.get('enabled'))
+        suspended = github_credentials_suspended(root)
+        if suspended and action != 'github-test':
+            # Status and token removal remain local while no credential source
+            # may be opened, resolved, or substituted for a suspended connection.
+            return {'source': 'Suspended by this host', 'configured': False, 'suspended': True,
+                    'public_maps': configuration.public_repository_maps(root),
+                    'copilot': configuration.copilot_enabled(root)}
         source, token = configured_connection(root, cfg)
         if action == 'github-test':
             repo = args.get('repository', '')
             try:
-                note = test_connection(token, repo)
+                note = test_connection(token, repo, root=root)
             except (ValueError, OSError):
                 record_check(root, 'repository', False, repo[:201])
                 raise
             record_check(root, 'repository', True if repo else None, repo)
             return {'message': note}
-        return {'source': source, 'configured': bool(token), 'public_maps': configuration.public_repository_maps(root),
+        return {'source': source, 'configured': bool(token), 'suspended': False, 'public_maps': configuration.public_repository_maps(root),
                 'copilot': configuration.copilot_enabled(root)}
     if action.startswith('addons-'):
         from desktop.addons import load_addons, save_addons

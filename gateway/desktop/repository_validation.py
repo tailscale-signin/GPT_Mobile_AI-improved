@@ -267,7 +267,8 @@ def entry_from_options(options, existing=None):
     return entry
 
 
-def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_output=False, maximum=1024 * 1024):
+def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_output=False, maximum=1024 * 1024,
+        credential_admission=None):
     """Bounded subprocess output; no shell, secret arguments or raw failures in the UI."""
     if type(maximum) is not int or not 1 <= maximum <= 4 * 1024 * 1024:
         raise ValueError('Invalid bounded output allowance')
@@ -306,6 +307,8 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_o
                 pass
 
     try:
+        if credential_admission is not None:
+            credential_admission()
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL if raw_output else subprocess.STDOUT,
                                    env=env, shell=False, start_new_session=os.name != 'nt',
@@ -410,20 +413,22 @@ def check_mirror(git, repository, mirror, *, cancel=None):
     return head
 
 
-def prepare_mirror(git, repository, mirror, *, token=None, cancel=None):
+def prepare_mirror(git, repository, mirror, *, token=None, cancel=None, credential_admission=None):
+    from v14.github_credential_use import require_managed_github_credential_use
+    admission = credential_admission or require_managed_github_credential_use
     mirror_path(str(mirror))
     url = 'https://github.com/' + repository + '.git'
     if mirror.exists():
         check_mirror(git, repository, mirror, cancel=cancel)
         # Explicit verified origin; no push, no object pruning and no repository hooks.
         run(git_prefix(git) + ['--git-dir=' + str(mirror), 'fetch', '--quiet', '--prune', url, '+refs/*:refs/*'],
-            env=git_environment(token), timeout=900, cancel=cancel, label='Refresh GitHub mirror')
+            env=git_environment(token), timeout=900, cancel=cancel, label='Refresh GitHub mirror', credential_admission=admission)
     else:
         mirror.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.gateway-mirror-', dir=mirror.parent) as temp:
             staged = Path(temp) / 'source.git'
             run(git_prefix(git) + ['clone', '--quiet', '--mirror', '--', url, str(staged)],
-                env=git_environment(token), timeout=900, cancel=cancel, label='Create GitHub mirror')
+                env=git_environment(token), timeout=900, cancel=cancel, label='Create GitHub mirror', credential_admission=admission)
             check_mirror(git, repository, staged, cancel=cancel)
             cancelled(cancel)
             if mirror.exists():
@@ -490,6 +495,7 @@ def save_snapshot(root, repository, entry, revision, *, cancel=None, enabled=Tru
 
 
 def setup(root, options, revision, *, prepare, token=None, cancel=None, progress=lambda message: None, enabled=True):
+    from desktop.control_store import require_github_credential_use
     options = validate_options(options)
     root = Path(root).resolve()
     lock = StateDirectoryLock(root / 'data' / 'repository-validation-setup' / 'owner')
@@ -506,7 +512,8 @@ def setup(root, options, revision, *, prepare, token=None, cancel=None, progress
         check_docker(docker, cancel=cancel)
         repository, mirror = options['repository'], Path(options['mirror'])
         progress('Creating / refreshing the approved mirror…' if prepare else 'Checking the existing mirror…')
-        head = (prepare_mirror(git, repository, mirror, token=token, cancel=cancel) if prepare
+        head = (prepare_mirror(git, repository, mirror, token=token, cancel=cancel,
+                               credential_admission=lambda: require_github_credential_use(root)) if prepare
                 else check_mirror(git, repository, mirror, cancel=cancel))
         progress('Preparing the digest-pinned image…' if prepare else 'Checking the pinned image…')
         pinned = pin_image(docker, options['image_source'], options.get('image', ''), prepare=prepare, cancel=cancel)

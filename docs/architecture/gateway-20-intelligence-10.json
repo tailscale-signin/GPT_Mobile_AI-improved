@@ -2125,13 +2125,14 @@
             "profile-check-request-receipts",
             "profile-check-request-receipt-fences",
             "profile-check-atomic-admission",
+            "profile-check-worker-launch-interruption",
             "synchronous-graph-request-receipts",
             "synchronous-graph-request-lease-fence",
             "public-provider-request-receipts",
             "desktop-request-physical-receipts",
             "desktop-request-replay-fence"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Initial profile-check admission and already-observed physical receipts commit atomically; receipt persistence failure leaves no RUNNING owner and starts no worker. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Windows desktop connection checks use the actual installation owner and a fresh caller UUID, encrypt bounded per-physical GitHub timings, share durable account pacing for authenticated identities and durable anonymous pacing for public reads, reject UUID replay before dispatch and never invent an engineering job. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Initial profile-check admission and already-observed physical receipts commit atomically; receipt persistence failure leaves no RUNNING owner and starts no worker. A failed local worker launch preserves all admitted and concurrently observed receipts, commits a typed INTERRUPTED terminal state, starts no replacement and returns the same durable owner on replay. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Windows desktop connection checks use the actual installation owner and a fresh caller UUID, encrypt bounded per-physical GitHub timings, share durable account pacing for authenticated identities and durable anonymous pacing for public reads, reject UUID replay before dispatch and never invent an engineering job. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -14059,12 +14060,12 @@
       "sha256": {
         "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
-        "gateway/manifest-v14.json": "bf40dcfa230127df32f4148dd272b7e6c544a033b069e1db96f63c7da5b6652d",
+        "gateway/manifest-v14.json": "ad37b97f4d10ad98ae714d4af105f787385186f8766a1b4650645cd48e2d75d2",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-profile-atomic-2026-12-12/receipt-v1.json",
-        "sha256": "0f49126329c15d133701f48d2c8e9128076a79bb3568d09f9ff3c8e26873c161"
+        "path": "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+        "sha256": "9be59c2ec2252b1b9461ce1e7a38179aebf4aa3a0034069bc67596d4644085d9"
       }
     },
     "desktop-setup-account-quota": {
@@ -18166,13 +18167,13 @@
       "case": "test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job",
       "scope": "Profile-check run and status reads use the paired owner and stable request identity at the production authenticated API dispatch boundary. Each physical request retains encrypted preparation, queue, dispatch, response-header and decode timing without fabricating an engineering job ID. Catalog reads and other synchronous non-job adapters remain outside this case.",
       "sha256": {
-        "gateway/v14/profile_checks.py": "2e87f00c37e140ba24d6ab97c3b88f7fa4e72c0c46dfbb580e0bc6871dcbe63b",
-        "gateway/tests/test_gateway_profile_checks.py": "cde2f0a5af41427b5d15c709bc63484c5b89d198d2d19a7db0fd8125117335e0",
+        "gateway/v14/profile_checks.py": "4bbc202557f3defe236e8d16ee12793dc1f4cb1c63071620c710e20b1a49296a",
+        "gateway/tests/test_gateway_profile_checks.py": "f89f8323ea83e50bc48d52824ff51dcdb6aa183df237837dce2a9ca3e74a4ca8",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-profile-atomic-2026-12-12/receipt-v1.json",
-        "sha256": "0f49126329c15d133701f48d2c8e9128076a79bb3568d09f9ff3c8e26873c161"
+        "path": "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+        "sha256": "9be59c2ec2252b1b9461ce1e7a38179aebf4aa3a0034069bc67596d4644085d9"
       }
     },
     "profile-check-atomic-admission": {
@@ -18181,13 +18182,28 @@
       "case": "test_failed_initial_receipt_binding_rolls_back_admission",
       "scope": "The production profile-check owner admits its durable check row and already-observed encrypted physical receipts in one SQLite transaction. A receipt persistence failure rolls back the RUNNING admission and starts no worker; the same caller identity can then be admitted once without inventing an engineering job. GitHub HTTP and native Windows execution remain fixtures.",
       "sha256": {
-        "gateway/v14/profile_checks.py": "2e87f00c37e140ba24d6ab97c3b88f7fa4e72c0c46dfbb580e0bc6871dcbe63b",
-        "gateway/tests/test_gateway_profile_checks.py": "cde2f0a5af41427b5d15c709bc63484c5b89d198d2d19a7db0fd8125117335e0",
+        "gateway/v14/profile_checks.py": "4bbc202557f3defe236e8d16ee12793dc1f4cb1c63071620c710e20b1a49296a",
+        "gateway/tests/test_gateway_profile_checks.py": "f89f8323ea83e50bc48d52824ff51dcdb6aa183df237837dce2a9ca3e74a4ca8",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-profile-atomic-2026-12-12/receipt-v1.json",
-        "sha256": "0f49126329c15d133701f48d2c8e9128076a79bb3568d09f9ff3c8e26873c161"
+        "path": "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+        "sha256": "9be59c2ec2252b1b9461ce1e7a38179aebf4aa3a0034069bc67596d4644085d9"
+      }
+    },
+    "profile-check-worker-launch-interruption": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_profile_checks.py",
+      "case": "test_worker_launch_failure_is_durable_and_preserves_receipts",
+      "scope": "The production profile-check entry point catches a local RuntimeError before its worker starts, preserves the admitted owner and both already-observed and concurrent encrypted physical request receipts, commits a typed INTERRUPTED terminal state without private error text, and returns that retained state on replay without launching a replacement. The companion suite also exercises OSError. Native Windows thread creation and live GitHub remain unqualified.",
+      "sha256": {
+        "gateway/v14/profile_checks.py": "4bbc202557f3defe236e8d16ee12793dc1f4cb1c63071620c710e20b1a49296a",
+        "gateway/tests/test_gateway_profile_checks.py": "f89f8323ea83e50bc48d52824ff51dcdb6aa183df237837dce2a9ca3e74a4ca8",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+        "sha256": "9be59c2ec2252b1b9461ce1e7a38179aebf4aa3a0034069bc67596d4644085d9"
       }
     },
     "terminal-task-secure-removal": {
@@ -18282,13 +18298,13 @@
       "case": "test_physical_receipt_rejects_duplicate_or_missing_admission",
       "scope": "The production profile-check observer uses the real paired owner and stable request identity. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed without an invented engineering job identity. Live GitHub and unrelated non-job adapters remain outside this host receipt.",
       "sha256": {
-        "gateway/v14/profile_checks.py": "2e87f00c37e140ba24d6ab97c3b88f7fa4e72c0c46dfbb580e0bc6871dcbe63b",
-        "gateway/tests/test_gateway_profile_checks.py": "cde2f0a5af41427b5d15c709bc63484c5b89d198d2d19a7db0fd8125117335e0",
+        "gateway/v14/profile_checks.py": "4bbc202557f3defe236e8d16ee12793dc1f4cb1c63071620c710e20b1a49296a",
+        "gateway/tests/test_gateway_profile_checks.py": "f89f8323ea83e50bc48d52824ff51dcdb6aa183df237837dce2a9ca3e74a4ca8",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-profile-atomic-2026-12-12/receipt-v1.json",
-        "sha256": "0f49126329c15d133701f48d2c8e9128076a79bb3568d09f9ff3c8e26873c161"
+        "path": "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+        "sha256": "9be59c2ec2252b1b9461ce1e7a38179aebf4aa3a0034069bc67596d4644085d9"
       }
     },
     "public-provider-request-receipts": {

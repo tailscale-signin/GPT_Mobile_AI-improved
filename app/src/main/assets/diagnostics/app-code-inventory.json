@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b58923d3be57f26ebd4f9484da5e5e108d1eaaed26355dd4d667bd9024ed8b5f",
-  "file_count": 3811,
-  "indexed_line_count": 674316,
+  "source_digest": "12727e4f7aa1cdad4f17e185f39f909c041109d29ce6054d9a220e9ba557ff3c",
+  "file_count": 3812,
+  "indexed_line_count": 674785,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -168,8 +168,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 348,
-      "indexed_line_count": 128411
+      "file_count": 349,
+      "indexed_line_count": 128880
     },
     {
       "id": "authentication_service",
@@ -23964,6 +23964,13 @@
       "indexed_lines": 322
     },
     {
+      "path": "gateway/benchmarks/engineering_regression.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "b0b52e2ff6ecd090404629e94a1821298de50f5219d1ebd4a3ed250093acb830",
+      "indexed_lines": 171
+    },
+    {
       "path": "gateway/benchmarks/external.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -25143,8 +25150,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8650a90f0102aebebdf68ff65ccf061486134576b143fcb4aea3c135dd8abcb9",
-      "indexed_lines": 1069
+      "sha256": "dafb68213c6796f73f9c839bc811850855cb18f5d03bdd15c1f0b7526b6675da",
+      "indexed_lines": 1121
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -25374,8 +25381,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "653404e539c562b0afb6628210a4ed837f26ee1f6e88586cbc99e3ea72c4384d",
-      "indexed_lines": 2704
+      "sha256": "8753cfbf4251a9c9e8047f457ca4c5ea5b4418faa2cfc4731522790490cb7d5a",
+      "indexed_lines": 2720
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -25402,8 +25409,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3c4ff519babb24acf6fc5e851cf2a0fc7ecad550b664da8d4caef80b06702f0f",
-      "indexed_lines": 1956
+      "sha256": "ae539e1c396966ffbdb9eac1837c3d4cb71a3d153e6ebc8f6048e4508e5a97de",
+      "indexed_lines": 1967
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -25563,8 +25570,8 @@
       "path": "gateway/v14/engineering_recovery.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
-      "indexed_lines": 242
+      "sha256": "88ca298851c073c6ac6f34589d7a1b16197461072f4083b936392bea7c57caeb",
+      "indexed_lines": 267
     },
     {
       "path": "gateway/v14/engineering_rejection.py",
@@ -25640,8 +25647,8 @@
       "path": "gateway/v14/engineering_trace.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6527ff2411a0968c3e468dc9a9f1c67eb6f6e2cc4d6ae9a466c57ae7cb47192e",
-      "indexed_lines": 106
+      "sha256": "b7487f4cc00d93cb64acb857e2a342fa66fbc747b2b22a4a72958baba0695729",
+      "indexed_lines": 131
     },
     {
       "path": "gateway/v14/engineering_validation.py",
@@ -26116,8 +26123,8 @@
       "path": "gateway/v14/workspace_discovery.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "493808cba488f5f000eac7d8cc206e354698cbee70cc773254d07090f71807f4",
-      "indexed_lines": 124
+      "sha256": "c1f4e9643c616f20949c1d94f44cedea5f1f3e8c382b3f9c2668a7253507ef35",
+      "indexed_lines": 126
     },
     {
       "path": "gateway/v14/workspace_environment.py",
@@ -26165,8 +26172,8 @@
       "path": "gateway/v14/workspace_lsp.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "be88617388087acfa3c08139c2b652e1398478569fe9db96a64be81b07a76b16",
-      "indexed_lines": 505
+      "sha256": "e1829708b803ce55734da8c65b904463e8d065c909337dd97a32888a1a667b5d",
+      "indexed_lines": 612
     },
     {
       "path": "gateway/v14/workspace_next_edit.py",
@@ -26263,15 +26270,15 @@
       "path": "gateway/v14/workspace_worker_contracts.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "422a8c4aa6e8a1e19f93323b175400bb02358682d64126d4ac9b9b429b72e09a",
-      "indexed_lines": 102
+      "sha256": "59cd43f7d87ec38e6328688ea572b9d05388be52b3e68965ef1e961df9528307",
+      "indexed_lines": 157
     },
     {
       "path": "gateway/v14/workspace_workers.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b1dce7a976a8cd7fb547e773906f17570322ccf1a3bb26aebb840a536037674e",
-      "indexed_lines": 368
+      "sha256": "107c7f9f5815ff67a9945b83b74e2633fb81f79be54c228d0328e9b1a31ca575",
+      "indexed_lines": 373
     },
     {
       "path": "gateway/voice_worker.py",

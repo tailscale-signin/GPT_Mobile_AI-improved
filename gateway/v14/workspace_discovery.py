@@ -87,8 +87,10 @@ def instruction(job):
         'worker_cancel takes an existing worker_id and retires it between calls. '
         'Repeat the same worker_id to continue its immutable scope. worker_wave takes workers:[worker arguments] and runs dependency-ready read-only workers concurrently; '
         'edit/check operations retain serialized shared budgets. Overlapping writable paths wait for their earlier worker lease; an unknown outcome retains its lease. '
-        'evidence_inputs accepts original receipt hashes. output_schema FINDINGS_V1 or CLAIMS_V1 and stopping_condition FINDINGS_OR_BUDGET or CITED_FINDINGS_OR_BUDGET are fixed at admission. '
+        'evidence_inputs accepts original receipt hashes. output_schema FINDINGS_V1, CLAIMS_V1 or IMPLEMENTATION_PLAN_V1 and stopping_condition FINDINGS_OR_BUDGET or CITED_FINDINGS_OR_BUDGET are fixed at admission. '
         'CLAIMS_V1 returns findings plus claims:[{id,claim,supports:[receipt hashes],refutes:[receipt hashes]}]; retain opposing evidence and unresolved disagreements. '
+        'Assign IMPLEMENTATION_PLAN_V1 to a planner with explicit paths covering accepted criteria and their prerequisites. '
+        'It proposes dependency-ordered items citing actual read receipts. Only the parent can adopt a plan. '
         'Worker routes remain the selected parent route. Select a worker candidate for normal review. ')
     add({'task_plan', 'task_plan_status', 'task_plan_complete'},
         'task_plan takes items:[{id,requirement_ids,depends_on,paths,role}] and must cover all accepted requirements. '

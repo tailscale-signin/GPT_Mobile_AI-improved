@@ -45,7 +45,7 @@ class ReleaseChecksTests(unittest.TestCase):
         self.backend = SimpleNamespace(root=lambda job: '/repos/owner/repo', paged=Mock(return_value=[self.artifact]),
             token=Mock(return_value='private-fixture-token'), cancellation=lambda job: threading.Event(),
             api=Mock(return_value={'tree': {'sha': 'c' * 40}}),
-            github_governor=SimpleNamespace(lease=lambda *args, **kw: nullcontext(), observe=Mock()), record_evidence=Mock())
+            github_governor=SimpleNamespace(lease=lambda *args, **kw: nullcontext(), observe=Mock()), record_evidence=Mock(), record_request_start=Mock())
         self.backend.auxiliary_request = lambda job, role, path: GitHubEngineeringBackend.auxiliary_request(
             self.backend, job, role, path)
 
@@ -115,6 +115,7 @@ class ReleaseChecksTests(unittest.TestCase):
                 storage.iter_content.return_value = [b'artifact']
                 storage.iter_content.side_effect = storage_failure
                 self.backend.record_evidence.reset_mock()
+                self.backend.record_request_start.reset_mock()
                 with patch('v14.engineering_release_checks.requests.get', side_effect=[redirect, storage]):
                     if storage_failure is None:
                         self.assertEqual(b'artifact', download(self.backend, self.job, 7, 10))
@@ -124,6 +125,8 @@ class ReleaseChecksTests(unittest.TestCase):
                         self.assertIs(storage_failure, caught.exception)
                 receipts = [call.args[1] for call in self.backend.record_evidence.call_args_list]
                 self.assertEqual(['ARTIFACT_REDIRECT', 'ARTIFACT_DOWNLOAD'], [row['request_role'] for row in receipts])
+                self.assertEqual([(self.job, row['physical_request_id'], row['request_role'], None) for row in receipts],
+                                 [call.args for call in self.backend.record_request_start.call_args_list])
                 self.assertEqual([302, 200], [row['status'] for row in receipts])
                 self.assertEqual([True, storage_failure is None], [row['success'] for row in receipts])
                 self.assertEqual(2, len({row['physical_request_id'] for row in receipts}))

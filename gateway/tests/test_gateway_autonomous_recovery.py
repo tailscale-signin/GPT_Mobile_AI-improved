@@ -2,6 +2,8 @@
 from copy import deepcopy
 import base64
 import errno
+import requests
+import ssl
 import json
 import sqlite3
 import threading
@@ -316,6 +318,56 @@ class SubstantiveProgressTests(unittest.TestCase):
             saved = self.workspace(dict(self.observation(), head_sha='d' * 40))
         self.assertEqual('NEEDS_INPUT', saved['state'])
         self.assertEqual([], saved['data']['substantive_progress']['observations'])
+
+    def test_repeated_observations_ignore_physical_attempt_noise_across_restart(self):
+        def check(n, result='unchanged'):
+            return {'action': 'check', 'head_sha': self.head, 'result': result,
+                    'attempts': [{'physical_request_id': f'ghr_{n:032x}', 'transport_and_decode_ms': n,
+                                  'preparation_ms': n * 3, 'model_call_id': str(n), 'attempt_elapsed_us': n}]}
+        self.workspace(check(0))
+        self.workspace(check(1))
+        self.assertNotEqual(observation_identity(check(1)), observation_identity(check(2, 'changed')))
+        self.reopen()
+        for n in range(2, NO_PROGRESS_LIMIT + 1):
+            saved = self.workspace(check(n))
+        self.assertEqual('NEEDS_INPUT', saved['state'])
+        self.assertEqual('ENGINEERING_NO_SUBSTANTIVE_PROGRESS', saved['data']['blocked_reason']['code'])
+        self.assertEqual(1, len(saved['data']['substantive_progress']['observations']))
+
+    def test_transport_storage_and_size_faults_park_once_with_bound_recovery(self):
+        def http(status):
+            response = requests.Response()
+            response.status_code = status
+            return requests.HTTPError('private fault detail', response=response)
+        wrapped = requests.ConnectionError('private wrapper')
+        wrapped.__cause__ = ssl.SSLError('private certificate')
+        faults = [(wrapped, 'TLS_VALIDATION', 'REVIEW_ENDPOINT_TRUST'),
+                  (requests.exceptions.ProxyError('private route'), 'PROXY_CONFIGURATION', 'REVIEW_APPROVED_NETWORK_ROUTE'),
+                  (http(413), 'REQUEST_CAPACITY', 'REPLAN_WITHIN_REQUEST_LIMIT'),
+                  (http(409), 'RESOURCE_CONFLICT', 'REFRESH_AND_REVALIDATE_PRECONDITIONS'),
+                  (http(412), 'RESOURCE_CONFLICT', 'REFRESH_AND_REVALIDATE_PRECONDITIONS'),
+                  (sqlite3.OperationalError('private path'), 'DURABLE_STORAGE', 'RESTORE_DURABLE_STORAGE'),
+                  (OSError(errno.EIO, 'private path'), 'DURABLE_STORAGE', 'RESTORE_DURABLE_STORAGE')]
+        for i, (fault, category, recovery) in enumerate(faults):
+            with self.subTest(category=category, index=i):
+                job = self.store.create('owner', dict(self.fixture.request, request_id=f'fault-trial-{i}'))
+                self.backend.step = Mock(side_effect=fault)
+                self.service.tick(job['id'])
+                self.reopen()
+                saved = self.store.get(job['id'])
+                self.assertEqual('NEEDS_INPUT', saved['state'])
+                reason = saved['data']['blocked_reason']
+                self.assertEqual(category, reason['failure_classification']['category'])
+                self.assertEqual(recovery, reason['recovery_action'])
+                self.assertFalse(reason['retryable'])
+                self.assertNotIn('private ', json.dumps(public_job(saved)))
+                self.assertEqual(job['request'], saved['request'])
+                self.assertEqual(job['deadline'], saved['deadline'])
+                self.service.tick(job['id'])
+                self.assertEqual(1, self.backend.step.call_count)
+                uncertain = classify_failure(fault, requires_reconciliation=True, transient=True)
+                self.assertEqual('RECONCILE_REMOTE_OUTCOME', uncertain['recovery_action'])
+                self.assertFalse(uncertain['authorizes_retry'])
 
     def test_storage_failure_is_typed_retained_and_not_retried(self):
         self.backend.step = Mock(side_effect=OSError(errno.ENOSPC, 'private storage path and credentials'))

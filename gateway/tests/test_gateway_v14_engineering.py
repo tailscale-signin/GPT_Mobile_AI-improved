@@ -316,6 +316,51 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertNotIn('readiness', saved['data'])
         self.assertEqual(['inspect'], self.backend.calls)
 
+    def test_github_intent_precedes_transport_survives_interruption_and_fences_old_owners(self):
+        clock = patch("v14.engineering_backend.time.time", side_effect=lambda: self.time)
+        clock.start()
+        self.addCleanup(clock.stop)
+        from v14.engineering_backend import GitHubEngineeringBackend
+        from v14.engineering_trace import history
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='private-fixture')
+        backend.record_request_start = self.backend.record_request_start
+        backend.record_evidence = self.backend.record_evidence
+        job_id = self.store.create('owner', self.request)['id']
+        job, _, _ = self.store.claim(job_id)
+        def interrupted(*args, **kwargs):
+            current = history(self.store, 'owner', job_id)
+            self.assertEqual(1, current['window']['github_unresolved_intents'])
+            self.assertEqual(0, current['window']['github_requests'])
+            self.assertEqual('READ', current['events'][0]['request_role'])
+            raise SystemExit('simulated process termination')
+        with patch('v14.engineering_backend.requests.request', side_effect=interrupted), self.assertRaises(SystemExit):
+            backend.api('/repos/owner/repo', job=job)
+        self.time += 300
+        reopened = EngineeringStore(self.runtime, lambda: self.time)
+        reopened.recover()
+        active, _, _ = reopened.claim(job_id)
+        self.assertIsNone(history(reopened, 'another-owner', job_id))
+        with patch('v14.engineering_backend.requests.request') as transport:
+            with self.assertRaises(ExecutionBindingError):
+                backend.api('/repos/owner/repo', job=job)
+            transport.assert_not_called()
+            response = transport.return_value.__enter__.return_value
+            response.status_code = 204
+            response.headers = {}
+            backend.api('/repos/owner/repo', job=active)
+            transport.assert_called_once()
+        page = history(reopened, 'owner', job_id)
+        self.assertEqual((1, 1), (page['window']['github_requests'], page['window']['github_unresolved_intents']))
+        old, retry, observed = [row for row in page['events'] if row['kind'].startswith('GITHUB')]
+        self.assertNotEqual(old['physical_request_id'], retry['physical_request_id'])
+        self.assertEqual(observed['physical_request_id'], retry['physical_request_id'])
+        self.assertNotIn('private-fixture', json.dumps(page))
+        self.assertNotIn('/repos/', json.dumps(page))
+        for index, role in enumerate(('ACTOR_CHECK', 'LOG_DOWNLOAD', 'ARTIFACT_REDIRECT', 'ARTIFACT_DOWNLOAD')):
+            backend.record_request_start(active, f'ghr_{index:032x}', role, None)
+        self.assertEqual(5, history(reopened, 'owner', job_id)['window']['github_unresolved_intents'])
+
     def test_checkpoint_timing_stays_with_winning_lease_and_is_removed_with_job(self):
         from v14.engineering_trace import history
         job_id = self.store.create('owner', self.request)['id']

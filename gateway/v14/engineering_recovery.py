@@ -3,6 +3,9 @@
 import errno
 import re
 import sqlite3
+import ssl
+
+import requests
 
 from v14.execution_binding import ExecutionBindingError, fingerprint
 
@@ -18,7 +21,10 @@ PROGRESS_MEMORY = 128  # Larger than the accepted 120-action workspace allowance
 WORKING_ACTIONS = frozenset({'progress', 'context_summary', 'task_plan', 'task_plan_status', 'tool_profile', 'next_edit'})
 VOLATILE_OBSERVATIONS = frozenset({'receipt_sha256', 'observed_at', 'observed_at_ms', 'created_at',
                                  'updated_at', 'started_at', 'finished_at', 'completed_at', 'elapsed_ms',
-                                 'duration_ms', 'latency_ms', 'attempt_id', 'pid', 'iteration', 'calls'})
+                                 'duration_ms', 'latency_ms', 'attempt_id', 'pid', 'iteration', 'calls',
+                                 'physical_request_id', 'model_call_id', 'transport_and_decode_ms',
+                                 'attempt_elapsed_us', 'queue_wait_ms', 'preparation_ms',
+                                 'dispatch_preparation_ms', 'initial_response_headers_ms'})
 
 
 def context_observation_identity(receipt):
@@ -168,6 +174,19 @@ def progress_summary(job):
             'last_outcome', 'last_action', 'checkpoint_revision', 'completion_authority')}
 
 
+def _transport_prerequisite(error):
+    # Match the transport retry guard even when a client wraps the exception.
+    seen = set()
+    while error is not None and id(error) not in seen and len(seen) < 16:
+        seen.add(id(error))
+        if isinstance(error, (ssl.SSLError, requests.exceptions.SSLError)):
+            return 'TLS_VALIDATION', 'REVIEW_ENDPOINT_TRUST'
+        if isinstance(error, requests.exceptions.ProxyError):
+            return 'PROXY_CONFIGURATION', 'REVIEW_APPROVED_NETWORK_ROUTE'
+        error = error.__cause__ or error.__context__
+    return None
+
+
 def classify_failure(error, *, http_status=None, transient=False, rate_limited=False,
                      model_readiness=False, backend_readiness=False, host_interrupted=False,
                      requires_reconciliation=False):
@@ -192,6 +211,12 @@ def classify_failure(error, *, http_status=None, transient=False, rate_limited=F
     elif isinstance(error, OSError) and error.errno in {
             errno.ENOSPC, getattr(errno, 'EDQUOT', -1), errno.EROFS, errno.EIO, errno.EMFILE, errno.ENFILE}:
         category, condition, action = 'DURABLE_STORAGE', 'PREREQUISITE', 'RESTORE_DURABLE_STORAGE'
+    elif prerequisite := _transport_prerequisite(error):
+        category, action = prerequisite
+    elif http_status == 413:
+        category, action = 'REQUEST_CAPACITY', 'REPLAN_WITHIN_REQUEST_LIMIT'
+    elif http_status in {409, 412}:
+        category, action = 'RESOURCE_CONFLICT', 'REFRESH_AND_REVALIDATE_PRECONDITIONS'
     elif http_status == 401:
         category, condition, action = 'AUTHENTICATION', 'PREREQUISITE', 'RESTORE_SELECTED_ACCOUNT_AUTHENTICATION'
     elif http_status == 402:

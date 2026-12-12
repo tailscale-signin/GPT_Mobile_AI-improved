@@ -446,6 +446,9 @@ class Graph:
         self.nodes, self.edges, self.unresolved = {}, [], []
         by_name = collections.defaultdict(list)
         file_nodes = {}
+        self._symbols = collections.defaultdict(list)
+        python_files = collections.defaultdict(set)
+        python_modules = collections.defaultdict(set)
         modules = collections.defaultdict(set)
         declarations = collections.defaultdict(list)
         packages = collections.defaultdict(set)
@@ -456,6 +459,9 @@ class Graph:
                 node['url'] = 'https://github.com/' + snapshot['repository'] + '/blob/' + snapshot['sha'] + '/' + quote(path, safe='/') + '#L' + str(node['line'])
                 self.nodes[node['id']] = node
                 by_name[node['name']].append(node)
+                for label in {node['name'], node['qualified'], path}:
+                    if label != path or node['kind'] == 'file':
+                        self._symbols[label].append(node)
                 package = fragment.get('package', '')
                 if package and node['kind'] != 'file':
                     declarations[package + '.' + node['qualified']].append(node)
@@ -463,6 +469,13 @@ class Graph:
                 if node['kind'] == 'file':
                     file_nodes[path] = node
                     parts = path.rsplit('.', 1)[0].split('/')
+                    if path.endswith(('.py', '.pyi')):
+                        python_files['/'.join(parts)].add(path)
+                        package_parts = parts[:-1] if parts[-1] == '__init__' else parts
+                        if parts[-1] == '__init__' and package_parts:
+                            python_files['/'.join(package_parts)].add(path)
+                        for offset in range(len(package_parts)):
+                            python_modules['.'.join(package_parts[offset:])].add(path)
                     for offset in range(len(parts)):
                         modules['.'.join(parts[offset:])].add(path)
             self.edges.extend(edge if 'path' in edge else dict(edge, path=path) for edge in fragment['edges'])
@@ -470,12 +483,18 @@ class Graph:
         for path, fragment in snapshot['fragments'].items():
             for imported in fragment['imports']:
                 name = imported['name']
-                if name.startswith('.') and not name.startswith(('./', '../')):
-                    target = python_import_target(path, name)
-                    targets = {p for p in file_nodes if target and p.rsplit('.', 1)[0] in {target, target + '/__init__'}}
-                    if not targets and target:
-                        parent = target.rpartition('/')[0]
-                        targets = {p for p in file_nodes if p.rsplit('.', 1)[0] in {parent, parent + '/__init__'}}
+                if fragment.get('language') == 'python':
+                    # A relative reference must stay in its package. Never fall
+                    # back to a similarly named source in a second source root.
+                    if name.startswith('.'):
+                        target = python_import_target(path, name)
+                        targets = python_files.get(target, set())
+                        if not targets and target and imported.get('symbol'):
+                            targets = python_files.get(target.rpartition('/')[0], set())
+                    else:
+                        targets = python_modules.get(name, set())
+                        if not targets and imported.get('symbol'):
+                            targets = python_modules.get(imported['module'], set())
                 elif name.startswith('./') or name.startswith('../'):
                     targets = {candidate for candidate in relative_module_paths(path, name) if candidate in file_nodes}
                 else:
@@ -484,7 +503,7 @@ class Graph:
                                modules.get(name, set()) or modules.get(name.rpartition('.')[0], set()))
                     if not targets and ('/' in name or name.endswith(('.h', '.hpp'))):
                         candidates = {posixpath.normpath(posixpath.join(posixpath.dirname(path), name)), name}
-                        targets = {p for p in file_nodes if p in candidates}
+                        targets = candidates.intersection(file_nodes.keys())
                 import_targets[(path, name)] = targets
         imported_paths = {path: set().union(*(import_targets[(path, i['name'])] for i in f['imports'])) if f['imports'] else set()
                           for path, f in snapshot['fragments'].items()}
@@ -544,6 +563,17 @@ class Graph:
                     candidates = [n for n in candidates if n['path'] == path and n['qualified'].rsplit('.', 1)[0] == parent]
                 elif receiver:
                     namespace_imports = [i for i in fragment['imports'] if i.get('namespace') and receiver in {i.get('alias'), i.get('module'), i['name']}]
+                    if fragment.get('language') == 'python':
+                        # In 'from . import service as api', api is a module
+                        # only when the imported child itself resolves to one.
+                        for entry in fragment['imports']:
+                            if entry.get('namespace') or entry.get('alias') != receiver:
+                                continue
+                            name = entry['name']
+                            exact = (python_files.get(python_import_target(path, name)) if name.startswith('.')
+                                     else python_modules.get(name))
+                            if exact:
+                                namespace_imports.append(entry)
                     if namespace_imports:
                         allowed = set().union(*(import_targets[(path, i['name'])] for i in namespace_imports))
                         candidates = [n for n in candidates if n['path'] in allowed and '.' not in n['qualified']]
@@ -574,10 +604,18 @@ class Graph:
                                                 candidates=[n['id'] for n in candidates[:12]]))
             for imported in fragment['imports']:
                 candidates = [file_nodes[p] for p in sorted(import_targets[(path, imported['name'])])]
+                if not candidates or len(candidates) > 1:
+                    self.unresolved.append({'source': imported['source'], 'name': imported['name'],
+                        'path': path, 'line': imported['line'], 'relation': 'imports',
+                        'confidence': 'AMBIGUOUS' if candidates else 'UNRESOLVED',
+                        'candidate_count': len(candidates), 'candidates': [node['id'] for node in candidates[:12]]})
                 if len(candidates) == 1 and candidates[0]['path'] != path:
                     self.edges.append({'source': imported['source'], 'target': candidates[0]['id'], 'relation': 'imports',
                                        'confidence': 'INFERRED', 'path': path, 'line': imported['line'], 'method': 'unique_module_path'})
         self.edges = list({identity(e['source'], e['target'], e['relation'], e.get('line')): e for e in self.edges}.values())
+        self._unresolved_by_source = collections.defaultdict(list)
+        for reference in self.unresolved:
+            self._unresolved_by_source[reference['source']].append(reference)
         self.out, self.incoming = collections.defaultdict(list), collections.defaultdict(list)
         for edge in self.edges:
             if edge['source'] in self.nodes and edge['target'] in self.nodes:
@@ -591,8 +629,7 @@ class Graph:
     def resolve(self, label):
         if label in self.nodes:
             return [self.nodes[label]]
-        return [n for n in self.nodes.values() if label in {n['name'], n['qualified'], n['path']} and
-                (n['kind'] == 'file' if label == n['path'] else True)]
+        return list(self._symbols.get(label, ()))
 
     def select(self, label):
         matches = self.resolve(label)
@@ -678,7 +715,18 @@ class Graph:
         ids = seeds + sorted(selected - set(seeds))
         return {'status': 'FOUND' if ids else 'NOT_FOUND_IN_INDEX', 'nodes': [self.nodes[key] for key in ids], 'total_matches': len(ranked),
                 'search_strategy': strategy, 'neighborhood_limited': not expanded_all, 'seeds_limited': len(ranked) > limit,
-                'edges': [e for e in self.edges if e['source'] in selected and e['target'] in selected]}
+                'edges': [self.relationship(e) for e in self.edges if e['source'] in selected and e['target'] in selected]}
+
+    def relationship(self, edge):
+        # Keep fragment caches revision-independent. Attach origin only for
+        # the selected result, against this exact pair of endpoint blobs.
+        source, target = self.nodes[edge['source']], self.nodes[edge['target']]
+        if source['path'] == target['path']:
+            return edge
+        return dict(edge, provenance={'commit_sha': self.snapshot['sha'],
+            'source_blob_sha': source['blob_sha'], 'target_blob_sha': target['blob_sha'],
+            'source_parser': source['parser'], 'target_parser': target['parser'],
+            'target_line': target['line'], 'runtime_verified': False})
 
     def neighbors(self, label, direction='both', relation=None):
         node, error = self.select(label)
@@ -687,8 +735,12 @@ class Graph:
         edges = (self.out[node['id']] if direction != 'incoming' else []) + (self.incoming[node['id']] if direction != 'outgoing' else [])
         edges = [e for e in edges if not relation or e['relation'] == relation]
         ids = {node['id']} | {e['source'] for e in edges} | {e['target'] for e in edges}
-        return {'status': 'FOUND', 'nodes': [self.nodes[key] for key in sorted(ids)], 'edges': edges,
-                'unresolved': [r for r in self.unresolved if r['source'] == node['id']][:20]}
+        unknown = [r for r in self._unresolved_by_source.get(node['id'], ())
+                   if not relation or r['relation'] == relation]
+        return {'status': 'FOUND', 'nodes': [self.nodes[key] for key in sorted(ids)],
+                'edges': [self.relationship(edge) for edge in edges],
+                'unresolved': unknown[:20], 'unresolved_count': len(unknown),
+                'unresolved_omitted': max(0, len(unknown) - 20)}
 
     def path(self, source, target, max_hops=6):
         start, error = self.select(source)
@@ -703,7 +755,7 @@ class Graph:
             current, path = queue.popleft()
             if current == finish['id']:
                 return {'status': 'FOUND', 'nodes': [self.nodes[key] for key in [start['id']] + [e['target'] for e in path]],
-                        'edges': path, 'confidence': 'INFERRED' if any(e['confidence'] != 'EXTRACTED' for e in path) else 'EXTRACTED'}
+                        'edges': [self.relationship(edge) for edge in path], 'confidence': 'INFERRED' if any(e['confidence'] != 'EXTRACTED' for e in path) else 'EXTRACTED'}
             if len(path) < max_hops:
                 for edge in self.out[current]:
                     if edge['target'] not in seen:

@@ -1597,6 +1597,8 @@ class EngineeringService:
         self.graph.public_service = self.public_graph
         self.graph.cancelled = lambda job: (self.stop.is_set() or
             getattr(backend, 'cancelled', lambda identifier: False)(job['id']) or time.time() >= job.get('deadline', float('inf')))
+        from v14.engineering_trace import github_intent
+        backend.record_request_start = lambda job, rid, role, op: github_intent(store, job, rid, role, op)
         backend.record_evidence = lambda job, payload: self.evidence.append(job, 'github_api', payload)
         backend.recall_memory = self.memory.recall
         backend.task_context_semantic_scores = self.memory.task_scores
@@ -2412,6 +2414,15 @@ class EngineeringService:
                 phase = 'NEEDS_INPUT'
                 job['message'] = str(error)
                 job['data']['blocked_reason'] = {'code': error.code, 'retryable': False, 'binding_id': job['request'].get('execution_binding_id')}
+            elif classification['category'] in {'TLS_VALIDATION', 'PROXY_CONFIGURATION'}:
+                phase = 'NEEDS_INPUT'
+                code = 'ENGINEERING_NETWORK_PREREQUISITE'
+                job['message'] = ('Review endpoint trust and the selected certificate chain before resuming.'
+                                  if classification['category'] == 'TLS_VALIDATION' else
+                                  'Review the approved proxy and selected route before resuming.')
+                job['data']['blocked_reason'] = {'code': code, 'retryable': False,
+                                                'recovery_action': classification['recovery_action']}
+                output.update(error_code=code, retryable=False)
             elif classification['category'] == 'DURABLE_STORAGE':
                 phase = 'NEEDS_INPUT'
                 code = 'ENGINEERING_DURABLE_STORAGE_UNAVAILABLE'
@@ -2429,6 +2440,10 @@ class EngineeringService:
                     code, instruction = 'ENGINEERING_AUTHENTICATION_REQUIRED', 'Restore the host connection authentication'
                 elif status == 402:
                     code, instruction = 'ENGINEERING_PROVIDER_CREDITS_REQUIRED', 'Restore provider credits or explicitly select an approved alternative'
+                elif status == 413:
+                    code, instruction = 'ENGINEERING_VALIDATION_REJECTED', 'Reduce request size while preserving the original acceptance criteria'
+                elif status in {409, 412}:
+                    code, instruction = 'ENGINEERING_VALIDATION_REJECTED', 'Refresh the target and revalidate the original preconditions'
                 elif status == 403 or isinstance(error, PermissionError):
                     code, instruction = 'ENGINEERING_ACCESS_DENIED', 'Review execution authority and repository access'
                 elif isinstance(error, InterruptedError):
@@ -2469,6 +2484,7 @@ class EngineeringService:
                     job['message'] = 'Connection recovery reached the accepted limits. Confirmed work is retained.'
             if phase == 'NEEDS_INPUT' and isinstance(job['data'].get('blocked_reason'), dict):
                 job['data']['blocked_reason']['failure_classification'] = classification
+                job['data']['blocked_reason'].setdefault('recovery_action', classification['recovery_action'])
         if output and 'error_type' not in output:
             job['connection_retries'] = 0
             job['stalls'] = 0

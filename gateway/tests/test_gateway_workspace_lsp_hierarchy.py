@@ -82,6 +82,47 @@ class HierarchyProtocolTests(unittest.TestCase):
     def source(self, text):
         (self.root / 'use.py').write_text(text + '\n')
 
+    def test_scoped_definition_links_and_references_bind_checkout_bytes_and_utf16(self):
+        import hashlib
+        text = 'a\U0001f600b\r\n'
+        target = self.root / 'other.py'
+        target.write_bytes(text.encode())
+        region = {'start': {'line': 0, 'character': 1}, 'end': {'line': 0, 'character': 3}}
+        span = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 4}}
+        link = {'targetUri': target.as_uri(), 'targetRange': span, 'targetSelectionRange': region}
+        bad = dict(region, end={'line': 0, 'character': 2})
+        reference = {'uri': target.as_uri(), 'range': region}
+        (self.root / 'alias.py').symlink_to(target)
+        refs = [reference, dict(reference, range=bad), dict(reference, uri=(self.root / 'alias.py').as_uri()),
+                dict(reference, uri=(self.root.parent / 'outside.py').as_uri()), dict(reference, uri='https://example.invalid/'),
+                dict(reference, range=dict(span, start={'line': True, 'character': 0}))]
+        server = SERVER.replace("'implementationProvider': True", "'definitionProvider': True, 'referencesProvider': True")
+        server = server.replace("elif method == 'textDocument/implementation':",
+            "elif method == 'textDocument/definition': result = " + repr([link]) + "\n" +
+            "    elif method == 'textDocument/references': result = " + repr(refs) + "\n" +
+            "    elif method == 'textDocument/implementation':")
+        self.pool.servers = {'python': (sys.executable, '-u', '-c', server)}
+        first = self.pool.query(dict(self.action, operation='definition'))
+        self.assertEqual('OBSERVED', first['location_evidence']['status'])
+        location, = first['location_evidence']['locations']
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), location['file_sha256'])
+        self.assertEqual(('other.py', [0, 1], [0, 3], True),
+                         (location['path'], location['start'], location['end'], location['cross_file']))
+        second = self.pool.query(dict(self.action, operation='references'))['location_evidence']
+        self.assertEqual(('PARTIAL', 5, [location]), (second['status'], second['omitted'], second['locations']))
+        target.write_text('x\n')
+        third = self.pool.query(dict(self.action, operation='definition'))['location_evidence']
+        self.assertEqual(('PARTIAL', []), (third['status'], third['locations']))
+        self.assertFalse(third['completion_authority'])
+
+    def test_server_null_empty_and_excess_location_results_remain_distinct(self):
+        origin = (self.root / 'use.py').as_uri()
+        for raw, status, omitted in [(None, 'NO_SERVER_RESULT', 0), ([], 'OBSERVED_EMPTY', 0),
+                                     ([{'uri': origin}] * 2000, 'PARTIAL', 2000)]:
+            result = workspace_lsp._location_evidence(self.root, dict(resolution='language_server',
+                operation='references', result=raw), origin, 'b' * 64)['location_evidence']
+            self.assertEqual((status, omitted), (result['status'], result['omitted']))
+
     def test_every_prepared_item_is_reachable_over_bounded_pages(self):
         seen, cursor, counts, collections = [], None, [], set()
         for _ in range(4):

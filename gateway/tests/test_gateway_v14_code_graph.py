@@ -29,6 +29,44 @@ def snapshot(files, sha='a' * 40):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_python_module_alias_relationships_rebind_both_blobs_after_head_change(self):
+        files = {'app/main.py': 'from . import service as api\ndef caller(): return api.work()\n',
+                 'app/service.py': 'def work(): return 1\n', 'other/service.py': 'def work(): return 2\n'}
+        before = Graph(snapshot(files))
+        first, = before.neighbors('caller', 'outgoing', 'calls')['edges']
+        self.assertEqual('app/service.py', before.nodes[first['target']]['path'])
+        self.assertEqual('INFERRED', first['confidence'])
+        self.assertFalse(first['provenance']['runtime_verified'])
+        files['app/service.py'] = '\ndef work(): return 3\n'
+        after = Graph(snapshot(files, 'b' * 40))
+        second, = after.neighbors('caller', 'outgoing', 'calls')['edges']
+        self.assertEqual(first['provenance']['source_blob_sha'], second['provenance']['source_blob_sha'])
+        self.assertNotEqual(first['provenance']['target_blob_sha'], second['provenance']['target_blob_sha'])
+        self.assertEqual(2, second['provenance']['target_line'])
+        self.assertEqual('b' * 40, second['provenance']['commit_sha'])
+        self.assertEqual(second, after.path('caller', second['target'])['edges'][0])
+        self.assertNotIn('provenance', after.snapshot['fragments']['app/main.py']['edges'][0])
+        files['app/service.py'] = 'def replaced(): pass\n'
+        self.assertFalse(Graph(snapshot(files)).neighbors('caller', 'outgoing', 'calls')['edges'])
+
+    def test_relative_import_uses_python_packages_and_preserves_ambiguous_and_missing_origins(self):
+        files = {'pkg/__init__.py': 'def build(): pass\n', 'pkg/build.kt': 'fun build() {}\n',
+                 'pkg/worker.py': 'from . import build\ndef start(): build()\n'}
+        graph = Graph(snapshot(files))
+        imp, = graph.neighbors('pkg/worker.py', 'outgoing', 'imports')['edges']
+        self.assertEqual('pkg/__init__.py', graph.nodes[imp['target']]['path'])
+        self.assertEqual(blob_sha(files['pkg/__init__.py']), imp['provenance']['target_blob_sha'])
+        files.update({'pkg/service.py': 'def work(): pass\n', 'pkg/service/__init__.py': 'def work(): pass\n',
+                      'pkg/worker.py': 'from . import service\n' + 'from .unknown import target\n' * 22 +
+                                       'def start(): service.work()\n'})
+        graph = Graph(snapshot(files))
+        imports = graph.neighbors('pkg/worker.py', 'outgoing', 'imports')
+        self.assertEqual((23, 3), (imports['unresolved_count'], imports['unresolved_omitted']))
+        self.assertEqual('AMBIGUOUS', imports['unresolved'][0]['confidence'])
+        self.assertEqual('UNRESOLVED', imports['unresolved'][1]['confidence'])
+        self.assertFalse(imports['edges'])
+        self.assertFalse(graph.neighbors('start', 'outgoing', 'calls')['edges'])
+
     def test_index_priority_is_task_first_then_balanced_across_directories(self):
         manifest = {f'app/source{i}.kt': {} for i in range(200)}
         manifest.update({f'gateway/module{i}.py': {} for i in range(20)})

@@ -30,6 +30,28 @@ def _append(db, job, kind, **values):
         db.execute('DELETE FROM engineering_trace WHERE job_id=? AND sequence<=?', (key, seq - WINDOW))
 
 
+def github_intent(store, job, request_id, role, operation_id=None):
+    """Commit attribution before transport. Intent alone never proves dispatch."""
+    from v14.execution_binding import ExecutionBindingError
+    if (not re.fullmatch('ghr_[0-9a-f]{32}', str(request_id))
+            or role not in {'ACTOR_CHECK', 'LOG_DOWNLOAD', 'ARTIFACT_REDIRECT', 'ARTIFACT_DOWNLOAD', 'READ', 'WRITE'}
+            or operation_id is not None and not re.fullmatch('operation_[0-9a-f]{40}', str(operation_id))):
+        raise ValueError('Invalid request identity')
+    def save(db):
+        row = db.execute('SELECT revision, state, lease FROM engineering_jobs WHERE id=? AND principal=?',
+                         (job['id'], job['principal'])).fetchone()
+        if (not row or tuple(row[:2]) != (job['revision'], job['state'])
+                or '_execution_lease' in job and row[2] != job['_execution_lease']):
+            raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'Request ownership changed before transport.')
+        if '_owner_epoch' in job:
+            epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
+            if not epoch or epoch[0] != job['_owner_epoch']:
+                raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'Request owner was replaced.')
+        _append(db, job, 'GITHUB_INTENT', physical_request_id=request_id, request_role=role,
+                operation_id=operation_id, prepared_at_ms=int(store.now() * 1000))
+    store.tx(save)
+
+
 def github(db, job, payload, receipt):
     if (not isinstance(payload, dict) or payload.get('source') != 'github_api'
             or payload.get('job_id') != job['id'] or payload.get('revision') != job.get('revision')
@@ -80,12 +102,15 @@ def history(store, principal, job_id, after=0, *, summary_only=False):
         attempts = {r['attempt_id']: r for r in rows if 'attempt_id' in r}
         finished = [r for r in attempts.values() if r['outcome'] != 'DISPATCHED']
         requests = [r for r in rows if r['kind'] == 'GITHUB']
+        intents = {r['physical_request_id'] for r in rows if r['kind'] == 'GITHUB_INTENT'}
+        observed = {r['physical_request_id'] for r in requests}
         saves = [r for r in rows if r['kind'] == 'CHECKPOINT']
         def measured(items, field):
             samples = [r[field] for r in items if type(r.get(field)) is int]
             return {'count': len(samples), 'total': sum(samples) if samples else None}
         summary = {
             'observations': len(rows), 'evicted': start - 1,
+            'github_unresolved_intents': len(intents - observed),
             'github_requests': len(requests), 'github_failures': sum(not r['success'] for r in requests),
             'github_transport_ms': measured(requests, 'transport_and_decode_ms'),
             'planner_attempt_us': measured([r for r in finished if r['kind'] == 'PLANNING'], 'attempt_elapsed_us'),

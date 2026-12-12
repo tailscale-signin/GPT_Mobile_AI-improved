@@ -57,6 +57,8 @@ def admit(job, action):
                 any(not isinstance(key, str) or key not in workers or key == name for key in dependencies) or len(set(dependencies)) != len(dependencies)):
             raise ValueError('Worker dependencies must name previously admitted workers')
         deliverable = contracts.contract(action)
+        if deliverable['output_schema'] == 'IMPLEMENTATION_PLAN_V1':
+            contracts.planning_scope(job, paths)
         writes = list(paths) if paths else ['*']
         # A writer waits for the earlier admitted owner of each overlapping
         # resource. Unknown physical outcomes retain their ownership.
@@ -233,6 +235,9 @@ def advance(backend, job, action):
                         'receipt_sha256': parent['workspace_workers'][key].get('last_receipt'),
                         'evidence_refs': parent['workspace_workers'][key].get('evidence_refs', []), 'completion_authority': False}
                         for key in dependencies])
+    if saved.get('output_schema') == 'IMPLEMENTATION_PLAN_V1':
+        evidence['planning_criteria'] = [dict(id=row['id'], paths=row['paths'], depends_on=row.get('depends_on', []))
+                                         for row in contracts.planning_scope(job, paths).values()]
     # Logical attempts are bounded here. Physical model dispatches additionally
     # reserve the run-wide budget atomically in record_model_attempt.
     saved['calls'] += 1

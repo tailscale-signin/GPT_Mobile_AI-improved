@@ -6,10 +6,12 @@ import os
 from pathlib import Path
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
+from urllib.parse import unquote, urlsplit
 
 PUSH_DIAGNOSTICS_TIMEOUT = 12
 SERVERS = {'kotlin': ['kotlin-lsp', '--stdio'], 'python': ['pylsp'], 'typescript': ['typescript-language-server', '--stdio']}
@@ -280,6 +282,108 @@ def _operation(client, capabilities, action, uri, line, character):
     return {'resolution': 'language_server', 'operation': kind, 'result': result, 'applied': False}
 
 
+def _target_bytes(root, relative, maximum):
+    """Open each component below the checkout without following server-provided links."""
+    if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW'):
+        raise ValueError('Checkout-bound targets need descriptor-relative file access')
+    parts = relative.parts
+    if (not parts or len(parts) > 64 or any(part in {'.', '..'} or part.startswith('.') for part in parts)
+            or relative.suffix.lower() not in {'.py', '.pyi', '.kt', '.kts', '.java', '.js', '.jsx', '.ts', '.tsx', '.mts', '.cts'}):
+        raise ValueError('Not a supported checkout source')
+    folder = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=folder)
+            os.close(folder)
+            folder = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=folder)
+        with os.fdopen(fd, 'rb') as stream:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > maximum:
+                raise ValueError('Not a bounded checkout source')
+            raw = stream.read(maximum + 1)
+            if len(raw) != info.st_size or b'\x00' in raw:
+                raise ValueError('Source changed or is not text')
+            return raw
+    finally:
+        os.close(folder)
+
+
+def _position(lines, point):
+    line, column = point['line'], point['character']
+    if type(line) is not int or type(column) is not int or not 0 <= line < len(lines) or column < 0:
+        raise ValueError('Invalid source position')
+    if len(lines[line]) > 65536:
+        raise ValueError('Oversized source line')
+    encoded = lines[line].encode('utf-16-le')
+    if column > len(encoded) // 2:
+        raise ValueError('Column exceeds the observed line')
+    encoded[:column * 2].decode('utf-16-le')  # Reject a split surrogate pair.
+    return (line, column)
+
+
+def _location_evidence(root, result, uri, digest):
+    """Bind server locations to the bytes present at observation, without inferring runtime behavior."""
+    kind = result.get('operation')
+    if kind not in {'definition', 'references', 'implementations'} or result.get('resolution') != 'language_server':
+        return result
+    raw = result.get('result')
+    targets = raw if isinstance(raw, list) else [] if raw is None else [raw]
+    sources, observed = {}, []
+    remaining = 4 * 1024 * 1024
+    lines_left = 200000
+    for row in targets[:128]:
+        try:
+            link = 'targetUri' in row
+            value = row['targetUri' if link else 'uri']
+            if not isinstance(value, str) or len(value) > 4096 or not value.startswith('file:///'):
+                continue
+            parsed = urlsplit(value)
+            if parsed.netloc or parsed.query or parsed.fragment:
+                continue
+            file = Path(unquote(parsed.path, errors='strict'))
+            relative = file.relative_to(root)
+            path = relative.as_posix()
+            if len(path) > 512 or file.as_uri() != value:
+                continue
+            if path not in sources:
+                if len(sources) >= 32:
+                    continue
+                # Count failed targets too, including repeated invalid paths.
+                sources[path] = None
+                text = _target_bytes(root, relative, min(remaining, 2 * 1024 * 1024))
+                remaining -= len(text)
+                normalized = text.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+                if value == uri and hashlib.sha256(normalized.encode()).hexdigest() != digest:
+                    continue
+                line_count = normalized.count('\n') + 1
+                if line_count > lines_left:
+                    continue
+                lines_left -= line_count
+                sources[path] = (hashlib.sha256(text).hexdigest(), normalized.split('\n'))
+            if sources[path] is None:
+                continue
+            target_sha, lines = sources[path]
+            span = row['targetSelectionRange' if link else 'range']
+            start, end = _position(lines, span['start']), _position(lines, span['end'])
+            if end < start:
+                continue
+            if link:
+                outer = row['targetRange']
+                if _position(lines, outer['start']) > start or _position(lines, outer['end']) < end:
+                    continue
+            observed.append({'path': path, 'file_sha256': target_sha,
+                             'start': list(start), 'end': list(end), 'cross_file': value != uri})
+        except (ValueError, TypeError, KeyError, OSError, OverflowError):
+            continue
+    status = ('NO_SERVER_RESULT' if raw is None else 'OBSERVED_EMPTY' if not targets else
+              'PARTIAL' if len(observed) < len(targets) else 'OBSERVED')
+    return dict(result, location_evidence={'schema': 'gateway.lsp-locations.v1', 'status': status,
+        'input_sha256': digest, 'positions': 'ZERO_BASED_UTF16_END_EXCLUSIVE',
+        'reported': len(targets), 'omitted': len(targets) - len(observed), 'locations': observed,
+        'scope': 'OBSERVED_CHECKOUT_BYTES', 'runtime_verified': False, 'completion_authority': False})
+
+
 def _initialize(client, root):
     capabilities = client.request('initialize', {
         'processId': None, 'rootUri': root.as_uri(), 'workspaceFolders': [{'name': root.name, 'uri': root.as_uri()}],
@@ -300,7 +404,9 @@ def query(root, action, servers=None):
         capabilities = _initialize(client, root)
         client.send({'method': 'textDocument/didOpen', 'params': {'textDocument': {
             'uri': uri, 'version': 1, 'languageId': language, 'text': text}}})
-        return _operation(client, capabilities, dict(action, _input_sha256=hashlib.sha256(text.encode()).hexdigest()), uri, line, character)
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        result = _operation(client, capabilities, dict(action, _input_sha256=digest), uri, line, character)
+        return _location_evidence(root, result, uri, digest)
     finally:
         proc.kill()
         proc.wait(timeout=5)
@@ -465,6 +571,7 @@ class SessionPool:
                                                                          'contentChanges': [{'text': text}]}})
                 row['documents'][uri] = (digest, version)
             result = _operation(client, row['capabilities'], dict(action, _input_sha256=digest), uri, line, character)
+            result = _location_evidence(self.root, result, uri, digest)
             # Watcher scheduling is not an admission witness. Serialize result
             # publication with pool invalidation and recheck the owned row.
             with self.lock:

@@ -19,6 +19,71 @@ class WorkerContractTests(TestCase):
         self.job['data'].setdefault('workspace_receipts', []).append(receipt)
         return receipt['receipt_sha256']
 
+    def planner(self):
+        for row, path in zip(self.job['request']['acceptance'], ['src/a.py', 'src/b.py']):
+            row['paths'] = [path]
+        self.job['request']['acceptance'][1]['depends_on'] = ['r1']
+        paths = ['src/a.py', 'src/b.py']
+        refs = [self.read_receipt(path) for path in paths]
+        args = dict(worker_id='architect', role='planner', objective='Design the dependency change',
+                    paths=paths, output_schema='IMPLEMENTATION_PLAN_V1', evidence_inputs=refs)
+        items = [dict(id='second', requirement_ids=['r2'], paths=['src/b.py'], role='test worker'),
+                 dict(id='first', requirement_ids=['r1'], paths=['src/a.py'], role='editor')]
+        self.backend.model.return_value = dict(findings='Change the producer then test its consumer',
+                                               sources=refs, items=items)
+        return args
+
+    def test_planner_proposes_source_bound_dependencies_without_altering_parent(self):
+        declaration = self.planner()
+        row = workspace_workers.advance(self.backend, self.job, declaration)
+        plan = row['plan_proposal']
+        self.assertEqual(['first', 'second'], [item['id'] for item in plan['items']])
+        self.assertEqual(['first'], plan['items'][1]['depends_on'])
+        self.assertTrue(all(item['state'] == 'PENDING' for item in plan['items']))
+        self.assertFalse(plan['completion_authority'] or plan['publication_authority'])
+        self.assertEqual(['r1', 'r2'], [r['id'] for r in self.backend.model.call_args.args[2]['planning_criteria']])
+        self.assertNotIn('check', row['permitted_tools'])
+        self.assertNotIn('workspace_task_plan', self.job['data'])
+        self.assertTrue(all('content' not in receipt for receipt in plan['sources']))
+        self.assertEqual(plan, workspace_workers.advance(self.backend, copy.deepcopy(self.job),
+                                                        {'worker_id': 'architect'})['plan_proposal'])
+        self.assertEqual(1, self.backend.model.call_count)
+
+    def test_planner_rejects_foreign_cyclic_stale_or_uncited_packages(self):
+        declaration = self.planner()
+        original = copy.deepcopy(self.backend.model.return_value)
+        for case in ('cycle', 'missing', 'unknown', 'stale', 'invented', 'unread', 'wrong-path', 'authority'):
+            with self.subTest(case=case):
+                local = copy.deepcopy(self.job)
+                proposal = copy.deepcopy(original)
+                if case == 'cycle':
+                    proposal['items'][1]['depends_on'] = ['second']
+                elif case == 'missing':
+                    proposal['items'].pop()
+                elif case == 'unknown':
+                    proposal['items'][0]['requirement_ids'] = ['r3']
+                elif case == 'stale':
+                    local['data']['tree']['src/a.py']['sha'] = 'd' * 40
+                elif case == 'invented':
+                    proposal['sources'][0] = 'd' * 64
+                elif case == 'unread':
+                    proposal['sources'].pop()
+                elif case == 'wrong-path':
+                    proposal['items'][0]['paths'] = ['src/a.py']
+                else:
+                    proposal['publication_authority'] = True
+                self.backend.model.return_value = proposal
+                with self.assertRaises(ValueError):
+                    workspace_workers.advance(self.backend, local, declaration)
+                self.assertNotIn('workspace_task_plan', local['data'])
+
+    def test_planning_scope_rejects_incomplete_prerequisites_before_inference(self):
+        declaration = self.planner()
+        for change in (dict(role='editor'), dict(paths=[]), dict(paths=['src/b.py'], evidence_inputs=[])):
+            with self.assertRaises(ValueError):
+                workspace_workers.advance(self.backend, self.job, dict(declaration, **change))
+        self.backend.model.assert_not_called()
+
     def test_overlapping_writer_waits_for_durable_resource_owner(self):
         self.backend.model.return_value = {'workspace_action': {'action': 'paths', 'head_sha': self.job['data']['head_sha']}}
         first = workspace_workers.advance(self.backend, self.job, self.declaration('first'))

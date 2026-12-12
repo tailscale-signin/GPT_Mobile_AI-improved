@@ -244,6 +244,7 @@ class GitHubEngineeringBackend:
         self.stopping = threading.Event()
         self.cancelled = lambda job_id: False
         self.record_evidence = lambda job, payload: None
+        self.record_request_start = None
         self.recall_memory = lambda job, query: {'records': [], 'current_evidence': False}
         self.recall_graph = lambda job, query, **selection: {'status': 'NOT_INDEXED'}
         self.model_executor = None
@@ -388,6 +389,8 @@ class GitHubEngineeringBackend:
         # Keep the caller's primary result evidence separate. Auxiliary receipts
         # carry timing and HTTP status only, never headers, URLs or a body.
         observed = {'status': None, 'physical_request_id': 'ghr_' + uuid.uuid4().hex}
+        if job and self.record_request_start:
+            self.record_request_start(job, observed['physical_request_id'], role, None)
         started = time.monotonic()
         success = False
         try:
@@ -433,6 +436,7 @@ class GitHubEngineeringBackend:
         operation = None
         dispatched_at = None
         observed_status = None
+        redirect_at = None
         response_recorded = False
         response_headers_ms = None
         physical_request_id = None
@@ -461,7 +465,9 @@ class GitHubEngineeringBackend:
                     'queue_wait_ms': int((admitted_at - queued_at) * 1000),
                     'dispatch_preparation_ms': int((dispatched_at - admitted_at) * 1000),
                     'initial_http_status': observed_status, 'initial_response_headers_ms': response_headers_ms,
-                    'transport_and_decode_ms': int((received_at - dispatched_at) * 1000), 'result': value})
+                    # The storage hop has a separate request ID and measurement.
+                    'transport_and_decode_ms': int(((redirect_at if redirect_at is not None else received_at) - dispatched_at) * 1000),
+                    'result': value})
                 if receipt:
                     job['data']['latest_evidence'] = receipt
             if physical_observer is not None and not physical_recorded:
@@ -527,6 +533,9 @@ class GitHubEngineeringBackend:
                 if before_dispatch is not None:
                     before_dispatch()
                 physical_request_id = 'ghr_' + uuid.uuid4().hex
+                if job and self.record_request_start:
+                    self.record_request_start(job, physical_request_id, 'WRITE' if mutating else 'READ',
+                                              operation.get('operation_id') if operation else None)
                 if physical_observer is not None:
                     physical_observer.started(physical_request_id, method=method, path=path,
                         preparation_ms=max(0, int((queued_at - started) * 1000)),
@@ -542,6 +551,7 @@ class GitHubEngineeringBackend:
                     response_headers_ms = int((time.monotonic() - dispatched_at) * 1000)
                     self.github_governor.observe(token, response.status_code, response.headers)
                     if text and response.status_code == 302:
+                        redirect_at = time.monotonic()
                         location = response.headers.get('Location', '')
                         parsed = urlsplit(location)
                         if parsed.scheme != 'https' or parsed.username or not parsed.hostname or not (parsed.hostname.endswith('.blob.core.windows.net') or parsed.hostname.endswith('.actions.githubusercontent.com')):
@@ -753,6 +763,7 @@ class GitHubEngineeringBackend:
         elif role == 'workspace specialist':
             system += ('Work only on worker_objective within scope_paths and its stopping_condition. Return {"workspace_action":{...}} naming the pinned head_sha and one of permitted_tools, or {"findings":"bounded conclusion with evidence"}. '
                        'When output_schema is CLAIMS_V1, findings must also include claims:[{id,claim,supports:[exact receipt hashes],refutes:[exact receipt hashes]}]. '
+                       'For IMPLEMENTATION_PLAN_V1 return findings, items:[{id,requirement_ids,paths,role,depends_on}] and sources:[exact read receipt hashes]. Cover all planning_criteria, cite every proposed path at the pinned revision and respect dependencies. '
                        'Use only original input_evidence, your observed receipts and declared dependency references; retain opposing evidence and label uncertainty. '
                        'Read exact source before editing; check accepts check_index and a proposal with changes and expected_blob_sha. Only the supervisor can integrate or publish a candidate.')
         elif role in {'repository answerer', 'repository planner'}:

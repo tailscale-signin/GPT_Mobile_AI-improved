@@ -6199,7 +6199,18 @@
     "scripts/validation/gateway_enterprise_routes_host.py",
     "scripts/validation/qualify_gateway_compatibility.py",
     "docs/repairs/evidence/gateway20-handoff-47bee20/gateway_workspace_observation.json",
-    "docs/repairs/evidence/gateway20-handoff-47bee20/gateway_workspace_observation.log"
+    "docs/repairs/evidence/gateway20-handoff-47bee20/gateway_workspace_observation.log",
+    "docs/repairs/evidence/gateway20-companion-app-refresh-2026-12-12/group-0.json",
+    "docs/repairs/evidence/gateway20-companion-app-refresh-2026-12-12/group-0.log",
+    "docs/repairs/evidence/gateway20-companion-patches-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-companion-patches-2026-12-12/host.log",
+    "docs/repairs/evidence/gateway20-schedule-app-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-schedule-app-2026-12-12/host.log",
+    "docs/repairs/gateway20-companion-patches-2026-12-12.md",
+    "docs/repairs/gateway20-schedule-app-2026-12-12.md",
+    "gateway/tests/test_gateway_scheduled_app.py",
+    "gateway/v14/scheduled_app.py",
+    "gateway/v14/workspace_companions.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

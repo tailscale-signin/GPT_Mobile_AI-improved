@@ -1,0 +1,9 @@
+test_linked_test_change_runs_against_retained_implementation_without_inheriting_pass (test_gateway_workspace_checks.WorkspaceChecksTests.test_linked_test_change_runs_against_retained_implementation_without_inheriting_pass) ... ok
+test_companions_do_not_bypass_policy_source_path_or_exposure (test_gateway_workspace_checks.WorkspaceChecksTests.test_companions_do_not_bypass_policy_source_path_or_exposure) ... ok
+test_retained_patch_gets_one_checked_catalog_pin_and_an_existing_test_update (test_gateway_workspace_checks.WorkspaceChecksTests.test_retained_patch_gets_one_checked_catalog_pin_and_an_existing_test_update) ... ok
+test_pinned_dependencies_preserve_bytes_and_reject_uncertain_inputs (test_gateway_workspace_checks.WorkspaceChecksTests.test_pinned_dependencies_preserve_bytes_and_reject_uncertain_inputs) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.234s
+
+OK

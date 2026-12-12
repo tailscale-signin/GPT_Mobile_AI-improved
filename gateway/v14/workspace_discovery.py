@@ -72,7 +72,11 @@ def instruction(job):
         'Candidates are not passing tests; missing or partial dependencies never waive full final validation. ')
     add({'check'},
         'check takes check_index and optionally proposal with the normal changes contract; omitting proposal tests unchanged source. '
-        'Use a unique attempt_id only for a deliberate fresh execution. '
+        'To extend a retained implementation use check with candidate_check_id, extend_candidate:true and proposal.changes. '
+        'Link each additional change to a retained implementation path with for_source. Use affected_tests and read exact test blobs first. '
+        'Use ordinary changes for test files. For a fully inspected libs.versions.toml alias or simple requirements.txt pin, '
+        'include path, expected_blob_sha, for_source and version_edit:{name,old,new}. Preserve lock and checksum policy. '
+        'Run the combined patch and select the new check ID. Use a unique attempt_id only for a deliberate fresh execution. '
         'Only host-approved commands execute; one exploratory check never replaces complete final validation. ')
     add({'run_test', 'compile_module', 'lint_changed_files', 'check_patch'},
         'run_test/compile_module/lint_changed_files/check_patch select an observed check_index, never command strings. '

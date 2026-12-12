@@ -7,6 +7,7 @@ retires. An orphaned occurrence is recorded as interrupted, never redispatched.
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -27,6 +28,7 @@ from v14.scheduled_engineering_reads import (
     HEALTH_KIND, ISSUE_KIND, KINDS, PR_KIND, SECURITY_KIND, SUITE_KIND,
     ScheduleReader, branch_name, canonical, fingerprint, inspect, installation, pull, target,
 )
+from v14 import scheduled_app
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 HISTORY_LIMIT = 10
@@ -58,18 +60,29 @@ def _binding(db, row, root):
     return value
 
 
+def _reader(root, kind, selected, observer, *, cancel=None, saved=False):
+    configured = scheduled_app.PROFILE in os.environ
+    if saved and configured != ('github_app' in selected):
+        raise PermissionError('Reapprove this schedule after changing its authentication mode.')
+    if configured:
+        return scheduled_app.AppScheduleReader(root, kind, selected, cancel, observer)
+    return ScheduleReader(root, cancel=cancel, observer=observer)
+
+
 def admit(root, kind, requested):
     selected = target(kind, requested)
     observer = DesktopGitHubRequestObserver(root, uuid.uuid4(), selected['repository'], True)
     success = False
     try:
-        reader = ScheduleReader(root, observer=observer)
+        reader = _reader(root, kind, selected, observer)
         metadata = reader.authorize(selected)
         binding = dict(selected, schema='engineering.schedule.v1', kind=kind,
                        installation_id=reader.installation, actor_id=reader.actor,
                        repository_id=reader.repository_id, connection=reader.connection,
                        approved_at_ms=int(time.time() * 1000), read_only_github=True,
                        execution_authority='APPROVED_VALIDATION_POLICY' if kind == SUITE_KIND else 'NONE')
+        if isinstance(reader, scheduled_app.AppScheduleReader):
+            binding['github_app'] = reader.github_app
         if kind == PR_KIND:
             observed = pull(reader, selected['pull_number'])
             binding['initial_head_sha'] = observed['head_sha']
@@ -123,10 +136,15 @@ class Cancellation:
             if not self.retired and self.binding is not None:
                 try:
                     root = self.store.directory.parent
-                    connection, token = configured_connection(root, configuration.load(root))
-                    self.access_changed = (installation(root) != self.binding['installation_id'] or
-                                           connection != self.binding['connection'] or
-                                           hashlib.sha256(token.encode()).hexdigest() != self.credential)
+                    if 'github_app' in self.binding:
+                        self.access_changed = not scheduled_app.binding_current(root, self.binding, self.credential)
+                    elif scheduled_app.PROFILE in os.environ:
+                        self.access_changed = True
+                    else:
+                        connection, token = configured_connection(root, configuration.load(root))
+                        self.access_changed = (installation(root) != self.binding['installation_id'] or
+                                               connection != self.binding['connection'] or
+                                               hashlib.sha256(token.encode()).hexdigest() != self.credential)
                 except (OSError, ValueError, PermissionError, sqlite3.Error):
                     self.access_changed = True
         return self.retired or self.access_changed
@@ -158,7 +176,10 @@ class OccurrenceObserver:
     def started(self, physical_request_id, *, method, path, preparation_ms, queue_wait_ms, dispatch_preparation_ms):
         def append(receipt):
             rows = receipt['physical_requests']
-            if method != 'GET' or len(rows) >= MAX_REQUESTS or any(row['id'] == physical_request_id for row in rows):
+            app = self.binding.get('github_app')
+            mint = (method == 'POST' and app and
+                    path == '/app/installations/' + str(app['installation_id']) + '/access_tokens')
+            if (method != 'GET' and not mint) or len(rows) >= MAX_REQUESTS or any(row['id'] == physical_request_id for row in rows):
                 raise ValueError('The bounded scheduled-read receipt is unavailable.')
             rows.append({'id': physical_request_id, 'method': method, 'path': path,
                          'preparation_ms': preparation_ms, 'queue_wait_ms': queue_wait_ms,
@@ -379,7 +400,8 @@ def _run_owned(store, stop, lane):
                    'binding_sha256': fingerprint(binding), 'binding': binding, 'state': 'RUNNING',
                    'started_at_ms': int(store.now() * 1000), 'physical_requests': [],
                    'container_resources': [],
-                   'physical_scope': 'PRIMARY_GITHUB_READS; TRANSPORT_ACCOUNT_RECHECKS_EXCLUDED',
+                   'physical_scope': ('APP_AUTHENTICATION_AND_REPOSITORY_READS' if 'github_app' in binding else
+                                      'PRIMARY_GITHUB_READS; TRANSPORT_ACCOUNT_RECHECKS_EXCLUDED'),
                    'github_mutations': False, 'model_requests': 0}
         db.execute('INSERT INTO engineering_schedule_receipts VALUES(?,?,?)',
                    (row['id'], row['due'], EngineeringCipher.encrypt(db, _aad(row['id'], row['owner_hash'], row['due']), canonical(receipt))))
@@ -395,7 +417,7 @@ def _run_owned(store, stop, lane):
     try:
         if cancel.is_set():
             raise InterruptedError('Scheduled engineering stopped.')
-        reader = ScheduleReader(store.directory.parent, cancel, observer)
+        reader = _reader(store.directory.parent, binding['kind'], binding, observer, cancel=cancel, saved=True)
         cancel.bind_credential(binding, reader.credential_sha256)
         result = inspect(reader, binding, cancel)
         if cancel.is_set():
@@ -474,7 +496,7 @@ def history(store, key, *, due=None):
     observer = DesktopGitHubRequestObserver(store.directory.parent, uuid.uuid4(), binding['repository'], True)
     success = False
     try:
-        reader = ScheduleReader(store.directory.parent, observer=observer)
+        reader = _reader(store.directory.parent, binding['kind'], binding, observer, saved=True)
         reader.reauthorize(binding)
         with closing(store.connect()) as db:
             rows = db.execute('SELECT due,receipt FROM engineering_schedule_receipts WHERE id=? ' +

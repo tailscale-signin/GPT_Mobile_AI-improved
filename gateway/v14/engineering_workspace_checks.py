@@ -152,7 +152,15 @@ def act(backend, job, action):
         raise ValueError('Fresh execution requires an attempt_id of 1–64 letters, digits, underscores or hyphens')
     saved_checks = data.setdefault('workspace_checks', {})
     candidate = action.get('candidate_check_id')
-    if candidate is not None:
+    extension = None
+    if 'extend_candidate' in action:
+        if action['extend_candidate'] is not True or not candidate or not proposal:
+            raise ValueError('Explicitly select both a parent candidate and companion changes.')
+        from v14.workspace_companions import extend
+        parent = retained_candidate(backend, job, candidate)
+        changes, links = extend(job, parent, proposal)
+        extension = {'parent_patch_identity': patch_identity(data['head_sha'], parent), 'companion_changes': links}
+    elif candidate is not None:
         if proposal is not None:
             raise ValueError('Supply either a new proposal or a retained candidate')
         changes = retained_candidate(backend, job, candidate)
@@ -194,4 +202,9 @@ def act(backend, job, action):
         # the model must not confuse them with output still available here.
         while len(saved_checks) > 24:
             del saved_checks[next(iter(saved_checks))]
-    return {key: value for key, value in saved_checks[check_id].items() if key != 'output_tail'}
+    receipt = {key: value for key, value in saved_checks[check_id].items() if key != 'output_tail'}
+    if extension:
+        # Link this selection only. An equivalent patch could have been prepared
+        # independently or derived from a different parent.
+        receipt.update(extension)
+    return receipt

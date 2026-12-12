@@ -615,6 +615,42 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun ownerDroppingAdmissionCannotReviveRetainedForecastAfterOverlappingPrivacyRead() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val independent = requireNotNull(history.forecast(history.begin("A")))
+        val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        val forecast = requireNotNull(history.forecast(admission))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Boolean>()
+        val pending = async {
+            history.revalidateOwnedPrivacy(admission) {
+                started.complete(Unit)
+                release.await()
+            }
+        }
+        started.await()
+        try {
+            org.junit.Assert.assertFalse(history.revalidateOwnedPrivacy(admission) { true })
+            assertNull(forecast.currentEstimate())
+        } finally {
+            release.complete(true)
+        }
+        org.junit.Assert.assertFalse(pending.await())
+        assertNull(history.forecast(admission))
+        assertNull(forecast.currentEstimate())
+        org.junit.Assert.assertFalse(WriterLatencyHint(forecast).compactInstantLookup())
+        history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 9000L)
+        assertEquals(expected, history.estimate("A"))
+        assertEquals(expected, independent.currentEstimate())
+
+        val fresh = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        org.junit.Assert.assertTrue(history.revalidateOwnedPrivacy(fresh) { true })
+        assertEquals(expected, history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

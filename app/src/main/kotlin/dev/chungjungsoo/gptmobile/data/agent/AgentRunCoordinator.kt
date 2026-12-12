@@ -1545,7 +1545,7 @@ class AgentRunCoordinator @Inject constructor(
 
         private suspend fun authorizedLatencyAdmission(): IntelligenceLatencyHistory.Admission? {
             val admission = intelligenceLatencyAdmission ?: return null
-            val stillAllowed = IntelligenceLatencyHistory.shared.revalidatePrivacy(admission) {
+            val stillAllowed = IntelligenceLatencyHistory.shared.revalidateOwnedPrivacy(admission) {
                 chatRepository.researchPersistenceAllowed(request.chatId) &&
                     chatRepository.conversationPrivacyLocked(request.chatId) == false
             }

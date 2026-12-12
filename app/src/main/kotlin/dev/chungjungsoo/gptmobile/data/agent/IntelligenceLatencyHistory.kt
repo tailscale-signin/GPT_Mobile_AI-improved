@@ -166,6 +166,20 @@ internal class IntelligenceLatencyHistory(
         return active
     }
 
+    /**
+     * A coordinator that drops an admission on a failed revalidation must also
+     * retire its retained forecast, even if another privacy read is still pending.
+     */
+    suspend fun revalidateOwnedPrivacy(admission: Admission, allowed: suspend () -> Boolean): Boolean {
+        var retained = false
+        try {
+            retained = revalidatePrivacy(admission, allowed)
+            return retained
+        } finally {
+            if (!retained) abandon(admission)
+        }
+    }
+
     @Synchronized
     private fun startPrivacyRead(admission: Admission): Boolean {
         if (!isActiveAdmission(admission)) return false

@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.network.applyOutputAllowance
+import dev.chungjungsoo.gptmobile.data.network.requireExplicitGeminiThinkingBudget
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,6 +54,33 @@ class GeminiAdaptiveEffortTest {
         assertEquals(source["tools"], low["tools"])
         assertEquals(JsonPrimitive(0), budget(applyOutputAllowance(low, "GOOGLE", 4096, 8192, 1024)))
         assertNull(budget(applyOutputAllowance(source, "GOOGLE", 4096)))
+    }
+
+    @Test fun explicitOnCannotSilentlyBecomeZeroAfterFinalOutputAdmission() {
+        val source = Json.parseToJsonElement(
+            """{"generationConfig":{"thinkingConfig":{"includeThoughts":true},"responseJsonSchema":{"type":"object"}},"tools":[]}"""
+        ) as JsonObject
+        val admitted = applyOutputAllowance(source, "GOOGLE", 1800, 1024, 1024)
+        requireExplicitGeminiThinkingBudget(admitted, "GOOGLE", ReasoningMode.ON, 1024)
+        val reduced = applyOutputAllowance(admitted, "GOOGLE", 1400, 1024, 1024)
+        val rejected = runCatching {
+            requireExplicitGeminiThinkingBudget(reduced, "GOOGLE", ReasoningMode.ON, 1024)
+        }.exceptionOrNull()
+        assertTrue(rejected is IllegalArgumentException)
+        assertTrue(rejected?.message.orEmpty().contains("GEMINI_EXPLICIT_ON_RESERVE_UNAVAILABLE"))
+        assertEquals(source["tools"], reduced["tools"])
+        assertEquals(
+            (source["generationConfig"] as JsonObject)["responseJsonSchema"],
+            (reduced["generationConfig"] as JsonObject)["responseJsonSchema"]
+        )
+        val missing = runCatching {
+            requireExplicitGeminiThinkingBudget(source, "GOOGLE", ReasoningMode.ON, 1024)
+        }.exceptionOrNull()
+        assertTrue(missing is IllegalArgumentException)
+        requireExplicitGeminiThinkingBudget(reduced, "GOOGLE", ReasoningMode.AUTO, 1024)
+        requireExplicitGeminiThinkingBudget(reduced, "GOOGLE", ReasoningMode.OFF, 1024)
+        requireExplicitGeminiThinkingBudget(reduced, "GOOGLE", ReasoningMode.ON, null)
+        requireExplicitGeminiThinkingBudget(reduced, "CUSTOM", ReasoningMode.ON, 1024)
     }
 
     @Test fun nativeLevelsRespectModelCapabilitiesAndExistingPolicies() {

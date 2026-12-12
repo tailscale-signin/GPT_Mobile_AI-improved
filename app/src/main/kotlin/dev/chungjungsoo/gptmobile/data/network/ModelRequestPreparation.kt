@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.network
 import dev.chungjungsoo.gptmobile.data.context.CapacityProvenance
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
 import dev.chungjungsoo.gptmobile.data.context.LlamaCapacityRepository
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
 import dev.chungjungsoo.gptmobile.data.context.SelectedModelUnavailableException
@@ -220,6 +221,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             }
         }
         val bounded = outputPreparation.root
+        requireExplicitGeminiThinkingBudget(bounded, config.providerType, config.reasoningMode, config.geminiAdaptiveBudget)
         val finalAllowance = outputPreparation.allowance
         val finalPayload = bounded.toString()
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
@@ -290,6 +292,19 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         wireContext[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.serialized(wire, prepared.receipt.copy(physicalAttemptId = attemptId), config, inspectGitHubSource = wireContext.inspectGitHubSource())
         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.armHttp()
         return wire
+    }
+}
+
+/** Do not silently downgrade a positive native explicit-On admission to zero after fitting the final wire. */
+internal fun requireExplicitGeminiThinkingBudget(root: JsonObject, provider: String?, mode: ReasoningMode, target: Int?) {
+    if (provider != "GOOGLE" || mode != ReasoningMode.ON || target == null) return
+    val generation = root["generationConfig"] as? JsonObject
+    val thinking = generation?.get("thinkingConfig") as? JsonObject
+    val budget = (thinking?.get("thinkingBudget") as? JsonPrimitive)
+        ?.takeUnless { it.isString }
+        ?.longOrNull
+    require(thinking != null && thinking["includeThoughts"] == JsonPrimitive(true) && budget != null && budget >= 512L) {
+        "GEMINI_EXPLICIT_ON_RESERVE_UNAVAILABLE: no inference was sent."
     }
 }
 

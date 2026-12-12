@@ -335,10 +335,14 @@ def readiness_terminal_evidence(run):
             requested_mode = "NATIVE_JSON_SAFE_V1"
         else:
             return False
-        expected_ids = {f"readiness-json-{digest[:12]}-{requested_mode.lower()}-{index}" for index in range(3)}
-        matching = [probe for probe in passed if probe["id"] in expected_ids and probe.get("schemaDigest") == digest]
-        if (len(matching) != 3 or {probe["id"] for probe in matching} != expected_ids
-                or any(probe.get("structuredOutputMode") != mode for probe in matching)):
+        expected_ids = [f"readiness-json-{digest[:12]}-{requested_mode.lower()}-{index}" for index in range(3)]
+        # The selected mode has exactly three sequential probes. Do not hide
+        # contradictory failed, running or wrong-schema receipts by filtering
+        # them out before checking the selected sequence.
+        matching = [probe for probe in probes if probe.get("id") in expected_ids]
+        if ([probe["id"] for probe in matching] != expected_ids
+                or any(probe not in passed or probe.get("schemaDigest") != digest
+                       or probe.get("structuredOutputMode") != mode for probe in matching)):
             return False
         if local:
             keys = [probe.get("compatibilityKey") for probe in matching]

@@ -711,6 +711,24 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 changed = copy.deepcopy(run)
                 changed["readiness"]["probes"][-1]["sample"]["adapterRequestSettings"][field] = value
                 self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        # A fresh successful selected sequence cannot hide another receipt
+        # for the same stage, even when that receipt is failed or mismatched.
+        for changes in ({"passed": False}, {"passed": False, "state": "RUNNING"},
+                        {"schemaDigest": "c" * 64}):
+            with self.subTest(duplicate=changes):
+                changed = copy.deepcopy(run)
+                duplicate = copy.deepcopy(changed["readiness"]["probes"][-1])
+                duplicate.update(changes)
+                duplicate["sample"].update(attemptId="other-attempt",
+                                           physicalRequestIds=["other-physical"])
+                if not duplicate["passed"]:
+                    duplicate["sample"]["outcome"] = "FAILED"
+                changed["readiness"]["probes"].append(duplicate)
+                self.assertFalse(qualification.readiness_terminal_evidence(changed))
+        changed = copy.deepcopy(run)
+        probes = changed["readiness"]["probes"]
+        probes[-3], probes[-2] = probes[-2], probes[-3]
+        self.assertFalse(qualification.readiness_terminal_evidence(changed))
         changed = copy.deepcopy(run)
         changed["readiness"]["probes"][-1] = copy.deepcopy(changed["readiness"]["probes"][-2])
         self.assertFalse(qualification.readiness_terminal_evidence(changed))

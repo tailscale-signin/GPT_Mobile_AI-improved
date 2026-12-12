@@ -191,6 +191,7 @@ internal object AuthoritativeSearchEvidence {
         }
     }
 
+    private val explicitDeath = Regex("\\b(?:has died|died|dies|is dead|passed away|passes away)\\b", RegexOption.IGNORE_CASE)
     private val affirmativeDeath = Regex("\\b(?:has died|died|dies|is dead|passed away|passes away|death of)\\b", RegexOption.IGNORE_CASE)
     private val affirmativeLife = Regex("\\b(?:is (?:still )?alive|is not dead|death hoax|false death report)\\b", RegexOption.IGNORE_CASE)
     private val verificationRequest = Regex("\\b(?:verify|cross.check|corroborate|fact.check|conflicting|independent sources)\\b", RegexOption.IGNORE_CASE)
@@ -200,7 +201,12 @@ internal object AuthoritativeSearchEvidence {
         val name = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in excludedWords }.toSet()
         val relevant = sources.flatMap { listOf(text(it, "title"), text(it, "snippet")) }
             .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
-        return relevant.any { affirmativeLife.containsMatchIn(it) } && relevant.any { affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it) }
+        // Mixed assertions in one passage remain ambiguous; a generic mention
+        // of "death of" in a correction alone is not an affirmative assertion.
+        return relevant.any { affirmativeLife.containsMatchIn(it) } && relevant.any {
+            explicitDeath.containsMatchIn(it) ||
+                (affirmativeDeath.containsMatchIn(it) && !affirmativeLife.containsMatchIn(it))
+        }
     }
 
     fun verificationRequested(query: String): Boolean = verificationRequest.containsMatchIn(query)

@@ -139,6 +139,27 @@ class AdaptiveWebSearchTest {
         assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, listOf(wire, unrelated)))
     }
 
+    @Test fun mixedStatusClaimsInOnePassageCannotEstablishEarlySufficiency() {
+        val task = "Is Orion Example dead?"
+        val mixed = listOf(
+            "Orion Example has died, but another report says Orion Example is still alive.",
+            "Orion Example is still alive, despite a report that Orion Example has died."
+        )
+        val wire = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        val second = source("apnews.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        for (snippet in mixed) {
+            val single = listOf(source("reuters.com", "Family statement", snippet))
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, single))
+            assertFalse(AuthoritativeSearchEvidence.sufficient(task, single))
+            val retained = listOf(wire, second, source("example.org", "Family statement", snippet))
+            assertTrue(AuthoritativeSearchEvidence.conflicts(task, retained))
+            assertNull(AuthoritativeSearchEvidence.corroboratedStatus(task, retained))
+        }
+        val correction = source("reuters.com", "Family statement", "The reported death of Orion Example was a hoax. Orion Example is still alive.")
+        assertFalse(AuthoritativeSearchEvidence.conflicts(task, listOf(correction)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(task, listOf(wire)))
+    }
+
     @Test fun cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus() {
         val task = "Is Hulk Hogan dead?"
         val official = source("wwe.com")

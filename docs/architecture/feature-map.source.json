@@ -732,7 +732,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPreparedExecutionLifecycleTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPreparedExecutionLifecycleTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineRecoveryTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -2575,11 +2576,13 @@
         "read this webpage"
       ],
       "paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlDocumentContinuationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -5323,6 +5326,47 @@
         "decline": "Refuse remote authority, stale resume, malformed existing state and suspended secret/dispatch paths",
         "positive_fixture": "gateway/tests/test_gateway_control_settings.py#test_github_suspension_is_immediate_durable_and_requires_explicit_resume",
         "negative_fixture": "gateway/tests/test_gateway_github_credential_suspension.py#test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "failure-recovery-guidance",
+      "title": "Provider and tool failure recovery guidance",
+      "terms": [
+        "search provider cooldown",
+        "unsupported tool schema",
+        "unavailable model recovery"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/repairs/open-issues-2026-12-12.md"
+      ],
+      "invariants": [
+        "Native failure categories retain their actual source and dispatch state; a foreign or contradictory receipt cannot establish a search cooldown.",
+        "Configuration recovery and backoff guidance do not grant replay, restore provider credit or waive tool contracts."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+        "proof": "Same-call native receipt and typed provider failure",
+        "admission": "Existing tool, provider and request authority",
+        "decline": "Retain unavailable or contradictory evidence without inferring success",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt#cooldownRetainsItsLocalObservationAndBackoffWithoutInventingDispatch",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt#cooldownCannotBeInferredFromForeignCallsProvidersOrContradictoryReceipts",
         "plugins": [],
         "tools": [],
         "decline_terms": []

@@ -1,0 +1,34 @@
+JUnit version 4.13.2
+.E...E.E.E.E
+Time: 0.051
+There were 5 failures:
+1) documentAndSchemaAliasesKeepExactNativeCodesWithoutPublishingFreeText(dev.chungjungsoo.gptmobile.data.diagnostics.SearchFailureReportTest)
+java.lang.AssertionError: expected:<OUTPUT_LIMIT> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.SearchFailureReportTest.documentAndSchemaAliasesKeepExactNativeCodesWithoutPublishingFreeText(SearchFailureReportTest.kt:87)
+2) cooldownRetainsItsLocalObservationAndBackoffWithoutInventingDispatch(dev.chungjungsoo.gptmobile.data.diagnostics.SearchFailureReportTest)
+java.lang.AssertionError: expected:<NO_ENGINE_SUCCEEDED> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.SearchFailureReportTest.cooldownRetainsItsLocalObservationAndBackoffWithoutInventingDispatch(SearchFailureReportTest.kt:18)
+3) firstDocumentWindowDoesNotInventAnOffsetOrDigest(dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest)
+java.lang.AssertionError: expected:<"DOCUMENT_EXTRACTION_REQUIRED"> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest.firstDocumentWindowDoesNotInventAnOffsetOrDigest(DocumentExtractionHandoffTest.kt:62)
+4) oversizedDocumentRetainsExactContinuationAndObservedReadPhase(dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest.oversizedDocumentRetainsExactContinuationAndObservedReadPhase(DocumentExtractionHandoffTest.kt:42)
+5) earlyEofBeforeAnyBodyByteDoesNotClaimAReceivedDocument(dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.agent.tool.DocumentExtractionHandoffTest.earlyEofBeforeAnyBodyByteDoesNotClaimAReceivedDocument(DocumentExtractionHandoffTest.kt:16)
+
+FAILURES!!!
+Tests run: 7,  Failures: 5

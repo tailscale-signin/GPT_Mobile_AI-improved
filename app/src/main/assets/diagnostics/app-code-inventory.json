@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b4ad162802d8b6bec272b7334e8171a411c04c072cf2bef5aa0369a50bcbc305",
-  "file_count": 3761,
-  "indexed_line_count": 663394,
+  "source_digest": "91b69333b67d7282f27ba32b82818be5c5a731b423ef4ced72844ab26007e840",
+  "file_count": 3763,
+  "indexed_line_count": 663441,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 323,
-      "indexed_line_count": 62025
+      "indexed_line_count": 62026
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
-      "file_count": 120,
-      "indexed_line_count": 29110
+      "file_count": 121,
+      "indexed_line_count": 29121
     },
     {
       "id": "mcp_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 445,
-      "indexed_line_count": 86560
+      "indexed_line_count": 86563
     },
     {
       "id": "research",
@@ -130,8 +130,8 @@
     {
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
-      "file_count": 127,
-      "indexed_line_count": 20192
+      "file_count": 128,
+      "indexed_line_count": 20217
     },
     {
       "id": "benchmark",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 335,
-      "indexed_line_count": 123125
+      "indexed_line_count": 123132
     },
     {
       "id": "authentication_service",
@@ -2405,8 +2405,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAppFeatures.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "f7e24b7bf7ab543f993df4ed00c2b91dd5b954d96797b61ad2d09bbbdee0fca3",
-      "indexed_lines": 92
+      "sha256": "a6842f25c10665f50c79fde86dc40f17f64bb616156e18a8dda0aba7d549abb5",
+      "indexed_lines": 93
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedFeatureRoute.kt",
@@ -3249,6 +3249,13 @@
       "indexed_lines": 132
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt",
+      "area_id": "agent_tools",
+      "kind": "source",
+      "sha256": "abcb5c1a49445bb9c5526853ff2c47998142f78b65f26a363ff6ffa41f989dd4",
+      "indexed_lines": 38
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/EngineeringRetryDeadline.kt",
       "area_id": "agent_tools",
       "kind": "source",
@@ -3840,8 +3847,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "0eac09eea28e82f7a6937a31df2ffcb1f34a2d1db9da871ab1d84991720a6df5",
-      "indexed_lines": 881
+      "sha256": "01ad836577e899926535aa5916794f5fc7df7b4c678b2e692c69a1aa8a13f9a8",
+      "indexed_lines": 854
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RecoveryBindingGrant.kt",
@@ -7186,8 +7193,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "b09e6d17a2817fdc9763f9699429c6fb1787e7fe58bf1ac90284ecbab928e249",
-      "indexed_lines": 331
+      "sha256": "167435434862e65fc9bc556216ab6c09d2d8153250d226b4e263abcfc0809dc0",
+      "indexed_lines": 332
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt",
@@ -7449,6 +7456,13 @@
       "indexed_lines": 17
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
+      "area_id": "diagnostics_and_export",
+      "kind": "source",
+      "sha256": "93d421770964a6d78edcd7ae06b0db86b8595a3d0524a2ce24f78d5bf5bd84f6",
+      "indexed_lines": 43
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SendAttemptTrace.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
@@ -7494,8 +7508,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "1e540e629409c13645c46594067f71ec64418a91d745861e33d2f7178c6e8585",
-      "indexed_lines": 843
+      "sha256": "a3a9f561e9ba5ad176fff2a344d6ca25cea90834315ffbbc542ca3ff4a100af6",
+      "indexed_lines": 824
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt",
@@ -9041,8 +9055,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
-      "indexed_lines": 370
+      "sha256": "9de35f088d658bd5a92b6762cc4773bde3e36f62da1d178a780ea27acd120ca6",
+      "indexed_lines": 373
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubElapsedTime.kt",
@@ -12835,7 +12849,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "5c9b0dd60f8a6e7fce7a3df7286d18fa67fef020986bd4dedc79ce88f56434a3",
+      "sha256": "92eb33b5b7f439897550bd38869b2f52a48f4ba6303451cd999bcdb5c22a455e",
       "indexed_lines": 131
     },
     {
@@ -25596,8 +25610,8 @@
       "path": "gateway/v14/profile_checks.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e0049aead141e67c5d4dfbc66eaf03ac7e6e796d694056ad58281804853f8781",
-      "indexed_lines": 241
+      "sha256": "57220b7321bd63cb670867540d1e6946039cf19ddab55ad020ec244410892b58",
+      "indexed_lines": 248
     },
     {
       "path": "gateway/v14/profile_metadata.py",

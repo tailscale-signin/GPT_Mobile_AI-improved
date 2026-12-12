@@ -1043,6 +1043,9 @@ class SynchronousGraphReceiptTests(unittest.TestCase):
             abandoned.finished(physical, status=200, success=True)
         with self.assertRaises(PermissionError):
             abandoned.end()
+        # The replacement also cannot adopt the abandoned physical request.
+        with self.assertRaises(PermissionError):
+            replacement.finished(physical, status=200, success=True)
         current = 'ghr_' + '5' * 32
         replacement.started(current, method='GET', path='/new')
         replacement.finished(current, status=200, success=True)
@@ -1051,6 +1054,30 @@ class SynchronousGraphReceiptTests(unittest.TestCase):
         self.assertEqual(2, len(page['requests']))
         self.assertIsNone(page['requests'][0]['finished'])
         self.assertTrue(page['requests'][1]['finished']['success'])
+        self.assertNotIn('_lease_owner', page['requests'][1]['started'])
+        self.assertFalse(page['completion_authority'])
+
+    def test_legacy_unfinished_receipt_cannot_gain_completion_authority(self):
+        observer = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '7' * 32
+        observer.started(physical, method='GET', path='/legacy')
+
+        def legacy(db):
+            cipher = EngineeringCipher.records(db)
+            key = 'graph-sync-request:' + physical + ':started'
+            encoded = db.execute('SELECT started FROM code_graph_sync_request_receipts '
+                                 'WHERE physical_id=?', (physical,)).fetchone()[0]
+            admission = json.loads(cipher.decrypt(key, encoded))
+            admission.pop('_lease_owner', None)
+            db.execute('UPDATE code_graph_sync_request_receipts SET started=? WHERE physical_id=?',
+                       (cipher.encrypt(key, json.dumps(admission)), physical))
+
+        self.storage.tx(legacy)
+        with self.assertRaises(PermissionError):
+            observer.finished(physical, status=200, success=True)
+        observer.end()
+        page = self.receipts.page(observer.identity, 0, 10)
+        self.assertIsNone(page['requests'][0]['finished'])
         self.assertFalse(page['completion_authority'])
 
     def test_completed_same_instance_lease_cannot_end_later_admission(self):

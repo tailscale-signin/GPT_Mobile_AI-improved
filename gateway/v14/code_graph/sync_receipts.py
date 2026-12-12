@@ -142,6 +142,7 @@ class SynchronousGraphReceipts:
             value = {
                 'physical_request_id': physical_id,
                 'sync_index_request_id': request_id,
+                '_lease_owner': lease_owner,
                 'request_role': details.get('request_role', 'GRAPH_API'),
                 'method': details['method'], 'path': details['path'],
                 'preparation_ms': details.get('preparation_ms', 0),
@@ -171,7 +172,18 @@ class SynchronousGraphReceipts:
             current = self._read_owner(db, request_id)
             if not current or current[0] != lease_owner or current[2] != identity:
                 raise PermissionError('Synchronous graph request owner changed before receipt completion')
-            encoded = EngineeringCipher.records(db).encrypt(
+            row = db.execute('SELECT started FROM code_graph_sync_request_receipts '
+                             'WHERE physical_id=? AND request_id=? AND finished IS NULL',
+                             (physical_id, request_id)).fetchone()
+            if not row:
+                raise ValueError('Synchronous graph request receipt could not be retained')
+            cipher = EngineeringCipher.records(db)
+            admission = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':started', row[0]))
+            if (admission.get('_lease_owner') != lease_owner
+                    or admission.get('physical_request_id') != physical_id
+                    or admission.get('sync_index_request_id') != request_id):
+                raise PermissionError('Synchronous graph physical request admission changed')
+            encoded = cipher.encrypt(
                 'graph-sync-request:' + physical_id + ':finished',
                 json.dumps(value, sort_keys=True, separators=(',', ':')))
             changed = db.execute('UPDATE code_graph_sync_request_receipts SET finished=? '
@@ -201,6 +213,7 @@ class SynchronousGraphReceipts:
                         or result is not None and (result.get('physical_request_id') != physical_id
                                                    or result.get('sync_index_request_id') != request_id)):
                     raise ValueError('Synchronous graph request receipt identity changed')
+                admission.pop('_lease_owner', None)
                 receipts.append({'sequence': sequence, 'started': admission, 'finished': result,
                                  'completion_authority': False})
             return {'schema': 'github.graph-sync-requests.v1', 'sync_index_request_id': request_id,

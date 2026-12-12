@@ -152,7 +152,9 @@
         "dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlConnectionTransportTest"
       ],
       "exit_code": 0,
-      "log_sha256": "4a185e354b3cc74d619054fec8a53d12ae9f9ddca1a7a0c5052ba2efb7690502"
+      "original_log_sha256": "4a185e354b3cc74d619054fec8a53d12ae9f9ddca1a7a0c5052ba2efb7690502",
+      "log_normalization": "Removed one final LF from the stored copy",
+      "log_sha256": "808fa2452ba1a94b3924c77ca9d722fdc3cae6c9e2977052dd241cab16969367"
     }
   ],
   "not_run": [

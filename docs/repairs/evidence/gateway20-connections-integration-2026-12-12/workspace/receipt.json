@@ -418,7 +418,9 @@
         "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest"
       ],
       "exit_code": 0,
-      "log_sha256": "c30c81638e7024a3675f6407dec3037b01824888f5dbdfd740dc6b99f6d8a86f"
+      "original_log_sha256": "c30c81638e7024a3675f6407dec3037b01824888f5dbdfd740dc6b99f6d8a86f",
+      "log_normalization": "Removed one final LF from the stored copy",
+      "log_sha256": "3986674c65dd02259f4c15610b1c48a81bfa8b25a48642af7913101b61141057"
     }
   ],
   "not_run": [

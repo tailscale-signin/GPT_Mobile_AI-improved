@@ -91,10 +91,7 @@ authenticates two separately registered installations, revokes only the first,
 recreates the repository from its retained store, rejects the revoked profile and
 continues to reuse the second installation's original healthy TLS connection.
 
-Receipt: `/workspace/scratch/f4e3eed131a1/android-connections-final-v2/receipt.json`
-
-Receipt SHA-256:
-`19d3a0ef67f6f50e820796ff77eadeba1baae8d89e305db527d536fa5478d041`
+The [retained receipt](evidence/gateway20-partials-android-2026-12-12/connections/receipt.json) has SHA-256 `800a46fcee21f77aef5fbdacdf9862cbb1050a136a7f0757cffe8e8ca531fcba`. The original receipt had SHA-256 `19d3a0ef67f6f50e820796ff77eadeba1baae8d89e305db527d536fa5478d041` before removing a final blank line from the archived log.
 
 The existing Android paired-transport regression also now supplies an actual
 connection owner to the real EngineeringClient, JobClient and conversation-command

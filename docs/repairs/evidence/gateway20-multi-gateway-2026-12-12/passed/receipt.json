@@ -200,7 +200,9 @@
     {
       "label": "kotlin",
       "exit_code": 0,
-      "log_sha256": "527eab56fbc449b6f5df2fcf317e089af6cc4b3d7ba8ee7070128db1a17165fc"
+      "original_log_sha256": "527eab56fbc449b6f5df2fcf317e089af6cc4b3d7ba8ee7070128db1a17165fc",
+      "log_normalization": "Removed one final LF from the stored copy",
+      "log_sha256": "6f36759b811d4853192ad1d5e426d40c9c3be140db269cc77a70466de938b431"
     },
     {
       "label": "sqlite",

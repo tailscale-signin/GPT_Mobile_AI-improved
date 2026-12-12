@@ -93,9 +93,18 @@ class GatewayEngineeringClient internal constructor(
 
     private suspend fun capabilityKey(config: ProviderRequestConfig) = "${capabilityAuthority(config)}|${GatewaySurfacePolicy.identity(config)}"
 
-    private suspend fun request(config: ProviderRequestConfig, path: String, body: String? = null, approval: Boolean = false, root: String = "gateway/engineering", operationId: String? = null, userAction: String? = null): String {
+    private val resultPages = GatewayResultPages()
+
+    private suspend fun pageIdentity(config: ProviderRequestConfig, path: String): String {
+        val authority = listOf(capabilityKey(config), config.profileUid, config.permissionRevision, config.gatewayReadRoute?.routeId)
+        return resultPages.key(json.encodeToString(authority), path)
+    }
+
+    private suspend fun request(config: ProviderRequestConfig, path: String, body: String? = null, approval: Boolean = false, root: String = "gateway/engineering", operationId: String? = null, userAction: String? = null, revalidate: Boolean = false): String {
         val diagnostic = GatewayClientDiagnostics.withHeaders(config, model = "", knownGateway = true)
         val requestPath = if (path.isEmpty() || path.startsWith('?')) "$root$path" else "$root/$path"
+        require(!revalidate || (body == null && root == "gateway/engineering" && path.startsWith("jobs/")))
+        val pageKey = if (revalidate) pageIdentity(config, requestPath) else null
         val endpoint = config.buildEndpoint(requestPath)
         val connection = GatewayReadConnectionAttempt(endpoint, evictIdleConnections)
         val bindingRead = body == null && path.startsWith("bindings/") && path.endsWith("/capabilities")
@@ -113,6 +122,7 @@ class GatewayEngineeringClient internal constructor(
                 }
                 paired.withConnection {
                     connection.select(paired)
+                    val validator = pageKey?.let { resultPages.validator(it) }
                     val repositoryRequest = path == "repository-operations" || path.startsWith("repository-operations/")
                     val repositoryRequestId = if (repositoryRequest) GitHubDispatchAccounting.started(body != null) else null
                     (paired?.http ?: if (body == null) readHttp else http).prepareRequest(paired?.endpoint ?: endpoint) {
@@ -120,6 +130,7 @@ class GatewayEngineeringClient internal constructor(
                         (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
                         (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
                         if ((body == null || path in setOf("bindings", "preflight")) && LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                        if (validator != null) header(HttpHeaders.IfNoneMatch, validator)
                         if (approval) header("X-Gateway-User-Action", "approve-and-merge")
                         if (userAction in setOf("restore-local-candidate", "workspace-command", "pause-engineering-task", "resume-engineering-task")) header("X-Gateway-User-Action", requireNotNull(userAction))
                         if (body != null) {
@@ -136,6 +147,11 @@ class GatewayEngineeringClient internal constructor(
                         GatewayClientDiagnostics.observe(diagnostic, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
                         if (path == "capabilities" && response.status.value in setOf(404, 501)) throw UnsupportedEngineeringGateway()
                         val payload = response.boundedMetadata(if (path == "capabilities") 128 * 1024 else 2_000_000)
+                        if (pageKey != null) {
+                            check(pageKey == pageIdentity(config, requestPath)) { "The Gateway account changed during this read." }
+                            val page = resultPages.resolve(pageKey, validator, response.status.value, response.headers[HttpHeaders.ETag], payload)
+                            if (response.status.value == 304) return@executeObserved page
+                        }
                         if (!response.status.isSuccess()) {
                             if (path == "capabilities") throw gatewayAdmissionFailure(response.status.value, GatewayAdmissionSurface.CAPABILITIES, response.headers["X-Gateway-Admission-Error"], payload)
                             val error = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
@@ -579,7 +595,7 @@ class GatewayEngineeringClient internal constructor(
 
     suspend fun checkpoints(config: ProviderRequestConfig, jobId: String): GatewayEngineeringCheckpoints {
         require(jobId.matches(Regex("eng_[a-f0-9]{32}")))
-        return json.decodeFromString(request(config, "jobs/$jobId/checkpoints"))
+        return json.decodeFromString(request(config, "jobs/$jobId/checkpoints", revalidate = true))
     }
 
     suspend fun workspace(config: ProviderRequestConfig, jobId: String): GatewayAgentWorkspace {
@@ -611,13 +627,13 @@ class GatewayEngineeringClient internal constructor(
     suspend fun workspaceTree(config: ProviderRequestConfig, jobId: String, headSha: String, query: String, offset: Int): GatewayWorkspaceTree {
         require(jobId.matches(Regex("eng_[a-f0-9]{32}")) && headSha.isWorkspaceSha() && query.length <= 200 && offset >= 0)
         val path = "jobs/$jobId/workspace/tree?head_sha=$headSha&query=${query.encodeURLParameter()}&offset=$offset"
-        return json.decodeFromString<GatewayWorkspaceTree>(request(config, path)).also { it.requirePage(jobId, headSha, offset) }
+        return json.decodeFromString<GatewayWorkspaceTree>(request(config, path, revalidate = true)).also { it.requirePage(jobId, headSha, offset) }
     }
 
     suspend fun workspaceSource(config: ProviderRequestConfig, jobId: String, headSha: String, file: GatewayWorkspaceSourcePath, startLine: Int): GatewayWorkspaceSource {
         require(jobId.matches(Regex("eng_[a-f0-9]{32}")) && headSha.isWorkspaceSha() && file.path.isWorkspacePath() && file.blobSha.isWorkspaceSha() && startLine > 0)
         val path = "jobs/$jobId/workspace/source?head_sha=$headSha&path=${file.path.encodeURLParameter()}&start_line=$startLine&line_count=80"
-        return json.decodeFromString<GatewayWorkspaceSource>(request(config, path)).also { it.requirePage(jobId, headSha, file, startLine) }
+        return json.decodeFromString<GatewayWorkspaceSource>(request(config, path, revalidate = true)).also { it.requirePage(jobId, headSha, file, startLine) }
     }
 
     suspend fun artifactPage(config: ProviderRequestConfig, jobId: String, artifactId: String, offset: Int, expectedSha256: String): JsonObject {
@@ -631,7 +647,7 @@ class GatewayEngineeringClient internal constructor(
         require(jobId.matches(Regex("eng_[a-f0-9]{32}")) && checkId.matches(Regex("[a-f0-9]{64}")) && offset >= 0)
         require(left == null || left != checkId && left.matches(Regex("[a-f0-9]{64}")))
         val comparison = left?.let { "&left_check_id=$it" }.orEmpty()
-        val value = json.parseToJsonElement(request(config, "jobs/$jobId/checkpoints/$checkId?offset=$offset$comparison")).jsonObject
+        val value = json.parseToJsonElement(request(config, "jobs/$jobId/checkpoints/$checkId?offset=$offset$comparison", revalidate = true)).jsonObject
         if (left != null) check(value["left_check_id"] == JsonPrimitive(left) && value["scope"] == JsonPrimitive("candidate_comparison")) { "The Gateway did not return the selected comparison." }
         check(value["job_id"]?.jsonPrimitive?.content == jobId && value["check_id"]?.jsonPrimitive?.content == checkId)
         check((value["offset"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) == offset)
@@ -658,7 +674,7 @@ class GatewayEngineeringClient internal constructor(
 
     suspend fun evidence(config: ProviderRequestConfig, jobId: String, receiptId: String): String {
         require(jobId.matches(Regex("eng_[a-f0-9]{32}")) && receiptId.matches(Regex("ev_[a-f0-9]{24}")))
-        return request(config, "jobs/$jobId/evidence/$receiptId?preview=true")
+        return request(config, "jobs/$jobId/evidence/$receiptId?preview=true", revalidate = true)
     }
 
     suspend fun control(config: ProviderRequestConfig, job: GatewayEngineeringJob, action: String): GatewayEngineeringJob {

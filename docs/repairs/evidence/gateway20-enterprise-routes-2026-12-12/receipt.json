@@ -333,7 +333,9 @@
     {
       "label": "kotlin-tests",
       "exit_code": 0,
-      "log_sha256": "80cc74f3f0a25009d2a3e14f3db0ac68b82d832a663c11268a4700e8c3b98da6"
+      "original_log_sha256": "80cc74f3f0a25009d2a3e14f3db0ac68b82d832a663c11268a4700e8c3b98da6",
+      "log_normalization": "Removed one final LF from the stored copy",
+      "log_sha256": "44c8ceed7ad662aa87d5d9e1e790835e56255021c32b56409362fee02338539f"
     },
     {
       "label": "python-tests",

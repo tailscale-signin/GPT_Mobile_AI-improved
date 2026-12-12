@@ -294,7 +294,7 @@
       "refreshed_existing_evidence": 10,
       "receipt": {
         "path": "docs/repairs/evidence/gateway20-multi-gateway-2026-12-12/reviewed/receipt.json",
-        "sha256": "304707473eb39429cce27727ba5d493e7a6b3650fcdc994f89b7398d956c2cfc"
+        "sha256": "493ed8983d3d721468c4296b591bc3e1ec9a43a83241914055288fc73ff46f83"
       },
       "status": "IMPLEMENTED_HOST_VERIFIED"
     }

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from v14 import VERSION, engineering_ci_failure, repository_providers
 from fastapi import Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from v14.engineering import public_job, validate_request
 from v14.engineering_batch_policy import capability as batch_capability
@@ -34,6 +34,17 @@ from v14.batch import is_rate_limit_response
 from v14.code_graph.index_errors import IndexFailure
 from v14.code_graph.public_github import PublicGitHubRateLimited, PublicRepositoryUnavailable
 from v14.github_api_governor import GitHubApiGovernor, GitHubApiRateWait
+
+
+def _result_page(request, value):
+    """Validate the exact representation only after the normal authorized read."""
+    response = JSONResponse(value, headers={'Cache-Control': 'private, no-store'})
+    tag = '"' + hashlib.sha256(response.body).hexdigest() + '"'
+    response.headers['ETag'] = tag
+    # A wildcard, weak validator or list cannot identify a page held by this client.
+    if request.headers.getlist('if-none-match') == [tag]:
+        return Response(status_code=304, headers={'ETag': tag, 'Cache-Control': 'private, no-store'})
+    return response
 
 
 def install_engineering_routes(app, service):
@@ -698,7 +709,8 @@ def install_engineering_routes(app, service):
     async def checkpoints(job_id: str, request: Request):
         from v14.engineering_checkpoints import history
         async def run():
-            return await thread_call(history, service, principal(request), job_id)
+            value = await thread_call(history, service, principal(request), job_id)
+            return _result_page(request, value)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace')
@@ -724,7 +736,8 @@ def install_engineering_routes(app, service):
     async def workspace_source(job_id: str, request: Request, head_sha: str, path: str, start_line: int = 1, line_count: int = 80):
         from v14.workspace_board import source_page
         async def run():
-            return await thread_call(source_page, service, principal(request), job_id, head_sha, path, start_line, line_count)
+            value = await thread_call(source_page, service, principal(request), job_id, head_sha, path, start_line, line_count)
+            return _result_page(request, value)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/tree')
@@ -732,7 +745,8 @@ def install_engineering_routes(app, service):
     async def workspace_tree(job_id: str, request: Request, head_sha: str, query: str = '', offset: int = 0):
         from v14.workspace_board import tree_page
         async def run():
-            return await thread_call(tree_page, service, principal(request), job_id, head_sha, query, offset)
+            value = await thread_call(tree_page, service, principal(request), job_id, head_sha, query, offset)
+            return _result_page(request, value)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/commands/{command_id}')
@@ -747,7 +761,8 @@ def install_engineering_routes(app, service):
     async def checkpoint_detail(job_id: str, check_id: str, request: Request, offset: int = 0, left_check_id: str | None = None):
         from v14.engineering_checkpoints import candidate_details
         async def run():
-            return await thread_call(candidate_details, service, principal(request), job_id, check_id, offset, left_check_id)
+            value = await thread_call(candidate_details, service, principal(request), job_id, check_id, offset, left_check_id)
+            return _result_page(request, value)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/operations')
@@ -835,7 +850,7 @@ def install_engineering_routes(app, service):
             result = await thread_call(service.evidence.read, job_id, receipt_id)
             if result and request.query_params.get('preview') == 'true':
                 text = json.dumps(result['payload'], ensure_ascii=False, indent=2)
-                return dict(result, payload=None, preview=text[:16000], truncated=len(text) > 16000)
+                return _result_page(request, dict(result, payload=None, preview=text[:16000], truncated=len(text) > 16000))
             return result if result else JSONResponse({'error': {'code': 'unknown_receipt'}}, status_code=404)
         return await execute(run)
 

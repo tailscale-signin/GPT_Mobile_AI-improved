@@ -1,10 +1,10 @@
 # Gateway Enterprise route integration — December 12, 2026
 
-Repository: `tailscale-signin/GPT_Mobile_AI-improved`  
-Base branch: `main`, observed base `6435462ac6f306d63b720205a9f2aafc33de1e4d`  
-Parent PR: #2651, implementation source `822c45f13d36a2737d9d11a4a492002125c59a29`  
-Working branch: `work/bottom-up-enterprise`  
-Requirement: **AL02 — Support qualified GitHub Enterprise Server routes.**
+- Repository: `tailscale-signin/GPT_Mobile_AI-improved`
+- Base branch: `main`, observed base `6435462ac6f306d63b720205a9f2aafc33de1e4d`
+- Parent PR: #2651, implementation source `822c45f13d36a2737d9d11a4a492002125c59a29`
+- Working branch: `work/bottom-up-enterprise`
+- Requirement: **AL02 — Support qualified GitHub Enterprise Server routes.**
 
 ## Implemented behavior
 

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b4d6588eea73694c168d27222b7461cb4ff0b1a9c6da00446c41a4abdec01709",
-  "file_count": 3841,
-  "indexed_line_count": 680661,
+  "source_digest": "f8247c0a44a873cea63641fc1a0cde12c4edf0697f256fc7adf99a8645b5d4d8",
+  "file_count": 3842,
+  "indexed_line_count": 680754,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -108,8 +108,8 @@
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
-      "file_count": 469,
-      "indexed_line_count": 89726
+      "file_count": 470,
+      "indexed_line_count": 89804
     },
     {
       "id": "research",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 367,
-      "indexed_line_count": 133318
+      "indexed_line_count": 133333
     },
     {
       "id": "authentication_service",
@@ -8091,8 +8091,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0ee1e81e9208f0f2cc3bc67d7d8e67f1028c08c0bc76fdbd066a11c9f2a8ddff",
-      "indexed_lines": 720
+      "sha256": "55e502604a4da0cac5b1a56430694c4a0c99f1f11c91c707bdcecefd0eddc2ca",
+      "indexed_lines": 736
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt",
@@ -8408,6 +8408,13 @@
       "kind": "source",
       "sha256": "1d1cc8647d3f63f094f100739159223af6b4a2ba86d458009472c9e754093658",
       "indexed_lines": 209
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayResultPages.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "fb8361b2e4156538f130e21969b01a295098966a51dad49187ed60b331157655",
+      "indexed_lines": 62
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
@@ -25745,8 +25752,8 @@
       "path": "gateway/v14/engineering_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a365628695fe3d4706abf5f191bea9920e7d9c966c4aded267176cb92a0afe08",
-      "indexed_lines": 872
+      "sha256": "60293ab3b93a83ed5cf959b91722dd5d7fd548cecd9dbbdc68689d764826d869",
+      "indexed_lines": 887
     },
     {
       "path": "gateway/v14/engineering_scope.py",

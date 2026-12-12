@@ -41,4 +41,3 @@ java.lang.AssertionError: expected:<FAILED> but was:<DEFERRED>
 
 FAILURES!!!
 Tests run: 102,  Failures: 1
-

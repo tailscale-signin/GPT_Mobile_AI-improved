@@ -121,6 +121,40 @@ class GatewayEngineeringClientTest {
         }
     }
 
+    @Test fun repeatedPreviewRevalidatesAndCannotReuseAfterAccessIsDenied() = runTest {
+        val job = "eng_" + "a".repeat(32)
+        val receipt = "ev_" + "b".repeat(24)
+        val body = """{"preview":"móvel"}"""
+        val tag = GatewayResultPages.entityTag(body)
+        var calls = 0
+        http(
+            MockEngine { request ->
+                val header = request.headers["If-None-Match"]
+                when (++calls) {
+                    1, 4 -> {
+                        assertNull(header)
+                        respond(body, headers = headersOf("ETag", tag))
+                    }
+                    2 -> {
+                        assertEquals(tag, header)
+                        respond("", HttpStatusCode.NotModified, headersOf("ETag", tag))
+                    }
+                    else -> {
+                        assertEquals(tag, header)
+                        respond("{}", HttpStatusCode.Forbidden)
+                    }
+                }
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertTrue(runCatching { client.evidence(config, job, receipt) }.isFailure)
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertEquals(4, calls)
+        }
+    }
+
     @Test fun candidatePreviewPreservesTheServersTruncationWarning() = runTest {
         val jobId = "eng_" + "a".repeat(32)
         val checkId = "b".repeat(64)

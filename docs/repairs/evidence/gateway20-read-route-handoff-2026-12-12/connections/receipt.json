@@ -159,7 +159,9 @@
         "dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoffTest"
       ],
       "exit_code": 0,
-      "log_sha256": "aa19440de7eafa76d915f64dc17b17d19d2eaebfaaa3d48304b1838d22af53d2"
+      "original_log_sha256": "aa19440de7eafa76d915f64dc17b17d19d2eaebfaaa3d48304b1838d22af53d2",
+      "log_normalization": "Removed one final LF from the stored copy",
+      "log_sha256": "18bf8cff4b2c59db8a061bdc01d5e324973c350e9303b593c86c1ce4971fd195"
     }
   ],
   "not_run": [

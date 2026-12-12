@@ -17,6 +17,9 @@ RUNNER = Path(__file__).resolve().relative_to(ROOT).as_posix()
 JUNIT = 'scripts/validation/GatewayLedgerCases.java'
 LOCK = 'gradle/verification-metadata.xml'
 SUITES = {
+    'pages': ('data/github/GatewayResultPages', [
+        MAIN + 'data/github/GatewayEngineeringClient.kt', TEST + 'data/github/GatewayEngineeringClientTest.kt',
+        'gateway/v14/engineering_routes.py']),
     'progress': ('presentation/ui/chat/RunProgressFrames', [
         MAIN + 'presentation/ui/chat/ChatViewModel.kt', MAIN + 'presentation/ui/home/HomeViewModel.kt']),
     'contracts': ('data/agent/GitHubContractSelection', [
@@ -79,7 +82,7 @@ def run(suite, folder, output):
         stream.write(text)
     receipt = dict(
         schema='gateway.host-evidence.v1', outcome='PASSED', environment=platform.system(),
-        scope='Portable Kotlin policy and JUnit tests only. Android view models, catalog wiring and device UI are excluded.',
+        scope='Portable Kotlin policy and JUnit tests only. Android network transport, view models, catalog wiring and device UI are excluded.',
         source_revision=head, ending_source_revision=head, source_hashes=before, changed_inputs=[],
         compiled=[production, test], inspected_only=boundary, dependencies=dependencies,
         runner=dict(path=RUNNER, sha256=before[RUNNER]), log=dict(path=log_path, sha256=digest(log)),

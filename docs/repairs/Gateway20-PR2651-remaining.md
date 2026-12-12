@@ -4,12 +4,12 @@ Snapshot of the proposed changes against PR #2651 at `47bee201cef430fcd9c578525c
 
 | Measure | PR base for this patch | With these changes |
 | --- | ---: | ---: |
-| Identified implementations | 361 | 371 |
-| Partial requirements | 39 | 29 |
-| Host evidence records | 1,110 | 1,147 |
+| Identified implementations | 361 | 373 |
+| Partial requirements | 39 | 27 |
+| Host evidence records | 1,110 | 1,158 |
 | Recorded end-to-end passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 303 have at least one linked host record. All 1,147 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of the 400 requirements, 304 have at least one linked host record. All 1,158 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
 
 ## Android planning and progress
 
@@ -18,6 +18,14 @@ The active planner checks which authorized tool contracts can perform the select
 The chat screen follows the active room. It renders progress counters at most once per 100 ms between transitions. Changes to run membership, phase and recovery bypass that interval. The home list observes run ownership so counter updates do not repeatedly sort conversations. A virtual clock test delivered 11 snapshots for 1,000 incoming updates over one second, including the first and last values. This measures flow emissions. On-device Compose rendering remains unmeasured.
 
 Run `scripts/validation/gateway_ui_planner_host.py` separately for `progress` and `contracts`, with `--dependencies` pointing to the pinned jars and `--output` pointing to a new repository JSON path. Each case must pass independently. The runner verifies jar digests against Gradle metadata. The receipt distinguishes compiled files from integration points.
+
+## Reopening a result page
+
+Opening a source page, file list, checkpoint history, candidate comparison or evidence preview still asks the Gateway to authorize and read the result. If the exact JSON representation matches the strong SHA-256 validator sent by Android, the Gateway can reply with HTTP 304 and an empty body. A changed result returns the new data. The Gateway still does the work of reading the result. The saving is in bytes transferred to the phone.
+
+Android can reuse up to 12 pages totalling 262,144 UTF-16 code units in memory for 60 seconds. The lookup includes the account, connection, permissions, selected route and full query. A successful refresh must match the validator originally sent. Access denial, expiry and incompatible validators prevent reuse. Writes, active job polling and exported files do not use this cache.
+
+The [authenticated HTTP tests](../../gateway/tests/test_gateway_workspace_http.py) and [JVM page tests](evidence/gateway20-pages-4de0dd0/pages.json) exercise the two sides separately. The Kotlin transport test needs the Android build environment. The shared branch also includes [concurrent publication control](gateway20-publication-ownership-2026-12-12.md) from `e33b1566e`. Its live contention and lost-response scenarios remain open.
 
 ## Saved-task read handoff
 
@@ -75,7 +83,6 @@ This policy prevents early removal of retained engineering tasks. It never remov
 | J07 | Failure classification and repair | Escalate only a decision the current grants cannot resolve. |
 | Q08 | Model routing | Coordinate explicitly authorized local and cloud inference. |
 | S06 | Native Git | Support authorized merge and rebase operations. |
-| T10 | Concurrent workers | Coordinate publication across simultaneously active workers. |
 | X09 | GitHub Actions | Rerun only eligible affected jobs. |
 | Y09 | Branch protection and merge | Use GitHub's merge queue when the applicable policy requires it. |
 | Z04 | Issue intelligence | Group issues with shared root causes. |
@@ -89,7 +96,6 @@ This policy prevents early removal of retained engineering tasks. It never remov
 | AE02 | Windows runtime | Verify Gateway startup after reboot. |
 | AE07 | Windows runtime | Bound CPU, RAM, GPU and storage allocation. |
 | AF01 | Android | Keep repository work off the Android main thread. |
-| AF06 | Android | Avoid downloading unchanged tool results repeatedly. |
 | AF10 | Android | Keep task controls responsive under memory pressure. |
 | AG01 | Observability | Trace a task across Android, Gateway, GitHub and inference. |
 | AH01 | Conformance | Exercise all supported GitHub capabilities in a conformance suite. |

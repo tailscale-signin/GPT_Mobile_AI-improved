@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import unittest
 from unittest.mock import Mock
 
@@ -49,6 +50,44 @@ class WorkspaceHTTPTests(unittest.TestCase):
                                  params={'head_sha': 'a' * 40, 'path': 'file'}).json()
         self.assertEqual(tree['paths'][0]['blob_sha'], source['blob_sha'])
         self.assertEqual(self.content, source['content'])
+
+    def test_conditional_pages_require_the_exact_rendered_result(self):
+        path = self.workspace()
+        suffix = '?head_sha=' + 'a' * 40
+        tree = path + '/tree' + suffix
+        source = path + '/source' + suffix + '&path=file'
+        for url in (tree, source):
+            result = self.client.get(url, headers=self.headers)
+            self.assertEqual(200, result.status_code)
+            tag = '"' + hashlib.sha256(result.content).hexdigest() + '"'
+            self.assertEqual(tag, result.headers['etag'])
+            self.assertIn('no-store', result.headers['cache-control'])
+            conditional = dict(self.headers, **{'If-None-Match': tag})
+            same = self.client.get('/v1' + url, headers=conditional)
+            self.assertEqual(304, same.status_code)
+            self.assertEqual(b'', same.content)
+            self.assertEqual(tag, same.headers['etag'])
+            self.assertIn('no-store', same.headers['cache-control'])
+            for invalid in ('*', 'W/' + tag, tag + ', ' + tag):
+                prior = dict(self.headers, **{'If-None-Match': invalid})
+                self.assertEqual(result.content, self.client.get(url, headers=prior).content)
+        changed = self.client.get(tree, headers=conditional)
+        self.assertEqual(200, changed.status_code)
+        self.assertNotEqual(tag, changed.headers['etag'])
+
+    def test_conditional_reads_still_check_principal_revision_and_repository_access(self):
+        url = self.workspace() + '/source?head_sha=' + 'a' * 40 + '&path=file'
+        prior = self.client.get(url, headers=self.headers)
+        conditional = dict(self.headers, **{'If-None-Match': prior.headers['etag']})
+        other = dict(conditional, **{'Tailscale-User-Login': 'other@example.test'})
+        self.assertEqual(403, self.client.get(url, headers=other).status_code)
+        wrong = self.client.get(url.replace('a' * 40, 'b' * 40), headers=conditional)
+        self.assertIn(wrong.status_code, (400, 409))
+        self.backend.api.side_effect = None
+        self.backend.api.return_value = {'permissions': {'pull': False}}
+        denied = self.client.get(url, headers=conditional)
+        self.assertEqual(403, denied.status_code)
+        self.assertNotIn('etag', denied.headers)
 
     def test_missing_action_marker_foreign_principal_and_stale_source_do_not_write(self):
         path = self.workspace()

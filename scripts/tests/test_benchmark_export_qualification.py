@@ -461,7 +461,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
     def test_required_workload_readiness_cannot_borrow_an_unrelated_probe(self):
         for key, probe_id in (("tools", "readiness-tools"),
                               ("workload:engineering-chain", "readiness-engineering-chain"),
-                              ("workload:visible-answer", "readiness-visible-answer-3")):
+                              ("workload:visible-answer", "readiness-visible-answer-0")):
             with self.subTest(key=key):
                 reports = copy.deepcopy(self.three)
                 run = reports[1]["runs"][0]
@@ -476,9 +476,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 probe["sample"].update(testId=probe_id, attemptId=probe_id + "-attempt",
                                        physicalRequestIds=[probe_id + "-physical"])
                 readiness["probes"].append(probe)
+                if key == "workload:visible-answer":
+                    readiness["checks"][-1]["sample"] = copy.deepcopy(probe["sample"])
                 self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
                 probe["passed"] = False
                 self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_visible_readiness_requires_final_contiguous_terminal_stage(self):
+        for indices, failed, running, bound, expected in (
+            ([0], set(), set(), -1, True),
+            ([0, 1], {0}, set(), -1, True),
+            ([0, 1], set(), set(), -1, True),
+            ([0, 1], {1}, set(), -1, False),
+            ([0, 1], {1}, {1}, -1, False),
+            ([0, 2], set(), set(), -1, False),
+            ([1], set(), set(), -1, False),
+            ([0, 0], set(), set(), -1, False),
+            ([0, 1, 2, 3, 4], set(), set(), -1, False),
+            ([0, 1], set(), set(), 0, False),
+            ([0], set(), set(), None, False),
+            ([0], {0}, set(), -1, False),
+        ):
+            with self.subTest(indices=indices, failed=failed, running=running, bound=bound):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                readiness = run["readiness"]
+                key = "workload:visible-answer"
+                readiness["requiredCheckIds"].append(key)
+                check = dict(id=key, status="PASSED")
+                readiness["checks"].append(check)
+                stages = []
+                for ordinal, index in enumerate(indices):
+                    probe = copy.deepcopy(readiness["probes"][0])
+                    probe_id = f"readiness-visible-answer-{index}"
+                    probe.update(id=probe_id, passed=index not in failed,
+                                 state="RUNNING" if index in running else "TERMINAL")
+                    probe["sample"].update(testId=probe_id,
+                                           attemptId=f"visible-attempt-{ordinal}",
+                                           physicalRequestIds=[f"visible-physical-{ordinal}"],
+                                           outcome="FAILED" if index in failed else "PASSED")
+                    stages.append(probe)
+                readiness["probes"].extend(stages)
+                if bound is not None:
+                    check["sample"] = copy.deepcopy(stages[bound]["sample"])
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+                self.assertEqual("MET" if expected else "INCOMPLETE",
+                                 self.qualify(reports)["benchmarkTargetStatus"])
 
     def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
         digest = "a" * 64

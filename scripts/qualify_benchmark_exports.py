@@ -87,6 +87,20 @@ def execution_identity_bound(sample):
             and all(isinstance(value, str) and bool(value.strip()) for value in physical))
 
 
+def visible_readiness_terminal_evidence(probes, passed, checks):
+    """Only the final admitted calibration stage can qualify the workload."""
+    stages = [probe for probe in probes
+              if isinstance(probe.get("id"), str) and probe["id"].startswith("readiness-visible-answer-")]
+    if not 1 <= len(stages) <= 4:
+        return False
+    if [probe["id"] for probe in stages] != [f"readiness-visible-answer-{index}" for index in range(len(stages))]:
+        return False
+    if any(probe.get("state") != "TERMINAL" for probe in stages) or stages[-1] not in passed:
+        return False
+    check = next(check for check in checks if check["id"] == "workload:visible-answer")
+    return check.get("sample") == stages[-1]["sample"]
+
+
 def readiness_terminal_evidence(run):
     """Recompute full readiness from serialized checks and fresh probe receipts."""
     readiness = run.get("readiness")
@@ -138,7 +152,7 @@ def readiness_terminal_evidence(run):
         if check_id in required and probe_id not in passed_ids:
             return False
     if ("workload:visible-answer" in required
-            and not passed_ids.intersection(f"readiness-visible-answer-{index}" for index in range(4))):
+            and not visible_readiness_terminal_evidence(probes, passed, checks)):
         return False
     # Full schema readiness requires three fresh observations of one exact
     # schema and one loaded configuration (local) or wire format (remote).

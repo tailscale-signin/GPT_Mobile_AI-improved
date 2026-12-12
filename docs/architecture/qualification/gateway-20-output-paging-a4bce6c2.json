@@ -1,0 +1,12 @@
+{
+  "scenario": "Handle oversized tool output",
+  "end_to_end_status": "NOT_QUALIFIED",
+  "environment": "Linux, real packaged Gateway and HTTP client on loopback",
+  "source_revision": "a4bce6c2353fe4ade74cb8bf4e57ed985c490bac",
+  "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204",
+  "observed_http_status": 503,
+  "observed_error_code": "engineering_connection_unavailable",
+  "live_anonymous_github_completed": false,
+  "scope": "The exact product revision started the real packaged Gateway and submitted the first bounded public-source page through its HTTP entry point. The required live anonymous GitHub read was unavailable in this execution environment, so no page, restart or complete reassembly outcome is claimed.",
+  "status": "NOT_QUALIFIED"
+}

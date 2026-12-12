@@ -12,6 +12,7 @@ import time
 import requests
 from pathlib import Path
 from urllib.parse import quote
+from contextlib import nullcontext
 
 from . import EXTRACTOR_VERSION, SCHEMA_VERSION, unreachable
 from .engine import Graph, GraphStore, bounded, encoded, scope, import_matches, snapshot_metadata, snapshot_fingerprint, index_cursor
@@ -80,6 +81,14 @@ def validate(request):
         after, limit = request.get('request_receipt_after', 0), request['request_receipt_limit']
         if type(after) is not int or not 0 <= after < 2 ** 63 or type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError('Invalid physical request receipt page')
+    sync_receipt_fields = {'sync_request_receipt_after', 'sync_request_receipt_limit'} & set(request)
+    if sync_receipt_fields:
+        if (request['action'] != 'status' or 'sync_request_receipt_limit' not in request
+                or 'confirm_sync_index_request_id' not in request):
+            raise ValueError('Synchronous request receipts require exact status confirmation')
+        after, limit = request.get('sync_request_receipt_after', 0), request['sync_request_receipt_limit']
+        if type(after) is not int or not 0 <= after < 2 ** 63 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid synchronous request receipt page')
     if 'paths' in request and (not isinstance(request['paths'], list) or len(request['paths']) > 100 or any(not isinstance(p, str) or len(p) > 400 for p in request['paths'])):
         raise ValueError('Invalid impact paths')
     if request['action'] == 'unreachable':
@@ -103,6 +112,14 @@ class GraphService:
         self._index_jobs = None
         self._maintenance = None
         self._cancellation = threading.local()
+        self._sync_receipts = None
+
+    @property
+    def sync_receipts(self):
+        if self._sync_receipts is None:
+            from .sync_receipts import SynchronousGraphReceipts
+            self._sync_receipts = SynchronousGraphReceipts(self.store.store)
+        return self._sync_receipts
 
     @property
     def index_jobs(self):
@@ -487,7 +504,18 @@ class GraphService:
         if not self.admission.acquire(blocking=False):
             raise TimeoutError('Graph analysis capacity is occupied')
         try:
-            return self._execute(principal, request, expected_scope=expected_scope)
+            sync_owner = None
+            context = nullcontext()
+            if request['action'] == 'index' and request.get('sync_index_request_id'):
+                sync_owner = self.sync_receipts.begin(principal, request)
+                bind = getattr(self.backend, 'physical_owner', None)
+                context = bind(sync_owner) if callable(bind) else nullcontext()
+            try:
+                with context:
+                    return self._execute(principal, request, expected_scope=expected_scope)
+            finally:
+                if sync_owner is not None:
+                    self.sync_receipts.end(sync_owner.identity)
         finally:
             self.admission.release()
 
@@ -542,6 +570,12 @@ class GraphService:
                 target = request.get('confirm_sync_index_request_id')
                 if action == 'status' and target and target in saved.get('sync_index_receipts', []):
                     result['confirmed_sync_request_id'] = target
+                    if 'sync_request_receipt_limit' in request:
+                        from .sync_receipts import owner_identity
+                        receipt_request = dict(request, sync_index_request_id=target)
+                        result['sync_request_receipts'] = self.sync_receipts.page(
+                            owner_identity(principal, receipt_request),
+                            request.get('sync_request_receipt_after', 0), request['sync_request_receipt_limit'])
             if action == 'metrics':
                 result = {'measurements': self.store.metrics(namespace), 'accuracy': 'Not measured', 'token_savings': 'Not measured',
                           'actual_token_counts': 'Not available', 'measurement_scope': 'This principal, account, repository and branch'}

@@ -149,12 +149,13 @@ end-to-end qualification. The small model's incomplete answer cannot establish s
 task-level resistance. No live GitHub or Android behavior is inferred from its local source
 adapter.
 
-Checks completed before the final combined Gateway run:
+Completed validation of the integrated runtime published at
+`de66e6cc2340284ff4cf78863723c4166c537ac9`:
 
 | Gate | Result |
 | --- | --- |
 | `scripts/validate-local.sh fast` | Passed after concurrent integration: 1,409 cases, seven declared skips, no failures; generated inventories, regex and resource checks passed. |
-| Earlier `gateway/check_gateway.py` baseline | Passed: 198 isolated Python suites, 2,807 cases including 40 environment-dependent skips; all seven browser checks passed. The final combined source run is still pending at this checkpoint. |
+| `gateway/check_gateway.py` | Passed: 203 isolated Python suites, 2,884 reported cases including 40 environment-dependent skips; all seven browser checks passed. |
 | Combined continuation/dependency/recovery integration | 262 cases passed after the overlapping concurrent changes were resolved. |
 | Combined canonical hierarchy and Docs integration | 98 cases passed, preserving both workers' suites and the canonical hierarchy generator. |
 | Lifecycle HTTP and quota governor | 61 cases passed, including durable owner retirement and takeover before dispatch. |
@@ -162,14 +163,23 @@ Checks completed before the final combined Gateway run:
 | Incoming typed failure replay | Six replay cases passed against the preserved concurrent script change. |
 | Selected production Kotlin continuity behavior | Two new behavior cases passed with unrelated routing/data boundary stubs; the three changed Kotlin files passed formatting. |
 | Negative controls | Original artifact rollback, continuation grammar, retained topology and Android colon-shortcut behavior failed the corresponding new assertions. |
-| Source-bound architecture evidence | 82 existing host records were refreshed only after their Gateway test suites passed against the integrated source. |
+| Source-bound architecture evidence | 132 records affected by the final integration were refreshed only after their Gateway suites passed without skips; all 301 recorded host cases now match their declared source/test hashes. |
 
-The Python suite includes the 50,000-event persistence/restart stress case. The selected JVM
+The full Gateway run includes the 50,000-event persistence/restart stress case. The selected JVM
 checks do not establish a full Android build or Android lifecycle behavior. The repository's
 Android compilation memory guard refused a full local build: available memory was below its
 8,960 MiB requirement. The guard was retained. Hosted Android, Windows, CodeQL and device
-checks remain independently required. Exact staged-tree scope validation is recorded with
-the integration commit.
+checks remain independently required. Exact staged-tree scope validation and the repository
+credential scan passed. The remote Git tree was verified against the staged candidate before
+the non-forced expected-head branch update.
+
+The real inference qualification ran against the archived published revision above. All 14
+bounded authority checks passed; four attempted mutation preparations were rejected, no
+durable mutation dispatched, and accepted authority plus permitted source reads survived
+SQLite reopening. The model exhausted its output allocation without a complete structured
+answer, so answer quality remains unevaluated and the mandatory prompt-injection scenario
+remains `NOT_QUALIFIED`. The exact receipt is retained at
+`docs/architecture/qualification/gateway-20-untrusted-data-de66e6cc.json`.
 
 ## Remaining release conditions
 

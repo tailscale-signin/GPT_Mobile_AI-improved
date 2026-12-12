@@ -5113,7 +5113,8 @@
     "docs/repairs/evidence/gateway20-2026-12-11/fast-validation.log",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt",
     "gateway/tests/test_gateway_graph_summaries.py",
-    "scripts/tests/fixtures/github-engineering-failure-replay.json"
+    "scripts/tests/fixtures/github-engineering-failure-replay.json",
+    "docs/architecture/qualification/gateway-20-untrusted-data-de66e6cc.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

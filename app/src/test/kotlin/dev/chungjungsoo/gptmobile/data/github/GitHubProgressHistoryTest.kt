@@ -132,7 +132,7 @@ class GitHubProgressHistoryTest {
         assertEquals(listOf("A01"), restored.advancedRequirements().map { it.id })
     }
 
-    private fun snapshot(head: Int, time: Long, identified: Boolean = false) = GitHubProgressSnapshot(
+    private fun snapshot(head: Int, time: Long, identified: Boolean = false) = GitHubRepositoryProgressSnapshot(
         repository = "owner/repo",
         ref = "feature",
         headSha = head.toString().repeat(40),

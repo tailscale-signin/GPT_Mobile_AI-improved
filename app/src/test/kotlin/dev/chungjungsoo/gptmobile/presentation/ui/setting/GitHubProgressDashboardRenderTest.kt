@@ -38,7 +38,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPullRequest
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressReceipt
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressRequirement
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressScenario
-import dev.chungjungsoo.gptmobile.data.github.GitHubProgressSnapshot
+import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryProgressSnapshot
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressWorkflow
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
@@ -102,7 +102,7 @@ class GitHubProgressDashboardRenderTest {
         compose.onNodeWithText("Recorded pass").performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             selectedScope = "connection:example/other:main"
-            history = GitHubProgressHistory().record(GitHubProgressSnapshot("example/other", "main", "c".repeat(40), now))
+            history = GitHubProgressHistory().record(GitHubRepositoryProgressSnapshot("example/other", "main", "c".repeat(40), now))
         }
         compose.onNodeWithText("Android process termination").assertDoesNotExist()
         compose.onNodeWithText("Recorded pass").assertDoesNotExist()
@@ -110,7 +110,7 @@ class GitHubProgressDashboardRenderTest {
     }
 
     @Test fun absentLedgersAndEmptyCiDoNotRenderInventedCompletionBars() {
-        val history = GitHubProgressHistory().record(GitHubProgressSnapshot("example/empty", "main", head, now))
+        val history = GitHubProgressHistory().record(GitHubRepositoryProgressSnapshot("example/empty", "main", head, now))
         render({ history })
         compose.onNodeWithText("Overall completion scorecard").performScrollTo().performClick()
         compose.onNodeWithText("Release publication").performScrollTo().assertIsDisplayed()
@@ -145,7 +145,7 @@ class GitHubProgressDashboardRenderTest {
 
     private fun fixtureHistory(): GitHubProgressHistory {
         val firstHead = "a".repeat(40)
-        val first = GitHubProgressSnapshot(
+        val first = GitHubRepositoryProgressSnapshot(
             repository = "example/app",
             ref = "feature/status",
             headSha = firstHead,

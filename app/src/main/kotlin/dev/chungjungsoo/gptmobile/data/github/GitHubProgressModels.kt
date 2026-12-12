@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /** A read-only observation. Implementation, recorded qualification and publication stay separate. */
 @Serializable
-data class GitHubProgressSnapshot(
+data class GitHubRepositoryProgressSnapshot(
     val repository: String,
     val ref: String,
     val headSha: String,

@@ -157,4 +157,30 @@ class RoutineTaskPolicyTest {
         assertEquals(selected, CombinedRequestScope.participants("Hello!", selected, "d", adaptive = false, research = false))
         assertEquals(selected, CombinedRequestScope.participants("Hello!", selected, "d", adaptive = true, research = true))
     }
+
+    @Test fun operationalFollowUpsNeverUseTheRoutineShortcut() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello; forward it to Bob.",
+            "Proofread: Hello and export the conversation.",
+            "Translate into French: Hello; grant access to Bob.",
+            "Rewrite: Hello — revoke his access.",
+            "Rewrite: Hello. Disable the firewall.",
+            "Proofread: Hello; authorize the payment.",
+            "Rewrite: Hello; sync my calendar.",
+            "Rewrite: Hello; archive the thread.",
+            "Proofread: Hello; resume the job.",
+            "Rewrite: Hello; sign the agreement.",
+            "Rewrite: Hello; transfer the funds.",
+            "Rewrite: Hello; turn off the firewall."
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "d", adaptive = false, research = false))
+        }
+        for (task in listOf("Hello!", "Rewrite: I like apples and oranges.", "Proofread: The meeting — at noon — went well.", "Rewrite: Please take care.", "Translate into French: The light is on.")) {
+            assertEquals(task, true, RoutineTaskPolicy.classify(task) != null)
+            assertEquals(task, listOf("a", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+    }
 }

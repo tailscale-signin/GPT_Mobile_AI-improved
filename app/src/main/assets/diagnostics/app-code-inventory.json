@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9602537568cd72dd3ccf894123d64203ec3ffee92f193125b7bbae9239abc846",
+  "source_digest": "f13f92eb0a7fe869c9bc6cafb7f748780d5a312cad63482eb046cec4abd30fe6",
   "file_count": 3810,
-  "indexed_line_count": 673997,
+  "indexed_line_count": 674065,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 347,
-      "indexed_line_count": 128092
+      "indexed_line_count": 128160
     },
     {
       "id": "authentication_service",
@@ -2435,7 +2435,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "b35fa01233c82bedd63cee9f81044730cfe4c1d053eb677fd5dd52ccce7e7e24",
+      "sha256": "972a508699c636ae6c2815fdb96222cd97e02615c0ed7d28be2a3eebacdfa88b",
       "indexed_lines": 31
     },
     {
@@ -25689,8 +25689,8 @@
       "path": "gateway/v14/evidence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "94a19879b763d145b50daf3f1d1a387f896a9e2c00e4a7d97a1f3361186c2095",
-      "indexed_lines": 259
+      "sha256": "f700e92f2c17227cb7bd60e9414eaadbce6da2dd8bbc4c2b3bac7ee8c4da6004",
+      "indexed_lines": 315
     },
     {
       "path": "gateway/v14/execution_binding.py",
@@ -25906,8 +25906,8 @@
       "path": "gateway/v14/profile_checks.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4bbc202557f3defe236e8d16ee12793dc1f4cb1c63071620c710e20b1a49296a",
-      "indexed_lines": 284
+      "sha256": "51138b921b235394982e19c92ca53bfe7cfdc452f95729b585c597f3ae44ed64",
+      "indexed_lines": 296
     },
     {
       "path": "gateway/v14/profile_metadata.py",

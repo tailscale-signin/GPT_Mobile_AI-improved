@@ -13,7 +13,7 @@ internal object RoutineTaskPolicy {
     // Commas, dashes and list markers can also introduce another action.
     // Ambiguous additional instructions keep normal preparation rather than using the shortcut.
     private val additionalInstruction = Regex(
-        """(?i)(?:[:.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:send|email|message|post|publish|upload|download|open|search|browse|look\s+up|check|find|fetch|read|save|delete|remove|install|run|execute|book|order|buy|schedule|call|contact|submit|share|update|change|test|commit|merge|deploy|restart|reboot|approve|cancel|retry|repair|fix|ask|consult|tell\s+me|give\s+me|show\s+me|answer|explain|calculate|compare|summarize|translate|rewrite)\b"""
+        """(?i)(?:[:.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:send|email|message|post|publish|upload|download|open|search|browse|look\s+up|check|find|fetch|read|save|delete|remove|install|run|execute|book|order|buy|schedule|call|contact|submit|share|update|change|test|commit|merge|deploy|restart|reboot|approve|cancel|retry|repair|fix|forward|reply|export|import|sync|synchronize|enable|disable|grant|revoke|authorize|sign|pay|transfer|rename|move|archive|unarchive|pause|resume|stop|start|turn\s+(?:on|off)|ask|consult|tell\s+me|give\s+me|show\s+me|answer|explain|calculate|compare|summarize|translate|rewrite)\b"""
     )
     private val additionalQuestion = Regex(
         """(?i)(?:[.!?;,…—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:what|who|where|when|why|how|which|can\s+you|could\s+you|would\s+you)\b"""

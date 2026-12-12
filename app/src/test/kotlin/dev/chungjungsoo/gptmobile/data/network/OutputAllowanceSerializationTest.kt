@@ -122,4 +122,51 @@ class OutputAllowanceSerializationTest {
         assertEquals(original["tools"], bounded["tools"])
         assertFalse(bounded.containsKey("max_tokens"))
     }
+
+    @Test fun anthropicManualThinkingPreservesVisibleReserveAfterEveryOutputReduction() {
+        val root = Json.parseToJsonElement(
+            """{"model":"selected","messages":[{"role":"user","content":"retained"}],"max_tokens":8192,"thinking":{"type":"enabled","budget_tokens":4096,"display":"summarized"},"output_config":{"format":{"type":"json_schema"}},"tools":[]}"""
+        ).jsonObject
+        val first = applyOutputAllowance(root, "ANTHROPIC", 4096, minimumVisibleTokens = 1024)
+        assertEquals(JsonPrimitive(4096L), first["max_tokens"])
+        assertEquals(JsonPrimitive(2048L), first.getValue("thinking").jsonObject["budget_tokens"])
+        val second = applyOutputAllowance(first, "ANTHROPIC", 3072, minimumVisibleTokens = 2048)
+        assertEquals(JsonPrimitive(3072L), second["max_tokens"])
+        assertEquals(JsonPrimitive(1024L), second.getValue("thinking").jsonObject["budget_tokens"])
+        val third = applyOutputAllowance(second, "ANTHROPIC", 8192, minimumVisibleTokens = 1024)
+        assertEquals(JsonPrimitive(1024L), third.getValue("thinking").jsonObject["budget_tokens"])
+        for (bounded in listOf(first, second, third)) {
+            assertEquals(root - setOf("thinking", "max_tokens"), bounded - setOf("thinking", "max_tokens"))
+            assertEquals(root.getValue("thinking").jsonObject - "budget_tokens", bounded.getValue("thinking").jsonObject - "budget_tokens")
+        }
+        assertEquals(JsonPrimitive(4096), root.getValue("thinking").jsonObject["budget_tokens"])
+    }
+
+    @Test fun anthropicManualThinkingRefusesInsufficientReserveRatherThanChangingModeOrReplay() {
+        val root = Json.parseToJsonElement(
+            """{"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"retained","signature":"fixture"}]}],"max_tokens":4096,"thinking":{"type":"enabled","budget_tokens":2048}}"""
+        ).jsonObject
+        for ((cap, reserve) in listOf(2047L to 1024L, 3072L to 2049L, 1L to 1L)) {
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                applyOutputAllowance(root, "ANTHROPIC", cap, minimumVisibleTokens = reserve)
+            }
+            assertTrue(failure.message.orEmpty().startsWith("ANTHROPIC_MANUAL_THINKING_RESERVE_UNAVAILABLE"))
+        }
+        for (thinking in listOf(
+            """{"type":"enabled"}""",
+            """{"type":"enabled","budget_tokens":1023}""",
+            """{"type":"enabled","budget_tokens":"2048"}"""
+        )) {
+            val malformed = JsonObject(root + ("thinking" to Json.parseToJsonElement(thinking)))
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                applyOutputAllowance(malformed, "ANTHROPIC", 4096)
+            }
+            assertTrue(failure.message.orEmpty().startsWith("ANTHROPIC_MANUAL_THINKING_BUDGET_INVALID"))
+        }
+        for (thinking in listOf("""{"type":"disabled"}""", """{"type":"adaptive"}""")) {
+            val other = JsonObject(root + ("thinking" to Json.parseToJsonElement(thinking)))
+            assertEquals(other["thinking"], applyOutputAllowance(other, "ANTHROPIC", 512)["thinking"])
+        }
+        assertEquals(root["thinking"], applyOutputAllowance(root, "CUSTOM", 512)["thinking"])
+    }
 }

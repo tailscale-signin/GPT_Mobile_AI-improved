@@ -139,4 +139,24 @@ class MeasuredModelOutputPreparationTest {
         assertTrue(prepared.root.toString().contains("\"required\":[\"path\"]"))
         assertNotNull(proof?.forRequest(prepared.root.toString(), runtime))
     }
+
+    @Test fun measuredAnthropicOutputReductionRecountsTheBoundManualThinkingBody() = runBlocking {
+        val source = JsonObject(
+            root(output = 4096) + ("thinking" to JsonObject(mapOf("type" to JsonPrimitive("enabled"), "budget_tokens" to JsonPrimitive(3072))))
+        )
+        val bodies = mutableListOf<String>()
+        val (prepared, proof) = prepareMeasuredModelOutput(source, "ANTHROPIC", 4096, capacity, CapacityAdmissionObservation(capacity), 1024) {
+            bodies += it
+            count(it, 1000)
+        }
+        val cap = prepared.allowance.tokens
+        val budget = ((prepared.root["thinking"] as JsonObject)["budget_tokens"] as JsonPrimitive).content.toLong()
+        assertTrue(cap < 4096)
+        assertTrue(budget in 1024L..3072L)
+        assertTrue(cap - budget >= maxOf(1024L, minOf(2048L, cap / 2)))
+        assertEquals(2, bodies.size)
+        assertEquals(prepared.root.toString(), bodies.last())
+        assertEquals(researchHash(bodies.last()), proof?.requestSha256)
+        assertEquals(source["messages"], prepared.root["messages"])
+    }
 }

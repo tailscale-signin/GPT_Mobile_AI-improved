@@ -157,5 +157,20 @@ internal fun applyOutputAllowance(
             }
         )
     }
-    return JsonObject(root + keys.associateWith { value })
+    val capped = JsonObject(root + keys.associateWith { value })
+    if (provider != "ANTHROPIC") return capped
+    val thinking = capped["thinking"] as? JsonObject ?: return capped
+    if (thinking["type"] != JsonPrimitive("enabled")) return capped
+    // Manual thinking consumes the same output allowance as visible text.
+    // Rebound the original budget after every final admission, including a
+    // smaller measured allowance. Never increase it or switch reasoning mode
+    // mid-conversation: the latter could also invalidate retained tool replay.
+    val previous = (thinking["budget_tokens"] as? JsonPrimitive)
+        ?.takeUnless { it.isString }
+        ?.content?.toLongOrNull()
+    require(previous != null && previous >= 1024L) { "ANTHROPIC_MANUAL_THINKING_BUDGET_INVALID: no inference was sent." }
+    val reserve = maxOf(minimumVisibleTokens, minOf(2048L, tokens / 2))
+    val budget = minOf(previous, tokens - reserve)
+    require(budget >= 1024L) { "ANTHROPIC_MANUAL_THINKING_RESERVE_UNAVAILABLE: no inference was sent." }
+    return JsonObject(capped + ("thinking" to JsonObject(thinking + ("budget_tokens" to JsonPrimitive(budget)))))
 }

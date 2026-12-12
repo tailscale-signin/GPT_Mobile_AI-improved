@@ -441,6 +441,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[1]["runs"][0]["readiness"] = {"ready": True}
         self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_required_workload_readiness_cannot_borrow_an_unrelated_probe(self):
+        for key, probe_id in (("tools", "readiness-tools"),
+                              ("workload:engineering-chain", "readiness-engineering-chain"),
+                              ("workload:visible-answer", "readiness-visible-answer-3")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                readiness = run["readiness"]
+                readiness["requiredCheckIds"].append(key)
+                readiness["checks"].append(dict(id=key, status="PASSED"))
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                probe = copy.deepcopy(readiness["probes"][0])
+                probe["id"] = probe_id
+                probe["sample"].update(testId=probe_id, attemptId=probe_id + "-attempt",
+                                       physicalRequestIds=[probe_id + "-physical"])
+                readiness["probes"].append(probe)
+                self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+                probe["passed"] = False
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_terminal_flag_and_allocated_identity_cannot_replace_dispatch(self):
         for field, value in (("requestDispatched", False), ("requestDispatched", None),
                              ("requestAdmitted", False)):

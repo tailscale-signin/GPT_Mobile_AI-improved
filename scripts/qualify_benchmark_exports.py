@@ -129,6 +129,16 @@ def readiness_terminal_evidence(run):
                 or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)):
             return False
         passed.append(probe)
+    passed_ids = {probe["id"] for probe in passed}
+    # Workload checks are not interchangeable: an initialization probe cannot
+    # establish tool, engineering-chain or visible-answer readiness.
+    for check_id, probe_id in (("tools", "readiness-tools"),
+                               ("workload:engineering-chain", "readiness-engineering-chain")):
+        if check_id in required and probe_id not in passed_ids:
+            return False
+    if ("workload:visible-answer" in required
+            and not passed_ids.intersection(f"readiness-visible-answer-{index}" for index in range(4))):
+        return False
     return bool(passed)
 
 

@@ -26,7 +26,7 @@ class ProfileCheckRequestObserver:
         self.pending = {}
         self.bound = False
 
-    def _store_many(self, records, *, insert):
+    def _store_many(self, records, *, insert, db=None):
         def update(db):
             self.checks.schema(db)
             row = db.execute(
@@ -56,15 +56,15 @@ class ProfileCheckRequestObserver:
                  self.owner, self.request_id),
             )
             return receipt
-        return self.checks.store.tx(update)
+        return update(db) if db is not None else self.checks.store.tx(update)
 
     def _store(self, record, *, insert):
         return self._store_many((record,), insert=insert)
 
-    def bind(self):
+    def bind(self, *, db=None):
         if self.bound:
             return None
-        receipt = self._store_many(tuple(self.pending.values()), insert=True) if self.pending else None
+        receipt = self._store_many(tuple(self.pending.values()), insert=True, db=db) if self.pending else None
         self.bound = True
         return receipt
 
@@ -178,6 +178,9 @@ class ProfileChecks:
                 receipt = json.loads(EngineeringCipher.decrypt(db,key,row[3]))
                 if any(receipt.get(k) != v for k,v in common.items()) or signature and signature != row[0]:
                     raise ValueError('Workspace check identity changed')
+                observed = observer.bind(db=db)
+                if observed is not None:
+                    receipt = observed
                 if row[2] == 'RUNNING' and row[1] != self.boot:
                     receipt['state'] = 'INTERRUPTED'
                 return False,receipt
@@ -189,16 +192,11 @@ class ProfileChecks:
                 raise ValueError('Workspace check retention allowance reached')
             receipt = dict(common, environment_profile=environment, state='RUNNING', request_id=name, check_index=index, started_at=time.time())
             db.execute('INSERT INTO engineering_profile_checks VALUES(?,?,?,?,?,?,?)',(owner,name,signature,self.boot,'RUNNING',time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt))))
-            return True,receipt
+            # Admit the check and its already-observed reads in one durable
+            # transaction; a failed bind must not strand a RUNNING admission.
+            observed = observer.bind(db=db)
+            return True, observed if observed is not None else receipt
         start,receipt = self.store.tx(claim)
-        observed_receipt = observer.bind()
-        if observed_receipt is not None:
-            # Binding the read receipts reloads stored state. Preserve the
-            # interrupted projection for an old-boot RUNNING row, without
-            # replacing a terminal result that arrived during binding.
-            if receipt['state'] == 'INTERRUPTED' and observed_receipt['state'] == 'RUNNING':
-                observed_receipt['state'] = 'INTERRUPTED'
-            receipt = observed_receipt
         if start:
             threading.Thread(target=self.run, args=(owner, name, key, receipt.copy(), edits), daemon=True).start()
         return receipt

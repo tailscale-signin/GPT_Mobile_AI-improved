@@ -226,3 +226,36 @@ class ProfileCheckTests(TestCase):
             valid.bind()
             self.assertEqual(['existing', 'valid'], [row['physical_request_id'] for row in retained()])
             self.assertTrue(all(row['finished'] for row in retained()))
+
+    def test_failed_initial_receipt_binding_rolls_back_admission(self):
+        def transactional(op):
+            with self.db:
+                return op(self.db)
+
+        self.api.store.tx = transactional
+        counter = iter(range(1, 3))
+
+        def api(path, *, read_only, physical_observer):
+            request_id = f"ghr_{next(counter):032x}"
+            physical_observer.started(request_id, method='GET', path=path,
+                                      preparation_ms=1, queue_wait_ms=2,
+                                      dispatch_preparation_ms=3)
+            physical_observer.finished(request_id, status=200, success=True,
+                                       response_headers_ms=4, transport_and_decode_ms=5)
+            return {'object': {'sha': 'b' * 40}}
+
+        self.backend.api.side_effect = api
+        args = dict(self.args, action='run', request_id='atomic-admission', check_index=0)
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            with patch.object(ProfileCheckRequestObserver, '_store_many',
+                              side_effect=ValueError('receipt persistence failed')):
+                with self.assertRaisesRegex(ValueError, 'receipt persistence failed'):
+                    self.api.execute('user', args)
+            self.assertIsNone(self.db.execute(
+                'SELECT request_id FROM engineering_profile_checks WHERE request_id=?',
+                ('atomic-admission',)).fetchone())
+            thread.assert_not_called()
+            result = self.api.execute('user', args)
+            self.assertEqual('RUNNING', result['state'])
+            self.assertEqual(1, len(result['physical_requests']))
+            thread.assert_called_once()

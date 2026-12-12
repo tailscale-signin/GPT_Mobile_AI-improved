@@ -192,6 +192,10 @@ class ReadOnlyGraphGitHub:
         finally:
             self._physical.observer = previous
 
+    def physical_observer(self):
+        """Capture the admitted graph owner before a source worker is submitted."""
+        return getattr(self._physical, 'observer', None)
+
     def available(self):
         try:
             self.backend.token(read_only=True)

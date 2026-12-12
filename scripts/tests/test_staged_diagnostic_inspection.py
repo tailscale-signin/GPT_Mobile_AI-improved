@@ -117,6 +117,42 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
                 with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                     replay.load_snapshot(path)
 
+    def test_stage_claim_types_are_strict_without_rejecting_reference_metadata(self):
+        manifest, body = self.fixture()
+        noncritical = dict(criticalEvidenceAvailable=False, emptyCriticalEvidence=False)
+        empty = dict(usefulRecords=0, criticalEvidenceAvailable=False,
+                     emptyCriticalEvidence=True, retryRecommended=True)
+        changes = (
+            lambda root: root.update(usefulRecords=True),
+            lambda root: root.update(usefulRecords=1.0),
+            lambda root: (root["stages"][0].update(critical=1), root.update(noncritical)),
+            lambda root: (root["stages"][0].pop("critical"), root.update(noncritical)),
+            lambda root: root["stages"][0].update(status=[]),
+            lambda root: (root["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason=1),
+                          root.update(empty)),
+            lambda root: (root["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason=" "),
+                          root.update(empty)),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, change in enumerate(changes):
+                broken = copy.deepcopy(manifest)
+                change(broken)
+                with self.subTest(change=index), self.assertRaises(ValueError):
+                    replay.load_snapshot(self.write(directory, broken, body))
+            self.assertEqual(manifest, replay.load_snapshot(self.write(directory, manifest, body)))
+            optional = copy.deepcopy(manifest)
+            optional["stages"][0]["critical"] = False
+            optional.update(noncritical)
+            self.assertEqual(optional, replay.load_snapshot(self.write(directory, optional, body)))
+            reference = copy.deepcopy(manifest)
+            reference["stages"][0].update(evidenceRecords=0, sourceReference=dict(stage="critical_logs"))
+            reference.update(empty)
+            self.assertEqual(reference, replay.load_snapshot(self.write(directory, reference, body)))
+            absent = copy.deepcopy(manifest)
+            absent["stages"][0].update(status="EMPTY", evidenceRecords=0, omissionReason="NO_RETAINED_LOGS")
+            absent.update(empty)
+            self.assertEqual(absent, replay.load_snapshot(self.write(directory, absent, body)))
+
     def test_rejects_incomplete_final_line(self):
         manifest, body = self.fixture()
         body = body.rstrip(b"\n")

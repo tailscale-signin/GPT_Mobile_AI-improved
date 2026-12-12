@@ -1,0 +1,30 @@
+{
+  "schema": "gateway20.host-execution-receipt.v1",
+  "observed_at": "2026-12-12T08:22:47Z",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "1cca3f682a007738075be71432fb52be8f819cb2",
+  "revision": "090554718ca52263b09fb5a671844ea9efa7964d",
+  "tree": "1e0a2039f626e5a25746c785dff2eb207dd912ac",
+  "environment": "Linux host, CPython 3.12, production Gateway package and desktop supervisor",
+  "command": "/tmp/gateway20-venv/bin/python -m unittest -v gateway.tests.test_gateway_desktop_updates gateway.tests.test_gateway_desktop gateway.tests.test_gateway_profile_checks",
+  "reported_cases": 77,
+  "passed": 75,
+  "skipped": 2,
+  "failed": 0,
+  "skips": [
+    "Uses Windows Credential Manager",
+    "Requires actual Windows file-sharing semantics"
+  ],
+  "scope": "The production Windows supervisor snapshots a validated bounded settings.json alongside update databases, verifies the snapshot before retention or restore, restores it under the canonical settings lock before both failed-start and interrupted-trial rollback, and refuses damaged settings snapshots. The same exact Gateway package also passed its local maintenance/startup smoke. Profile-check request-accounting regressions from the inherited head passed in the same run.",
+  "limitations": [
+    "The host run does not execute Windows Credential Manager or native Windows file-sharing semantics.",
+    "It does not install or reboot a physical Windows Gateway.",
+    "GitHub credentials remain in their existing credential owner and are not exported by the settings snapshot."
+  ],
+  "source_sha256": {
+    "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
+    "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
+    "gateway/manifest-v14.json": "0d7a38ecdb5034dd0a0edccaf24d91cb84d6a35b78b66814206d03d386cb2891"
+  }
+}

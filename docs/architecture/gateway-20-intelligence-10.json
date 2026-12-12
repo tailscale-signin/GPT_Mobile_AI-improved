@@ -4675,8 +4675,11 @@
           "depends_on": [
             "A08"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "desktop-update-settings-backup"
+          ],
+          "implementation_scope": "The production Windows supervisor update transaction snapshots validated bounded settings with their digest even when no database exists, verifies exact regular-file inventory, and restores the newest snapshot for the exact previous runtime under the canonical settings lock before failed-start or interrupted-trial rollback. Legacy database-only snapshots remain compatible but cannot claim settings recovery. GitHub credentials remain in their existing credential owner. Host execution is source-bound; physical Windows installation, reboot, Credential Manager and file-sharing qualification remain separate."
         },
         {
           "id": "AE10",
@@ -13717,6 +13720,21 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-ak02-2026-12-12/organization-pagination/receipt.json",
         "sha256": "af9542afa36c9fbcda26b0c38f6a068b836a7e1eb9be54229fc4253f87432d5c"
+      }
+    },
+    "desktop-update-settings-backup": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_desktop_updates.py",
+      "case": "test_power_loss_rollback_restores_settings_before_restart",
+      "scope": "The production supervisor creates database-and-settings or settings-only update recovery points, validates their exact file inventory and SHA-256 binding, rejects damaged snapshots, and restores the previous version's settings before rollback. The focused run also exercised the real packaged Gateway maintenance/startup path. Windows Credential Manager, native file-sharing, installation and reboot remain unqualified.",
+      "sha256": {
+        "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
+        "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
+        "gateway/manifest-v14.json": "0d7a38ecdb5034dd0a0edccaf24d91cb84d6a35b78b66814206d03d386cb2891"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-update-settings-2026-12-12/targeted-v1.json",
+        "sha256": "f84a352ea881021df73c99d65a90b75fab65944c3f1866f7f12dae46a5940f22"
       }
     },
     "desktop-setup-account-quota": {

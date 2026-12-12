@@ -2705,8 +2705,10 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "engineering-context-immediate-predecessor"
+          ]
         }
       ]
     },
@@ -17813,6 +17815,22 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-selective-ci-rerun-2026-12-12/host-receipt-v1.json",
         "sha256": "0d3c171312dde2d7e9f0ce2086567682019d2fa08a7e5dca992ad4899ab91b58"
+      }
+    },
+    "engineering-context-immediate-predecessor": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_continuity.py",
+      "case": "test_engineering_context_excludes_older_unrelated_conversation_turns",
+      "scope": "The production engineering admission passes only its immediately admitted predecessor turn to conversation_context. Older turns remain in the durable display transcript but do not enter selected-model input; accepted objective resumption continues from its retained checkpoint without prose replay. Android lifecycle, a live provider request and physical-device behavior are outside this receipt.",
+      "sha256": {
+        "gateway/v14/engineering.py": "a71ac463990040343f8af7b6cdb61472443045677815271e568055ad00408ada",
+        "gateway/tests/test_gateway_v14_continuity.py": "b1d67b1fa493b75bf3f74160e72bae107f91e1553b5ff8ca228bb8555b964233",
+        "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-engineering-context-scope-2026-12-12/qualification-v1.json",
+        "sha256": "f9fcfc8e671a02a81b9391d6a7ca4981673774d4479e4bf9b24b1c1574099231"
       }
     }
   },

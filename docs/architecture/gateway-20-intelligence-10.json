@@ -2256,10 +2256,7 @@
             "K01"
           ],
           "status": "PARTIAL",
-          "evidence": [
-            "terminal-task-secure-removal"
-          ],
-          "implementation_scope": "The authenticated local-supervisor entry point securely removes only an exact reconciled terminal task and its task, evidence, artifact, catalog and conversation projections, preserves unrelated shared turns, retains only a hash-bound idempotency receipt and truncates the SQLite WAL. Raw media, exported diagnostic archives, external backups, Android-owned records and physical-storage erasure remain outside the implemented deletion boundary."
+          "evidence": []
         },
         {
           "id": "M03",
@@ -5914,7 +5911,10 @@
             "A02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "terminal-task-secure-removal"
+          ],
+          "implementation_scope": "The authenticated local-supervisor entry point securely removes only an exact reconciled terminal task and its task, evidence, artifact, catalog and conversation projections, preserves unrelated shared turns, retains only a hash-bound idempotency receipt and truncates the SQLite WAL. Raw media, exported diagnostic archives, external backups, Android-owned records and physical-storage erasure remain outside the implemented deletion boundary."
         }
       ]
     },

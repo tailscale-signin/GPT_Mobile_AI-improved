@@ -128,11 +128,14 @@ internal object AuthoritativeSearchEvidence {
     private val words = Regex("[\\p{L}\\p{N}]{3,}")
     private val lifeStatus = families.first().terms
     private val statusQuestion = Regex("""(?i)^(?:(?:is|was|has|did)\s+)(.+?)\s+(?:still alive|dead|alive|die|died|passed away)\??$""")
-    private fun supportsStatus(query: String, sourceText: String): Boolean {
+    private fun supportsStatus(query: String, title: String, snippet: String): Boolean {
         val name = statusQuestion.matchEntire(query)?.groupValues?.get(1) ?: return false
         val subject = Regex.escape(name)
-        val clause = Regex("""\b(?:$subject\s+(?:(?:is|was)\s+(?:still\s+)?(?:alive|dead)|(?:has\s+)?(?:died|passed away)|dies|passes away)|(?:death|passing)\s+of\s+$subject)\b""")
-        return clause.containsMatchIn(sourceText) && !Regex("""\b(?:if|hoax|rumou?r|unconfirmed)\b|\?""").containsMatchIn(sourceText)
+        val statusVerb = if (query.startsWith("was ")) "was" else "is"
+        val clause = Regex("""\b$subject\s+(?:$statusVerb\s+(?:still\s+)?(?:alive|dead)|(?:has\s+)?(?:died|passed away)|dies|passes away)\b""")
+        val uncertainty = Regex("""\b(?:if|whether|hoax|rumou?r|unconfirmed|hypothetical|fictional)\b|\?""")
+        // Do not manufacture a subject/predicate by joining independently returned fields.
+        return !uncertainty.containsMatchIn("$title $snippet") && listOf(title, snippet).any(clause::containsMatchIn)
     }
 
     private fun text(source: JsonObject, key: String) = (source[key] as? JsonPrimitive)?.content.orEmpty()
@@ -187,7 +190,7 @@ internal object AuthoritativeSearchEvidence {
                 snippet.length >= 32 &&
                 tokens.containsAll(subject) &&
                 hasRequestedReading(normalized, text) &&
-                (!lifeStatus.containsMatchIn(normalized) || supportsStatus(normalized, text))
+                (!lifeStatus.containsMatchIn(normalized) || supportsStatus(normalized, text(source, "title").lowercase(Locale.ROOT), snippet.lowercase(Locale.ROOT)))
         }
     }
 

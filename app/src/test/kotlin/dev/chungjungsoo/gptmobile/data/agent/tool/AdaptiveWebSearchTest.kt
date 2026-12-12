@@ -170,4 +170,24 @@ class AdaptiveWebSearchTest {
         assertNull(AuthoritativeSearchEvidence.corroboratedStatus("Is someone else dead?", listOf(official, wire)))
         assertTrue(AuthoritativeSearchEvidence.freshnessMillis("Current prices") < AuthoritativeSearchEvidence.freshnessMillis(task))
     }
+
+    @Test fun historicalOrFragmentedStatusDoesNotJustifyCurrentEarlyCompletion() {
+        val query = "Is Orion Example alive?"
+        val ambiguous = listOf(
+            source("reuters.com", "Family history", "Orion Example was alive in 1980, according to a historical account."),
+            source("reuters.com", "Historical account", "Orion Example was dead in the fictional narrative described in this account."),
+            source("reuters.com", "Family statement", "The death of Orion Example was mentioned in a discussion of possible scenarios."),
+            source("reuters.com", "Orion Example", "Is still alive, according to the statement released by the family."),
+            source("reuters.com", "Family statement", "Whether Orion Example has died is a question that the family has not answered.")
+        )
+        for (item in ambiguous) {
+            assertFalse(AuthoritativeSearchEvidence.sufficient(query, listOf(item)))
+            assertFalse(AuthoritativeSearchEvidence.sufficient("Is Orion Example dead?", listOf(item)))
+        }
+        val current = source("reuters.com", "Family statement", "Orion Example is still alive, according to a statement from the family.")
+        val death = source("reuters.com", "Orion Example dies at 71", "Orion Example has died according to his family.")
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(current)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(death)))
+        assertTrue(AuthoritativeSearchEvidence.sufficient("Was Orion Example alive?", listOf(ambiguous.first())))
+    }
 }

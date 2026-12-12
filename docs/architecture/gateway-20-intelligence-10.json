@@ -3698,7 +3698,10 @@
             "L01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-selective-rerun-policy"
+          ],
+          "implementation_scope": "The normal Android CI mutation path now requires an exact head and run attempt and dispatches GitHub's failed-jobs-only endpoint only for an eligible completed failure conclusion. Active, non-failing, unknown and stale observations are non-dispatch outcomes, with attempt-specific reconciliation. The portable admission policy passed host JVM tests. Complete Android/Ktor execution and an authorized live GitHub failed-job rerun remain unqualified."
         },
         {
           "id": "X10",
@@ -17791,6 +17794,25 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-terminal-task-removal-2026-12-12/host-receipt-v1.json",
         "sha256": "9281b9ac20b707083aaad294388b6000d7ff0054ae526263f4d6eb2fe0d86143"
+      }
+    },
+    "ci-selective-rerun-policy": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt",
+      "case": "exactCompletedFailureSelectsOnlyTheFailedJobMutation",
+      "scope": "The portable production admission owner permits the selective failed-job mutation only for an exact completed revision and attempt with an eligible failure conclusion. Its complete five-case host class also rejects active, non-failing, unknown, stale-attempt and changed-head observations. Android transport and a live GitHub mutation remain outside this receipt.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "97fcf6f4f385e5e65446991478f739b4ec4dfb74497f9a3354d7c61547bd6023",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "808ffd20f4e8504d9eb98158050c0a2341fbf7009b762aadbb030fddcdfb5df4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "e3094264c0283fe29406a364321dd82d472b5b999c339f7ad42665655d7f442a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "eaa74a14c204601165383d8ceead75ddf93016309c0c2fecdebc7557fbbfe5c4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "72574f26d2869a3ab614d8fe6af14291a651dc412365710abc0bfb254e61f86e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt": "39f3faecca0eb986554ad49ec30c9c44866660b4236c0620a73b2f25178b2e02",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolContractsTest.kt": "a40c299ae4b33f50ec376e9ce5d3297dacaec9ab053b83a5a57b1fc0cdacc457"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-selective-ci-rerun-2026-12-12/host-receipt-v1.json",
+        "sha256": "0d3c171312dde2d7e9f0ce2086567682019d2fa08a7e5dca992ad4899ab91b58"
       }
     }
   },

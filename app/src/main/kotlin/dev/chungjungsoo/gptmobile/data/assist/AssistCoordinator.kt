@@ -181,8 +181,13 @@ internal class AssistCoordinator(
         }
         var key = if (turnId.isBlank()) null else researchHash("$turnId|$authority|$fingerprint|$policy|$goal|$snapshot")
         val cached = key?.let { synchronized(results) { results[it] } }
-        if (cached != null && allowed() && optionalAdmissionOpen() && warmEligible() && allowed() &&
-            optionalAdmissionOpen() && runtimeFingerprint() == fingerprint
+        if (cached != null &&
+            allowed() &&
+            optionalAdmissionOpen() &&
+            warmEligible() &&
+            allowed() &&
+            optionalAdmissionOpen() &&
+            runtimeFingerprint() == fingerprint
         ) {
             publishStatus(task.copy(admission = AssistAdmission.ELIGIBLE, execution = AssistExecution.COMPLETED, delivery = AssistDelivery.VALIDATED, reason = "SHARED_ARTIFACT_REUSED", reused = true))
             return result.copy(assistMetadata = cached)

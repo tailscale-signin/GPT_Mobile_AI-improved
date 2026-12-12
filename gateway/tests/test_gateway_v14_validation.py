@@ -172,6 +172,9 @@ class IsolatedValidationTests(unittest.TestCase):
         result = self.validate_fixture([command, command], coverage,
             policy_options={'parallel_command_groups': [[0, 1]]}, execution_mode='full', workers=2, observer=observe)
         self.assertEqual('PASSED', result['status'])
+        self.assertEqual('complete', result['scope'])
+        self.assertTrue(result['complete_validation'])
+        self.assertEqual([0, 1], [item['command_index'] for item in result['commands']])
         self.assertEqual(2, result['validation_workers'])
         self.assertEqual([0, 0], [item['exit_code'] for item in result['commands']])
         self.assertEqual(2, peak[0])

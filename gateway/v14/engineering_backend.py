@@ -4,7 +4,7 @@ Credentials are resolved on the host for every request. The model can return
 bounded file edits and review findings; it cannot issue arbitrary HTTP or shell
 commands, approve a merge, modify repository policy, or choose a destination.
 """
-from v14.pull_change_review import summarize as summarize_pull_changes
+from v14.pull_change_review import review_changes
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import resolve_policy, exploration_role, validate_options, validate_selection, OPTIONS_INSTRUCTION, SELECTION_INSTRUCTION
 import base64
@@ -1518,6 +1518,10 @@ class GitHubEngineeringBackend:
                 raise ValueError('Exact patch has no passing isolated validation receipt')
             if validation.get('scope', 'complete') != 'complete':
                 raise ValueError('Exploratory checks cannot authorize publication')
+            from v14.engineering_validation import verify_full_validation
+            proof = verify_full_validation(job, data['changes'], validation)
+            if proof:
+                data['full_validation'] = proof
             # Recheck retained/native/hook-generated candidates at the actual
             # upload boundary; a model review or old scan cannot authorize bytes.
             from v14.engineering_secret_scan import require_safe_publication
@@ -1633,41 +1637,36 @@ class GitHubEngineeringBackend:
                 or old == new or observed.get('state') != 'OPEN' or not data.get('pr') or observed.get('pr') != data['pr']
                 or request.get('adopt_pr') and not data.get('adopted_pr')):
             return None
-        protected = set(data.get('changed_paths') or ()) | set(data.get('files') or {})
-        protected.update(change['path'] for change in data.get('changes', []) if isinstance(change, dict) and isinstance(change.get('path'), str))
-        protected.update(path.rstrip('/') for path in request.get('review_scope_paths', ()))
-        for criterion in request.get('acceptance', []):
-            protected.update(criterion.get('paths', []))
+        from v14.engineering_branch_review import analyze, has_open_leases, protected_paths
+        review = data['branch_change_review'] = {
+            'schema': 'gateway.branch-change-review.v1', 'job_id': job['id'], 'pr': data['pr'],
+            'previous_head': old, 'observed_head_sha': new, 'state': 'SCOPE_UNPROVEN',
+            'completion_authority': False, 'remote_mutation': False}
+        if has_open_leases(data):
+            review['state'] = 'WORKER_OUTCOME_PENDING'
+            return None
+        try:
+            protected = protected_paths(job, safe_path)
+        except (KeyError, TypeError, ValueError):
+            return None
         if not protected:
             return None
         self.identity(job)
         comparison = self.api(self.root(job) + '/compare/' + old + '...' + new, job=job)
-        files = comparison.get('files')
-        if (comparison.get('status') != 'ahead' or (comparison.get('merge_base_commit') or {}).get('sha') != old
-                or not isinstance(files, list) or len(files) >= 300):
-            return None
-        changed = set()
-        for entry in files:
-            if not isinstance(entry, dict) or not isinstance(entry.get('filename'), str):
+        try:
+            if not analyze(job, comparison, protected, safe_path):
                 return None
-            names = [entry['filename']]
-            if entry.get('status') == 'renamed':
-                if not isinstance(entry.get('previous_filename'), str):
-                    return None
-                names.append(entry['previous_filename'])
-            for name in names:
-                changed.add(safe_path(name))
-        # Repository/CI instructions may change the interpretation of an otherwise disjoint patch.
-        # Compare both directions because Git can replace a directory with a file.
-        protected_parents = {str(parent) for path in protected for parent in PurePosixPath(path).parents}
-        changed_parents = {str(parent) for path in changed for parent in PurePosixPath(path).parents}
-        if (protected.intersection(changed | changed_parents) or changed.intersection(protected_parents)
-                or any(path.split('/')[-1] == 'AGENTS.md' or path.startswith('.github/') for path in changed)
-                or self.ref(job, request['branch']) != new):
+        except ValueError:
+            review['state'] = 'INVALID_INVENTORY'
+            return None
+        if self.ref(job, request['branch']) != new:
+            review['state'] = 'HEAD_MOVED_AGAIN'
             return None
         self.identity(job)
+        data['reconciliation_scope'] = sorted(protected)
         return {'schema': 'gateway.branch-reconciliation.v1', 'job_id': job['id'], 'pr': data['pr'],
-                'previous_head': old, 'head_sha': new, 'changed_paths': len(changed), 'remote_mutation': False}
+                'previous_head': old, 'head_sha': new, 'changed_paths': review['changed_paths'],
+                'changes_sha256': review['changes_sha256'], 'remote_mutation': False}
 
     def inspect(self, job):
         self.identity(job)
@@ -1708,7 +1707,7 @@ class GitHubEngineeringBackend:
             from v14.pull_file_inventory import collect
             result['changed_files'], coverage = collect(self, job, result['pr'], result['base_sha'], result['head_sha'], artifacts=self.private_artifacts)
             result['changed_file_coverage'] = coverage
-            result['change_review'] = summarize_pull_changes(result['changed_files'], coverage, result['pr'], job['request'].get('review_scope_paths'))
+            result['change_review'] = review_changes(job, result)
             if not coverage['complete']:
                 if coverage.get('remote_revision_revalidated') is False:
                     message = (f"Retained {coverage['observed_unique']} of {coverage['expected']} distinct files at the pinned revision. "
@@ -1748,7 +1747,16 @@ class GitHubEngineeringBackend:
             raise ValueError('Adopted PR commit changed during validation preparation')
         cancel = self.cancellation(job)
         prepare_source(job, self.token(), commit['tree']['sha'], cancel)
-        return validate_checkout(job, [], cancel=cancel)
+        validation = validate_checkout(job, [], cancel=cancel)
+        self.identity(job)
+        if job['request'].get('branch') and self.ref(job, job['request']['branch']) != head:
+            return {'status': 'STALE', 'source_sha': head, 'reason': 'BRANCH_CHANGED_DURING_VALIDATION'}
+        if validation.get('status') == 'PASSED':
+            from v14.engineering_validation import verify_full_validation
+            proof = verify_full_validation(job, [], validation)
+            if proof:
+                data['full_validation'] = proof
+        return validation
 
     def failure_logs(self, job, checks=()):
         return engineering_ci_failure.collect(self, job, checks)

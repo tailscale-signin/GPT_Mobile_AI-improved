@@ -21,11 +21,13 @@ def verified_fixture(job, requirement):
 
     These are test fixtures, not observations of a live model or repository.
     """
-    head = job['data']['head_sha']
-    readiness = {'head_sha': head, 'checks_passed': True,
+    from test_gateway_v14_engineering import bind_inventories
+    head, base, pr = job['data']['head_sha'], job['request']['source_sha'], job['data']['pr']
+    readiness = {'head_sha': head, 'base_sha': base, 'pr': pr, 'checks_passed': True,
                  'checks': [{'name': name, 'required': True, 'status': 'SUCCESS'}
                             for name in requirement['checks']],
                  'changed_files': requirement['paths']}
+    bind_inventories(job, readiness)
     with tempfile.TemporaryDirectory() as folder:
         runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
                                   durable_job_lock=threading.RLock(),

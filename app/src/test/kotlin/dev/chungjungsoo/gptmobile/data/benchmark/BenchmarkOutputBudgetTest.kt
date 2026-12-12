@@ -251,10 +251,18 @@ class BenchmarkOutputBudgetTest {
             reasoningTokens = 880,
             outputTokens = 880,
             rounds = listOf(
-                BenchmarkRoundMetrics(0, 10, 880, false, "length", true, cacheObservations = listOf(
-                    BenchmarkCacheObservation(shared, 10, "intermediate"),
-                    BenchmarkCacheObservation(shared, 10, "final")
-                ))
+                BenchmarkRoundMetrics(
+                    0,
+                    10,
+                    880,
+                    false,
+                    "length",
+                    true,
+                    cacheObservations = listOf(
+                        BenchmarkCacheObservation(shared, 10, "intermediate"),
+                        BenchmarkCacheObservation(shared, 10, "final")
+                    )
+                )
             )
         )
         val prior = first.readinessPhysicalIdentities()
@@ -270,9 +278,11 @@ class BenchmarkOutputBudgetTest {
         )
         assertNull(benchmarkObservedOutputBudget(adjusted, next, 2, priorPhysicalIdentities = prior))
         fun withCache(vararg identities: String?) = next.copy(
-            rounds = listOf(next.rounds.single().copy(
-                cacheObservations = identities.map { BenchmarkCacheObservation(it, 10, "final") }
-            ))
+            rounds = listOf(
+                next.rounds.single().copy(
+                    cacheObservations = identities.map { BenchmarkCacheObservation(it, 10, "final") }
+                )
+            )
         )
         assertNotNull(benchmarkObservedOutputBudget(adjusted, withCache(distinct), 2, priorPhysicalIdentities = prior))
         assertTrue(withCache(shared, distinct).readinessTransportAmbiguous())

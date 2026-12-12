@@ -22,6 +22,25 @@ from v14.execution_binding import ExecutionBindingError, fingerprint
 from v14.github_api_governor import GitHubApiRateWait
 
 
+def bind_inventories(job, result):
+    """Supply simulated provider inventories for an admitted successful test observation."""
+    from v14.engineering_check_inventory import INVENTORY_SCHEMA
+    from v14.pull_file_inventory import inventory_binding
+    from v14.github_collection import digest as inventory_hash
+    head, base, pr = result['head_sha'], result['base_sha'], result['pr']
+    count, checks = len(result['changed_files']), len(result['checks'])
+    binding = inventory_binding(job, pr, base, head, count)
+    coverage = dict(complete=True, remote_revision_revalidated=True, head_sha=head, base_sha=base,
+                    expected=count, observed_unique=count, missing=0, renamed={},
+                    inventory_sha256=inventory_hash([binding, sorted((path, None) for path in result['changed_files'])]))
+    receipt = dict(schema=INVENTORY_SCHEMA, status='COMPLETE', repository=job['request']['repository'],
+                   pr=pr, head_sha=head, base_sha=base, expected_count=checks, observed_count=checks,
+                   pages=1, contexts_sha256=digest(result['checks']))
+    inventory = dict(completeness=receipt, first_page_revalidated=True, checks_passed=True, aggregate_conflict=False,
+                     unsatisfied_count=0, blocked_count=0, policy_observed=True, projected_count=checks)
+    result.update(check_inventory=inventory, changed_file_coverage=coverage)
+
+
 class Backend:
     def __init__(self):
         self.calls = []
@@ -38,7 +57,11 @@ class Backend:
 
     def inspect(self, job):
         self.calls.append('inspect')
-        return copy.deepcopy(self.evidence)
+        result = copy.deepcopy(self.evidence)
+        if (job['data'].get('admission', {}).get('policy_sha256') and result.get('checks_passed')
+                and 'check_inventory' not in result and result.get('changed_file_coverage', {'complete': True}) == {'complete': True}):
+            bind_inventories(job, result)
+        return result
 
     def merge(self, job, evidence):
         self.calls.append('merge')

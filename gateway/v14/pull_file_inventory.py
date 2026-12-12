@@ -161,6 +161,12 @@ def offline_inventory(backend, job, base, head):
     return pinned_mirror_diff(backend, job, base, head, mirror)
 
 
+def inventory_binding(job, pull, base, head, expected):
+    return digest(['pr-files:v2', job.get('id'), job.get('principal'), job['request']['repository'],
+                      pull, base, head, job['request']['base'], expected, min(expected, REST_FILE_LIMIT), 100,
+                      job['data'].get('actor_id'), job['data'].get('permission_scope'), job['data'].get('permission_revision'), job['request'].get('execution_binding_id')])
+
+
 def collect(backend, job, pull, base, head, *, artifacts=None):
     endpoint = backend.root(job) + '/pulls/' + str(pull)
 
@@ -188,9 +194,7 @@ def collect(backend, job, pull, base, head, *, artifacts=None):
     actor = job['data'].get('actor_id')
     if not scope or type(actor) is not int or actor <= 0 or not job.get('principal') or limit <= 500:
         artifacts = None
-    binding = digest(['pr-files:v2', job.get('id'), job.get('principal'), job['request']['repository'],
-                      pull, base, head, job['request']['base'], expected, limit, 100,
-                      actor, scope, job['data'].get('permission_revision'), job['request'].get('execution_binding_id')])
+    binding = inventory_binding(job, pull, base, head, expected)
     chain = binding
     resume_page = None
     for start in range(0, max(1, limit), 100):

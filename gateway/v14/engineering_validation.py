@@ -562,18 +562,18 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
             group = groups_by_start.get(index)
             if group and workers > 1:
                 sandboxes = {}
-                for command_index in group:
-                    sandbox = root / ('parallel-checkout-' + str(command_index))
+                for group_index in group:
+                    sandbox = root / ('parallel-checkout-' + str(group_index))
                     shutil.copytree(checkout, sandbox)
-                    sandboxes[command_index] = sandbox
+                    sandboxes[group_index] = sandbox
                 group_results = {}
                 with ThreadPoolExecutor(max_workers=min(workers, len(group)), thread_name_prefix='validation-suite') as pool:
-                    pending = {pool.submit(run_command, command_index, commands[command_index], sandboxes[command_index]): command_index
-                               for command_index in group}
+                    pending = {pool.submit(run_command, group_index, commands[group_index], sandboxes[group_index]): group_index
+                               for group_index in group}
                     for future in as_completed(pending):
-                        command_index = pending[future]
-                        group_results[command_index] = future.result()
-                results.extend(group_results[command_index] for command_index in group)
+                        group_index = pending[future]
+                        group_results[group_index] = future.result()
+                results.extend(group_results[group_index] for group_index in group)
                 index += len(group)
                 if any(item['exit_code'] != 0 for item in group_results.values()):
                     break
@@ -590,3 +590,51 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
             'scope': 'complete' if command_index is None else 'exploratory', 'complete_validation': command_index is None,
             'patch_identity': identity, 'source_sha': head, 'image': image, 'commands': results, 'network': 'disabled', 'device_tested': False,
             'validation_workers': workers, 'requirement_evidence': evidence}
+
+
+def verify_full_validation(job, changes, result):
+    """Recheck admitted commands and exact behavior case snapshots independently of the reviewer."""
+    admitted = job['data'].get('admission', {}).get('policy_sha256')
+    if not admitted:
+        # No host contract exists on pre-admission records. Never manufacture
+        # a qualification receipt for those records.
+        if job['data'].get('admission', {}).get('ready'):
+            raise ValueError('The admitted validation policy is missing')
+        return None
+    policy, _, image, commands, coverage = load_policy(job['request']['repository'])
+    digest = hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    head = job['data']['head_sha']
+    if (admitted != digest or result.get('source_sha') != head or result.get('image') != image
+            or result.get('network') != 'disabled' or result.get('scope') != 'complete'
+            or result.get('status') != 'PASSED' or result.get('complete_validation') is not True
+            or result.get('patch_identity') != patch_identity(head, changes)):
+        raise ValueError('Complete validation does not match the admitted policy and exact candidate')
+    rows = result.get('commands')
+    if not isinstance(rows, list) or len(rows) != len(commands):
+        raise ValueError('Incomplete approved validation command inventory')
+    for index, row in enumerate(rows):
+        if (not isinstance(row, dict) or type(row.get('command_index')) is not int or row['command_index'] != index
+                or row.get('command') != commands[index] or type(row.get('exit_code')) is not int or row['exit_code'] != 0
+                or not re.fullmatch('[a-f0-9]{64}', str(row.get('output_sha256')))):
+            raise ValueError('Approved command completion evidence changed')
+    observed = behavior_receipts(coverage, rows, head, image)
+    claimed = result.get('requirement_evidence')
+    if not isinstance(claimed, list) or len(claimed) != len(observed):
+        raise ValueError('Incomplete validation case inventory')
+    verified = set()
+    for actual, saved in zip(observed, claimed):
+        if (actual['status'] != 'PASSED' or not re.fullmatch('[a-f0-9]{64}', str(actual['report_sha256']))
+                or not isinstance(saved, dict)
+                or any(saved.get(key) != value for key, value in actual.items() if key != 'observed_at_ms')):
+            raise ValueError('Named test did not pass against its approved report snapshot')
+        verified.add((actual['requirement_id'], actual['name']))
+    for requirement in job['request'].get('acceptance', []):
+        if requirement.get('type', 'SOURCE_CHANGE') in ('SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'):
+            expected = requirement.get('evidence') or [{'kind': 'behavior_test', 'name': requirement['id']}]
+            if any(item.get('kind') != 'behavior_test' or (requirement['id'], item.get('name')) not in verified for item in expected):
+                raise ValueError('Original acceptance test is missing from the approved validation results')
+    return {'schema': 'gateway.full-validation.v1', 'policy_sha256': digest, 'source_sha': head,
+            'patch_identity': result['patch_identity'], 'command_count': len(rows), 'case_count': len(observed),
+            'command_outputs_sha256': hashlib.sha256(json.dumps([r['output_sha256'] for r in rows]).encode()).hexdigest(),
+            'report_sha256': hashlib.sha256(json.dumps([r['report_sha256'] for r in observed]).encode()).hexdigest(),
+            'producer': 'HOST_VALIDATION', 'completion_authority': False}

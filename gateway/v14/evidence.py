@@ -247,6 +247,60 @@ class EvidenceLedger:
         return self.store.tx(fetch)
 
 
+def observation_failure(readiness, job=None):
+    """Verify structured inventory receipts without treating the bounded check preview as the full population."""
+    if not isinstance(readiness, dict):
+        return 'Invalid PR observation'
+    data = job['data'] if job else {}
+    head, base, pr = (readiness.get(k) for k in ('head_sha', 'base_sha', 'pr'))
+    if job and (data.get('head_sha') != head or data.get('pr') is not None and pr != data['pr']
+                or data.get('base_sha') is not None and data['base_sha'] != base):
+        return 'PR identity or base revision changed'
+    if (data.get('admission', {}).get('policy_sha256') and readiness.get('checks_passed') is True
+            and ('check_inventory' not in readiness or 'inventory_sha256' not in (readiness.get('changed_file_coverage') or {}))):
+        return 'Missing revision-bound CI or changed-file inventory'
+    if readiness.get('checks_failed') or readiness.get('checks_blocked'):
+        return 'CI results are inconsistent'
+    if 'check_inventory' in readiness:
+        from v14.engineering_check_inventory import public_inventory_receipt
+        inventory = readiness['check_inventory']
+        receipt = inventory.get('completeness') if isinstance(inventory, dict) else None
+        if not isinstance(receipt, dict) or not isinstance(receipt.get('repository'), str):
+            return 'Missing CI context receipt'
+        request = job['request'] if job else {'repository': receipt['repository']}
+        checked = public_inventory_receipt({'request': request, 'data': {'readiness': readiness, 'head_sha': head, 'pr': pr}})
+        if (not checked or checked['status'] != 'COMPLETE' or not checked['observed_count']
+                or inventory.get('first_page_revalidated') is not True or inventory.get('checks_passed') is not True
+                or inventory.get('aggregate_conflict') is not False or inventory.get('unsatisfied_count') != 0
+                or inventory.get('blocked_count') != 0 or inventory.get('policy_observed') is not True
+                or inventory.get('projected_count') != len(readiness.get('checks') or [])):
+            return 'CI context inventory is stale or incomplete'
+    if 'changed_file_coverage' not in readiness:
+        return None
+    coverage = readiness['changed_file_coverage']
+    if not isinstance(coverage, dict) or coverage.get('complete') is not True:
+        return 'Changed-file coverage is incomplete for this PR revision'
+    if set(coverage) == {'complete'} and 'check_inventory' not in readiness:
+        return None
+    paths, renamed = readiness.get('changed_files'), coverage.get('renamed', {})
+    if (not isinstance(paths, list) or not all(isinstance(path, str) and path for path in paths)
+            or not isinstance(renamed, dict) or not set(renamed).issubset(paths)
+            or not all(isinstance(old, str) and old for old in renamed.values())
+            or coverage.get('head_sha') != head or coverage.get('base_sha') != base
+            or coverage.get('remote_revision_revalidated') is not True or coverage.get('missing') != 0
+            or type(coverage.get('expected')) is not int or type(coverage.get('observed_unique')) is not int
+            or not len(set(paths)) == len(paths) == coverage['expected'] == coverage['observed_unique']):
+        return 'Changed-file inventory is stale or inconsistent'
+    if job and 'inventory_sha256' in coverage:
+        from v14.github_collection import digest
+        from v14.pull_file_inventory import inventory_binding
+        binding = inventory_binding(job, pr, base, head, len(paths))
+        if (coverage.get('page_scope_sha256', binding) != binding
+                or coverage['inventory_sha256'] != digest([binding, sorted((p, renamed.get(p)) for p in paths)])):
+            return 'Changed-file evidence no longer matches its observed scope'
+    return None
+
+
 def completion_gate(job, readiness, merged=False, *, semantic_receipts=()):
     """Check explicit acceptance contracts and actual CI. Model summaries are not inputs."""
     failures = []
@@ -259,8 +313,10 @@ def completion_gate(job, readiness, merged=False, *, semantic_receipts=()):
     for check in checks:
         if check.get('required') is True and check.get('status') != 'SUCCESS':
             failures.append('Required check did not pass: ' + str(check.get('name')))
-    if (readiness.get('changed_file_coverage') or {}).get('complete') is False:
-        failures.append('Changed-file coverage is incomplete for this PR revision')
+    stale = observation_failure(readiness, job)
+    if stale:
+        failures.append(stale)
+    authoritative = not failures
     changed = set(readiness.get('changed_files', []))
     passed = {check.get('name') for check in checks if check.get('status') == 'SUCCESS'}
     requirements, deferred = [], []
@@ -299,6 +355,8 @@ def completion_gate(job, readiness, merged=False, *, semantic_receipts=()):
                    'REMOTE_ACTION': 'REMOTE_ACTION_VERIFIED', 'DEVICE_QUALIFICATION': 'DEVICE_QUALIFIED',
                    'RELEASE_PUBLICATION': 'RELEASE_PUBLISHED'}.get(kind, 'UNAVAILABLE')
         status = 'CONTRADICTED' if contradicted else success if implemented and tested and verified else 'STALE' if rows and not current else 'IMPLEMENTED' if kind == 'SOURCE_CHANGE' and implemented else 'UNAVAILABLE'
+        if not authoritative and status in VERIFIED_CRITERIA:
+            status = 'STALE'
         requirements.append(dict(requirement, type=kind, status=status, receipt_ids=[row['receipt_id'] for row in matching],
                                  scope='Trusted producer evidence for this criterion and exact repository revision',
                                  changed_paths_required=kind == 'SOURCE_CHANGE', head_sha=readiness.get('head_sha'), target_sha=target_sha))

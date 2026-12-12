@@ -1,6 +1,10 @@
 """Bounded structural review of a PR's observed, revision-bound path inventory."""
 from collections import Counter, defaultdict
 from pathlib import PurePosixPath
+from urllib.parse import quote
+import hashlib
+import json
+import re
 
 
 def subsystem(path):
@@ -66,9 +70,129 @@ def summarize(paths, coverage, pull, scope_paths=None):
                              'outside_count': unexpected if scope_paths is not None else None, 'examples': examples}}
 
 
-def current_review(data):
-    review = (data.get('readiness') or {}).get('change_review')
-    if (isinstance(review, dict) and review.get('pr') == data.get('pr') and review.get('head_sha') == data.get('head_sha')
-            and review.get('base_sha') == data['readiness'].get('base_sha')):
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def location(repository, revision, path):
+    result = {'path': path, 'sha': revision}
+    if (re.fullmatch(r'[\w.-]+/[\w.-]+', repository) and re.fullmatch('[a-f0-9]{40}', revision)
+            and not any(part in ('', '.', '..') for part in path.split('/'))):
+        result['url'] = f'https://github.com/{repository}/blob/{revision}/{quote(path, safe="/")}'
+    return result
+
+
+def review_changes(job, observation):
+    """Inventory-derived findings are advisory. Only the acceptance gate can verify behavior."""
+    request = job['request']
+    paths, coverage = observation['changed_files'], observation['changed_file_coverage']
+    repository = request['repository']
+    pull = observation['pr']
+    explicit = request.get('review_scope_paths')
+    contract = request.get('acceptance', [])
+    declared = {path for item in contract for path in item.get('paths', [])}
+    scope = explicit or sorted(declared) or None
+    result = summarize(paths, coverage, pull, scope)
+    scope_kind = 'EXPLICIT' if explicit else 'ACCEPTANCE_PATHS' if declared else 'UNSPECIFIED'
+    result['scope_review']['basis'] = scope_kind
+    result['repository'] = repository
+    result['scope_sha256'] = fingerprint([repository, pull, coverage['base_sha'], scope_kind, scope, contract])
+    # Use literal paths and declared behavior contracts. A test-looking filename
+    # or a passing workflow cannot establish a behavior-to-test relationship.
+    checks = defaultdict(list)
+    for item in contract:
+        if not item.get('id') or item.get('type', 'SOURCE_CHANGE') not in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'}:
+            continue
+        expected = item.get('evidence') or [{'kind': 'behavior_test', 'name': item['id']}]
+        if any(e.get('kind') == 'behavior_test' for e in expected):
+            for path in item.get('paths', []):
+                checks[path].append(item['id'])
+    exact = set(scope or ())
+    folders = {p.rstrip('/') for p in exact if p.endswith('/')}
+
+    def matches(path):
+        return path in exact or any(str(p) in folders for p in PurePosixPath(path).parents)
+
+    counts = Counter()
+    sample, mapped, locations = [], set(), []
+    head, base = coverage['head_sha'], coverage['base_sha']
+    for path in sorted(paths):
+        previous = coverage.get('renamed', {}).get(path)
+        requirements = set(checks.get(path, ())) | set(checks.get(previous, ()))
+        mapped.update(requirements)
+        reasons = []
+        if scope and (not matches(path) or previous and not matches(previous)):
+            reasons.append('OUTSIDE_SCOPE')
+        if not requirements and path.lower().endswith(('.java', '.kt', '.py', '.js', '.ts', '.cs', '.cpp', '.c', '.rs', '.go', '.tsx', '.jsx')):
+            reasons.append('NO_DECLARED_BEHAVIOR_TEST')
+        if len(locations) < 12 or reasons and len(sample) < 32:
+            source = location(repository, head, path)
+            # The file itself may have been removed. The comparison is pinned
+            # to both commits and remains useful for deletions.
+            if 'url' in source:
+                anchor = hashlib.sha256(path.encode()).hexdigest()
+                source['diff_url'] = f'https://github.com/{repository}/compare/{base}...{head}#diff-{anchor}'
+            if previous:
+                source['previous'] = location(repository, base, previous)
+            if len(locations) < 12:
+                locations.append(source)
+        for reason in reasons:
+            counts[reason] += 1
+            if len(sample) < 32:
+                sample.append({'id': fingerprint([result['scope_sha256'], reason, path, previous]),
+                               'reason': reason, 'source': source})
+    result.update(source_locations=locations, behavior_requirements=sorted(mapped),
+                  findings={'count': sum(counts.values()), 'counts': dict(counts), 'items': sample,
+                            'truncated': sum(counts.values()) > len(sample), 'completion_authority': False})
+    return result
+
+
+def record_findings(data, observation):
+    """Only a full comparison within the same scope can retire an outstanding finding."""
+    review = observation.get('change_review') or {}
+    if (review.get('inventory_complete') is not True or not review.get('scope_sha256')
+            or review.get('pr') != data.get('pr') or review.get('head_sha') != data.get('head_sha')
+            or review.get('base_sha') != observation.get('base_sha')):
+        return None
+    previous = data.get('review_history') or {}
+    if previous.get('scope_sha256') != review['scope_sha256']:
+        previous = {}
+    digest = fingerprint([review['scope_sha256'], review['head_sha'], review['findings']])
+    if previous.get('digest') == digest:
+        return None
+    findings = review['findings']
+    ids = {item['id'] for item in findings['items']}
+    prior = set(previous.get('outstanding', []))
+    # A missing sample cannot resolve an issue in an omitted part of a large PR.
+    comparable = not findings['truncated']
+    result = {'scope_sha256': review['scope_sha256'], 'digest': digest, 'head_sha': review['head_sha'],
+              'previous_head': previous.get('head_sha'), 'outstanding_count': findings['count'],
+              'outstanding': sorted(ids), 'continuing': sorted(ids & prior),
+              'new': sorted(ids - prior) if not previous.get('truncated') else None,
+              'addressed': sorted(prior - ids) if comparable else None,
+              'truncated': findings['truncated'], 'completion_authority': False}
+    data['review_history'] = result
+    return result
+
+
+def current_review(data, verification=None):
+    readiness = data.get('readiness') or {}
+    review = readiness.get('change_review')
+    if (not isinstance(review, dict) or review.get('pr') != data.get('pr') or review.get('head_sha') != data.get('head_sha')
+            or review.get('base_sha') != readiness.get('base_sha')):
+        return None
+    if 'findings' not in review:
         return review
-    return None
+    result = dict(review)
+    history = data.get('review_history') or {}
+    if (review['inventory_complete'] and history.get('scope_sha256') == review['scope_sha256']
+            and history.get('head_sha') == review['head_sha']):
+        result['finding_history'] = history
+    verification = verification if verification is not None else data.get('completion_verification') or {}
+    verified = {item['id'] for item in verification.get('requirements', [])
+                if item.get('head_sha') == review['head_sha'] and item.get('status') == 'BEHAVIOR_VERIFIED'
+                and item.get('receipt_ids')}
+    mapped = set(review['behavior_requirements'])
+    result['behavior_review'] = {'verified': sorted(mapped & verified), 'missing_current_test_evidence': sorted(mapped - verified),
+                                 'completion_authority': False}
+    return result

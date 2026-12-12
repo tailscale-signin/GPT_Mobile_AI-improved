@@ -1,5 +1,6 @@
 """Deterministic final/partial content assembled from persisted evidence only."""
 from v14.pull_change_review import current_review
+from v14.engineering_branch_review import current_branch_review
 from v14.engineering_scope import accepted_scope
 from v14.engineering_recovery import continuous_progress
 from collections import Counter
@@ -120,7 +121,8 @@ def build_report(job, state, verification, *, committed_revision=None):
             'repository': job['request']['repository'], 'branch': job['request']['branch'],
             'head_sha': data.get('head_sha'), 'merge_sha': data.get('merge_sha'),
             'binding_id': job['request'].get('execution_binding_id'),
-            'verification_only': verification_only(job['request']), 'change_review': current_review(data),
+            'verification_only': verification_only(job['request']), 'change_review': current_review(data, verification),
+            'branch_change_review': current_branch_review(data), 'full_validation': data.get('full_validation'),
             'summary': summary,
             'requirements_total': len(requirements), 'requirement_counts': counts, 'requirements': requirements,
             'confirmed_milestones': job.get('milestones', []), 'changed_paths': data.get('changed_paths', []),

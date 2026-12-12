@@ -1,5 +1,6 @@
 """Durable engineering state machine and supervisor. No model can grant approval."""
-from v14.pull_change_review import current_review
+from v14.pull_change_review import current_review, record_findings
+from v14.engineering_branch_review import current_branch_review
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import validate_policy
 import json
@@ -19,7 +20,7 @@ import asyncio
 
 from v14.actions import canonical_json
 from v14.batch import BatchTransportWait, digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
-from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, verification_only, verifies_existing_revision
+from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, observation_failure, verification_only, verifies_existing_revision
 from v14.engineering_memory import EngineeringMemory
 from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
@@ -1518,6 +1519,8 @@ class EngineeringStore:
             'The PR head changed outside this job. Review the new commit before continuing.' if changed_head else
             'Merge readiness changed. Waiting for current checks, reviews and policy.'))
         job['data'] = dict(job['data'], readiness=evidence)
+        job['data'].pop('completion_verification', None)
+        job['data'].pop('criterion_receipts', None)
         batch_control(job, state, 'readiness_changed')
         def update(db):
             changed = db.execute('UPDATE engineering_jobs SET state=?,revision=revision+1,next_at=?,data=? WHERE id=? AND revision=? AND state=? AND lease IS NULL',
@@ -1527,12 +1530,22 @@ class EngineeringStore:
         self.tx(update)
 
 
+def approval_evidence(evidence):
+    """Bind approval to reviewed inputs, excluding transport and page-cache counters."""
+    inventory = evidence.get('check_inventory') or {}
+    coverage = evidence.get('changed_file_coverage') or {}
+    return digest([evidence.get('pr'), evidence.get('head_sha'), evidence.get('base_sha'), evidence.get('node_id'),
+                   inventory.get('completeness'), inventory.get('required_check_policy'), inventory.get('merge_queue'),
+                   evidence.get('checks'), coverage.get('inventory_sha256'), evidence.get('changed_files'),
+                   coverage.get('renamed')])
+
+
 class EngineeringSupervisor:
     """Deterministic limits and evidence checks, separate from coding and review prompts."""
     @staticmethod
     def readiness(evidence):
         return (isinstance(evidence, dict) and evidence.get('head_sha') and SHA.fullmatch(evidence['head_sha']) is not None
-                and (evidence.get('changed_file_coverage') or {}).get('complete') is not False
+                and observation_failure(evidence) is None
                 and evidence.get('checks_passed') is True and evidence.get('policy_verified') is True
                 and evidence.get('mergeable') is True and evidence.get('reviews_satisfied') is True
                 and evidence.get('draft') is False and evidence.get('state') == 'OPEN')
@@ -1956,6 +1969,10 @@ class EngineeringService:
         if not job or job['state'] != 'MERGE_READY' or job['revision'] != expected_revision:
             raise ValueError('Refresh the merge approval')
         evidence = self.backend.inspect(job)
+        if approval_evidence(job['data'].get('readiness') or {}) != approval_evidence(evidence):
+            self.store.invalidate_ready(job, evidence)
+            self.wake.set()
+            raise ValueError('PR head or merge readiness changed since review. Refresh the merge approval')
         if not EngineeringSupervisor.readiness(evidence) or evidence['pr'] != pr or evidence['head_sha'] != head or job['data'].get('head_sha') != head:
             if evidence.get('head_sha') != job['data'].get('head_sha') or not EngineeringSupervisor.readiness(evidence):
                 self.store.invalidate_ready(job, evidence)
@@ -1966,7 +1983,7 @@ class EngineeringService:
             self.store.invalidate_ready(job, dict(evidence, checks_passed=False, message='Configured acceptance evidence is incomplete'))
             raise ValueError('Completion evidence is missing: ' + '; '.join(completion['failures']))
         approval = {'principal': principal, 'repository': job['request']['repository'], 'pr': pr, 'head_sha': head,
-                    'base_sha': evidence['base_sha'], 'evidence_digest': digest(evidence),
+                    'base_sha': evidence['base_sha'], 'evidence_digest': approval_evidence(evidence),
                     'expires_at': self.store.now() + 1800}
         result = self.store.control(job_id, principal, 'approve', expected_revision, approval)
         self.wake.set()
@@ -2071,9 +2088,12 @@ class EngineeringService:
                 valid = (EngineeringSupervisor.readiness(evidence) and self.completion_verification(job, evidence)['merge_ready'] and approval.get('principal') == job['principal']
                          and approval.get('repository') == job['request']['repository'] and approval.get('pr') == evidence.get('pr')
                          and approval.get('head_sha') == evidence.get('head_sha') and approval.get('base_sha') == evidence.get('base_sha')
+                         and approval.get('evidence_digest') == approval_evidence(evidence)
                          and self.store.now() < approval.get('expires_at', 0))
                 if not valid:
                     job['approval'] = None
+                    for key in ('readiness', 'completion_verification', 'criterion_receipts'):
+                        job['data'].pop(key, None)
                     job['message'] = 'Merge approval expired or repository state changed. Checking readiness again.'
                     phase = 'CI'
                 else:
@@ -2084,17 +2104,19 @@ class EngineeringService:
                 output = self.backend.inspect(job)
                 data = job['data']
                 head = data.get('head_sha')
+                from v14.engineering_branch_review import invalidate
+                data.pop('completion_verification', None)
                 if output.get('head_sha') != head:
+                    data.pop('branch_change_review', None)
                     job['approval'] = None
                     data.pop('readiness', None)
                     reconcile = getattr(self.backend, 'reconcile_ci_head', None)
                     pinned = verifies_existing_revision(job['request'])
                     advance = reconcile(job, output) if callable(reconcile) and not pinned else None
+                    if data.get('branch_change_review'):
+                        self.evidence.append(job, 'branch_change_review', data['branch_change_review'])
+                    invalidate(data, adopted=bool(advance))
                     if advance:
-                        for key in ('ci', 'readiness', 'completion_verification', 'criterion_receipts', 'local_validation',
-                                    'workspace_checks', 'workspace_check_executions', 'review', 'requirement_evidence_refs',
-                                    'branch_validated_head'):
-                            job['data'].pop(key, None)
                         job['data'].update(head_sha=advance['head_sha'], branch_reconciliation=advance)
                         self.evidence.append(job, 'branch_reconciliation', advance)
                         job['message'] = 'An independent change advanced this PR. Rechecking CI and acceptance at the new head.'
@@ -2102,6 +2124,13 @@ class EngineeringService:
                         job['message'] = ('The PR moved away from the revision this job was asked to verify.'
                                           if pinned else 'The working branch changed outside this job. Review the new head before continuing.')
                         phase = 'NEEDS_INPUT'
+                elif (output.get('checks_passed') is True and not output.get('checks_blocked')
+                        and (output.get('changed_file_coverage') or {}).get('complete') is not False
+                        and (reason := observation_failure(output, job))):
+                    job['approval'] = None
+                    invalidate(data)
+                    job['message'] = reason + '. Refresh the PR and revalidate the original acceptance criteria.'
+                    phase = 'NEEDS_INPUT'
                 elif (output.get('checks_passed') is True
                         and not output.get('checks_blocked')
                         and (output.get('changed_file_coverage') or {}).get('complete') is not False
@@ -2165,6 +2194,11 @@ class EngineeringService:
                     job['message'] = output.get('message', 'Waiting for checks, required reviews or merge policy')
                     delay = 30
                     job['external_observations'] = job.get('external_observations', 0) + 1
+                if (output.get('change_review') and data.get('readiness') is output
+                        and output.get('checks_passed') is True and not observation_failure(output, job)):
+                    history = record_findings(data, output)
+                    if history:
+                        self.evidence.append(job, 'pull_review_findings', history)
             else:
                 # Legacy jobs remain readable but cannot acquire new model
                 # authority from today's settings or a reused display name.
@@ -2683,6 +2717,7 @@ def public_job(job):
             'repair_attempts': sum(job['repairs'].values()), 'pr': data.get('pr'), 'pr_url': data.get('pr_url'),
             'head_sha': data.get('head_sha'), 'changed_files': readiness.get('changed_files', data.get('changed_paths', [change['path'] for change in data.get('changes', [])])),
             'change_review': current_review(data),
+            'branch_change_review': current_branch_review(data),
             **({'changed_file_coverage': readiness['changed_file_coverage']} if 'changed_file_coverage' in readiness else {}),
             'tests': readiness.get('checks', []), 'checks_passed': readiness.get('checks_passed', False),
             'ci_observation': ci_observation,

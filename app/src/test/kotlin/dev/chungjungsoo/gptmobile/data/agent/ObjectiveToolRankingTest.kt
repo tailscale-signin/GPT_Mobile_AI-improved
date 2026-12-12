@@ -116,4 +116,58 @@ class ObjectiveToolRankingTest {
         val dependent = live.copy(name = "publish_release", description = "Publish the latest release", dependsOn = listOf(live.name))
         assertEquals(live, ObjectiveToolRanking("Publish latest release").forSession(listOf(dependent, live), emptyList()).first())
     }
+
+    @Test fun latestFailedOrUnknownObservationRestoresPrerequisitePriority() {
+        val context = current.copy(name = "read_context")
+        val write = current.copy(
+            name = "publish_release",
+            description = "Publish release",
+            workflowLinks = listOf(AgentToolWorkflowLink("publish_release", context.name, "read", "Read context"))
+        )
+        val planner = ObjectiveToolRanking("Publish release")
+        val catalog = listOf(write, context)
+        fun call(id: String) = ProviderEvent.ToolCall(id, context.name, JsonObject(mapOf("action" to JsonPrimitive("read"))))
+        fun receipt(id: String) = AgentToolResult(id, ToolResultContent.Text("current"), false)
+        fun exchange(id: String, result: AgentToolResult?) = AgentToolExchange(listOf(call(id)), listOfNotNull(result))
+        val good = exchange("a", receipt("a"))
+        val failed = exchange("b", receipt("b").copy(errorCode = "STALE"))
+        val unknown = exchange("c", null)
+        val recovered = exchange("d", receipt("d"))
+        val parallel = AgentToolExchange(
+            listOf(call("e"), call("f")),
+            listOf(receipt("e"), receipt("f").copy(isError = true))
+        )
+        val cases = listOf(
+            emptyList<AgentToolExchange>() to context,
+            listOf(good) to write,
+            listOf(good, failed) to context,
+            listOf(good, unknown) to context,
+            listOf(good, failed, recovered) to write,
+            listOf(good, parallel) to context,
+            listOf(good, good) to context
+        )
+        for ((history, expected) in cases) {
+            val ranked = planner.forSession(catalog, history)
+            assertEquals(expected, ranked.first())
+            assertEquals(catalog.toSet(), ranked.toSet())
+        }
+    }
+
+    @Test fun laterLookupFailureRevokesEarlierLookupPenalty() {
+        val lookup = AgentToolDefinition("check_status", "Inspect status", empty)
+        val other = lookup.copy(name = "check_status_again")
+        val planner = ObjectiveToolRanking("Inspect status")
+        fun receipt(id: String) = AgentToolResult(id, ToolResultContent.Text("ready"), false)
+        fun exchange(id: String, result: AgentToolResult?) =
+            AgentToolExchange(listOf(ProviderEvent.ToolCall(id, lookup.name, empty)), listOfNotNull(result))
+        val good = exchange("a", receipt("a"))
+        val failed = exchange("b", receipt("b").copy(dispatched = false))
+        val unknown = exchange("c", null)
+        val recovered = exchange("d", receipt("d"))
+        val catalog = listOf(lookup, other)
+        assertEquals(other, planner.forSession(catalog, listOf(good)).first())
+        assertEquals(lookup, planner.forSession(catalog, listOf(good, failed)).first())
+        assertEquals(lookup, planner.forSession(catalog, listOf(good, unknown)).first())
+        assertEquals(other, planner.forSession(catalog, listOf(good, failed, recovered)).first())
+    }
 }

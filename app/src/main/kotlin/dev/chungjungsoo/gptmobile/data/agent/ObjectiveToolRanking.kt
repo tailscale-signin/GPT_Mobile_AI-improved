@@ -54,23 +54,31 @@ internal class ObjectiveToolRanking(objective: String) {
         // orphan result reusing the same identity also makes it ambiguous.
         val callCounts = recent.flatMap { it.calls }.groupingBy { it.callId }.eachCount()
         val resultCounts = recent.flatMap { it.results }.groupingBy { it.callId }.eachCount()
-        val calls = recent.flatMap { exchange ->
+        val seenLookups = mutableSetOf<String>()
+        val observedActions = mutableSetOf<Pair<String, String>>()
+        for (exchange in recent) {
             val results = exchange.results.associateBy { it.callId }
+            fun succeeded(call: ProviderEvent.ToolCall): Boolean {
+                if (call.callId.isBlank() || callCounts[call.callId] != 1 || resultCounts[call.callId] != 1) return false
+                val result = results[call.callId] ?: return false
+                return result.dispatched && !result.isError && result.errorCode == null && !result.outputBudgetExhausted
+            }
+            // The latest exchange supersedes earlier selection hints. Parallel
+            // observations in that exchange must agree before a hint is retained.
+            exchange.calls.filter { it.arguments.isEmpty() }.groupBy { it.name }.forEach { (name, calls) ->
+                if (calls.all(::succeeded)) seenLookups.add(name) else seenLookups.remove(name)
+            }
             exchange.calls.mapNotNull { call ->
-                if (call.callId.isBlank() || callCounts[call.callId] != 1 || resultCounts[call.callId] != 1) return@mapNotNull null
-                val result = results[call.callId] ?: return@mapNotNull null
-                call.takeIf { result.dispatched && !result.isError && result.errorCode == null && !result.outputBudgetExhausted }
+                val action = if ("action" !in call.arguments) {
+                    "default"
+                } else {
+                    (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+                }
+                action?.let { (call.name to it) to call }
+            }.groupBy({ it.first }, { it.second }).forEach { (action, calls) ->
+                if (calls.all(::succeeded)) observedActions.add(action) else observedActions.remove(action)
             }
         }
-        val seenLookups = calls.filter { it.arguments.isEmpty() }.map { it.name }.toSet()
-        val observedActions = calls.mapNotNull { call ->
-            val action = if ("action" !in call.arguments) {
-                "default"
-            } else {
-                (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
-            }
-            action?.let { call.name to it }
-        }.toSet()
         val ordered = catalog.sortedByDescending { relevance(it) - if (it.name in seenLookups) 12 else 0 }
         val byName = catalog.associateBy { it.name }
         val traversed = mutableSetOf<String>()
@@ -80,9 +88,11 @@ internal class ObjectiveToolRanking(objective: String) {
             val action = (
                 (((tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray)
                     ?.singleOrNull() as? JsonPrimitive
-                )?.content
+                )?.takeIf { it.isString }?.content
             val links = tool.workflowLinks.filter { link ->
-                link.action == action || link.action == "default" || action == null && link.action in words
+                val actionTerms = terms(link.action)
+                link.action == action || link.action == "default" ||
+                    action == null && actionTerms.isNotEmpty() && words.containsAll(actionTerms)
             }
             // A prior operation is only a selection signal. Re-read and mutation guards
             // still check scope, freshness and revision on every proposed dispatch.

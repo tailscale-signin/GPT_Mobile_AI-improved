@@ -1722,6 +1722,12 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             rounds=[dict(round=0, terminalReceived=True, outputTokens=2500, outputTokenConfidence="final_reported",
                          reasoningTokens=1600, reasoningTokenConfidence="final_reported")])
         check["sample"] = copy.deepcopy(probe["sample"])
+        speed = next(s for s in run["samples"] if s["category"] == "speed" and not s.get("warmup"))
+        speed.update(outputBudgetPolicy=policy, requestedOutputTokens=2640)
+        requested_only = self.qualify(reports + reports)
+        self.assertEqual("INCOMPLETE", requested_only["benchmarkTargetStatus"])
+        self.assertIsNone(requested_only["runs"]["n"]["checks"]["visibleEnvelopeEvidence"])
+        speed["effectiveRequestOutputTokens"] = 2640
         original = qualification.observed_qualification_digest(run)
         self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
         for field, value in (("ceilingTokens", 4000), ("binding", "route-B"),

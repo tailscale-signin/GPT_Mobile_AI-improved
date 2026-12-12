@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a3f2f7eca23f631ffa9f72d05b725e56dabab724e7a8a01e326f67fc3c0456ef",
+  "source_digest": "42707ed99df05c1eeed2d37f1e0974c539a4b284dbce0ddea2b180879af0242d",
   "file_count": 3816,
-  "indexed_line_count": 675750,
+  "indexed_line_count": 675776,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -151,7 +151,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 291,
-      "indexed_line_count": 50727
+      "indexed_line_count": 50753
     },
     {
       "id": "portable_domain",
@@ -15875,8 +15875,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "66b74768725bb68cfdec8df048e6ed89e5887b6681cb500c251fbec6596782c9",
-      "indexed_lines": 544
+      "sha256": "8455cba82caf60b3f49224e7ed2a8bd3985d3341d51627924b4ba6a81c3f536f",
+      "indexed_lines": 568
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
@@ -15924,14 +15924,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "b212dbd458bac1012634b415138582d7e5490a565e3a655450272801a98b4590",
-      "indexed_lines": 120
+      "sha256": "758b5b3b1bf38b9ec8a7a510ba351309da807de4a4e40382b03e7342651200b8",
+      "indexed_lines": 122
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "a6ebc07284830213726f2eed599de01126cdcca5e7cd794be095c490583213c9",
+      "sha256": "bcd9de03413de24a6c97d0f611d8f26f03d170dea89a4e1441c4485c4dd14cad",
       "indexed_lines": 413
     },
     {

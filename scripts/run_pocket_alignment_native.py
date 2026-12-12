@@ -242,8 +242,8 @@ def validate_open_prefixes(acoustic, sources, expected_audio, expected_sources):
         if not attempts:
             raise RuntimeError("Missing eligible open prefix source")
         known = [item["word"] for item in words]
+        regular = frames = first
         for index, attempt in enumerate(attempts):
-            frames = first + index * step
             result = attempt["result"]
             if (attempt.get("sourceWavSha256") != expected_audio[name] or
                     attempt.get("knownSource") != " ".join(known) or
@@ -265,6 +265,12 @@ def validate_open_prefixes(acoustic, sources, expected_audio, expected_sources):
                     initial += 1
             elif (result["status"] not in {"PREFIX_PENDING", "TEXT_MISMATCH"} or index == len(attempts) - 1):
                 raise RuntimeError("Unresolved or non-acoustic open prefix failure")
+            retry = regular + step // 2
+            if frames == regular and result["status"] == "TEXT_MISMATCH" and retry <= 2 * rate:
+                frames = retry
+            else:
+                regular += step
+                frames = regular
         if expected_sources[name].get("initial_prefix_status") == "ALIGNED" and len(attempts) != 1:
             raise RuntimeError("Publisher first-window alignment regressed")
     return {"first_window_aligned": initial, "aligned_after_more_pcm": recovered, "observations": len(controls)}

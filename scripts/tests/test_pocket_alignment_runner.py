@@ -105,13 +105,31 @@ class NativeReceiptTest(unittest.TestCase):
     def test_streaming_prefix_recovery_requires_more_pcm_before_the_last_word(self):
         for status in ("PREFIX_PENDING", "TEXT_MISMATCH"):
             receipt = self.receipt()
-            receipt["openPrefixControls"] = [self.prefix(status=status), self.prefix(14000)]
+            receipt["openPrefixControls"] = [self.prefix(status=status)]
+            if status == "TEXT_MISMATCH":
+                receipt["openPrefixControls"].append(self.prefix(12000, "TEXT_MISMATCH"))
+            receipt["openPrefixControls"].append(self.prefix(14000))
             before = copy.deepcopy(receipt)
             self.validate(receipt)
             self.assertEqual(before, receipt)
             with self.assertRaisesRegex(RuntimeError, "first-window alignment regressed"):
                 runner.validate_open_prefixes(receipt, {"source.wav": receipt["records"][0]},
                     {"source.wav": "audio"}, {"source.wav": {"initial_prefix_status": "ALIGNED"}})
+
+    def test_midpoint_rejection_cannot_skip_or_shift_a_regular_poll(self):
+        sequence = [self.prefix(status="PREFIX_PENDING"), self.prefix(14000, "TEXT_MISMATCH"), self.prefix(16000)]
+        receipt = self.receipt()
+        receipt["openPrefixControls"] = sequence
+        self.validate(receipt)
+        for records in (
+                [self.prefix(status="PREFIX_PENDING"), self.prefix(12000)],
+                [self.prefix(status="TEXT_MISMATCH"), self.prefix(14000)],
+                [self.prefix(status="TEXT_MISMATCH"), self.prefix(12000, "TEXT_MISMATCH"), self.prefix(16000)],
+                sequence[:2] + [self.prefix(16000, "TEXT_MISMATCH")],
+                sequence[:2] + [self.prefix(15999)]):
+            receipt["openPrefixControls"] = records
+            with self.assertRaises(RuntimeError):
+                self.validate(receipt)
 
     def test_streaming_prefix_rejects_missing_and_misattributed_or_unstable_evidence(self):
         for mutate in (
@@ -149,7 +167,7 @@ class NativeReceiptTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "guarded words"):
             self.validate(receipt)
         receipt["openPrefixControls"] = [self.prefix(status="TEXT_MISMATCH"),
-            self.prefix(14000, "PREFIX_PENDING"), self.prefix(18000)]
+            self.prefix(12000, "TEXT_MISMATCH"), self.prefix(14000, "PREFIX_PENDING"), self.prefix(18000)]
         with self.assertRaisesRegex(RuntimeError, "schedule"):
             self.validate(receipt)
         baseline = json.loads(runner.MANIFEST.with_name("pocket-open-prefix-baseline.json").read_text())

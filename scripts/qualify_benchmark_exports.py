@@ -694,6 +694,13 @@ def sample_execution_identities(sample):
         for receipt in (row.get("providerTimingObservations") or []) + (row.get("reasoningControls") or []):
             for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"):
                 add(key, receipt.get(key))
+        # Cache observations carry the same invocation hash namespace as
+        # provider timing and reasoning receipts, including intermediate frames.
+        cache = row.get("cacheObservations")
+        if isinstance(cache, list):
+            for receipt in cache:
+                if isinstance(receipt, dict):
+                    add("invocationIdHash", receipt.get("invocationIdHash"))
     add("requestIdHash", sample.get("providerRequestIdHash"))
     return frozenset(named)
 
@@ -957,6 +964,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "unitEvidencePolicy": "retained-semantic-observation-v2",
             "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
+            "executionOwnershipPolicy": "retained-execution-identities-v2",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

@@ -1364,6 +1364,55 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
                 self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
 
+    def test_cache_invocation_receipts_cannot_belong_to_multiple_samples(self):
+        for source in ("raw", "timing", "reasoning", "cache", "readiness"):
+            for phase in ("FINAL", "INTERMEDIATE"):
+                with self.subTest(source=source, phase=phase):
+                    changed = copy.deepcopy(self.three)
+                    first = changed[1]["runs"][0]["samples"][0]
+                    second = changed[2]["runs"][0]["samples"][0]
+                    invocation = "shared-cache-invocation"
+                    digest = hashlib.sha256(invocation.encode()).hexdigest()
+                    receipt = dict(invocationIdHash=digest, cachedPromptTokens=5, phase=phase)
+                    second["rounds"][0]["cacheObservations"] = [receipt]
+                    if source == "raw":
+                        first["invocationIds"] = [invocation]
+                    elif source == "timing":
+                        first["rounds"][0]["providerTimingObservations"] = [dict(invocationIdHash=digest)]
+                    elif source == "reasoning":
+                        first["rounds"][0]["reasoningControls"] = [dict(invocationIdHash=digest)]
+                    elif source == "cache":
+                        first["rounds"][0]["cacheObservations"] = [copy.deepcopy(receipt)]
+                    else:
+                        probe = changed[1]["runs"][0]["readiness"]["probes"][0]["sample"]
+                        probe["rounds"] = [dict(cacheObservations=[copy.deepcopy(receipt)])]
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["n"]["checks"]["independentExecution"])
+                    self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
+
+        changed = copy.deepcopy(self.three)
+        for index, name in ((1, "native-cache"), (2, "assisted-cache")):
+            sample = changed[index]["runs"][0]["samples"][0]
+            digest = hashlib.sha256(name.encode()).hexdigest()
+            receipt = dict(invocationIdHash=digest, cachedPromptTokens=5, phase="FINAL")
+            sample["invocationIds"] = [name]
+            sample["rounds"][0]["cacheObservations"] = [receipt, copy.deepcopy(receipt)]
+            sample["rounds"][0]["providerTimingObservations"] = [dict(invocationIdHash=digest)]
+        self.assertEqual("MET", self.qualify(changed + changed)["benchmarkTargetStatus"])
+
+    def test_cache_invocation_aliases_are_shared_across_matrix_profiles(self):
+        reports = self.matrix_exports()
+        remote = reports[0]["runs"][0]["samples"][0]
+        local = reports[-1]["runs"][0]["samples"][0]
+        local["invocationIds"] = ["matrix-invocation"]
+        digest = hashlib.sha256(b"matrix-invocation").hexdigest()
+        remote["rounds"][0]["cacheObservations"] = [
+            dict(invocationIdHash=digest, cachedPromptTokens=1, phase="FINAL")]
+        result = qualification.qualify_matrix(reports, self.sha, self.apk, ["remote", "local"])
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        self.assertGreater(result["overlappingExecutionIdentities"], 0)
+
     def test_single_profile_accepts_same_sample_projections_but_not_changed_export(self):
         changed = copy.deepcopy(self.three)
         sample = changed[1]["runs"][0]["samples"][0]

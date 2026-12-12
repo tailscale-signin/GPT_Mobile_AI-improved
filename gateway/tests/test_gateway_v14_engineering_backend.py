@@ -816,6 +816,12 @@ class EngineeringBackendTests(unittest.TestCase):
         _, inventory = collect(self.backend, self.job)
         self.assertFalse(inventory['aggregate_conflict'])
         self.assertTrue(inventory['checks_passed'])
+        state = 'PENDING'
+        observed = self.backend.inspect(self.job)
+        self.assertEqual('PENDING', observed['ci_verdict'])
+        self.assertEqual('REVALIDATE_EXACT_PR_CI', observed['recovery_action'])
+        self.assertFalse(observed['requested_validation_passed'])
+        self.assertFalse(EngineeringSupervisor.readiness(observed))
         state = 'UNRECOGNIZED'
         with self.assertRaisesRegex(ValueError, 'Unrecognized CI aggregate state'):
             collect(self.backend, self.job)

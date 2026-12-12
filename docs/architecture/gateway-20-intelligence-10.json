@@ -37444,10 +37444,10 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
-        "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+        "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
         "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-disconnect-a2cab9bd8.json",
-        "sha256": "678df52421c4d578eeaf2ba61f689e25950ee613533e5dc8c68736ecee3d3041",
+        "path": "docs/architecture/qualification/gateway-20-disconnect-e33b1566e.json",
+        "sha256": "f48784f2ff5798036afa821a5a778e38205fa6491e1018fe95d16ab4de34fb66",
         "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
         "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
       },
@@ -37457,6 +37457,14 @@
           "revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
           "path": "docs/architecture/qualification/gateway-20-disconnect.json",
           "sha256": "182bfbb5920e2c9f217ddaba75d6cc8cc146b72d892a216e5e95a9239ff88276",
+          "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+          "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
+        },
+        {
+          "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+          "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-disconnect-a2cab9bd8.json",
+          "sha256": "678df52421c4d578eeaf2ba61f689e25950ee613533e5dc8c68736ecee3d3041",
           "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
           "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
         }
@@ -37553,10 +37561,10 @@
         "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e"
       },
       "end_to_end_receipt": {
-        "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+        "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
         "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json",
-        "sha256": "49b6f9dad2099a4439922e246d2eab94d190d0c8b7700721283cd42a2bb0e0d8",
+        "path": "docs/architecture/qualification/gateway-20-live-index-e33b1566e.json",
+        "sha256": "8e18b4b9a16d338a0602196de2ebf7b7f4c1cee051ae70575cb088dc28f4baef",
         "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
         "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
       },
@@ -37579,6 +37587,14 @@
           "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015505",
           "artifact_id": 16482982990,
           "artifact_archive_sha256": "13187098d7750cf02053c054185b1d4cb5b4196109848d0f12399c2a5265a39a"
+        },
+        {
+          "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+          "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json",
+          "sha256": "49b6f9dad2099a4439922e246d2eab94d190d0c8b7700721283cd42a2bb0e0d8",
+          "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+          "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
         }
       ],
       "cross_revision_benchmark_receipt": {
@@ -37601,10 +37617,10 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
-        "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+        "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
         "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
-        "path": "docs/architecture/qualification/gateway-20-pull-inventory-a2cab9bd8.json",
-        "sha256": "fc6253e3679a0dded23de21bd82e6481226cd477a3ddfd0470545b62a644b1cc",
+        "path": "docs/architecture/qualification/gateway-20-pull-inventory-e33b1566e.json",
+        "sha256": "6e00525ad6e3830db3a5c099bdbfcba6f9a17a9b9bb467f3bc72d9b7737ceab3",
         "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
         "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
       },
@@ -37627,6 +37643,14 @@
           "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
           "path": "docs/architecture/qualification/gateway-20-pr-inventory-http-suite18.json",
           "sha256": "3196d3cdf50e2d99e6425ba74c8cb4aac73fe6267e006b93dfe526d04a031141",
+          "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
+          "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
+        },
+        {
+          "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+          "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
+          "path": "docs/architecture/qualification/gateway-20-pull-inventory-a2cab9bd8.json",
+          "sha256": "fc6253e3679a0dded23de21bd82e6481226cd477a3ddfd0470545b62a644b1cc",
           "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
           "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
         }
@@ -37987,13 +38011,21 @@
           "sha256": "fafb4d57ab2a1e5dd13b2dd8d0ceacdcc3f04dcd8c78796cc1a44c16dc334c19",
           "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
           "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204"
+        },
+        {
+          "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+          "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-output-paging-a2cab9bd8.json",
+          "sha256": "02baa83418b4ed0e18865132206bc20f3f1b92b90a32fca4ad3d97b16cb33075",
+          "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+          "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204"
         }
       ],
       "end_to_end_receipt": {
-        "revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+        "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
         "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-output-paging-a2cab9bd8.json",
-        "sha256": "02baa83418b4ed0e18865132206bc20f3f1b92b90a32fca4ad3d97b16cb33075",
+        "path": "docs/architecture/qualification/gateway-20-output-paging-e33b1566e.json",
+        "sha256": "d04cee701d72e262dabd79ec9c08f799dbf61bb8a2d24b7046c9732f55aa39e9",
         "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
         "qualifier_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204"
       }

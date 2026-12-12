@@ -11,6 +11,7 @@ import codecs
 from collections import Counter, defaultdict
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 import tempfile
@@ -386,7 +387,14 @@ def _read_manifest(archive: zipfile.ZipFile) -> dict:
     def invalid_constant(_):
         raise ValueError("Non-finite diagnostic manifest number")
 
-    manifest = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            return invalid_constant(value)
+        return number
+
+    manifest = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant,
+                          parse_float=finite_float)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid diagnostic manifest")
     return manifest

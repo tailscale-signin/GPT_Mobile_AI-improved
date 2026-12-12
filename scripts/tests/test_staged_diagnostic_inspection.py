@@ -106,6 +106,9 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
             (encoded[:-1] + ', "extra": NaN}', "Non-finite"),
             (encoded[:-1] + ', "extra": Infinity}', "Non-finite"),
             (encoded[:-1] + ', "extra": -Infinity}', "Non-finite"),
+            (encoded[:-1] + ', "extra": 1e999}', "Non-finite"),
+            (encoded[:-1] + ', "extra": -1e999}', "Non-finite"),
+            (encoded[:-1] + ', "extra": {"nested": [1e309]}}', "Non-finite"),
         )
         with tempfile.TemporaryDirectory() as directory:
             for raw, reason in malformed:

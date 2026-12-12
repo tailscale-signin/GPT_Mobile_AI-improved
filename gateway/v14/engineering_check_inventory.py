@@ -309,11 +309,11 @@ def collect(backend, job):
             # outside the retained preview. Never retain raw provider rows.
             record = (key, kind, name, app, flag, check.get('status'), status)
             inventory_digest.update(json.dumps(record, separators=(',', ':')).encode('utf-8') + b'\n')
-            branch_policy.observe(name, app, flag, completed, status or check.get('status'))
             # A running check can still carry a previous attempt's conclusion.
             # Project its current lifecycle state, never that stale conclusion.
-            display_status = status if completed or kind == 'StatusContext' else check.get('status')
-            row = {'name': name, 'status': display_status or check.get('status'), 'required': flag}
+            display_status = (status if completed or kind == 'StatusContext' else check.get('status')) or check.get('status')
+            branch_policy.observe(name, app, flag, completed, display_status)
+            row = {'name': name, 'status': display_status, 'required': flag}
             if len(checks) < PREVIEW_ROWS:
                 checks.append(row)
             elif name in selected and completed and status == 'SUCCESS':

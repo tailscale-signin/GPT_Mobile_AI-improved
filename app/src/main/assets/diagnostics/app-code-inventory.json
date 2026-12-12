@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9065a10c9abb97d8dcd9c9a7182dfb14671ec53e8408e6ccb0a1297df0d1e837",
+  "source_digest": "556fff95bbf0ebb5cdffeacf5d95ad49fc318554ba88b9f362405cb0f84a3e15",
   "file_count": 3764,
-  "indexed_line_count": 663869,
+  "indexed_line_count": 663879,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -59,7 +59,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 121,
-      "indexed_line_count": 29153
+      "indexed_line_count": 29163
     },
     {
       "id": "mcp_plugins",
@@ -3434,8 +3434,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "97907dc6ff804328afd9972dda818dec5f0cb086555940e98c8e568f4557040a",
-      "indexed_lines": 1974
+      "sha256": "31a8b198c779e05201394aa2860a8feed170ec7c2ebfbc6c7d64ba3fa986bf07",
+      "indexed_lines": 1984
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",

@@ -1498,7 +1498,17 @@ internal class GitHubOperationTool(
                     properties["action"] = choice("resolve", "status", "index", "changes", "efficiency", "capabilities", "branches", "branch", "branch_dependencies", "commits", "commit", "commit_search", "checks", "repository", "repositories", "organization_repositories", "recovery")
                     properties["organization"] = buildJsonObject {
                         put("type", "string")
-                        put("pattern", "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+                        // Keep the exact login constraint inside the shared bounded regex dialect.
+                        put("pattern", "^[A-Za-z0-9-]{1,39}$")
+                        put(
+                            "allOf",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject { put("pattern", "^[A-Za-z0-9]") },
+                                    buildJsonObject { put("pattern", "[A-Za-z0-9]$") }
+                                )
+                            )
+                        )
                         put("description", "Exact organization login for account repository discovery; preserve the returned account and organization IDs on subsequent pages.")
                     }
                     for (identity in listOf("expected_account_id", "expected_organization_id")) {

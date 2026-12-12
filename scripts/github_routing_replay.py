@@ -127,6 +127,7 @@ def staged_runs(path, revision):
     check(manifest.get("schema") == STAGED_SCHEMA, "Select one original staged diagnostic archive")
     check(isinstance(revision, str) and SHA.fullmatch(revision), "A 40-character repository revision is required")
     evidence, checkpoints, calls, runs = {}, {}, {}, {}
+    ambiguous_checkpoints = set()
     with ZipFile(path) as archive:
         check({"workspace.jsonl", "tool-receipts.jsonl", "runs.jsonl"} <= set(archive.namelist()), "Required diagnostic stages are missing")
         workspace = [r for r in logical_rows(archive, "workspace.jsonl") if r.get("table") == "workspace_records"]
@@ -144,6 +145,9 @@ def staged_runs(path, revision):
             if p.get("acceptance_ledger", {}).get("requirements") and natural(f.get("updatedAt")):
                 if run not in checkpoints or f["updatedAt"] > checkpoints[run][0]:
                     checkpoints[run] = (f["updatedAt"], p)
+                    ambiguous_checkpoints.discard(run)
+                elif f["updatedAt"] == checkpoints[run][0] and p != checkpoints[run][1]:
+                    ambiguous_checkpoints.add(run)
         for record in logical_rows(archive, "tool-receipts.jsonl"):
             f = record.get("fields", {})
             if record.get("table") == "tool_events" and isinstance(f.get("call_id"), str):
@@ -151,11 +155,14 @@ def staged_runs(path, revision):
         for record in logical_rows(archive, "runs.jsonl"):
             f = record.get("fields", {})
             if record.get("table") == "agent_runs":
-                runs[f.get("run_id")] = f
+                run_id = f.get("run_id")
+                check(run_id not in runs or runs[run_id] == f, "Conflicting run accounting")
+                runs[run_id] = f
     output = []
     for run, (_, checkpoint) in checkpoints.items():
         if run not in calls or run not in runs:
             continue
+        check(run not in ambiguous_checkpoints, "Conflicting latest acceptance checkpoints")
         identities, witnesses, projected = {}, {}, []
         for event in sorted(calls[run], key=lambda e: e["sequence"]):
             receipt = evidence.get((run, event["call_id"]), {})

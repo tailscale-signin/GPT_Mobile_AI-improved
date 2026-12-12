@@ -189,6 +189,41 @@ class RoutingReplayTest(unittest.TestCase):
             measured = replay.replay([path], revision)["runs"][0]
             self.assertEqual(321, measured["tokens"])
             self.assertIsNone(measured["tokensPerCompletedTask"])
+            # Identical observations are harmless; conflicting latest records
+            # must not select a winner based on archive order.
+            same = copy.deepcopy(stages["workspace"][1])
+            same["rowId"] = 10
+            stages["workspace"].append(same)
+            archive()
+            self.assertEqual(1, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            same["fields"]["payload"]["acceptance_ledger"]["requirements"][0]["state"] = "BLOCKED"
+            for order in (False, True):
+                if order:
+                    stages["workspace"][1], stages["workspace"][2] = stages["workspace"][2], stages["workspace"][1]
+                archive()
+                with self.assertRaisesRegex(ValueError, "Conflicting latest acceptance checkpoints"):
+                    replay.replay([path], revision)
+            newer = copy.deepcopy(stages["workspace"][2])
+            newer["rowId"] = 11
+            newer["fields"]["updatedAt"] = 3
+            stages["workspace"].append(newer)
+            archive()
+            self.assertEqual(1, replay.replay([path], revision)["runs"][0]["verifiedRequirements"])
+            stages["workspace"].pop()
+            stages["workspace"].pop(1)
+            repeated = copy.deepcopy(stages["runs"][0])
+            repeated["rowId"] = 12
+            stages["runs"].append(repeated)
+            archive()
+            self.assertEqual(321, replay.replay([path], revision)["runs"][0]["tokens"])
+            repeated["fields"]["total_tokens"] = 322
+            for order in (False, True):
+                if order:
+                    stages["runs"].reverse()
+                archive()
+                with self.assertRaisesRegex(ValueError, "Conflicting run accounting"):
+                    replay.replay([path], revision)
+            stages["runs"].pop(0)
             # Malformed receipt identities or a mutation cannot witness a pinned read.
             for identity, remote_mutation in ((None, False), ("", False), (1, False),
                                               ("r", True), ("r", None)):

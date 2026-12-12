@@ -172,6 +172,25 @@ def visible_budget_evidence(run, stages):
             prior_cap = prior.get("requestedOutputTokens")
         if prior_cap is not None and (type(prior_cap) is not int or prior_cap != previous):
             return False
+    # Every observed earlier allowance must agree with the same policy and
+    # strictly increasing calibration sequence. Unknown historical allowances
+    # remain unknown; the final decision still binds the penultimate allowance.
+    last_known = None
+    for index, stage in enumerate(stages[:-1]):
+        earlier = stage.get("sample")
+        if not isinstance(earlier, dict) or earlier.get("outputBudgetPolicy") not in (None, policy):
+            return False
+        observed = earlier.get("effectiveRequestOutputTokens")
+        if observed is None:
+            observed = earlier.get("requestedOutputTokens")
+        if index == len(stages) - 2 and observed is None:
+            observed = previous
+        if observed is None:
+            continue
+        if (type(observed) is not int or not visible <= observed < allowance
+                or last_known is not None and observed <= last_known):
+            return False
+        last_known = observed
     if sample.get("outputBudgetPolicy") not in (None, policy):
         return False
     cap = sample.get("effectiveRequestOutputTokens")

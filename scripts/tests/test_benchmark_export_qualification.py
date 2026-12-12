@@ -726,6 +726,47 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         changed["readiness"].pop("outputBudgets")
         self.assertFalse(qualification.readiness_terminal_evidence(changed))
 
+    def test_declared_visible_budget_requires_increasing_observed_stage_allowances(self):
+        policy = "benchmark-visible-answer-v2"
+        for index, changes, expected in (
+            (0, {}, True),
+            (0, {"effectiveRequestOutputTokens": 2640}, False),
+            (0, {"effectiveRequestOutputTokens": 4097}, False),
+            (0, {"effectiveRequestOutputTokens": 879}, False),
+            (0, {"effectiveRequestOutputTokens": True}, False),
+            (0, {"outputBudgetPolicy": "other"}, False),
+            (1, {"effectiveRequestOutputTokens": 1200}, False),
+            (1, {"effectiveRequestOutputTokens": None}, True),
+            (2, {"effectiveRequestOutputTokens": None}, True),
+            (1, {"effectiveRequestOutputTokens": None, "requestedOutputTokens": 1100}, False),
+            (0, {"effectiveRequestOutputTokens": None, "requestedOutputTokens": 1200}, True),
+            (3, {"effectiveRequestOutputTokens": 4095}, False),
+        ):
+            with self.subTest(index=index, changes=changes):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                receipt = run["readiness"]
+                run["outputBudgetPolicy"] = receipt["outputBudgetPolicy"] = policy
+                receipt["outputBudgets"] = {"speed": dict(
+                    policy=policy, category="speed", outputTokens=4096,
+                    visibleAnswerReserveTokens=880, reasoningReserveTokens=1760,
+                    ceilingTokens=4096, previousOutputTokens=2640,
+                    sourceProbeId="visible-stage-2")}
+                original = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                stages = []
+                for ordinal, cap in enumerate((1200, 1760, 2640, 4096)):
+                    probe = copy.deepcopy(original)
+                    probe["id"] = f"readiness-visible-answer-{ordinal}"
+                    probe["sample"].update(
+                        testId=probe["id"], attemptId=f"visible-stage-{ordinal}",
+                        physicalRequestIds=[f"visible-physical-{ordinal}"],
+                        outputBudgetPolicy=policy, effectiveRequestOutputTokens=cap)
+                    stages.append(probe)
+                stages[index]["sample"].update(changes)
+                pos = receipt["probes"].index(original)
+                receipt["probes"][pos:pos + 1] = stages
+                next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(stages[-1]["sample"])
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
     def test_full_schema_readiness_requires_three_matching_fresh_probes(self):
         digest = "a" * 64
         mode = "NATIVE_JSON_SAFE_V1"

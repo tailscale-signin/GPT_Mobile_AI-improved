@@ -448,13 +448,15 @@ class Supervisor:
                 self.child.wait(timeout=15)
 
     def backup(self):
+        databases = sorted((self.root / 'data').glob('*.sqlite3'))
+        if not databases:
+            return
         root = self.root / 'data' / 'backups'
         root.mkdir(parents=True, exist_ok=True)
         destination = root / ('before-update-' + uuid.uuid4().hex)
         # An interrupted snapshot must never occupy a completed retention slot.
         with tempfile.TemporaryDirectory(prefix='.before-update-', dir=root) as temporary:
             staging = Path(temporary)
-            databases = sorted((self.root / 'data').glob('*.sqlite3'))
             for path in databases:
                 with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
                     backup_database(db, staging / path.name)
@@ -463,12 +465,35 @@ class Supervisor:
                 'databases': [path.name for path in databases],
             })
             os.replace(staging, destination)
-        # Legacy and interrupted snapshots lack a completion marker. Preserve them
-        # for explicit recovery review rather than pruning potentially useful data.
-        backups = sorted((path for path in root.glob('before-update-*')
-                          if path.is_dir() and not path.is_symlink()
-                          and (path / 'backup-complete.json').is_file()),
-                         key=lambda path: path.stat().st_mtime, reverse=True)
+
+        def complete(path):
+            # A marker is not sufficient: a malformed or incomplete set must
+            # neither displace a valid recovery point nor be deleted automatically.
+            try:
+                if not path.is_dir() or path.is_symlink():
+                    return False
+                marker = path / 'backup-complete.json'
+                if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 65536:
+                    return False
+                value = json.loads(marker.read_text(encoding='utf-8'))
+                if not isinstance(value, dict) or set(value) != {'version', 'databases'}:
+                    return False
+                releases.version(value['version'])
+                names = value['databases']
+                if not isinstance(names, list) or not names or any(
+                        not isinstance(name, str) or not name.endswith('.sqlite3')
+                        or '/' in name or '\\' in name or ':' in name for name in names):
+                    return False
+                if len(set(names)) != len(names):
+                    return False
+                files = list(path.iterdir())
+                return ({file.name for file in files} == set(names) | {'backup-complete.json'}
+                        and all(file.is_file() and not file.is_symlink() for file in files))
+            except (OSError, ValueError, TypeError):
+                return False
+
+        backups = sorted((path for path in root.glob('before-update-*') if complete(path)),
+                         key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True)
         for old in backups[3:]:
             shutil.rmtree(old)
 

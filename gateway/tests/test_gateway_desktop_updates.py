@@ -110,7 +110,9 @@ class UpdateCycleTests(unittest.TestCase):
         for index in range(3):
             snapshot = root / ('before-update-complete-' + str(index))
             snapshot.mkdir()
-            atomic_json(snapshot / 'backup-complete.json', {'version': '17.0.1', 'databases': []})
+            with closing(sqlite3.connect(snapshot / 'runs.sqlite3')) as db:
+                db.execute('create table runs(id integer)')
+            atomic_json(snapshot / 'backup-complete.json', {'version': '17.0.1', 'databases': ['runs.sqlite3']})
             os.utime(snapshot, (index + 2, index + 2))
         with closing(sqlite3.connect(data / 'runs.sqlite3')) as db:
             db.execute('create table runs(id integer)')
@@ -118,6 +120,46 @@ class UpdateCycleTests(unittest.TestCase):
         self.assertTrue(legacy.is_dir())
         self.assertFalse((root / 'before-update-complete-0').exists())
         self.assertEqual(3, sum((path / 'backup-complete.json').is_file() for path in root.iterdir()))
+
+    def _retention_snapshot(self, name, age, names=None, *, missing=False):
+        snapshot = self.host.root / 'data' / 'backups' / name
+        snapshot.mkdir(parents=True)
+        if not missing:
+            with closing(sqlite3.connect(snapshot / 'runs.sqlite3')) as db:
+                db.execute('create table runs(id integer)')
+        atomic_json(snapshot / 'backup-complete.json', {
+            'version': '17.0.1',
+            'databases': ['runs.sqlite3'] if names is None else names,
+        })
+        os.utime(snapshot, (age, age))
+        return snapshot
+
+    def test_empty_source_preserves_all_recovery_points(self):
+        snapshots = [self._retention_snapshot(f'before-update-{i}', i + 1) for i in range(3)]
+        Supervisor.backup(self.host)
+        self.assertTrue(all(path.exists() for path in snapshots))
+        self.assertEqual(3, len(list(snapshots[0].parent.iterdir())))
+
+    def test_malformed_or_incomplete_marked_snapshots_are_not_pruned(self):
+        invalid = [
+            self._retention_snapshot('before-update-missing', 1, missing=True),
+            self._retention_snapshot('before-update-empty', 2, []),
+            self._retention_snapshot('before-update-traversal', 3, ['../runs.sqlite3']),
+            self._retention_snapshot('before-update-duplicate', 4, ['runs.sqlite3', 'runs.sqlite3']),
+            self._retention_snapshot('before-update-backslash', 5, ['bad\\runs.sqlite3']),
+        ]
+        malformed = self._retention_snapshot('before-update-malformed', 6)
+        (malformed / 'backup-complete.json').write_text('not-json', encoding='utf-8')
+        os.utime(malformed, (6, 6))
+        invalid.append(malformed)
+        valid = [self._retention_snapshot(f'before-update-valid-{i}', i + 10) for i in range(3)]
+        with closing(sqlite3.connect(self.host.root / 'data' / 'runs.sqlite3')) as db:
+            db.execute('create table runs(id integer)')
+        Supervisor.backup(self.host)
+        self.assertTrue(all(path.exists() for path in invalid))
+        self.assertFalse(valid[0].exists())
+        self.assertTrue(all(path.exists() for path in valid[1:]))
+        self.assertEqual(len(invalid) + 3, len(list(valid[0].parent.iterdir())))
 
     def test_manual_install_waits_for_catalog_staging_and_idle_without_second_click(self):
         self.tick('install')

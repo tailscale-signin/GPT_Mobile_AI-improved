@@ -123,6 +123,61 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [changed])
 
+    def test_strict_pass_requires_consistent_optional_grade_without_rewriting_original_outcomes(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for receipt in ({"gradePassed": False}, {"gradePassed": 1}, {"gradePassed": "true"},
+                        [], [True], False, True, "malformed"):
+            with self.subTest(receipt=receipt):
+                reports = copy.deepcopy(self.three)
+                sample = reports[2]["runs"][0]["samples"][0]
+                sample["validation"] = receipt
+                original = copy.deepcopy(sample)
+                result = self.qualify(reports)
+                self.assertEqual("retained-strict-grade-consistency-v1", result["strictOutcomeEvidencePolicy"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["strictOutcomeEvidence"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["strictSuccess"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertEqual(original, sample)
+        for receipt in (None, {}, {"gradePassed": None}, {"gradePassed": True}, {"factualCorrect": False}):
+            with self.subTest(compatible_receipt=receipt):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0]["samples"][0]["validation"] = receipt
+                self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        # A validator can pass even when a separate execution failure occurs.
+        self.assertTrue(qualification.strict_grade_consistent(
+            {"outcome": "FAILED", "validation": {"gradePassed": True}}))
+
+    def test_inconsistent_strict_grade_blocks_engineering_speed_and_repeat_qualification(self):
+        reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
+        baseline = self.qualify(reports)
+        self.assertEqual(1, len(baseline["matchedRepeatReliability"]))
+        run = reports[-1]["runs"][0]
+        engineering = next(sample for sample in run["samples"]
+                           if sample["workload"] == "github_engineering_fixture_v1")
+        engineering["validation"]["gradePassed"] = False
+        result = self.qualify(reports)
+        self.assertIsNone(result["runs"]["r2"]["checks"]["engineeringStrict"])
+        self.assertTrue(result["runs"]["r2"]["checks"]["engineeringDelivered"])
+        self.assertEqual([], result["matchedRepeatReliability"])
+        self.assertEqual(["r2"], result["incompleteRepeatCohorts"][0]["incompleteEvidenceRunIds"])
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        engineering["validation"]["gradePassed"] = True
+        for malformed in ([], [True], False, "invalid"):
+            with self.subTest(malformed_speed_validation=malformed):
+                run["samples"][-1]["validation"] = malformed
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["r2"]["checks"]["qualifiedSpeed"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_malformed_strict_target_summary_withholds_qualification(self):
+        for malformed in (True, 1, ["summary"], "summary"):
+            with self.subTest(malformed=malformed):
+                reports = copy.deepcopy(self.three)
+                reports[2]["perRunMetrics"][0]["acceptanceTargets"]["strictSuccess"] = malformed
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["i"]["checks"]["strictSuccess"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
     def test_provider_cache_observation_distinguishes_unknown_mixed_and_conflicting_receipts(self):
         def receipt(count, invocation="a", phase="FINAL"):
             return dict(cachedPromptTokens=count, invocationIdHash=invocation, phase=phase)

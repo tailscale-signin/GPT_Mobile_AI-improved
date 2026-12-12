@@ -103,14 +103,30 @@ def visible_budget_failure_count(samples):
     return None if uncertain and count == 0 else count
 
 
+def strict_grade_consistent(sample):
+    """Keep original strict grades separate from derived delivery observations."""
+    validation = sample.get("validation")
+    if validation is None:
+        return True  # Older exports did not retain the optional grade receipt.
+    if not isinstance(validation, dict):
+        return False
+    grade = validation.get("gradePassed")
+    if grade is None:
+        return True
+    if type(grade) is not bool:
+        return False
+    # A passing answer cannot have an explicit failed strict grade. A positive
+    # validator grade alone need not imply successful transport or execution.
+    return sample.get("outcome") != "PASSED" or grade
+
+
 def qualified_speed_evidence(sample):
     """Recheck the retained streaming measurement, not just its eligibility flag."""
     first, last, chunks, units = (sample.get(key) for key in
                                   ("firstTextMs", "lastTextMs", "chunks", "referenceDecodeTokens"))
-    grade = (sample.get("validation") or {}).get("gradePassed")
     total = sample.get("referenceTokens")
     return (sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True
-            and terminal_dispatch_evidence(sample) and (grade is None or grade is True)
+            and terminal_dispatch_evidence(sample) and strict_grade_consistent(sample)
             and sample.get("throughputExclusion") is None
             and all(type(value) is int for value in (first, last, chunks, units))
             and 0 <= first < last <= 2**63 - 1 and 1 < chunks <= 2**31 - 1 and 0 < units <= 2**31 - 1
@@ -641,11 +657,14 @@ def inspect_run(run, targets):
     if run.get("local") is False and any(
             provider_cache_observation(by_id[f["id"]]) == "contradictory" for f in measured):
         checks["providerCacheEvidence"] = None
+    strict_consistent = all(strict_grade_consistent(by_id[f["id"]]) for f in measured)
+    if not strict_consistent:
+        checks["strictOutcomeEvidence"] = None
     if mode == "DIAGNOSTIC" or policy == ASSISTED:
-        strict = targets.get("strictSuccess") or {}
         passed = sum(by_id[f["id"]].get("outcome") == "PASSED" for f in measured)
-        checks["strictSuccess"] = (ratio_met(strict, 98 if mode == "DIAGNOSTIC" else 95)
-                                   if (strict.get("count"), strict.get("plannedOrObserved")) == (passed, len(measured)) else None)
+        checks["strictSuccess"] = (
+            verify_observed_ratio(targets.get("strictSuccess"), 98 if mode == "DIAGNOSTIC" else 95,
+                                  passed, len(measured)) if strict_consistent else None)
     if mode == "STANDARD":
         speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
         checks["qualifiedSpeed"] = verify_observed_ratio(
@@ -654,9 +673,10 @@ def inspect_run(run, targets):
             len(speed),
         )
         engineering = [by_id[f["id"]] for f in measured if f.get("workload") == "github_engineering_fixture_v1"]
-        checks["engineeringStrict"] = verify_observed_ratio(
-            targets.get("engineeringStrict"), TARGETS["engineeringStrict"],
-            sum(sample.get("outcome") == "PASSED" for sample in engineering), len(engineering),
+        checks["engineeringStrict"] = (
+            verify_observed_ratio(targets.get("engineeringStrict"), TARGETS["engineeringStrict"],
+                                  sum(sample.get("outcome") == "PASSED" for sample in engineering), len(engineering))
+            if all(strict_grade_consistent(sample) for sample in engineering) else None
         )
         delivered = [terminal_workflow_delivery(sample) for sample in engineering]
         checks["engineeringDelivered"] = (
@@ -807,6 +827,7 @@ def observed_qualification_digest(run):
 def repeat_observation(run):
     samples = [sample for sample in run["samples"] if not sample.get("warmup")]
     if not samples or any(sample.get("outcome") not in {"PASSED", "FAILED"} or not terminal_dispatch_evidence(sample)
+                          or not strict_grade_consistent(sample)
                           or not isinstance(sample.get("attemptId"), str) or not sample["attemptId"].strip()
                           or not isinstance(sample.get("physicalRequestIds"), list) or not sample["physicalRequestIds"]
                           or any(not isinstance(i, str) or not i.strip() for i in sample["physicalRequestIds"])
@@ -985,6 +1006,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
+            "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
             "unitEvidencePolicy": "retained-semantic-observation-v2",
             "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",

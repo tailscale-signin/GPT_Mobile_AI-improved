@@ -611,6 +611,40 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual("MET" if expected else "INCOMPLETE",
                                  self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_failed_visible_calibration_requires_owned_terminal_execution(self):
+        for changes, expected in (
+            ({}, True),
+            (None, False),
+            ({"testId": "other"}, False),
+            ({"requestDispatched": False}, False),
+            ({"terminalReceived": False}, False),
+            ({"requestAdmitted": False}, False),
+            ({"dispositionOnly": True}, False),
+            ({"attemptId": None}, False),
+            ({"physicalRequestIds": []}, False),
+            ({"outcome": "PASSED"}, False),
+            ({"outcome": "CANCELED"}, False),
+            ({"outcome": "PARTIAL"}, True),
+            ({"outcome": "ERROR"}, True),
+        ):
+            with self.subTest(changes=changes):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                receipt = run["readiness"]
+                final = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                earlier = copy.deepcopy(final)
+                earlier["passed"] = False
+                earlier["sample"].update(outcome="FAILED", attemptId="failed-stage-attempt",
+                                         physicalRequestIds=["failed-stage-physical"])
+                final["id"] = "readiness-visible-answer-1"
+                final["sample"]["testId"] = final["id"]
+                next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(final["sample"])
+                receipt["probes"].insert(receipt["probes"].index(final), earlier)
+                if changes is None:
+                    earlier.pop("sample")
+                else:
+                    earlier["sample"].update(changes)
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
     def test_declared_remote_visible_budget_rejects_conflicting_final_evidence(self):
         run = copy.deepcopy(self.three[1]["runs"][0])
         readiness = run["readiness"]

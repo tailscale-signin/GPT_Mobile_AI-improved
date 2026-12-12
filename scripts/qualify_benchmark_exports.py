@@ -187,6 +187,15 @@ def visible_readiness_terminal_evidence(run, probes, passed, checks):
         return False
     if any(probe.get("state") != "TERMINAL" for probe in stages) or stages[-1] not in passed:
         return False
+    # A failed calibration is still a physical execution. A stage label or
+    # TERMINAL flag alone cannot establish that a previous request was retired.
+    for probe in stages:
+        sample = probe.get("sample")
+        if (not isinstance(sample, dict) or sample.get("testId") != probe["id"]
+                or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)
+                or (probe["passed"] and sample.get("outcome") != "PASSED")
+                or (not probe["passed"] and sample.get("outcome") not in ("PARTIAL", "ERROR", "FAILED"))):
+            return False
     check = next(check for check in checks if check["id"] == "workload:visible-answer")
     return (check.get("sample") == stages[-1]["sample"]
             and visible_budget_evidence(run, stages))

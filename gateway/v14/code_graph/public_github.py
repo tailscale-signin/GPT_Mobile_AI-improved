@@ -94,6 +94,10 @@ class PublicGitHubReader:
     def _physical_owner(self):
         return getattr(self._physical, 'observer', None)
 
+    def physical_observer(self):
+        """Capture the admitted owner before work crosses a thread boundary."""
+        return self._physical_owner()
+
     def close(self):
         self._archive.close()
         self._revision = None

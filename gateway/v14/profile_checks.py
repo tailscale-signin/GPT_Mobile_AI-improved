@@ -182,7 +182,12 @@ class ProfileChecks:
                 if observed is not None:
                     receipt = observed
                 if row[2] == 'RUNNING' and row[1] != self.boot:
-                    receipt['state'] = 'INTERRUPTED'
+                    receipt.update(state='INTERRUPTED', error_type='GatewayRestart', finished_at=time.time())
+                    db.execute(
+                        'UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=? AND state=?',
+                        ('INTERRUPTED', time.time(), EngineeringCipher.encrypt(db, key, json.dumps(receipt)),
+                         owner, name, row[1], 'RUNNING'),
+                    )
                 return False,receipt
             if action != 'run':
                 raise ValueError('Unknown workspace check')
@@ -224,6 +229,12 @@ class ProfileChecks:
         return receipt
 
     def run(self, owner, name, key, receipt, edits):
+        def active(db):
+            row = db.execute('SELECT boot,state FROM engineering_profile_checks WHERE owner=? AND request_id=?',
+                             (owner, name)).fetchone()
+            return row is not None and tuple(row) == (self.boot, 'RUNNING')
+        if not self.store.tx(active):
+            return
         backend = self.service.backend
         repo, head = receipt['repository'], receipt['head_sha']
         root = '/repos/' + repo
@@ -274,11 +285,12 @@ class ProfileChecks:
             receipt.update(state='INTERRUPTED' if cancel.is_set() else 'FAILED', error_type=type(error).__name__)
         receipt['finished_at'] = time.time()
         def finish(db):
-            row = db.execute('SELECT receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?',
+            row = db.execute('SELECT boot,state,receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?',
                              (owner, name)).fetchone()
-            if row:
-                retained = json.loads(EngineeringCipher.decrypt(db, key, row[0]))
-                receipt['physical_requests'] = retained.get('physical_requests', [])
-            db.execute('UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=?',
-                (receipt['state'],time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt)),owner,name,self.boot))
+            if row is None or row[:2] != (self.boot, 'RUNNING'):
+                return
+            retained = json.loads(EngineeringCipher.decrypt(db, key, row[2]))
+            receipt['physical_requests'] = retained.get('physical_requests', [])
+            db.execute('UPDATE engineering_profile_checks SET state=?,updated=?,receipt=? WHERE owner=? AND request_id=? AND boot=? AND state=?',
+                (receipt['state'],time.time(),EngineeringCipher.encrypt(db,key,json.dumps(receipt)),owner,name,self.boot,'RUNNING'))
         self.store.tx(finish)

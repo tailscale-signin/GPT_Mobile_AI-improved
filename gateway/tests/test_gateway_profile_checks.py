@@ -54,9 +54,6 @@ class ProfileCheckTests(TestCase):
                 self.api.execute('user', dict(self.args,action='status',request_id='case1',profile_binding='f'*64))
             with self.assertRaises(ValueError):
                 self.api.execute('other', dict(self.args,action='status',request_id='case1'))
-            self.api.boot = 'after-restart'
-            self.assertEqual('INTERRUPTED', self.api.execute('user', args)['state'])
-            self.api.boot = 'boot'
             self.backend.api.return_value={'tree':{'sha':'tree'}}
             with patch('v14.profile_checks.prepare_source'), patch('v14.profile_checks.validate',return_value={
                     'status':'PASSED','commands':[dict(exit_code=0, output_sha256='d'*64,output_tail='private-output',
@@ -132,6 +129,16 @@ class ProfileCheckTests(TestCase):
             self.assertEqual('INTERRUPTED', repeated['state'])
             self.assertEqual(3, len(repeated['physical_requests']))
             self.assertEqual(1, thread.call_count)
+            self.assertEqual('INTERRUPTED', self.db.execute(
+                'SELECT state FROM engineering_profile_checks WHERE request_id=?',
+                ('interrupted-case',)).fetchone()[0])
+            self.assertEqual('GatewayRestart', repeated['error_type'])
+            # Even a delayed worker with the original boot must not revive
+            # the durably interrupted admission or make another source read.
+            self.api.boot = 'boot'
+            reads = self.backend.api.call_count
+            self.api.run(*thread.call_args.kwargs['args'])
+            self.assertEqual(reads, self.backend.api.call_count)
         self.assertTrue(all(row['finished'] and row['owner'] == 'user'
                             for row in repeated['physical_requests']))
 
@@ -306,4 +313,34 @@ class ProfileCheckTests(TestCase):
             self.assertEqual('OSError', result['error_type'])
             self.assertTrue(result['dispatch_failed'])
             self.assertEqual('INTERRUPTED', self.api.execute('user', args)['state'])
+            thread.assert_called_once()
+
+    def test_running_worker_cannot_overwrite_durable_restart_interruption(self):
+        self.db.row_factory = sqlite3.Row
+        args = dict(self.args, action='run', request_id='late-worker', check_index=0)
+        status = dict(self.args, action='status', request_id='late-worker')
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            self.api.execute('user', args)
+            self.backend.api.return_value = {'tree': {'sha': 'tree'}}
+
+            def finish_after_restart(*unused, **kwargs):
+                self.api.boot = 'after-restart'
+                self.backend.api.return_value = {'object': {'sha': 'b' * 40}}
+                try:
+                    self.assertEqual('INTERRUPTED', self.api.execute('user', status)['state'])
+                finally:
+                    self.api.boot = 'boot'
+                return {'status': 'PASSED', 'commands': []}
+
+            with patch('v14.profile_checks.prepare_source'), patch(
+                    'v14.profile_checks.validate', side_effect=finish_after_restart) as validate:
+                self.api.run(*thread.call_args.kwargs['args'])
+                validate.assert_called_once()
+            result = self.api.execute('user', status)
+            self.assertEqual('INTERRUPTED', result['state'])
+            self.assertEqual('GatewayRestart', result['error_type'])
+            self.assertNotIn('patch_identity', result)
+            self.assertEqual('INTERRUPTED', self.db.execute(
+                'SELECT state FROM engineering_profile_checks WHERE request_id=?',
+                ('late-worker',)).fetchone()[0])
             thread.assert_called_once()

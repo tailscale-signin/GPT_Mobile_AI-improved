@@ -1,8 +1,8 @@
 # Gateway terminal-task removal controls
 
-Repository: `tailscale-signin/GPT_Mobile_AI-improved`  
-Branch: `feature/windows-native-benchmark-kit`  
-Integrated parent: `d3ce6a5d1c91aa8b55cdbdd9ffedfaa4ab95ccf4`  
+Repository: `tailscale-signin/GPT_Mobile_AI-improved`
+Branch: `feature/windows-native-benchmark-kit`
+Integrated parent: `d3ce6a5d1c91aa8b55cdbdd9ffedfaa4ab95ccf4`
 Product revision: `809448c2198403190d84a984a9865c3ba88729c6`
 
 ## Implemented behavior

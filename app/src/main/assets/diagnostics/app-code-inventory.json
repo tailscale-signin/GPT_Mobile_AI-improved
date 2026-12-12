@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b02df66a1e312eb5a04782a5257c29e20153f0e91d5906008c606d2fa4eec354",
+  "source_digest": "9065a10c9abb97d8dcd9c9a7182dfb14671ec53e8408e6ccb0a1297df0d1e837",
   "file_count": 3764,
-  "indexed_line_count": 663861,
+  "indexed_line_count": 663869,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 78,
-      "indexed_line_count": 11139
+      "indexed_line_count": 11147
     },
     {
       "id": "models_and_profiles",
@@ -2860,8 +2860,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "2a776a34141303c26fc12007c21e7f9c87a68c7ffd303f4c5e4d620af300468a",
-      "indexed_lines": 114
+      "sha256": "94d9e3fd13fdf55e7ddc71b30b517833ef60d522d38c4433b6f4e29b93bd418d",
+      "indexed_lines": 122
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiImageOutput.kt",

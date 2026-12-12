@@ -81,6 +81,37 @@ class GeminiAdaptiveEffortTest {
         assertNull(budget(applyOutputAllowance(level, "GOOGLE", 4096, 8192)))
     }
 
+    @Test fun hiddenThoughtsCannotBypassOwnedBudgetReserve() {
+        fun wire(fields: String) = Json.parseToJsonElement(
+            """{"generationConfig":{"thinkingConfig":{$fields},"responseJsonSchema":{"type":"object"}},"tools":[]}"""
+        ) as JsonObject
+        fun config(root: JsonObject) = (root["generationConfig"] as JsonObject)["thinkingConfig"] as JsonObject
+        for (fields in listOf("\"includeThoughts\":false,\"thinkingBudget\":8192", "\"thinkingBudget\":8192")) {
+            val root = wire(fields)
+            val capped = applyOutputAllowance(root, "GOOGLE", 2048, 8192)
+            assertEquals(JsonPrimitive(1024), config(capped)["thinkingBudget"])
+            assertEquals(config(root)["includeThoughts"], config(capped)["includeThoughts"])
+            assertEquals(root["tools"], capped["tools"])
+            assertEquals((root["generationConfig"] as JsonObject)["responseJsonSchema"], (capped["generationConfig"] as JsonObject)["responseJsonSchema"])
+            val shrunk = applyOutputAllowance(capped, "GOOGLE", 1400, 8192)
+            assertEquals(JsonPrimitive(0), config(shrunk)["thinkingBudget"])
+            assertEquals(JsonPrimitive(0), config(applyOutputAllowance(shrunk, "GOOGLE", 4096, 8192))["thinkingBudget"])
+        }
+        for (root in listOf(
+            wire("\"includeThoughts\":false"),
+            wire("\"includeThoughts\":\"true\",\"thinkingBudget\":8192"),
+            wire("\"includeThoughts\":null,\"thinkingBudget\":8192"),
+            JsonObject(emptyMap())
+        )) {
+            val error = runCatching { applyOutputAllowance(root, "GOOGLE", 2048, 8192) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertTrue(error?.message.orEmpty().contains("GEMINI_ADAPTIVE_CONFIG_INVALID"))
+            applyOutputAllowance(root, "GOOGLE", 2048)
+        }
+        val zero = wire("\"includeThoughts\":false,\"thinkingBudget\":0")
+        assertEquals(JsonPrimitive(0), config(applyOutputAllowance(zero, "GOOGLE", 4096, 8192))["thinkingBudget"])
+    }
+
     @Test fun explicitOnCannotSilentlyBecomeZeroAfterFinalOutputAdmission() {
         val source = Json.parseToJsonElement(
             """{"generationConfig":{"thinkingConfig":{"includeThoughts":true},"responseJsonSchema":{"type":"object"}},"tools":[]}"""

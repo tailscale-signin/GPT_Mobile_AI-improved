@@ -90,8 +90,13 @@ internal object GeminiAdaptiveEffort {
     /** Both budget models accept zero or a budget of at least 512. Leave visible output headroom at every cap. */
     fun bound(generation: JsonObject, target: Int, cap: Long, minimumVisibleTokens: Long): JsonObject {
         require(target in 512..8192 && cap > 0 && minimumVisibleTokens >= 0)
-        val thinking = generation["thinkingConfig"] as? JsonObject ?: return generation
-        if (thinking["includeThoughts"] != JsonPrimitive(true)) return generation
+        val thinking = generation["thinkingConfig"] as? JsonObject
+        require(thinking != null) { "GEMINI_ADAPTIVE_CONFIG_INVALID: no inference was sent." }
+        // Thought disclosure is independent of reasoning consumption.
+        val disclosure = thinking["includeThoughts"]
+        require(disclosure == null || disclosure == JsonPrimitive(true) || disclosure == JsonPrimitive(false)) {
+            "GEMINI_ADAPTIVE_CONFIG_INVALID: no inference was sent."
+        }
         val existing = thinking["thinkingBudget"]
         val previous = (existing as? JsonPrimitive)
             ?.takeUnless { it.isString }
@@ -103,6 +108,9 @@ internal object GeminiAdaptiveEffort {
             "GEMINI_ADAPTIVE_CONTROLS_CONFLICT: no inference was sent."
         }
         if (previous == 0L || thinking.containsKey("thinkingLevel")) return generation
+        require(existing != null || disclosure == JsonPrimitive(true)) {
+            "GEMINI_ADAPTIVE_CONFIG_INVALID: no inference was sent."
+        }
         val reserve = maxOf(1024L, minimumVisibleTokens).coerceAtMost(cap)
         // A later admission may shrink the available output again. It must not
         // restore optional reasoning already removed by a preceding admission.

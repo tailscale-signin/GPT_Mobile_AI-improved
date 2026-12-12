@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteEvidence
+import dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -17,6 +19,9 @@ class BenchmarkComparisonAnchorTest {
         return BenchmarkRun(
             id, id, id, "OPENROUTER", settings.model, "configuration-$id", false, BenchmarkMode.FULL, 1000,
             samples = manifest.map { test ->
+                val invocation = "invocation-$id-${test.id}"
+                val physical = "physical-$id-${test.id}"
+                val response = benchmarkHash("response-$id-${test.id}")
                 BenchmarkSample(
                     test.id, test.label, test.category, BenchmarkOutcome.PASSED, firstText + decode,
                     firstTextMs = firstText, lastTextMs = firstText + decode, chunks = 2,
@@ -25,6 +30,7 @@ class BenchmarkComparisonAnchorTest {
                     warmup = test.warmup, workload = test.workload, canonicalAnswer = test.expected,
                     requestDispatched = true, terminalReceived = true, timingEligible = true,
                     cacheRegime = "provider_reported_uncached",
+                    invocationIds = listOf(invocation), physicalRequestIds = listOf(physical),
                     rounds = listOf(
                         BenchmarkRoundMetrics(
                             1,
@@ -34,7 +40,20 @@ class BenchmarkComparisonAnchorTest {
                             "stop",
                             true,
                             reportedModelIds = listOf("observed-model-$id"),
-                            cacheObservations = listOf(BenchmarkCacheObservation("request-${test.id}", 0, "FINAL"))
+                            cacheObservations = listOf(BenchmarkCacheObservation("request-${test.id}", 0, "FINAL")),
+                            providerTimingObservations = listOf(
+                                BenchmarkProviderTimingReceipt(
+                                    benchmarkHash(invocation),
+                                    response,
+                                    response,
+                                    1,
+                                    2,
+                                    3,
+                                    200,
+                                    ProviderServingRouteEvidence(ProviderServingRouteStatus.OBSERVED, "observed-route-$id", response),
+                                    benchmarkHash(physical)
+                                )
+                            )
                         )
                     ),
                     settingsReceipt = BenchmarkSettingsReceipt(
@@ -129,13 +148,21 @@ class BenchmarkComparisonAnchorTest {
         assertNotEquals(DynamicScoreEngine.comparisonCohort(local), DynamicScoreEngine.comparisonCohort(local.copy(powerPolicy = "another-power-policy")))
     }
 
+    private fun withoutServingReceipt(sample: BenchmarkSample): BenchmarkSample = sample.copy(
+        rounds = sample.rounds.map { round ->
+            round.copy(providerTimingObservations = round.providerTimingObservations.map { it.copy(servingRoute = null) })
+        }
+    )
+
     @Test fun suite16AnchorsDoNotReplaceMissingIdentityOrMixedCacheEvidence() {
         val base = qualifiedRun("slow", 10)
         val fast = qualifiedRun("fast", 100)
         val incompatible = listOf(
-            fast.copy(samples = fast.samples.map { it.copy(settingsReceipt = it.settingsReceipt?.copy(observed = null)) }),
+            fast.copy(samples = fast.samples.map { withoutServingReceipt(it).copy(settingsReceipt = it.settingsReceipt?.copy(observed = null)) }),
+            // A retained flat label alone must not establish response ownership.
+            fast.copy(samples = fast.samples.map(::withoutServingReceipt)),
             fast.copy(samples = fast.samples.map { it.copy(rounds = it.rounds.map { round -> round.copy(reportedModelIds = emptyList()) }) }),
-            fast.copy(samples = fast.samples.mapIndexed { index, sample -> if (index == 1) sample.copy(settingsReceipt = sample.settingsReceipt?.copy(observed = null)) else sample }),
+            fast.copy(samples = fast.samples.mapIndexed { index, sample -> if (index == 1) withoutServingReceipt(sample).copy(settingsReceipt = sample.settingsReceipt?.copy(observed = null)) else sample }),
             fast.copy(samples = fast.samples.map { it.copy(rounds = it.rounds.map { round -> round.copy(reportedModelIds = listOf("first-serving-model", "second-serving-model")) }) }),
             fast.copy(samples = fast.samples.map { it.copy(rounds = it.rounds.map { round -> round.copy(cacheObservations = listOf(BenchmarkCacheObservation("request", 100, "FINAL"))) }) })
         )
@@ -145,6 +172,7 @@ class BenchmarkComparisonAnchorTest {
             assertEquals(100.0, requireNotNull(rows.single { it.profileUid == "slow" }.speedScore), 0.0001)
         }
         val unknown = incompatible.first()
+        assertTrue(benchmarkComparisonBinding(incompatible[1]).observedRoutes.isEmpty())
         assertTrue(benchmarkComparisonBinding(unknown).observedRoutes.isEmpty())
         assertTrue(benchmarkComparisonBinding(unknown).samplesWithoutObservedRoute > 0)
     }
@@ -158,7 +186,7 @@ class BenchmarkComparisonAnchorTest {
         )
         val onlyAcknowledged = run.copy(
             samples = run.samples.map { sample ->
-                sample.copy(settingsReceipt = sample.settingsReceipt?.copy(acknowledged = acknowledged, observed = null))
+                withoutServingReceipt(sample).copy(settingsReceipt = sample.settingsReceipt?.copy(acknowledged = acknowledged, observed = null))
             }
         )
         val unknown = benchmarkComparisonBinding(onlyAcknowledged)

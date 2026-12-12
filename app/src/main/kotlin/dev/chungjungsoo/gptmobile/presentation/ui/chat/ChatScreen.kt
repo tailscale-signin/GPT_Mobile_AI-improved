@@ -55,8 +55,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -1480,18 +1480,6 @@ private fun ChatScreenContent(
                     } else {
                         null
                     }
-                    // A room transition or send admission closes the previous room's editor.
-                    key(effortOwner, effortEnabled) {
-                        IntelligenceEffortChip(
-                            effort = chatToolConfig.intelligenceEffort,
-                            onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            enabled = effortEnabled,
-                            onDeepenLastAnswer = deeperTarget?.let { target ->
-                                { chatViewModel.draftDeeperFollowUp(effortOwner, target) }
-                            }
-                        )
-                    }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     ChatInputBox(
                         onPickScanPage = pickScanPage,
@@ -1518,6 +1506,22 @@ private fun ChatScreenContent(
                         onComposerFocusChanged = { focused ->
                             if (focused) voiceControls?.pauseCapture?.invoke()
                             dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.composerFocusChanged(focused)
+                        },
+                        composerActions = { leadingActions, trailingActions ->
+                            // Reset only the effort editor when its room or send admission changes.
+                            // The message field keeps its own focus and draft lifecycle.
+                            key(effortOwner, effortEnabled) {
+                                IntelligenceEffortControls(
+                                    effort = chatToolConfig.intelligenceEffort,
+                                    onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
+                                    enabled = effortEnabled,
+                                    leadingActions = leadingActions,
+                                    trailingActions = trailingActions,
+                                    onDeepenLastAnswer = deeperTarget?.let { target ->
+                                        { chatViewModel.draftDeeperFollowUp(effortOwner, target) }
+                                    }
+                                )
+                            }
                         }
                     ) {
                         if (!requestedNotificationPermission &&
@@ -3088,11 +3092,12 @@ fun ChatInputBox(
     isPreparingSend: Boolean = false,
     diagnostics: ComposerInputDiagnostics? = null,
     onPickScanPage: (() -> Unit)? = null,
+    composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
     val inputTokens = appOverlayTokens(opacity = CHAT_INPUT_OPACITY)
-    val inputShape = MaterialTheme.shapes.large
+    val inputShape = RoundedCornerShape(28.dp)
     val mergedStyle = localStyle.merge(TextStyle(color = inputTokens.foreground))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -3250,7 +3255,7 @@ fun ChatInputBox(
             color = if (hasGlassBackdrop(force = true)) Color.Transparent else inputTokens.background,
             contentColor = inputTokens.foreground,
             tonalElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             shadowElevation = 0.dp
         ) {
             Column {
@@ -3267,102 +3272,101 @@ fun ChatInputBox(
                 key(inputState) {
                     BasicTextField(
                         state = inputState,
-                        modifier = Modifier.fillMaxWidth().focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
-                            if (it.isCtrlPressed && it.key == androidx.compose.ui.input.key.Key.Enter) {
-                                if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)
-                                true
-                            } else {
-                                false
-                            }
-                        }.onFocusChanged {
-                            composerFocused = it.isFocused
-                            composerDiagnostics?.observe(observedComposerState())
-                            reportComposerFocus(it.isFocused)
-                        },
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+                            .testTag("chat_message_input").focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
+                                if (it.isCtrlPressed && it.key == androidx.compose.ui.input.key.Key.Enter) {
+                                    if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }.onFocusChanged {
+                                composerFocused = it.isFocused
+                                composerDiagnostics?.observe(observedComposerState())
+                                reportComposerFocus(it.isFocused)
+                            },
                         enabled = chatEnabled,
                         textStyle = mergedStyle,
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         lineLimits = chatInputLineLimits,
                         decorator = { innerTextField ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (attachmentsEnabled) {
-                                    Box {
-                                        IconButton(enabled = chatEnabled, onClick = { attachmentMenu = true }) {
-                                            Icon(Icons.Rounded.AttachFile, contentDescription = stringResource(R.string.attach_file))
-                                        }
-                                        DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }) {
-                                            listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
-                                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                                                    attachmentMenu = false
-                                                    filePickerLauncher.launch(mime)
-                                                })
-                                            }
-                                            if (onPickScanPage != null) {
-                                                DropdownMenuItem(text = { Text("Attach scanned PDF page") }, onClick = {
-                                                    attachmentMenu = false
-                                                    onPickScanPage()
-                                                })
-                                            }
-                                        }
-                                    }
+                            Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                                if (inputState.text.isEmpty()) {
+                                    Text(
+                                        color = inputTokens.foreground.copy(alpha = 0.6f),
+                                        text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)
+                                    )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(start = 8.dp)
-                                ) {
-                                    if (inputState.text.isEmpty()) {
-                                        Text(
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                                            text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)
-                                        )
-                                    }
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        innerTextField()
-                                    }
-                                }
-                                if (isRunning) {
-                                    IconButton(
-                                        onClick = onCancelButtonClick,
-                                        modifier = Modifier.testTag("chat_stop")
-                                    ) {
-                                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs))
-                                    }
-                                }
-                                if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
-                                    GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend) { workflow ->
-                                        inputState.edit { replace(0, length, workflow.prompt) }
-                                        sendAction()
-                                    }
-                                } else {
-                                    FilledIconButton(
-                                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                                        enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && (hasQuestionText || selectedAttachments.isNotEmpty()),
-                                        onClick = sendAction,
-                                        modifier = Modifier.testTag("chat_send")
-                                    ) {
-                                        if (isPreparingSend) {
-                                            val preparingDescription = stringResource(R.string.preparing_message)
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp).semantics { contentDescription = preparingDescription },
-                                                strokeWidth = 2.dp
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Rounded.ArrowUpward,
-                                                contentDescription = stringResource(if (isRunning) R.string.send_follow_up else R.string.send)
-                                            )
-                                        }
-                                    }
-                                }
+                                innerTextField()
                             }
                         }
                     )
+                }
+                // Controls are siblings of the editor, so adjusting effort or opening
+                // attachments does not turn their whole toolbar into an editable hit target.
+                val leadingActions: @Composable () -> Unit = {
+                    if (attachmentsEnabled) {
+                        Box {
+                            IconButton(enabled = chatEnabled, onClick = { attachmentMenu = true }, modifier = Modifier.size(48.dp).testTag("chat_attach")) {
+                                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_file))
+                            }
+                            DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }) {
+                                listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
+                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                        attachmentMenu = false
+                                        filePickerLauncher.launch(mime)
+                                    })
+                                }
+                                if (onPickScanPage != null) {
+                                    DropdownMenuItem(text = { Text("Attach scanned PDF page") }, onClick = {
+                                        attachmentMenu = false
+                                        onPickScanPage()
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+                val trailingActions: @Composable () -> Unit = {
+                    if (isRunning) {
+                        IconButton(
+                            onClick = onCancelButtonClick,
+                            modifier = Modifier.size(48.dp).testTag("chat_stop")
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs))
+                        }
+                    }
+                    if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
+                        GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend) { workflow ->
+                            inputState.edit { replace(0, length, workflow.prompt) }
+                            sendAction()
+                        }
+                    } else {
+                        FilledIconButton(
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                            enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && (hasQuestionText || selectedAttachments.isNotEmpty()),
+                            onClick = sendAction,
+                            modifier = Modifier.size(48.dp).testTag("chat_send")
+                        ) {
+                            if (isPreparingSend) {
+                                val preparingDescription = stringResource(R.string.preparing_message)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp).semantics { contentDescription = preparingDescription },
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowUpward,
+                                    contentDescription = stringResource(if (isRunning) R.string.send_follow_up else R.string.send)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (composerActions != null) {
+                    composerActions(leadingActions, trailingActions)
+                } else {
+                    ChatComposerActionRow(leadingActions, trailingActions)
                 }
             }
         }

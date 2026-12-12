@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f628a07e49a1c901d1198d4ff232a2625956910f5121fb08955e0e77cc8e425c",
-  "file_count": 3821,
-  "indexed_line_count": 676490,
+  "source_digest": "3f1cff76530ce80d4b789a010afeebf06abf7a3861e197f31518fece2fbbf38b",
+  "file_count": 3822,
+  "indexed_line_count": 676577,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,13 +43,13 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 700,
-      "indexed_line_count": 120867
+      "indexed_line_count": 120941
     },
     {
       "id": "accessibility_and_localization",
       "label": "Accessibility, themes and UI resources",
-      "file_count": 202,
-      "indexed_line_count": 9317
+      "file_count": 203,
+      "indexed_line_count": 9330
     },
     {
       "id": "agent_execution",
@@ -18423,8 +18423,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ffdf7e29a1c76a3b4ec4e5af9fa5e26e1ce6118872c2b308e22b30bdfc1aa75c",
-      "indexed_lines": 3600
+      "sha256": "88984dcd97e658aacfa736e5b417c56c82a909020b2ce693d03f4bef872d2a72",
+      "indexed_lines": 3604
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScrollInput.kt",
@@ -19060,8 +19060,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "39e85e2c12a2066c8d6908a2843c2320a1ccad7a6a358ba330ddda9b196cdc21",
-      "indexed_lines": 187
+      "sha256": "e0d5d351cfb7c0ecaf1cbeb98762bddc19174890981e9635cfded4b0b449f6da",
+      "indexed_lines": 257
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/LiteralMarkdownParagraph.kt",
@@ -23430,6 +23430,13 @@
       "kind": "ui_resource",
       "sha256": "d573dd0d377c70597cbd254dd34780ddb9a1150088d770a270714905837c7ff1",
       "indexed_lines": 9
+    },
+    {
+      "path": "app/src/main/res/values/composer_controls.xml",
+      "area_id": "accessibility_and_localization",
+      "kind": "ui_resource",
+      "sha256": "dd89a746755898eb4ce3bc43f60389f152151ffbc1f8a6801e5c048041f6038d",
+      "indexed_lines": 13
     },
     {
       "path": "app/src/main/res/values/conversation_navigation_strings.xml",

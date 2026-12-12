@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -15,9 +17,11 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -46,12 +50,36 @@ class ComposerVisualReviewInstrumentedTest {
             }
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 MaterialTheme(colorScheme = colors) {
-                    ChatInputBox(inputState = rememberTextFieldState("A follow-up message remains editable during generation"), isRunning = true, onCancelButtonClick = {}, onSendButtonClick = {})
+                    val effort = remember { mutableStateOf<IntelligenceEffort?>(IntelligenceEffort.INSTANT) }
+                    ChatInputBox(
+                        inputState = rememberTextFieldState("A follow-up message remains editable during generation"),
+                        isRunning = true,
+                        composerActions = { leading, trailing ->
+                            IntelligenceEffortControls(
+                                effort = effort.value,
+                                onSelect = { effort.value = it },
+                                leadingActions = leading,
+                                trailingActions = trailing
+                            )
+                        },
+                        onCancelButtonClick = {},
+                        onSendButtonClick = {}
+                    )
                 }
             }
         }
         compose.onNodeWithTag("chat_stop").assertIsDisplayed()
         compose.onNodeWithTag("chat_send").assertIsDisplayed()
+        compose.onNodeWithTag("chat_intelligence_effort").assertIsDisplayed()
+        saveReviewImage(name)
+        compose.onNodeWithTag("chat_intelligence_effort").performClick()
+        compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed()
+        compose.onNodeWithTag("chat_stop").assertIsDisplayed()
+        compose.onNodeWithTag("chat_send").assertIsDisplayed()
+        saveReviewImage("$name-range")
+    }
+
+    private fun saveReviewImage(name: String) {
         val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "ui-review").apply { mkdirs() }
         File(directory, "$name.png").outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

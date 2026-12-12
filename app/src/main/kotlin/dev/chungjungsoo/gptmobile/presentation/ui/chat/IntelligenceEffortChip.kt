@@ -1,11 +1,23 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -17,9 +29,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -27,66 +49,114 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/** This selects a preference for future turns, never the settings of an active run. */
+/** A shared lower row keeps actions at their full touch size and gives the selector the remaining width. */
 @Composable
-internal fun IntelligenceEffortChip(
+internal fun ChatComposerActionRow(
+    leadingActions: @Composable () -> Unit,
+    trailingActions: @Composable () -> Unit,
+    effortControl: (@Composable (Modifier) -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("chat_composer_actions"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leadingActions()
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            effortControl?.invoke(Modifier.fillMaxWidth())
+        }
+        trailingActions()
+    }
+}
+
+/** Both the selector and its range stay inside the input surface; only Apply changes future turns. */
+@Composable
+internal fun IntelligenceEffortControls(
     effort: IntelligenceEffort?,
     onSelect: (IntelligenceEffort) -> Unit,
+    leadingActions: @Composable () -> Unit,
+    trailingActions: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onDeepenLastAnswer: (() -> Unit)? = null
 ) {
-    val current = effort ?: IntelligenceEffort.BALANCED
-    var open by rememberSaveable { mutableStateOf(false) }
-    AssistChip(
-        onClick = { open = true },
-        enabled = enabled,
-        label = { Text("Intelligence · ${effort?.title ?: "Profile default"}") },
-        modifier = modifier
-    )
-    if (!open) return
-    var pending by remember(current) { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("Intelligence effort") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(pending.title, style = MaterialTheme.typography.titleLarge)
-                Text("Illustrative time target: ${pending.targetLabel}")
-                Slider(
-                    value = pending.ordinal.toFloat(),
-                    onValueChange = { pending = IntelligenceEffort.fromSlider(it.roundToInt()) },
-                    valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                    steps = IntelligenceEffort.entries.size - 2
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Instant", style = MaterialTheme.typography.labelMedium)
-                    Text("Pro", style = MaterialTheme.typography.labelMedium)
-                }
-                Text(pending.description)
-                if (onDeepenLastAnswer != null) {
-                    TextButton(onClick = {
-                        onDeepenLastAnswer()
-                        open = false
-                    }) { Text("Draft deeper follow-up (Deep)") }
-                }
-                if (effort == null) Text("This conversation retains its existing profile settings until you apply a level.", style = MaterialTheme.typography.bodySmall)
-                Text(
-                    "Applies to future messages. Actual time depends on the model and task. Required verification, permissions and configured limits are unchanged.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+    // Reopening, receiving a committed preference, or losing admission discards edits.
+    // The caller additionally keys this control to the conversation owner.
+    var open by rememberSaveable(effort, enabled) { mutableStateOf(false) }
+    var pending by rememberSaveable(open, effort, enabled) { mutableStateOf(effort ?: IntelligenceEffort.BALANCED) }
+    val label = effort?.let { if (it == IntelligenceEffort.PRO) "PRO" else it.title }
+        ?: stringResource(R.string.composer_profile_default)
+    val controlDescription = stringResource(R.string.composer_effort_description, label)
+    val expansionDescription = stringResource(if (open) R.string.composer_expanded else R.string.composer_collapsed)
+    val rangeDescription = stringResource(R.string.composer_effort_range)
+    BackHandler(enabled = open) { open = false }
+    Column(modifier.fillMaxWidth()) {
+        ChatComposerActionRow(leadingActions, trailingActions) { controlModifier ->
+            Row(
+                modifier = controlModifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(enabled = enabled, role = Role.Button) { open = !open }
+                    .padding(horizontal = 8.dp)
+                    .testTag("chat_intelligence_effort")
+                    .semantics {
+                        contentDescription = controlDescription
+                        stateDescription = expansionDescription
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+                Text(label, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSelect(pending)
-                    open = false
+        }
+        if (open && enabled) {
+            Column(Modifier.fillMaxWidth().testTag("chat_intelligence_panel")) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(pending.title, style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = pending.ordinal.toFloat(),
+                        onValueChange = { pending = IntelligenceEffort.fromSlider(it.roundToInt()) },
+                        valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
+                        steps = IntelligenceEffort.entries.size - 2,
+                        modifier = Modifier.fillMaxWidth().testTag("chat_intelligence_slider").semantics {
+                            contentDescription = rangeDescription
+                            stateDescription = pending.title
+                        }
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Instant", style = MaterialTheme.typography.labelMedium)
+                        Text("PRO", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(pending.description, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.composer_effort_time, pending.targetLabel), style = MaterialTheme.typography.bodySmall)
+                    if (effort == null) Text(stringResource(R.string.composer_effort_default_note), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.composer_effort_next_messages), style = MaterialTheme.typography.bodySmall)
+                    if (onDeepenLastAnswer != null) {
+                        TextButton(onClick = {
+                            open = false
+                            onDeepenLastAnswer()
+                        }) { Text(stringResource(R.string.composer_effort_deeper_follow_up)) }
+                    }
                 }
-            ) { Text("Apply") }
-        },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }
-    )
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { open = false }, modifier = Modifier.testTag("chat_intelligence_cancel")) { Text(stringResource(R.string.cancel)) }
+                    TextButton(
+                        onClick = {
+                            val selected = pending
+                            open = false
+                            onSelect(selected)
+                        },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("chat_intelligence_apply")
+                    ) { Text(stringResource(R.string.composer_effort_apply)) }
+                }
+            }
+        }
+    }
 }
 
 /** Only observed active ownership and retained statuses contribute; no combined ETA is inferred. */

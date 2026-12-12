@@ -4,15 +4,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,14 +27,18 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
@@ -44,6 +55,116 @@ import org.junit.Test
 class ComposerControlsInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun inlineIntelligenceRangeRequiresApplyAndPreservesTheDraft() {
+        val draft = "  Keep this exact draft\nwith Unicode \uD83D\uDCAC  "
+        val input = TextFieldState(draft)
+        val effort = mutableStateOf<IntelligenceEffort?>(null)
+        val selections = mutableListOf<IntelligenceEffort>()
+        var sent = 0
+        composeRule.setContent {
+            MaterialTheme {
+                ChatInputBox(
+                    inputState = input,
+                    composerActions = { leading, trailing ->
+                        IntelligenceEffortControls(
+                            effort = effort.value,
+                            onSelect = {
+                                selections += it
+                                effort.value = it
+                            },
+                            leadingActions = leading,
+                            trailingActions = trailing
+                        )
+                    },
+                    onSendButtonClick = { sent++ }
+                )
+            }
+        }
+        val editor = composeRule.onNodeWithTag("chat_message_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val toolbar = composeRule.onNodeWithTag("chat_composer_actions").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("The message editor must be above the composer actions", editor.bottom <= toolbar.top + 1.dp)
+        composeRule.onNodeWithText("Profile default").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        assertInsideComposer("chat_intelligence_panel")
+        assertInsideComposer("chat_intelligence_slider")
+        composeRule.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        composeRule.runOnIdle {
+            assertEquals(null, effort.value)
+            assertTrue(selections.isEmpty())
+            assertEquals(0, sent)
+            assertEquals(draft, input.text.toString())
+        }
+        composeRule.onNodeWithTag("chat_intelligence_cancel").performClick()
+        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        composeRule.onNodeWithText("Profile default").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        val reopenedRange = composeRule.onNodeWithTag("chat_intelligence_slider").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(IntelligenceEffort.BALANCED.ordinal.toFloat(), reopenedRange.current, 0f)
+        composeRule.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        composeRule.onNodeWithTag("chat_intelligence_apply").performClick()
+        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(IntelligenceEffort.INSTANT, effort.value)
+            assertEquals(listOf(IntelligenceEffort.INSTANT), selections)
+            assertEquals(0, sent)
+            assertEquals(draft, input.text.toString())
+        }
+    }
+
+    @Test
+    fun narrowLargeFontComposerKeepsEffortStopAndSendReachable() {
+        var stopped = 0
+        var sent = 0
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                MaterialTheme {
+                    Box(Modifier.width(280.dp).height(360.dp)) {
+                        ChatInputBox(
+                            inputState = rememberTextFieldState("Draft"),
+                            isRunning = true,
+                            composerActions = { leading, trailing ->
+                                IntelligenceEffortControls(
+                                    effort = null,
+                                    onSelect = {},
+                                    leadingActions = leading,
+                                    trailingActions = trailing
+                                )
+                            },
+                            onCancelButtonClick = { stopped++ },
+                            onSendButtonClick = { sent++ }
+                        )
+                    }
+                }
+            }
+        }
+        for (tag in listOf("chat_attach", "chat_intelligence_effort", "chat_stop", "chat_send")) {
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            assertInsideComposer(tag)
+        }
+        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        assertInsideComposer("chat_intelligence_panel")
+        assertInsideComposer("chat_intelligence_slider")
+        for (tag in listOf("chat_intelligence_cancel", "chat_intelligence_apply", "chat_stop", "chat_send")) {
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            assertInsideComposer(tag)
+        }
+        composeRule.onNodeWithTag("chat_intelligence_cancel").performClick()
+        composeRule.onNodeWithTag("chat_send").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("chat_stop").assertIsEnabled().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, sent)
+            assertEquals(1, stopped)
+        }
+    }
+
+    private fun assertInsideComposer(tag: String) {
+        val surface = composeRule.onNodeWithTag("chat_input_glass").getUnclippedBoundsInRoot()
+        val control = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$tag must stay within the input surface", control.left >= surface.left - 1.dp && control.top >= surface.top - 1.dp && control.right <= surface.right + 1.dp && control.bottom <= surface.bottom + 1.dp)
+    }
 
     @Test fun largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration() {
         val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(composeRule)

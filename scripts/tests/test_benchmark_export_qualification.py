@@ -834,6 +834,47 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         changed["readiness"].pop("outputBudgets")
         self.assertFalse(qualification.readiness_terminal_evidence(changed))
 
+    def test_current_visible_workload_requires_declared_remote_budget(self):
+        policy = "benchmark-visible-answer-v2"
+        version = "benchmark-workload-readiness-v5"
+        for run_fields, receipt_fields, budget_fields, expected in (
+            ({}, {}, {}, True),
+            ({"outputBudgetPolicy": None}, {"outputBudgetPolicy": None, "outputBudgets": None}, {}, False),
+            ({"outputBudgetPolicy": None}, {}, {}, False),
+            ({}, {"outputBudgetPolicy": None}, {}, False),
+            ({}, {"outputBudgets": {}}, {}, False),
+            ({"outputBudgetPolicy": None}, {"outputBudgetPolicy": None, "outputBudgets": None,
+                                            "workloadQualificationPolicy": None}, {}, True),
+            ({"local": True, "outputBudgetPolicy": None},
+             {"outputBudgetPolicy": None, "outputBudgets": None}, {}, True),
+            ({}, {}, {"reasoningMandatory": "true"}, False),
+            ({}, {}, {"reasoningMandatory": 1}, False),
+            ({}, {}, {"reasoningMandatory": None}, True),
+            ({}, {}, {"reasoningMandatory": True}, True),
+            ({}, {}, {"reasoningMandatory": False}, True),
+            ({}, {}, {"ceilingTokens": 2**31}, False),
+            ({}, {}, {"ceilingTokens": 2**31 - 1}, True),
+            ({"outputBudgetPolicy": "other"}, {}, {}, False),
+            ({}, {"workloadQualificationPolicy": None}, {}, True),
+        ):
+            with self.subTest(run=run_fields, receipt=receipt_fields, budget=budget_fields):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                readiness = run["readiness"]
+                run["outputBudgetPolicy"] = readiness["outputBudgetPolicy"] = policy
+                readiness["workloadQualificationPolicy"] = version
+                readiness["outputBudgets"] = {"speed": dict(
+                    policy=policy, category="speed", outputTokens=2640,
+                    visibleAnswerReserveTokens=880, reasoningReserveTokens=1760, ceilingTokens=4096)}
+                readiness["outputBudgets"]["speed"].update(budget_fields)
+                probe = next(p for p in readiness["probes"] if p["id"] == "readiness-visible-answer-0")
+                probe["sample"].update(outputBudgetPolicy=policy, effectiveRequestOutputTokens=2640,
+                                       outputTokens=2500, outputTokenConfidence="final_reported",
+                                       reasoningTokens=1600, reasoningTokenConfidence="final_reported")
+                next(c for c in readiness["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(probe["sample"])
+                run.update(run_fields)
+                readiness.update(receipt_fields)
+                self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
+
     def test_declared_visible_budget_requires_increasing_observed_stage_allowances(self):
         policy = "benchmark-visible-answer-v2"
         for index, changes, expected in (

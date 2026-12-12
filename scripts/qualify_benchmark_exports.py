@@ -143,6 +143,11 @@ def visible_budget_evidence(run, stages):
     policy = "benchmark-visible-answer-v2"
     budgets = readiness.get("outputBudgets")
     declared = (run.get("outputBudgetPolicy"), readiness.get("outputBudgetPolicy"))
+    # The v5 workload runner always declares the policy in both the run and
+    # readiness receipt, and non-profile-settings speed runs carry a plan.
+    # Keep historical compatibility without letting a current receipt omit it.
+    if readiness.get("workloadQualificationPolicy") == "benchmark-workload-readiness-v5" and declared != (policy, policy):
+        return False
     if policy not in declared and not budgets:
         return True  # Historical exports did not declare this envelope.
     if any(value not in (None, policy) for value in declared):
@@ -152,8 +157,10 @@ def visible_budget_evidence(run, stages):
         return False
     allowance, visible, reasoning, ceiling = (budget.get(key) for key in
         ("outputTokens", "visibleAnswerReserveTokens", "reasoningReserveTokens", "ceilingTokens"))
-    if (any(type(value) is not int for value in (allowance, visible, reasoning, ceiling))
-            or not (0 < visible and 0 <= reasoning and visible + reasoning <= allowance <= ceiling)
+    mandatory = budget.get("reasoningMandatory")
+    if (mandatory is not None and type(mandatory) is not bool
+            or any(type(value) is not int for value in (allowance, visible, reasoning, ceiling))
+            or not (0 < visible and 0 <= reasoning and visible + reasoning <= allowance <= ceiling <= 2**31 - 1)
             or budget.get("reasoningMandatory") is True and reasoning == 0):
         return False
     sample = stages[-1]["sample"]

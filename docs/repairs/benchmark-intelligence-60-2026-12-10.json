@@ -211,11 +211,16 @@
         8,
         51
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 14,
@@ -237,11 +242,16 @@
         3,
         52
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 16,
@@ -251,11 +261,16 @@
         55,
         68
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 17,
@@ -265,11 +280,16 @@
         7,
         54
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 18,
@@ -279,11 +299,16 @@
         6,
         7
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 19,
@@ -363,11 +388,16 @@
         65,
         66
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt::malformedActionDoesNotSatisfyDefaultPrerequisiteSelection"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial: retain unique call/result ownership before ranking, reject malformed actions; full planner/dispatch evidence freshness, matched relevance and exact-revision tests remain required."
     },
     {
       "id": 25,

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,6 +43,43 @@ class ObjectiveToolRankingTest {
         assertEquals(context, first(listOf(result, result)))
         assertEquals(context, first(listOf(result.copy(errorCode = "STALE"))))
         assertEquals(listOf(write), planner.forSession(listOf(write), emptyList()))
+    }
+
+    @Test fun contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups() {
+        val other = current.copy(name = "check_status_again")
+        val call = ProviderEvent.ToolCall("a", current.name, empty)
+        val result = AgentToolResult("a", ToolResultContent.Text("ready"), false)
+        val completed = AgentToolExchange(listOf(call), listOf(result))
+        val planner = ObjectiveToolRanking("Inspect status")
+        fun first(vararg exchanges: AgentToolExchange) =
+            planner.forSession(listOf(current, other), exchanges.toList()).first()
+        assertEquals(other, first(completed))
+        assertEquals(current, first(completed, AgentToolExchange(listOf(call), listOf(result.copy(errorCode = "STALE")))))
+        assertEquals(current, first(completed, AgentToolExchange(listOf(call), emptyList())))
+        assertEquals(current, first(completed, AgentToolExchange(emptyList(), listOf(result))))
+        assertEquals(current, first(completed, completed))
+        assertEquals(current, first(AgentToolExchange(listOf(call.copy(callId = "")), listOf(result.copy(callId = "")))))
+        assertEquals(other, first(completed, AgentToolExchange(listOf(call.copy(callId = "b")), listOf(result.copy(callId = "b")))))
+    }
+
+    @Test fun malformedActionDoesNotSatisfyDefaultPrerequisiteSelection() {
+        val context = current.copy(name = "read_context")
+        val write = current.copy(
+            name = "commit_change",
+            description = "Commit requested change",
+            workflowLinks = listOf(AgentToolWorkflowLink("commit", context.name, "default", "Read the current context"))
+        )
+        val planner = ObjectiveToolRanking("Commit change")
+        val result = AgentToolResult("c", ToolResultContent.Text("current"), false)
+        fun ranked(arguments: JsonObject): List<AgentToolDefinition> = planner.forSession(
+            listOf(write, context),
+            listOf(AgentToolExchange(listOf(ProviderEvent.ToolCall("c", context.name, arguments)), listOf(result)))
+        )
+        assertEquals(write, ranked(empty).first())
+        for (action in listOf(JsonPrimitive(1), JsonPrimitive(true), JsonPrimitive(""), JsonObject(emptyMap()))) {
+            assertEquals(context, ranked(JsonObject(mapOf("action" to action))).first())
+        }
+        assertEquals(setOf(write, context), ranked(empty).toSet())
     }
 
     @Test fun onlyACompletedArgumentFreeLookupIsDeprioritized() {

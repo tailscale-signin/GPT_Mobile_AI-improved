@@ -30,16 +30,28 @@ internal class ObjectiveToolRanking(objective: String) {
     /** Only locally declared relationships influence order. Evidence and dispatch admission remain separate. */
     fun forSession(catalog: List<AgentToolDefinition>, previous: List<AgentToolExchange>): List<AgentToolDefinition> {
         if (catalog.size < 2 || catalog.size > 128 || catalog.distinctBy { it.name }.size != catalog.size) return catalog
-        val calls = previous.takeLast(32).flatMap { exchange ->
-            val results = exchange.results.groupBy { it.callId }
-            exchange.calls.groupBy { it.callId }.values.mapNotNull { requests ->
-                val call = requests.singleOrNull() ?: return@mapNotNull null
-                val result = results[call.callId]?.singleOrNull() ?: return@mapNotNull null
+        val recent = previous.takeLast(32)
+        // Count ownership before filtering successes. A later failed call or an
+        // orphan result reusing the same identity also makes it ambiguous.
+        val callCounts = recent.flatMap { it.calls }.groupingBy { it.callId }.eachCount()
+        val resultCounts = recent.flatMap { it.results }.groupingBy { it.callId }.eachCount()
+        val calls = recent.flatMap { exchange ->
+            val results = exchange.results.associateBy { it.callId }
+            exchange.calls.mapNotNull { call ->
+                if (call.callId.isBlank() || callCounts[call.callId] != 1 || resultCounts[call.callId] != 1) return@mapNotNull null
+                val result = results[call.callId] ?: return@mapNotNull null
                 call.takeIf { result.dispatched && !result.isError && result.errorCode == null && !result.outputBudgetExhausted }
             }
-        }.groupBy { it.callId }.values.mapNotNull { it.singleOrNull() }
+        }
         val seenLookups = calls.filter { it.arguments.isEmpty() }.map { it.name }.toSet()
-        val observedActions = calls.map { it.name to ((it.arguments["action"] as? JsonPrimitive)?.content ?: "default") }.toSet()
+        val observedActions = calls.mapNotNull { call ->
+            val action = if ("action" !in call.arguments) {
+                "default"
+            } else {
+                (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+            }
+            action?.let { call.name to it }
+        }.toSet()
         val ordered = catalog.sortedByDescending { relevance(it) - if (it.name in seenLookups) 12 else 0 }
         val byName = catalog.associateBy { it.name }
         val traversed = mutableSetOf<String>()

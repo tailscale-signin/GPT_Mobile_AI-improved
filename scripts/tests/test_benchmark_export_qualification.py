@@ -767,6 +767,41 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_zero_budget_failure_target_cannot_hide_exhaustion_or_truncated_evidence(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for fields in (
+                {"failure": {"code": "OTHER"}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"},
+                {"failure": {"code": None}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"},
+                {"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}, "failureCategory": "OTHER"},
+                {"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}, "failureCategory": "OUTPUT_BUDGET_EXHAUSTED"}):
+            with self.subTest(fields=fields):
+                reports = copy.deepcopy(self.three)
+                report = reports[1]
+                sample = next(s for s in report["runs"][0]["samples"] if s["warmup"])
+                sample.update(fields)
+                sample["outcome"] = "FAILED"
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                report["perRunMetrics"][0]["acceptanceTargets"]["visibleBudgetFailures"] = 1
+                result = self.qualify(reports)
+                self.assertIs(result["runs"]["n"]["checks"]["visibleBudgetFailures"], False)
+                self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+        for fields in ({"answerTruncated": True}, {"answerTruncated": 0},
+                       {"failure": []}, {"failure": {"code": 1}}, {"failureCategory": 1},
+                       {"outcome": "SKIPPED"}):
+            with self.subTest(fields=fields):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
+                sample.update(fields)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
+        sample["answerTruncated"] = False
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_summary_cannot_replace_workload_or_validator_binding(self):
         for field in ("workload", "validatorVersion"):
             for owner in ("samples", "caseManifest"):

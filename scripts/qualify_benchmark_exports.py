@@ -80,6 +80,29 @@ def terminal_dispatch_evidence(sample):
             and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
 
 
+def visible_budget_failure_count(samples):
+    """Do not let one failure field hide an explicit output exhaustion observation."""
+    count = 0
+    uncertain = False
+    for sample in samples:
+        failure = sample.get("failure")
+        if failure is not None and not isinstance(failure, dict):
+            uncertain = True
+        code = failure.get("code") if isinstance(failure, dict) else None
+        category = sample.get("failureCategory")
+        if any(value is not None and not isinstance(value, str) for value in (code, category)):
+            uncertain = True
+        if "OUTPUT_BUDGET_EXHAUSTED" in (code, category):
+            count += 1
+        elif (not terminal_dispatch_evidence(sample)
+              or sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR")
+              or sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False):
+            # A truncated retained answer does not prove provider exhaustion,
+            # but cannot independently support a zero-cutoff claim.
+            uncertain = True
+    return None if uncertain and count == 0 else count
+
+
 def qualified_speed_evidence(sample):
     """Recheck the retained streaming measurement, not just its eligibility flag."""
     first, last, chunks, units = (sample.get(key) for key in
@@ -494,9 +517,8 @@ def inspect_run(run, targets):
     for field in ("visibleBudgetFailures", "unexpectedUnits"):
         count = targets.get(field)
         checks[field] = count == 0 if type(count) is int and count >= 0 else None
-    observed = sum((s.get("failure") or {}).get("code", s.get("failureCategory")) == "OUTPUT_BUDGET_EXHAUSTED" for s in samples)
-    if (targets.get("visibleBudgetFailures") != observed
-            or observed == 0 and not all(terminal_dispatch_evidence(s) for s in samples)):
+    observed = visible_budget_failure_count(samples)
+    if observed is None or targets.get("visibleBudgetFailures") != observed:
         checks["visibleBudgetFailures"] = None
     observations = []
     complete_questions = False
@@ -572,7 +594,8 @@ def sample_qualification_projection(sample):
     projection["roundUsage"] = ([{field: row.get(field) for field in usage_fields}
                                   if isinstance(row, dict) else row for row in rounds]
                                  if isinstance(rounds, list) else rounds)
-    projection["failureCode"] = (sample.get("failure") or {}).get("code")
+    failure = sample.get("failure")
+    projection["failureCode"] = failure.get("code") if isinstance(failure, dict) else failure
     for group, keys in (
             ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
             ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",

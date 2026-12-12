@@ -38,6 +38,32 @@ class BenchmarkEfficiencyObservationsTest {
         assertEquals(100.0, repeated.qualifiedReferenceSpeedMedian)
     }
 
+    @Test fun qualifiedSpeedCountRequiresAnActualNoncontradictoryStreamingMeasurement() {
+        val valid = BenchmarkSample(
+            "valid", "Valid", "speed", BenchmarkOutcome.PASSED,
+            firstTextMs = 0, lastTextMs = 1_000, chunks = 2,
+            referenceDecodeTokens = 100, timingEligible = true, terminalReceived = true
+        )
+        val invalid = listOf(
+            valid.copy(firstTextMs = null),
+            valid.copy(lastTextMs = null),
+            valid.copy(firstTextMs = -1),
+            valid.copy(lastTextMs = 0),
+            valid.copy(chunks = 1),
+            valid.copy(referenceDecodeTokens = 0),
+            valid.copy(terminalReceived = false),
+            valid.copy(dispositionOnly = true),
+            valid.copy(throughputExclusion = "Insufficient timing evidence")
+        ).mapIndexed { index, sample -> sample.copy(testId = "invalid-$index") }
+        val result = benchmarkEfficiencyObservations(invalid + valid)
+        assertEquals(10, result.rawSpeedCases)
+        assertEquals(1, result.qualifiedSpeedCases)
+        assertNull(result.qualifiedReferenceSpeedMedian)
+        val repeated = benchmarkEfficiencyObservations(invalid + listOf(valid, valid.copy(testId = "second"), valid.copy(testId = "third")))
+        assertEquals(3, repeated.qualifiedSpeedCases)
+        assertEquals(100.0, repeated.qualifiedReferenceSpeedMedian)
+    }
+
     @Test fun fixturePassNeverBecomesProductionOrDeviceQualification() {
         val run = BenchmarkRun(
             "run", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 100,

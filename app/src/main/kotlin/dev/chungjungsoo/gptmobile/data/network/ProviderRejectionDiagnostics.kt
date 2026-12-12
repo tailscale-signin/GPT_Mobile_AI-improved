@@ -59,7 +59,7 @@ internal object ProviderRejectionDiagnostics {
                     contract == Contract.CHAT_COMPLETIONS &&
                     text("message")?.startsWith("Invalid schema for response_format", ignoreCase = true) == true
                 )
-        val missingModel = status == 404 && (code == "model_not_found" || text("type") == "model_not_found")
+        val missingModel = status == 404 && fields["provider_rejection_category"] == JsonPrimitive("MODEL_UNAVAILABLE")
         // The router owns this message. An upstream error can separately identify a missing model.
         val routerMessage = (error?.get("message") as? JsonPrimitive)?.takeIf { routerNotFound && it.isString }?.content.orEmpty()
         val policyMismatch = routerMessage.startsWith("No endpoints found matching your data policy", ignoreCase = true)

@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRejectionDiagnosticsTest {
+    @Test fun explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField() {
+        for (field in listOf("code", "type")) {
+            for (code in listOf("model_not_found", "model_unavailable")) {
+                val body = """{"error":{"$field":"$code","message":"private model detail"}}"""
+                val result = ProviderRejectionDiagnostics.response(404, body, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)
+                assertEquals("$field=$code", JsonPrimitive("MODEL_UNAVAILABLE"), result["provider_rejection_category"])
+                assertEquals("$field=$code", JsonPrimitive(false), result["retryable"])
+                assertEquals("$field=$code", JsonPrimitive("RETRY_AFTER_CONFIGURATION_CHANGE"), result["recovery_action"])
+                assertFalse(result.toString().contains("private model detail"))
+            }
+        }
+    }
+
+    @Test fun knownAnthropicCreditDenialRequiresConfigurationRepairWithoutRetainingProviderText() {
+        val body = """{"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. private account detail"}}"""
+        val result = ProviderRejectionDiagnostics.response(400, body, ProviderRejectionDiagnostics.Contract.ANTHROPIC_MESSAGES)
+        assertEquals(JsonPrimitive("BILLING_UNAVAILABLE"), result["provider_rejection_category"])
+        assertEquals(JsonPrimitive(false), result["retryable"])
+        assertEquals(JsonPrimitive("RETRY_AFTER_CONFIGURATION_CHANGE"), result["recovery_action"])
+        assertFalse(result.toString().contains("private account detail"))
+        val unrelated = ProviderRejectionDiagnostics.response(400, body, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)
+        assertEquals(JsonPrimitive("INVALID_REQUEST"), unrelated["provider_rejection_category"])
+    }
+
     @Test fun rejectedResponseSchemaRequiresAChangedRequest() {
         val rejection = ProviderRejectionDiagnostics.response(
             400,

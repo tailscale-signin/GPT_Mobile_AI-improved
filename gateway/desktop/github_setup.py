@@ -1,6 +1,8 @@
 """GitHub setup and connection checks for the Windows Settings window."""
+from contextlib import nullcontext
 import queue
 import re
+import sqlite3
 import threading
 import tkinter as tk
 import webbrowser
@@ -13,9 +15,32 @@ import requests
 from desktop.addons import load_addons
 from desktop.github_credentials import read_token, remove_token, save_token, token_bytes
 from v14.engineering_backend import GitHubEngineeringBackend
+from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait
 
 CREATE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
 GITHUB_ADDONS = {'github-official', 'github-codefirst'}
+
+
+def durable_github_governor(root):
+    """Use the Gateway job journal for desktop and worker GitHub pacing."""
+    path = Path(root) / 'data' / 'jobs.sqlite3'
+
+    def transaction(action):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(path, timeout=10)
+        try:
+            db.execute('PRAGMA busy_timeout=10000')
+            db.execute('BEGIN IMMEDIATE')
+            result = action(db)
+            db.commit()
+            return result
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    return GitHubApiGovernor(cooldowns=DurableGitHubCooldowns(transaction))
 
 
 def configured_connection(root, config):
@@ -36,7 +61,7 @@ def configured_connection(root, config):
     return GitHubEngineeringBackend.configured_credential(addons, read_only=True)
 
 
-def test_connection(token, repository):
+def test_connection(token, repository, *, governor=None):
     if repository and (not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}', repository) or
                        {'.', '..'} & set(repository.split('/'))):
         raise ValueError('Enter a repository as owner/name.')
@@ -46,27 +71,39 @@ def test_connection(token, repository):
     if token is not None:
         token_bytes(token)
         headers['Authorization'] = 'Bearer ' + token
+        governor = governor or GitHubApiGovernor()
 
     def get(path):
         try:
-            with requests.get('https://api.github.com' + path, headers=headers, auth=lambda request: request,
-                              allow_redirects=False, stream=True, timeout=(5, 10)) as response:
-                status = response.status_code
-                if status == 401:
-                    raise ValueError('GitHub rejected the token. Check whether it has expired.')
-                if status == 429 or (status == 403 and (response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
-                    raise ValueError('GitHub limited these requests. Try again later.')
-                if status in {403, 404}:
-                    raise ValueError('GitHub did not grant access. Check the repository name, token access and Contents permission.')
-                if status != 200:
-                    raise ValueError(f'GitHub returned HTTP {status}.')
-                return GitHubEngineeringBackend.read_response(response, False)
+            lease = governor.lease(token) if token is not None else nullcontext()
+            with lease:
+                with requests.get('https://api.github.com' + path, headers=headers, auth=lambda request: request,
+                                  allow_redirects=False, stream=True, timeout=(5, 10)) as response:
+                    status = response.status_code
+                    if token is not None:
+                        governor.observe(token, status, response.headers)
+                    if status == 401:
+                        raise ValueError('GitHub rejected the token. Check whether it has expired.')
+                    if status == 429 or (status == 403 and (response.headers.get('X-RateLimit-Remaining') == '0' or 'Retry-After' in response.headers)):
+                        raise ValueError('GitHub limited these requests. Try again later.')
+                    if status in {403, 404}:
+                        raise ValueError('GitHub did not grant access. Check the repository name, token access and Contents permission.')
+                    if status != 200:
+                        raise ValueError(f'GitHub returned HTTP {status}.')
+                    return GitHubEngineeringBackend.read_response(response, False)
+        except GitHubApiRateWait:
+            raise ValueError('GitHub limited these requests. Try again later.') from None
         except (requests.RequestException, OSError):
             raise ValueError('Could not reach GitHub from this PC.') from None
 
-    account = get('/user').get('login') if token is not None else None
-    if token is not None and (not isinstance(account, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,100}', account)):
+    identity = get('/user') if token is not None else None
+    account = identity.get('login') if identity is not None else None
+    actor_id = identity.get('id') if identity is not None else None
+    if token is not None and (not isinstance(account, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,100}', account)
+                              or type(actor_id) is not int or actor_id <= 0):
         raise ValueError('GitHub did not confirm an account for this token.')
+    if token is not None:
+        governor.bind_account(token, actor_id)
     if not repository:
         return f'GitHub confirmed {account}.'
     path = '/repos/' + repository
@@ -81,6 +118,7 @@ def test_connection(token, repository):
 
 
 def build_github_settings(frame, root, config, public_maps, network_engineering, copilot_jobs=None, *, managed_maps=False):
+    pacing = durable_github_governor(root)
     ttk.Checkbutton(frame, text='Enable public repository maps', variable=public_maps,
                     state='disabled' if managed_maps else 'normal').grid(row=2, column=0, columnspan=3, sticky='w')
     ttk.Label(frame, text=('Edit public repository maps in Gateway → Settings. This utility displays the current applied value.' if managed_maps else
@@ -151,7 +189,7 @@ def build_github_settings(frame, root, config, public_maps, network_engineering,
 
         def work():
             try:
-                results.put((True, test_connection(token, target)))
+                results.put((True, test_connection(token, target, governor=pacing)))
             except ValueError as error:
                 results.put((False, str(error)))
             except Exception:

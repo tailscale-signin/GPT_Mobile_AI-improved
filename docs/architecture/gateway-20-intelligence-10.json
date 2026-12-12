@@ -1771,7 +1771,7 @@
           "depends_on": [
             "H01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "verified-account-quota",
             "durable-account-quota",
@@ -1781,9 +1781,10 @@
             "account-cooldown-migration",
             "lifecycle-account-quota",
             "lifecycle-account-throttle",
-            "lifecycle-queued-admission"
+            "lifecycle-queued-admission",
+            "desktop-setup-account-quota"
           ],
-          "implementation_scope": "Verified GitHub user credentials share durable observed primary resource allowances and atomic reservations across engineering, Copilot and repository lifecycle adapters. Account binding governs pacing only. Desktop setup reads and other remaining adapter integration keep the broader account-workload criterion partial; real quota exhaustion remains separately unqualified."
+          "implementation_scope": "Verified GitHub user credentials share durable observed primary resource allowances and atomic reservations across engineering, Copilot, repository lifecycle and the Windows desktop connection-check entry point. Desktop checks bind the observed /user identity before repository reads and fail closed on a retained account or resource wait. Account binding governs pacing only; real quota exhaustion remains separately unqualified."
         },
         {
           "id": "K07",
@@ -9010,6 +9011,16 @@
       "sha256": {
         "gateway/tests/test_gateway_copilot_tasks.py": "90e51fc65a1256b96845f9524331ce99d63d687c4c489bbd9980355b7d1c23c7",
         "gateway/v14/copilot_tasks.py": "c78ed566ffd8a78cf3102c2f0a36d7e4521048cde3cf689945b86e1dbbffdabd"
+      }
+    },
+    "desktop-setup-account-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_onboarding.py",
+      "case": "test_desktop_setup_shares_durable_verified_account_quota_across_tokens",
+      "scope": "The production Windows GitHub connection-check entry point observes rate metadata in the shared durable job journal, binds only a verified /user numeric identity, and prevents a rotated credential for the same account from dispatching a repository read after the first credential consumed the retained core allowance.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_onboarding.py": "e38f98869aeef1a3d924a11a87a6f1e38beb338e0abef614b03e56b33820e176",
+        "gateway/desktop/github_setup.py": "f0c0afc5f045593916f1063d78facc5c036ccc45ba1e93372159e8a66715d078"
       }
     }
   },

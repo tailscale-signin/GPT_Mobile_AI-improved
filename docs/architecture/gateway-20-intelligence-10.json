@@ -602,9 +602,14 @@
           "criterion": "Reconstruct task state deterministically from retained transitions.",
           "component": "kernel",
           "depends_on": [],
-          "status": "PARTIAL",
-          "evidence": [],
-          "implementation_scope": "Journal migration and transition history preserve retained data, but UI/event records still do not reconstruct full task state deterministically."
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "task-state-reconstruct-checkpoints",
+            "task-state-reconstruct-gap",
+            "task-state-reconstruct-migration",
+            "task-state-reconstruct-http",
+            "task-state-reconstruct-cold-history"
+          ]
         }
       ]
     },
@@ -17653,6 +17658,86 @@
       "sha256": {
         "gateway/tests/test_gateway_workspace_intelligence.py": "cd5fe8c312f92d4a17ebc729751b58cc42d898417a64c91611815df8f4bdc17e",
         "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
+      }
+    },
+    "task-state-reconstruct-checkpoints": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_every_material_checkpoint_reconstructs_deterministically_without_authority",
+      "scope": "The production engineering store records admission, lease observation, a same-revision checkpoint and a later phase transition atomically, then reconstructs each retained state across a reopened store without returning the execution lease or restoring authority.",
+      "sha256": {
+        "gateway/v14/engineering_state_history.py": "a36aca9dd5d5db68a7951a38b60aa92acf5cfe3b59b1f8b9122e93c115f126c9",
+        "gateway/v14/engineering.py": "da0854a232c045b348d3dd94169bcb920e7fb97b3d57a8be0bae46ce30a02b88",
+        "gateway/tests/test_gateway_v14_engineering.py": "c0fad6c1656b4e1251cc056dec252fae538c479ba01ab2d2c63a5e775e217bb2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
+        "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
+      }
+    },
+    "task-state-reconstruct-gap": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_state_reconstruction_rejects_a_missing_transition",
+      "scope": "A missing retained transition fails reconstruction instead of silently projecting a later state as complete history.",
+      "sha256": {
+        "gateway/v14/engineering_state_history.py": "a36aca9dd5d5db68a7951a38b60aa92acf5cfe3b59b1f8b9122e93c115f126c9",
+        "gateway/tests/test_gateway_v14_engineering.py": "c0fad6c1656b4e1251cc056dec252fae538c479ba01ab2d2c63a5e775e217bb2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
+        "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
+      }
+    },
+    "task-state-reconstruct-migration": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_existing_task_migrates_as_an_honest_incomplete_baseline",
+      "scope": "An existing version-two engineering store is upgraded on its normal read path and reconstructs its retained current task from an explicitly incomplete migrated baseline; no earlier transition is invented.",
+      "sha256": {
+        "gateway/v14/engineering_state_history.py": "a36aca9dd5d5db68a7951a38b60aa92acf5cfe3b59b1f8b9122e93c115f126c9",
+        "gateway/v14/engineering.py": "da0854a232c045b348d3dd94169bcb920e7fb97b3d57a8be0bae46ce30a02b88",
+        "gateway/tests/test_gateway_v14_engineering.py": "c0fad6c1656b4e1251cc056dec252fae538c479ba01ab2d2c63a5e775e217bb2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
+        "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
+      }
+    },
+    "task-state-reconstruct-http": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_owner_can_read_deterministically_reconstructed_state_without_a_lease",
+      "scope": "The authenticated production HTTP route returns the current or selected historical public task state to its owner, rejects other principals, omits dynamic server time and never exports the retained execution lease.",
+      "sha256": {
+        "gateway/v14/engineering_state_history.py": "a36aca9dd5d5db68a7951a38b60aa92acf5cfe3b59b1f8b9122e93c115f126c9",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "6d3300cf1684c1b12bff9d5b29254c81cab6cb722cdc0f5c5fe774e4ac64978a",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
+        "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
+      }
+    },
+    "task-state-reconstruct-cold-history": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_streaming_history.py",
+      "case": "test_compaction_keeps_identity_and_pins_with_authenticated_cold_read_through",
+      "scope": "Authenticated cold-history compaction preserves the complete task in its protected record, reduces live transition history to an honest incomplete baseline and reconstructs the same task without granting authority; portable backup and restore remain covered by the same case.",
+      "sha256": {
+        "gateway/v14/engineering_state_history.py": "a36aca9dd5d5db68a7951a38b60aa92acf5cfe3b59b1f8b9122e93c115f126c9",
+        "gateway/v14/engineering_cold_history.py": "8b9650ad71bd91f9ced2e4f4f08f22b548d387bf9fb8c0503fd7effb913c17a1",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "gateway/tests/test_gateway_streaming_history.py": "0c8ee05eec3bfcff9474de3d41fbb8fd000bc8b64e1e570a2bff6394be260c91",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-task-state-2026-12-12/host-receipt-v2.json",
+        "sha256": "993a3382e3b7fa2cdd9655f9e9d68a832a647f776198cd69fa25a1e5cd01df29"
       }
     }
   },

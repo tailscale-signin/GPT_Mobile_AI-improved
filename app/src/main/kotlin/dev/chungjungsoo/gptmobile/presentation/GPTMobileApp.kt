@@ -142,6 +142,8 @@ class GPTMobileApp :
                         override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                             backgroundRelease?.cancel()
                             applicationScope.launch {
+                                StartupRecoveryGate.awaitReady()
+                                gatewayNetworkRecoveryMonitor.get().onForeground()
                                 dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
                             }
                         }

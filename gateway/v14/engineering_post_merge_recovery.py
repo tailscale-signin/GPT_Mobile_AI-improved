@@ -31,11 +31,10 @@ def enqueue(service, job, failed):
     request = deepcopy(job['request'])
     for key in ('conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair'):
         request.pop(key, None)
-    original = job.get('recovery_objective', request['objective'])
+    # The accepted objective remains byte-for-byte user authority. Recovery
+    # purpose and CI observations are separate owner context, never new intent.
     request.update(branch='codex/recovery-' + identity, source_branch=request['base'], source_sha=head,
-                   request_id='post-merge-' + identity,
-                   objective=('Repair the observed failed main workflows after merge ' + job['data']['merge_sha']
-                              + '. Preserve the original objective: ' + original)[:16000])
+                   request_id='post-merge-' + identity)
     accepted = effective_execution_budget(job['request'])
     calls, tokens = service.store.tx(lambda db: db.execute(
         'SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1',

@@ -1033,7 +1033,7 @@ def bounded(value, maximum=16000):
                 for key, child in item.items():
                     if isinstance(child, list) and child:
                         candidates.append((len(encoded(child)), item, key, 'list'))
-                    elif isinstance(child, dict) and len(child) > 1 and key not in {'graph', 'retrieval', 'compiler_impact'}:
+                    elif isinstance(child, dict) and len(child) > 1 and key not in {'graph', 'retrieval', 'compiler_impact', 'compiler_hierarchy'}:
                         candidates.append((len(encoded(child)), item, key, 'dict'))
                     elif isinstance(child, str) and len(child) > 400 and key not in {'id', 'url'}:
                         candidates.append((len(child), item, key, 'text'))
@@ -1045,8 +1045,16 @@ def bounded(value, maximum=16000):
         visit(result)
         if not candidates:
             metadata = value.get('graph', {})
-            return {'status': 'RESULT_EXCEEDS_BUDGET', 'truncated': True, 'unbounded_bytes': original,
-                    'graph': {k: metadata[k] for k in ('schema_version', 'repository', 'branch', 'commit_sha') if k in metadata}}
+            compact = {'status': 'RESULT_EXCEEDS_BUDGET', 'truncated': True, 'unbounded_bytes': original,
+                       'graph': {k: metadata[k] for k in ('schema_version', 'repository', 'branch', 'commit_sha') if k in metadata}}
+            for key in ('compiler_impact', 'compiler_hierarchy'):
+                compiler = value.get(key)
+                if isinstance(compiler, dict):
+                    compact[key] = {field: compiler[field] for field in ('status', 'confidence', 'reason', 'source_sha',
+                        'artifact_id', 'artifact_sha256', 'analyzed_sha', 'tree_sha', 'index_schema', 'run_id', 'run_attempt',
+                        'runtime_receiver', 'test_execution') if field in compiler}
+                    compact[key].update(truncated=True, omitted_by_output_budget=True)
+            return compact
         _, owner, key, kind = max(candidates, key=lambda row: row[0])
         if kind == 'list':
             owner[key] = owner[key][:len(owner[key]) // 2]

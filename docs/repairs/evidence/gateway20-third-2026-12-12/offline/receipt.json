@@ -1,0 +1,379 @@
+{
+  "scope": "Execute exact portable workspace history owners and the complete production store.\n\nThe checkpoint, settings, profile and binding lookups are declared host ports.\nProduction immutable request/job/binding DTO declarations are exact slices.\nAES-GCM disk recreation exercises the journal port, not Android Room/Keystore.\nExact repository workspace and polling slices execute with declared HTTP ports;\nlive HTTP, ViewModel/Compose, Hilt and physical Android restart remain unrun.\n",
+  "base_commit": "dc4284ddba2c5f6f8be1ccdeda86179f661690fd",
+  "source_binding": "EXACT_WORKING_TREE_HASHES",
+  "runner_sha256": "03f488667ce3cdb573ab8936223041e292621c0dd8e2afad44a00fe38d029ac2",
+  "mutation": null,
+  "whole_files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspace.kt",
+      "source_sha256": "77854ecd1bc119f7f5cf80f3c8ccd91cd26acb5fe6666bbe286f86113c7b3533",
+      "compiled_sha256": "77854ecd1bc119f7f5cf80f3c8ccd91cd26acb5fe6666bbe286f86113c7b3533"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservation.kt",
+      "source_sha256": "a2d5fb5582ea31cf0f6ceb8aec05ee585d98a9796cd75eff9df0c759aed41888",
+      "compiled_sha256": "a2d5fb5582ea31cf0f6ceb8aec05ee585d98a9796cd75eff9df0c759aed41888"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationStore.kt",
+      "source_sha256": "9ed6b15500574828863aaba3b9b32ce79b50144971f77b9a22cf491271a908ee",
+      "compiled_sha256": "9ed6b15500574828863aaba3b9b32ce79b50144971f77b9a22cf491271a908ee"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallback.kt",
+      "source_sha256": "a81a276c15d9887bbcbe535be242851f95400e017361e8a29d8f26160de05663",
+      "compiled_sha256": "a81a276c15d9887bbcbe535be242851f95400e017361e8a29d8f26160de05663"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAdmissionException.kt",
+      "source_sha256": "a950ea8355816f913a19a7f15a22afb1933d859fdf3c8da67f4c66b69bc2609a",
+      "compiled_sha256": "a950ea8355816f913a19a7f15a22afb1933d859fdf3c8da67f4c66b69bc2609a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt",
+      "source_sha256": "dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744",
+      "compiled_sha256": "dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt",
+      "source_sha256": "adee2f3dcc397e29fd398c8b816847e7d092d8130edab0ab955ec39e9166f0c0",
+      "compiled_sha256": "adee2f3dcc397e29fd398c8b816847e7d092d8130edab0ab955ec39e9166f0c0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt",
+      "source_sha256": "8a169364818f71c2189a9ed93574cbe4c7afa05171c40bc2c0d1236cca2ecc62",
+      "compiled_sha256": "8a169364818f71c2189a9ed93574cbe4c7afa05171c40bc2c0d1236cca2ecc62"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisions.kt",
+      "source_sha256": "b98c3b5fd8d6433f7c92dd1e9649db5f338ecc090fb31e9bafd9bc8e4dfa97f0",
+      "compiled_sha256": "b98c3b5fd8d6433f7c92dd1e9649db5f338ecc090fb31e9bafd9bc8e4dfa97f0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicy.kt",
+      "source_sha256": "8e6023c49797e1c30f158ad453107e837479e12b3f401f813b2a221c6b2b606c",
+      "compiled_sha256": "8e6023c49797e1c30f158ad453107e837479e12b3f401f813b2a221c6b2b606c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPages.kt",
+      "source_sha256": "848a08746ae306afe221c34ddd16598a8049287d7ce61b07dcc74af8be2104a0",
+      "compiled_sha256": "848a08746ae306afe221c34ddd16598a8049287d7ce61b07dcc74af8be2104a0"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationTest.kt",
+      "source_sha256": "9b54ee690a9f028755d870f7ca137e17eaf18d1201a496a5ae816f658dcda187",
+      "compiled_sha256": "9b54ee690a9f028755d870f7ca137e17eaf18d1201a496a5ae816f658dcda187"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallbackTest.kt",
+      "source_sha256": "7d1a7f16b854142ef8f105651d030308d1a7ea346312646d90646aa26fb04b98",
+      "compiled_sha256": "7d1a7f16b854142ef8f105651d030308d1a7ea346312646d90646aa26fb04b98"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspaceTest.kt",
+      "source_sha256": "018a793c93551a8d436403675736506190b8d22e8e681f4ecafb1a91e6810469",
+      "compiled_sha256": "018a793c93551a8d436403675736506190b8d22e8e681f4ecafb1a91e6810469"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt",
+      "source_sha256": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+      "compiled_sha256": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719"
+    }
+  ],
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayEngineeringAcceptance",
+      "declaration_sha256": "143e36fb49a94f158d99496f02b167309dfbb7b59088a0abec001f0ebcc07639"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "requireGatewayAcceptanceDependencies",
+      "declaration_sha256": "8e7f5cda2997758e026dd8007d641b7cb7f0ba53ba3a767585e385dc0092a7ff"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayRequirementEvidence",
+      "declaration_sha256": "52db1764f7785032e2b11a47e1109f03a5c117815a684afd71bf7713aaf8427a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayEngineeringRequest",
+      "declaration_sha256": "7a2ba03d2fe53deebebd0a75ca4599f82ae00598cf54b4aa42cc908977de20e0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayEngineeringUpdate",
+      "declaration_sha256": "3b8ff8dcd5b58ad08b879ece9161f1fc0641195e33e7660fb1ca0f66253ed0ba"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayEngineeringJob",
+      "declaration_sha256": "0c0bab1c7a11fe7497ecaae95463009625949713bbeb3d62ee8fd43a8e1a4d62"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayEngineeringBinding",
+      "declaration_sha256": "7156b2c2f43fd19c67ff21f73aae12d4a3cd6b4e8f938f2749a6774106f26b6e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "GatewayIntegrationBatchProgress",
+      "declaration_sha256": "c001125b529576c9ec0119df5d89db1de9ea2d3557e742101809c9d86225e243"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+      "source_sha256": "4f37305e41b99eda47f777a8ad0b741db0cb7f181661c84231ba7751d33f9b68",
+      "declaration": "gatewayDerivedWorkingBranch/gatewayWorkingBranchMatches",
+      "declaration_sha256": "8a2c1a238d8865fdde0bc4b0c3db53a28d9f8938474e213046860147bb1b0ae4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+      "source_sha256": "3fc8de05fb373ac44f536ec425ef50bb6f4b4f1d23ffb65e3c59b53255263bd9",
+      "declaration": "GatewayEngineeringRequestRejected",
+      "declaration_sha256": "73466975014c51c47f4addfc9c2a563de9e74621525586f00aa803976c538f97"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+      "source_sha256": "e1fc37a940e46932ffb3cc68a563a09e9d1ff9c1621d6d7a646b97805bb61b04",
+      "declaration": "workspace/workspaceBound/openWorkspace/savedWorkspace",
+      "declaration_sha256": "dc3e662837ff388143cb7ff38550561950c20e1e76e63e82ab984226a47787e4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+      "source_sha256": "e1fc37a940e46932ffb3cc68a563a09e9d1ff9c1621d6d7a646b97805bb61b04",
+      "declaration": "workspaceRoute",
+      "declaration_sha256": "8663cc62dbea170b055218e1061d513f4d08cec76d85a398fd0b178e750468b0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+      "source_sha256": "e1fc37a940e46932ffb3cc68a563a09e9d1ff9c1621d6d7a646b97805bb61b04",
+      "declaration": "observe/poll/pollBound/verifyReceipt/mirror",
+      "declaration_sha256": "06343c14d7730a2d54a9a3b6ac5c7fafabacf0a462b3a5cdc99a3d937adbf709"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+      "source_sha256": "e1fc37a940e46932ffb3cc68a563a09e9d1ff9c1621d6d7a646b97805bb61b04",
+      "declaration": "controlObservationKey/recordControlObservation/withControlObservation/observationDecision",
+      "declaration_sha256": "28618d0ba9f42eb3241e18f6f7670f14e700d4f9d7332d390f34f632430798d6"
+    }
+  ],
+  "boundary_ports": [
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/DiagnosticsBoundary.kt",
+      "source_sha256": "93c687986ffa714a37d5689d9fa3d029583888e004834709f852750ffe9e95a5",
+      "compiled_sha256": "93c687986ffa714a37d5689d9fa3d029583888e004834709f852750ffe9e95a5",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/GatewayBoundaries.kt",
+      "source_sha256": "afd8fd8c417ece4739ba8ccf5b65a2f66b26c64b6a7978a107266c6a0fb3aecd",
+      "compiled_sha256": "afd8fd8c417ece4739ba8ccf5b65a2f66b26c64b6a7978a107266c6a0fb3aecd",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/GatewayWorkspaceObservationRoutesHostTest.kt",
+      "source_sha256": "0ad813a1829b70ce2f3aa547cc7a99c2c37586ca50dbc4a16a00bef4e8b50191",
+      "compiled_sha256": "0ad813a1829b70ce2f3aa547cc7a99c2c37586ca50dbc4a16a00bef4e8b50191",
+      "kind": "store_owner_test"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/GatewayWorkspaceObservationStoreHostTest.kt",
+      "source_sha256": "def58fa64996c11e7f262b9dd3b0e4bf0c4a5063c91aea52e8b7587c3eb0eeb3",
+      "compiled_sha256": "def58fa64996c11e7f262b9dd3b0e4bf0c4a5063c91aea52e8b7587c3eb0eeb3",
+      "kind": "store_owner_test"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/Injection.kt",
+      "source_sha256": "ac671e879e60d84527c9bd5538425ba9fc9c10465a63f2fecf473daff1ae3a6a",
+      "compiled_sha256": "ac671e879e60d84527c9bd5538425ba9fc9c10465a63f2fecf473daff1ae3a6a",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/LocalServiceHealth.kt",
+      "source_sha256": "9351439f8bf649087e659065b4077e91d923088be83fa072777f732172bf04b1",
+      "compiled_sha256": "9351439f8bf649087e659065b4077e91d923088be83fa072777f732172bf04b1",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/RepositoryBoundary.kt.in",
+      "source_sha256": "eb40afff79c3b563253ffca3a4ed596ea7310decde46b30785958c79af6c7f07",
+      "compiled_sha256": "93041d03ff1371fbc1327e749649d823134fcd2c1d85b819c7eb4123d2624a3c",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/SettingsBoundary.kt",
+      "source_sha256": "a934b99b2f4b522c06b9fec802a86bc7b1d59268f4c7da6f1264dbb633ecb10e",
+      "compiled_sha256": "a934b99b2f4b522c06b9fec802a86bc7b1d59268f4c7da6f1264dbb633ecb10e",
+      "kind": "explicit_host_boundary_port"
+    },
+    {
+      "path": "scripts/validation/fixtures/gateway_workspace_observation/WorkspaceRepository.kt",
+      "source_sha256": "e048b0f4261e4b4e5b3f0392bc6d8e8504754dc44180e56bd83e33152cf9864f",
+      "compiled_sha256": "e048b0f4261e4b4e5b3f0392bc6d8e8504754dc44180e56bd83e33152cf9864f",
+      "kind": "explicit_host_boundary_port"
+    }
+  ],
+  "test_cases": [
+    "restartRestoresEncryptedGraphWithoutCurrentProgressOrActions",
+    "everyOwnerIdentityAndAcceptedDefinitionMustStillMatch",
+    "staleSourceAndRevisionAreHistoricalWithoutCurrentActionAuthority",
+    "maximumTopologyAndAcceptanceIdentitySurviveTheDetailBudget",
+    "upstreamOmissionsAndUnplannedTasksRemainExplicitlyIncomplete",
+    "stalePlanHeadAndObjectiveExcerptAreNeverPresentedAsCompleteDetails",
+    "cyclesDanglingEdgesMalformedIndicesAndOversizedEnvelopesAreRejected",
+    "incompletePathDetailsCannotBeRelabeledAsComplete",
+    "changedAcceptedDefinitionCannotBorrowItsPreviousIdentityAndOmissionsStayVisible",
+    "olderLateResponsesAndSameRevisionConflictsCannotReplaceSavedTopology",
+    "rejectedReplacementAndMissingRecordDoNotInventRecovery",
+    "credentialRotationRequiresARealNewObservationBeforeLocalRecovery",
+    "transportLossCanReadOneHistoricalObservationWithoutAnyDispatch",
+    "httpIdentityPrivacyTlsAndCancellationFailuresNeverFallBack",
+    "successfulLiveReadDoesNotHydrateHistoryAndMissingHistoryPreservesOutage",
+    "liveAndSavedRoutesCannotExchangeAuthority",
+    "observationReportedTransportFailureDowngradesExistingPositiveView",
+    "passiveNetworkDeferralDowngradesWithoutInventingARequestOrOverridingRejection",
+    "observationReportedIdentityFailureClearsViewAndMissingHistoryNeverKeepsLiveBoard",
+    "currentWorkspaceRequiresTheEntireOriginalIdentity",
+    "newerObservationAtTheSameSourceIsAllowedWithoutRebinding",
+    "boundedBoardRejectsExcessWorkersAndTerminals",
+    "unadvertisedOrNewServerActionsCannotBeInvoked",
+    "outcomeUnknownAndQueuedCommandsNeverQualifyAsSettled",
+    "terminalReceiptMustMatchItsExactCommandAndSource",
+    "confirmedAbsenceIsAReadbackAndNeverAnAutomaticRetry",
+    "commandArgumentsCannotReplaceAdmissionIdentity",
+    "savedCommandMetadataNeverIncludesEncryptedArguments",
+    "malformedPresentationValuesRemainUnknown",
+    "commandResultsNeverEnterNormalBindingMetadata",
+    "localDismissalRequiresConfirmedAbsenceAndNeverChangesServerOutcome",
+    "treePagesRejectMixedSourcesTraversalAndNonProgressingCursors",
+    "sourcePagesVerifyTheObservedBlobAndBoundedLineRange",
+    "acknowledgedUnknownCommandsOnlyPermitAdvertisedMaintenanceWhilePaused",
+    "fixedReasonAndPrivateArtifactReferenceSurviveMetadataRetention",
+    "explicitOpenCapturesVerifiedWorkspaceAndRestoresAfterRepositoryRecreation",
+    "jobReadOutageCanOpenHistoryWithoutTryingAnotherWorkspaceRequest",
+    "accountGatewayAndSourceMismatchesDoNotHydrateSavedHistory",
+    "changedRouteDuringWorkspaceResponseCannotPublishOrRetainIt",
+    "credentialRotationOrPrivacyRevocationBlocksOfflineReadAtActualCaller",
+    "explicitObservationUsesOneControlLockAndOnlyACommittedReadMintsFreshness",
+    "failedJobReadInvalidatesAnAlreadyRenderedControlReference",
+    "failedWorkspaceReadAndNonthrowingHistoricalFallbackCannotKeepControlAuthority",
+    "unknownAndUnavailableNetworkDeferralsInvalidateWithoutIssuingARead",
+    "responseTimeAndNetworkEpochStartBeforeTheGet",
+    "perPageNetworkDeferralCommitsReceivedCursorButDropsFreshControlStamp",
+    "aRecoveredCommandGetIsBoundBeforeItCanSupplyControlFreshness",
+    "anUnverifiedOrUncommittedResponseCannotRefreshControls",
+    "actualStoreRecreationRestoresBoundGraphAndDoesNotHydrateDuringPreparation",
+    "privacyProfileIdentityAndWorkspaceChangesDenyReadsBeforeDecrypting",
+    "changedOrMissingCredentialRecordCannotAdoptOldObservation",
+    "privacyOrBindingChangedDuringDecryptCannotPublishTheView",
+    "newerSavedSourceCanReadEarlierHistoryWithoutClaimingCurrentState",
+    "captureCannotRaceCredentialRotationOrSourceReplacement",
+    "everyOriginalRequestFieldParticipatesInTheObservationIdentity",
+    "uncertainWriteStorageCorruptionAndCancellationDoNotBecomeSuccessfulRecovery"
+  ],
+  "commands": [
+    {
+      "label": "compile",
+      "argv": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-nowarn",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "17",
+        "-classpath",
+        "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "-Xplugin=/workspace/scratch/511ebbc5a602/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "-d",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/tests.jar",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/DeviceHardwareState.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/DiagnosticsBoundary.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayAdmissionException.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayAgentWorkspace.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayAgentWorkspaceTest.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayBoundaries.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayEngineeringAccessCoordinator.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayEngineeringControlObservations.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayEngineeringControlPolicy.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayEngineeringDecisions.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayObservationDtoDeclarations.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayObservationPages.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayObservationPolicy.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceObservation.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceObservationRoutesHostTest.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceObservationStore.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceObservationStoreHostTest.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceObservationTest.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceTransportFallback.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/GatewayWorkspaceTransportFallbackTest.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/Injection.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/LocalServiceHealth.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/RepositoryBoundary.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/SettingsBoundary.kt",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/source/WorkspaceRepository.kt"
+      ],
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "junit",
+      "argv": [
+        "java",
+        "-Xmx256m",
+        "-cp",
+        "/workspace/scratch/74e717271d70/merged-workspace-observation-final/tests.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationTest",
+        "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceTransportFallbackTest",
+        "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationStoreHostTest",
+        "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationRoutesHostTest",
+        "dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspaceTest"
+      ],
+      "exit_code": 0,
+      "log_sha256": "9014f02803ba15457197e3c5fef534968e6dec6dc0fb265613098c76b1708de1"
+    }
+  ],
+  "not_run": [
+    "Full Android compilation, Hilt construction and Room generated adapters",
+    "Android Keystore/checkpoint storage and actual process death or device reboot",
+    "GatewayEngineeringRepository live HTTP/new-job admission and ViewModel/Compose navigation",
+    "Device responsiveness under low-memory conditions"
+  ],
+  "not_run_source_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt": "45cd007da7e27ddabf404597adc9933e8a21797d76a9a326900b5b958bc7afab",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt": "d41a61f6a9a9846f4b6c363aff5737b85fce934b7b58cb483f49390b776df99a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspacePanel.kt": "e2a327706cfed2912d32a967d353fd714dc8d62637f52537a367f935f3769df8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayHistoricalWorkspacePanel.kt": "3f160d91233b8759b52df24305c87b4c07a9c6a6a1af14a378a150a95c948a94",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt": "b77efaef273e1157e905fb7620384d1377baf7d4a2fb5134c70a0d4dabd99499"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "inputs_unchanged": true,
+  "status": "PASSED",
+  "test_count": 56
+}

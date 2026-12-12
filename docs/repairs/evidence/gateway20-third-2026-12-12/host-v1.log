@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/workspace/scratch/74e717271d70/repo/scripts/validation/qualify_gateway_host_evidence.py", line 178, in run
+    raise ValueError(f'{key} did not resolve to one executable test: {row["case"]}')
+ValueError: workspace-current-criteria did not resolve to one executable test: test_actual_retained_evidence_is_rechecked_without_writing_or_using_cached_verdicts

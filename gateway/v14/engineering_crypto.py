@@ -28,7 +28,8 @@ class EngineeringCipher:
                           'code_graph_request_receipts', 'code_graph_sync_request_owners',
                           'code_graph_sync_request_receipts', 'code_graph_watches', 'engineering_artifact_chunks', 'engineering_profile_checks',
                           'engineering_cold_jobs', 'engineering_cold_artifacts', 'repository_lifecycle_requests',
-                          'engineering_copilot_request_receipts', 'desktop_github_request_receipts'):
+                          'engineering_copilot_request_receipts', 'desktop_github_request_receipts',
+                          'engineering_schedule_bindings', 'engineering_schedule_receipts'):
                 if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() and db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]:
                     raise ValueError('Engineering key is missing; restore the protected key before reading or appending')
             if not create:

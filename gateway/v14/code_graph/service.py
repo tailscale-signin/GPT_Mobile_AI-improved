@@ -689,7 +689,25 @@ class GraphService:
                         result['compiler_impact'] = self.compiler_evidence.impact(
                             namespace, snapshot, paths, selected, depth, request.get('limit', 30), descriptor=descriptor)
             elif action in {'architecture', 'hierarchy'}:
-                result = graph_page(graph, namespace, request, {'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head})
+                page_envelope = {'graph': graph.metadata(), 'stale': head != snapshot['sha'], 'observed_branch_head': head}
+                if action == 'hierarchy' and any(path.endswith(('.kt', '.java')) for path in snapshot['manifest']):
+                    selected, error = graph.select(symbol) if symbol else (None, None)
+                    compiled = self.compiler_evidence.hierarchy(
+                        namespace, snapshot, request.get('paths', []), selected if not error else None,
+                        request.get('depth', 2), request.get('limit', 30), descriptor=symbol if error else None)
+                    # Reserve the compiler projection before paging source rows:
+                    # trimming an already paged row would skip it at the cursor.
+                    projection = bounded({'compiler_hierarchy': compiled}, max(1200, request.get('budget_bytes', 16000) // 2))
+                    if 'compiler_hierarchy' in projection:
+                        compiled = projection['compiler_hierarchy']
+                    else:
+                        compiled = {key: compiled[key] for key in ('status', 'confidence', 'reason', 'source_sha', 'artifact_id',
+                                    'artifact_sha256', 'analyzed_sha', 'tree_sha', 'index_schema', 'run_id', 'run_attempt') if key in compiled}
+                        compiled.update(runtime_receiver='UNOBSERVED', test_execution='NOT_RUN')
+                    if projection.get('truncated'):
+                        compiled.update(truncated=True, omitted_by_output_budget=True)
+                    page_envelope['compiler_hierarchy'] = compiled
+                result = graph_page(graph, namespace, request, page_envelope)
             elif action == 'diff':
                 base_sha = request.get('base_sha', '')
                 if not re.fullmatch('[a-f0-9]{40}', base_sha):
@@ -745,6 +763,8 @@ class GraphService:
                 raise ValueError('Unsupported graph action')
             metadata = graph.metadata()
         result = bounded(dict(result, graph=metadata, stale=head != request['commit_sha'], observed_branch_head=head), request.get('budget_bytes', 16000))
+        if action in {'hierarchy', 'impact', 'diff'} and not self.authorized(principal):
+            raise PermissionError('Repository map access changed during compiler retrieval')
         # Do not publish cached source if the host switches accounts during the read.
         if not self.public and self.backend.api('/user')['id'] != actor:
             raise PermissionError('GitHub account changed during graph retrieval')

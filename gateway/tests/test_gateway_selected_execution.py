@@ -110,7 +110,8 @@ class SelectedExecutionTests(unittest.TestCase):
         self.store, self.backend, self.service = self.service_for(self.runtime)
         admitted = self.service.prepare_binding('owner', selected(self.endpoint))
         self.binding = admitted['binding']
-        self.request = {'repository': 'owner/repo', 'branch': 'feature/job', 'base': 'main', 'objective': 'Repair tests',
+        self.request = {'repository': 'owner/repo', 'branch': 'feature/job', 'base': 'main',
+                        'objective': getattr(self, 'accepted_objective', 'Repair tests'),
                         'model': 'A', 'profile_id': 'profile-A', 'request_id': 'one', 'execution_binding_id': self.binding['binding_id']}
         self.job = self.store.claim(self.store.create('owner', self.request)['id'])[0]
 
@@ -554,7 +555,9 @@ class SelectedExecutionTests(unittest.TestCase):
         self.assertEqual([], self.calls)
 
     def test_run_budget_is_counted_per_physical_request(self):
-        self.job['request']['execution_budget'] = {'model_calls': 4}
+        self.store.complete(self.job, self.job['_execution_lease'], 'CANCELLED', {})
+        accepted = self.store.create('owner', dict(self.request, request_id='bounded-run', execution_budget={'model_calls': 4}))
+        self.job = self.store.claim(accepted['id'])[0]
         self.backend.model(self.job, 'planner', {})
         with self.assertRaises(ExecutionBindingError) as failure:
             self.backend.model(self.job, 'planner', {})

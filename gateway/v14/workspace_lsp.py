@@ -317,6 +317,23 @@ class SessionPool:
     container bounds descendant lifetime, including helpers in other groups.
     Servers never run as the root control user or access its private control socket.
     """
+    def idle_processes(self):
+        """Only the exact idle server is exempt; its children may still be busy."""
+        with self.lock:
+            identities = {}
+            for row in self.rows.values():
+                process = row['proc']
+                if row['busy'] or process.poll() is not None:
+                    continue
+                try:
+                    started = Path('/proc', str(process.pid), 'stat').read_text().rsplit(')', 1)[1].split()[19]
+                    # A reaped/replaced PID cannot inherit this owner's exemption.
+                    if process.poll() is None:
+                        identities[process.pid] = started
+                except (OSError, ValueError, IndexError):
+                    pass
+            return identities
+
     def __init__(self, root, identity, source_sha, deadline, *, servers=None, user=None, idle_seconds=60, maximum=2, query_seconds=30):
         self.root = root.resolve(strict=True)
         self.identity, self.source_sha, self.deadline = identity, source_sha, deadline

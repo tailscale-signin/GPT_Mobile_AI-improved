@@ -45,6 +45,9 @@ class ToolExecutionBudget(
     private val remainingBytes = AtomicInteger(limits.maxToolOutputBytes)
     private val permits = Semaphore(limits.maxConcurrentTools.coerceAtLeast(1))
     private val executionLimit = ToolBudgetPolicy.executionLimit(limits)
+    private val taskIntent by lazy {
+        limits.githubTaskRequest?.takeIf { limits.githubTask }?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntent::compile)
+    }
 
     // A requested change is not yet staged work. The verified session restores
     // observed proof/cleanup obligations before admitting reads on each turn.
@@ -254,6 +257,23 @@ class ToolExecutionBudget(
                 val rejected = repairs.rejection(callId, validatedDefinition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
                 argumentRepairs.restore(listOfNotNull(rejected.executionReceipt))
                 return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
+            }
+            taskIntent?.let { intent ->
+                val retainedTargets = tool is dev.chungjungsoo.gptmobile.data.agent.tool.GitHubTool ||
+                    (tool as? dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool)?.supportsRetainedIntentTargets == true
+                dev.chungjungsoo.gptmobile.data.github.GitHubIntentAdmission.rejection(intent, definition.name, arguments, deferRetainedTargets = retainedTargets)?.let { code ->
+                    val rejected = ToolResultEnvelope.error(callId, code, "The original task restricts this operation. Its accepted wording, conditions and unfinished requirements remain in the task contract.").copy(
+                        executionReceipt = buildJsonObject {
+                            put("failed_stage", "task_intent_admission")
+                            put("reason_code", code)
+                            put("dispatched", false)
+                            put("retryable", false)
+                            put("requires_reconciliation", false)
+                            put("intent_source_sha256", intent.getValue("source_sha256"))
+                        }
+                    )
+                    return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
+                }
             }
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
@@ -478,7 +498,8 @@ class ToolExecutionBudget(
                 val recorder = statistics
                 val recordedId = statisticsId
                 val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
-                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + phoneInterruption) {
+                val intentScope = taskIntent?.let { dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope(it, currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope]) } ?: kotlin.coroutines.EmptyCoroutineContext
+                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + phoneInterruption + intentScope) {
                     currentCoroutineContext().ensureActive()
                     dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
                     physicalToolStarted = true

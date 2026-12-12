@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequest
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSettings
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceCommandReceipt
+import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceHistory
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspacePendingCommand
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -45,10 +46,13 @@ class GatewayAgentWorkspaceViewModelTest {
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         coEvery { repository.bindings(any()) } answers { if (firstArg<Int?>() in listOf(null, 8)) listOf(saved) else emptyList() }
+        coEvery { repository.bindingHeaders(any()) } answers { if (firstArg<Int?>() in listOf(null, 8)) listOf(saved) else emptyList() }
         coEvery { repository.options() } returns GatewayEngineeringSettings()
         coEvery { repository.retainedOutputDownloads(any()) } returns emptyMap()
         coEvery { repository.observe(request.requestId) } answers { saved }
         coEvery { repository.workspace(request.requestId) } returns board
+        coEvery { repository.openWorkspace(request.requestId) } returns board
+        coEvery { repository.savedWorkspace(request.requestId) } returns null
         model = GatewayEngineeringViewModel(repository, dispatcher)
     }
 
@@ -125,5 +129,35 @@ class GatewayAgentWorkspaceViewModelTest {
         assertNull(model.state.value.workspace)
         assertNull(model.state.value.workspaceCandidate)
         assertNull(model.state.value.workspaceDiff)
+    }
+
+    @Test fun historicalOpenDoesNotReconcileOrDispatchPendingCommands() = runTest(dispatcher) {
+        val historical = board.copy(state = "HISTORICAL", availableActions = emptyList(), historicalObservation = GatewayWorkspaceHistory(1234, true, true, true, true, 0, 0, 0, emptyList()))
+        saved = saved.copy(workspaceCommand = GatewayWorkspacePendingCommand("pending", job.id, sha, 2, "worker_status"))
+        coEvery { repository.openWorkspace(request.requestId) } returns historical
+        model.bind(8)
+        runCurrent()
+        model.openWorkspace(saved)
+        runCurrent()
+        assertEquals(historical, model.state.value.workspace)
+        coVerify(exactly = 0) { repository.reconcileWorkspaceCommand(any(), any()) }
+        model.workspaceCommand(saved, "worker_status")
+        runCurrent()
+        coVerify(exactly = 0) { repository.workspaceCommand(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.retryWorkspaceCommand(any()) }
+    }
+
+    @Test fun failedExplicitRefreshClearsCurrentWorkspaceAuthority() = runTest(dispatcher) {
+        model.bind(8)
+        runCurrent()
+        model.openWorkspace(saved)
+        runCurrent()
+        assertEquals(board, model.state.value.workspace)
+        coEvery { repository.openWorkspace(request.requestId) } throws IllegalStateException("The Gateway account changed")
+        model.openWorkspace(saved)
+        runCurrent()
+        assertNull(model.state.value.workspace)
+        assertNull(model.state.value.workspaceReceipt)
+        assertEquals("The Gateway account changed", model.state.value.error)
     }
 }

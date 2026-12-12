@@ -153,12 +153,14 @@ class GatewayPassiveSyncRoutesTest {
         DeviceHardwareGovernor.current = healthy.copy(isPowerSaveMode = true)
         val coordinator = AgentRunCoordinator()
         val chat = ChatRepository().apply { recoverable = listOf(AgentRun()) }
-        val monitor = GatewayNetworkRecoveryMonitor(android, coordinator, chat, settings, ResearchArchiveRepository(), service)
+        val engineering = GatewayEngineeringRepository()
+        val monitor = GatewayNetworkRecoveryMonitor(android, coordinator, chat, settings, ResearchArchiveRepository(), service, engineering)
         try {
             monitor.start()
-            withTimeout(2_000) { while (coordinator.recoveries.get() == 0 || AppLogRecorder.events.none { "RESOURCE_DEFERRAL" in it }) delay(5) }
+            withTimeout(2_000) { while (coordinator.recoveries.get() == 0 || engineering.observations.get() == 0 || AppLogRecorder.events.none { "RESOURCE_DEFERRAL" in it }) delay(5) }
             assertEquals(0, graphs.client.reads.get())
             assertEquals(1, coordinator.recoveries.get())
+            assertTrue(engineering.restorations.get() > 0)
             DeviceHardwareGovernor.current = healthy
             val network = requireNotNull(android.connectivity)
             network.activeNetwork = Network(2)
@@ -170,6 +172,93 @@ class GatewayPassiveSyncRoutesTest {
             val field = monitor.javaClass.getDeclaredField("scope").apply { isAccessible = true }
             (field.get(monitor) as CoroutineScope).cancel()
         }
+    }
+
+    @Test fun offlineStartupRestoresEngineeringObservationAndForegroundReturnWakesIt() = runBlocking {
+        val network = requireNotNull(android.connectivity)
+        network.activeNetwork = null
+        val engineering = GatewayEngineeringRepository()
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        try {
+            monitor.start()
+            withTimeout(2_000) { while (engineering.restorations.get() == 0) delay(5) }
+            assertEquals(0, engineering.observations.get())
+            network.activeNetwork = Network(1)
+            // No callback: Android has returned on the same configured network.
+            monitor.onForeground()
+            withTimeout(2_000) { while (engineering.observations.get() == 0) delay(5) }
+            assertTrue(engineering.restorations.get() >= 2)
+            assertEquals(1, engineering.observations.get())
+        } finally {
+            val field = monitor.javaClass.getDeclaredField("scope").apply { isAccessible = true }
+            (field.get(monitor) as CoroutineScope).cancel()
+        }
+    }
+
+    @Test fun aNewAcceptedEngineeringObservationWakesAnUnchangedNetwork() = runBlocking {
+        val engineering = GatewayEngineeringRepository().apply { observation = GatewayObservationPolicy.Observation(GatewayObservationPolicy.Status.IDLE, 60_000) }
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        try {
+            monitor.start()
+            withTimeout(2_000) { while (engineering.observations.get() == 0) delay(5) }
+            val initial = engineering.observations.get()
+            engineering.observationRequests.value++
+            withTimeout(2_000) { while (engineering.observations.get() == initial) delay(5) }
+            assertTrue(engineering.restorations.get() >= 2)
+        } finally {
+            val field = monitor.javaClass.getDeclaredField("scope").apply { isAccessible = true }
+            (field.get(monitor) as CoroutineScope).cancel()
+        }
+    }
+
+    @Test fun unavailableForegroundNetworkObservationDefersWithoutLosingSavedRecovery() = runBlocking {
+        val network = requireNotNull(android.connectivity)
+        network.activeNetwork = null
+        val engineering = GatewayEngineeringRepository()
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        try {
+            monitor.start()
+            withTimeout(2_000) { while (engineering.restorations.get() == 0) delay(5) }
+            network.activeNetwork = Network(1)
+            network.failure = SecurityException("network observation unavailable")
+            monitor.onForeground()
+            assertFalse(monitor.routeAvailable.value)
+            assertEquals(0, engineering.observations.get())
+            assertTrue(AppLogRecorder.events.any { "FOREGROUND_ROUTE_UNAVAILABLE" in it })
+            network.failure = null
+            monitor.onForeground()
+            withTimeout(2_000) { while (engineering.observations.get() == 0) delay(5) }
+            assertTrue(monitor.routeAvailable.value)
+        } finally {
+            val field = monitor.javaClass.getDeclaredField("scope").apply { isAccessible = true }
+            (field.get(monitor) as CoroutineScope).cancel()
+        }
+    }
+
+    @Test fun resourceDeferredEngineeringWorkerRetainsItsCheckpointWithoutARetry() = runBlocking {
+        val engineering = GatewayEngineeringRepository().apply { observation = GatewayObservationPolicy.deferred(GatewayObservationPolicy.Reason.DEVICE_PRESSURE) }
+        val result = GatewayEngineeringSyncWorker(android, WorkerParameters(), engineering, service).doWork()
+        assertEquals("SUCCESS", result.kind)
+        assertEquals("PENDING", result.data.getString("observation"))
+        assertEquals("GATEWAY", result.data.getString("executionOwner"))
+        assertEquals(1, engineering.observations.get())
+    }
+
+    @Test fun acceptedEngineeringConditionsConserveStatusReadsOnMeteredOrBatterySaverRoutes() {
+        val acceptedConditions = GatewayEngineeringObservationConditions(android)
+        requireNotNull(android.connectivity).capabilities = NetworkCapabilities(capabilities = emptySet())
+        val metered = acceptedConditions.observe()
+        assertTrue(metered.allowed)
+        assertEquals(4, metered.maxJobs)
+        assertEquals(1, metered.maxPages)
+        assertEquals(GatewayObservationPolicy.Reason.METERED_NETWORK, metered.reason)
+        DeviceHardwareGovernor.current = healthy.copy(isPowerSaveMode = true)
+        val saver = acceptedConditions.observe()
+        assertTrue(saver.allowed)
+        assertEquals(300_000L, saver.nextCheckMillis)
+        assertEquals(GatewayObservationPolicy.Reason.BATTERY_SAVER, saver.reason)
+        DeviceHardwareGovernor.current = healthy.copy(thermalState = DeviceThermalState.SEVERE)
+        assertFalse(acceptedConditions.observe().allowed)
     }
 
     @Test fun resourceChangeAfterAReceivedPageCommitsItAndResumesItsExactCursor() = runBlocking {

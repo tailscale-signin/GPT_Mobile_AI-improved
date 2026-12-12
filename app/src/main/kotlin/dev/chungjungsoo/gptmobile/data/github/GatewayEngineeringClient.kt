@@ -94,7 +94,7 @@ class GatewayEngineeringClient internal constructor(
                     (paired?.requestHeaders(headers) ?: headers).forEach { (key, value) -> header(key, value) }
                     if ((body == null || path in setOf("bindings", "preflight")) && LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
                     if (approval) header("X-Gateway-User-Action", "approve-and-merge")
-                    if (userAction in setOf("restore-local-candidate", "workspace-command")) header("X-Gateway-User-Action", requireNotNull(userAction))
+                    if (userAction in setOf("restore-local-candidate", "workspace-command", "pause-engineering-task", "resume-engineering-task")) header("X-Gateway-User-Action", requireNotNull(userAction))
                     if (body != null) {
                         contentType(ContentType.Application.Json)
                         setBody(body)
@@ -632,16 +632,26 @@ class GatewayEngineeringClient internal constructor(
     }
 
     suspend fun control(config: ProviderRequestConfig, job: GatewayEngineeringJob, action: String): GatewayEngineeringJob {
-        require(job.id.matches(Regex("eng_[a-f0-9]{32}")) && action in setOf("approve", "cancel", "request_changes"))
+        require(job.id.matches(Regex("eng_[a-f0-9]{32}")) && action in setOf("approve", "cancel", "request_changes", "pause", "resume"))
         if (action == "approve") require(job.mergeReady && job.pr != null && job.headSha?.matches(Regex("[a-f0-9]{40}")) == true)
+        if (action == "pause") require(job.controls.canPause) { "Refresh the saved task before requesting pause." }
+        if (action == "resume") require(job.controls.canResume || job.controls.canWithdraw) { "Refresh the saved task before changing its pause request." }
+        if (action == "approve") require(job.pause == null || job.controls.status == GatewayEngineeringControlPolicy.Status.AVAILABLE)
         val body = buildJsonObject {
             put("revision", job.revision)
             if (action == "approve") {
                 put("pr", requireNotNull(job.pr))
                 put("head_sha", requireNotNull(job.headSha))
             }
+            if (action in setOf("pause", "resume")) {
+                put("head_sha", job.headSha?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+                if (action == "resume") put("pause_id", requireNotNull(job.pause).pauseId)
+                if (action == "pause") job.pause?.let { put("previous_pause_id", it.pauseId) }
+            }
         }
-        return json.decodeFromString(request(config, "jobs/${job.id}/$action", body.toString(), action == "approve"))
+        return json.decodeFromString(
+            request(config, "jobs/${job.id}/$action", body.toString(), action == "approve", userAction = action.takeIf { it in setOf("pause", "resume") }?.let { "$it-engineering-task" })
+        )
     }
 }
 

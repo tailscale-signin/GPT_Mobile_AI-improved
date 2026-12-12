@@ -42,6 +42,13 @@ def preflight(request, *, runner=None):
         result['blockers'].append({'dependency': dependency, 'reason_code': code, 'failed_stage': 'admission',
                                    'message': message, 'recovery_action': recovery, 'dispatch_state': 'not_dispatched'})
 
+    from v14.engineering_intent import compile_intent, admission_problems
+    result['intent_contract'] = compile_intent(request['objective'])
+    for reason in admission_problems(request, result['intent_contract']):
+        block('task_intent', reason, 'The accepted request contains conflicting or unresolved restrictions for this engineering route.', 'REVIEW_ORIGINAL_TASK_CONSTRAINTS')
+    if result['blockers']:
+        return result
+
     if accepted_scope(request) != 'implement':
         result.update(ready=True, acceptance_source='NOT_REQUIRED_FOR_READ_OR_PLAN')
         return result

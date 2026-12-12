@@ -335,6 +335,43 @@ class RetainedWorkControl:
             self._settle(final, fingerprint)
             return self.response(final)
 
+    def require_unused_intent_source(self, db, job_id, principal):
+        """Keep accepted restrictions until every dependent task has stopped.
+
+        Only active jobs for this original owner are roots. Their bounded source
+        chains are read through the normal authenticated cold-history owner; raw
+        tombstones cannot prove that an earlier restriction is no longer used.
+        """
+        from v14.engineering_intent import local_lineage, MAX_LINEAGE_DEPTH
+        roots = db.execute("SELECT id FROM engineering_jobs WHERE principal=? AND id<>? "
+                           "AND (state NOT IN ('COMPLETED','CANCELLED','FAILED') OR lease IS NOT NULL)",
+                           (principal, job_id)).fetchall()
+        if len(roots) > 32:
+            raise RetainedWorkError('retained_work_dependency_unverified',
+                                    'Active task dependencies exceed the retained admission bound. Stop them before deleting history.')
+        for root in roots:
+            current_id, visited = root[0], set()
+            try:
+                while current_id is not None:
+                    if current_id == job_id:
+                        raise RetainedWorkError('retained_work_dependency_active',
+                                                'A continuing task still needs this accepted intent. Finish or stop that task before deleting its history.')
+                    if current_id in visited or len(visited) > MAX_LINEAGE_DEPTH:
+                        raise ValueError('Invalid accepted-intent ancestry')
+                    visited.add(current_id)
+                    current = self.store.get_in_transaction(db, current_id, principal)
+                    if current is None:
+                        raise ValueError('Missing accepted-intent source')
+                    if len(visited) == 1:
+                        self.store._verify_intent_lineage(db, current)
+                    lineage = local_lineage(current)
+                    current_id = lineage['source_job_id'] if lineage else None
+            except RetainedWorkError:
+                raise
+            except Exception as error:
+                raise RetainedWorkError('retained_work_dependency_unverified',
+                                        'The accepted intent needed by an active task could not be verified. Stop that task before deleting history.') from error
+
     def remove(self, job_id, payload):
         """Purge one confirmed terminal engineering task from the local journal.
 
@@ -375,6 +412,7 @@ class RetainedWorkControl:
                 raise RetainedWorkError('retained_work_changed', 'The terminal task changed. Read it before confirming deletion.')
             if row['state'] not in {'COMPLETED', 'CANCELLED', 'FAILED'} or row['lease'] is not None:
                 raise RetainedWorkError('retained_work_not_terminal', 'Stop the task and confirm its terminal state before deletion.')
+            self.require_unused_intent_source(db, job_id, row['principal'])
             operations = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'"
             ).fetchone()

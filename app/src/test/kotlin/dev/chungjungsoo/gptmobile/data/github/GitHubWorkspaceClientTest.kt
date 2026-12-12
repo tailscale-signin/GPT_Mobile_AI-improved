@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,6 +30,53 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun originalTaskPathRestrictionRunsBeforeNativeCommitPreparationAndAllowsOtherPaths() = runTest {
+        var prepared = 0
+        var requests = 0
+        val http = HttpClient(
+            MockEngine {
+                requests++
+                error("No HTTP request is required before retained patch admission")
+            }
+        )
+        try {
+            val client = GitHubWorkspaceClient("token", http, engineeringPrepare = { _, _ ->
+                prepared++
+                buildJsonObject { put("status", "PENDING_APPROVAL") }
+            })
+            fun args(path: String) = buildJsonObject {
+                put("owner", "owner")
+                put("repo", "repo")
+                put("branch", "feature/task")
+                put("expected_head_sha", "a".repeat(40))
+                put("message", "Implement the accepted fix")
+                put(
+                    "files",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("path", path)
+                                put("content", "updated")
+                            }
+                        )
+                    }
+                )
+            }
+            withContext(GitHubTaskIntentScope(GitHubTaskIntent.compile("Repair the feature. Do not edit locked.py."))) {
+                val failure = runCatching { client.execute("commit_files", args("locked.py")) }.exceptionOrNull()
+                assertTrue(failure is GitHubReadValidation)
+                assertEquals("TASK_INTENT_PROHIBITED", (failure as GitHubReadValidation).code)
+                assertEquals(0, prepared)
+                assertEquals(0, requests)
+                client.execute("commit_files", args("other.py"))
+                assertEquals(1, prepared)
+                assertEquals(0, requests)
+            }
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun openPullInventoryPreservesCreationOrderIdentityForLatestBranchSelection() = runTest {
         val http = HttpClient(
             MockEngine { request ->

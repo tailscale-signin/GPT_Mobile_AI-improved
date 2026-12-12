@@ -7,6 +7,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GPTMobileAppTest {
+    @Test fun dataAndPresentationCallersShareTheSameRecoveryOwner() = runTest {
+        org.junit.Assert.assertSame(StartupRecoveryGate, dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate)
+        StartupRecoveryGate.start(this) {}
+        dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.awaitReady()
+        org.junit.Assert.assertTrue(StartupRecoveryGate.ready)
+    }
+
+    @Test fun dataReadyWaiterCannotReadBeforePresentationRecoveryCompletes() = runTest {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var reads = 0
+        StartupRecoveryGate.start(this) { release.await() }
+        val reader = launch {
+            dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.awaitReady()
+            reads++
+        }
+        runCurrent()
+        assertEquals(0, reads)
+        release.complete(Unit)
+        reader.join()
+        assertEquals(1, reads)
+    }
+
     @Test fun failedRecoveryRetriesOnlyUnfinishedStepsAndSerializesRetryClicks() = runTest {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         var migrations = 0

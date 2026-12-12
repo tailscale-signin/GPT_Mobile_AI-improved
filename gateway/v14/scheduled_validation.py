@@ -47,6 +47,41 @@ def observed_run(report, head, count):
     return {'status': status, 'source_sha': head, 'commands': rows}
 
 
+def approved_mirror(root, repository, policy_hash, cancel):
+    """Resolve only the mirror covered by the still-selected explicit host policy."""
+    policy, mirror, _, commands, _ = load_policy(repository)
+    if signature(policy) != policy_hash or admission(root, repository)[1] != policy_hash:
+        raise PermissionError('The scheduled validation policy changed; approve a new schedule.')
+    if cancel.is_set():
+        raise InterruptedError('Scheduled validation stopped.')
+    head = check_mirror(executable('git'), repository, Path(mirror), cancel=cancel)
+    return head, len(commands)
+
+
+def approved_suite(root, repository, policy_hash, head, cancel, *, resource_owner=None):
+    """Execute the original complete argv suite with the existing isolated validator.
+
+The engineering schedule owner separately verifies current GitHub access to the
+exact mirror commit. No schedule argument supplies a command, image or shell.
+"""
+    observed, count = approved_mirror(root, repository, policy_hash, cancel)
+    if observed != head:
+        raise ValueError('The approved mirror changed before validation dispatch.')
+    job = {'request': {'repository': repository}, 'deadline': time.time() + 1800,
+           '_scheduled_validation': True,
+           'data': {'head_sha': head, 'admission': {'policy_sha256': policy_hash}}}
+    if resource_owner is not None:
+        job['_validation_resource_owner'] = resource_owner
+    report = validate(job, [], cancel)
+    receipt = observed_run(report, head, count)
+    if receipt is None:
+        return {'status': 'BLOCKED' if report.get('status') == 'BLOCKED' else 'UNVERIFIED',
+                'source_sha': head, 'commands': [], 'reason': 'NO_COMPLETE_VALIDATION_RECEIPT'}
+    return dict(receipt, network='disabled', complete_validation=True,
+                policy_sha256=policy_hash, device_tested=False,
+                measurement_scope='OBSERVED_APPROVED_COMMAND_ELAPSED_TIMES')
+
+
 class Cancellation:
     def __init__(self, store, key, token, stop):
         self.store, self.key, self.token, self.stop = store, key, token, stop

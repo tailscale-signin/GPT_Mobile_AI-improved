@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 /** A request projection, never a replacement for the retained original or its authorization. */
 internal object GitHubRequestMaterial {
-    data class Projection(val lines: List<String>, val intent: String, val sourceLines: List<String>)
+    data class Projection(val lines: List<String>, val intent: String, val sourceLines: List<String>, val sourceLineIndices: Set<Int> = emptySet())
 
     private val listMarker = Regex("^(?:[-*+]\\s+(?:\\[[ xX]]\\s+)?|\\d+[.)]\\s+)")
     private val quoteOpening = Regex("`+|~{3,}|\"|“|‘|(?<![\\p{L}\\p{N}])'")
@@ -47,6 +47,7 @@ internal object GitHubRequestMaterial {
         val selected = mutableListOf<String>()
         val intent = mutableListOf<String>()
         val source = mutableListOf<String>()
+        val sourceIndices = mutableSetOf<Int>()
         for (index in original.indices) {
             val raw = original[index].trim()
             val plain = masked.getOrElse(index) { "" }.trim()
@@ -56,6 +57,7 @@ internal object GitHubRequestMaterial {
             val value = if (adoptsMaterial && raw.startsWith('>')) raw.removePrefix(">").trimStart() else raw
             if (reportBody || presentationOnly(value) || quotedOnly && !adoptsMaterial || fenceOnly && quotedOnly) {
                 if (raw.isNotBlank()) source += raw
+                sourceIndices += index
                 continue
             }
             selected += value
@@ -65,7 +67,21 @@ internal object GitHubRequestMaterial {
                 intent += item(plain)
             }
         }
-        return Projection(selected, intent.joinToString("\n"), source)
+        return Projection(selected, intent.joinToString("\n"), source, sourceIndices)
+    }
+
+    /** Captured assistant progress reports remain data even beside an implementation request. */
+    fun capturedReportLines(request: String): Set<Int> {
+        val original = request.lines()
+        val masked = prose(request).lines()
+        val first = masked.indices.firstOrNull { !presentationOnly(masked[it]) } ?: return emptySet()
+        val opening = item(masked[first])
+        if (adopted.containsMatchIn(opening) && Regex("(?i)\\b(?:all|every|following|below|these|checklist|instructions|requirements)\\b").containsMatchIn(opening)) return emptySet()
+        val from = masked.indices.firstOrNull { it > first && duration.matches(masked[it].trim()) } ?: return emptySet()
+        if (masked.drop(from + 1).none { reportEvidence.containsMatchIn(it.trim()) }) return emptySet()
+        val end = (from until original.size).firstOrNull { endReport.matches(original[it].trim()) }
+        val tail = end?.plus(1) ?: trailingRequest(original, masked, from)
+        return (from until (tail ?: original.size)).toSet()
     }
 
     private fun trailingRequest(original: List<String>, masked: List<String>, from: Int): Int? {

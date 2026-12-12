@@ -404,13 +404,20 @@ def materialize_checkout(job, mirror, changes, root, cancel):
 
 
 def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
+    from v14.engineering_validation_resources import current_owner
+    resource_owner = job.get('_validation_resource_owner') or current_owner()
+    if resource_owner is not None and callable(getattr(resource_owner, 'for_validation', None)):
+        resource_owner = resource_owner.for_validation(job)
+    if resource_owner is not None:
+        job = dict(job, _validation_resource_owner=resource_owner)
     try:
         return _validate(job, changes, cancel, command_index=command_index, artifacts=artifacts,
                          retain_output=retain_output, retain_build_output=retain_build_output)
     except WorkspaceCapacityError as error:
         return {'status': 'BLOCKED', 'patch_identity': patch_identity(job['data']['head_sha'], changes),
                 'source_sha': job['data']['head_sha'], 'reason': str(error),
-                'resource_admission': {'reason_code': error.reason, 'retryable': error.retryable},
+                'resource_admission': {'reason_code': error.reason, 'retryable': error.retryable,
+                                       'resource_ids': resource_owner.resource_ids() if callable(getattr(resource_owner, 'resource_ids', None)) else []},
                 'complete_validation': False}
 
 
@@ -468,6 +475,12 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
     workers = _validation_workers(job)
     parallel_groups = policy.get('parallel_command_groups', []) if workers > 1 and command_index is None else []
     groups_by_start = {group[0]: group for group in parallel_groups}
+    resource_owner = job.get('_validation_resource_owner')
+    if resource_owner is not None and (not callable(getattr(resource_owner, 'container_started', None)) or
+                                       not callable(getattr(resource_owner, 'container_finished', None))):
+        raise ValueError('Validation needs the original host resource owner.')
+    if resource_owner is None and '_execution_lease' in job:
+        raise WorkspaceCapacityError('VALIDATION_RESOURCE_OWNER_UNAVAILABLE', retryable=False)
     with tempfile.TemporaryDirectory(prefix='engineering-validation-') as directory:
         root = Path(directory)
         checkout = materialize_checkout(job, mirror, changes, root, cancel)
@@ -508,9 +521,17 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                     '--cpu-shares=' + str(256 if reservation.lane == 'background' else 1024), '--user=' + checkout_container_user(),
                     '--tmpfs=/tmp:rw,nosuid,nodev,size=2g' if policy.get('prepared_environment') else '--tmpfs=/tmp:rw,nosuid,nodev,size=512m', '--mount=type=bind,source=' + str(command_checkout) + ',target=/workspace',
                     '--workdir=/workspace', '--env=HOME=/tmp', *['--env=' + k + '=' + v for k, v in (public_env | {'GITHUB_SHA': head}).items()], image, *command]
+            registered, dispatched = False, False
             try:
+                if resource_owner is not None:
+                    # The shared host callback records the exact identity before
+                    # Docker may see it; schedules and leased jobs use one hook.
+                    resource_owner.container_started(reservation.id, container_name)
+                    registered = True
                 with cancellation_scope(cancel, job.get('deadline')):
+                    check_cancellation()
                     seconds = min(timeout, max(1, job.get('deadline', time.time() + timeout) - time.time()))
+                    dispatched = True
                     if retain_output is None:
                         result = run_bounded(argv, root, seconds)
                     else:
@@ -519,11 +540,13 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                             log.seek(0)
                             result['output_ref'] = retain_output(log)
             finally:
-                retired = remove_validation_container(container_name, reservation.id)
+                retired = remove_validation_container(container_name, reservation.id) if dispatched else True
                 if retired:
                     host_pool.release(reservation)
                 else:
                     host_pool.defer_release(reservation, lambda: remove_validation_container(container_name, reservation.id))
+                if registered:
+                    resource_owner.container_finished(reservation.id, container_name, retired=retired, dispatched=dispatched)
             if not retired:
                 raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
             result['resource_admission'] = reservation.receipt()

@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 12 integrated controls, offline graphs and schedules
+
+- Restore an encrypted, owner-bound saved task graph after repository recreation and show it as historical while disconnected. Omitted details stay visible; saved state grants no current CI, acceptance or action authority.
+- Add durable Pause, Keep running and Resume with one pending-decisions interface. Preserve original work, deadline and budgets; uncertain writes, delegated work and unfinished validation resources prevent false pause confirmation.
+- Refresh Android control eligibility from the exact current observation, expire it locally and invalidate it on network loss. Keep automatic polling resource-aware and explicit controls immediate.
+- Schedule authorized PR watches, repository health checks, dependency/security monitoring, metadata triage and approved tests/benchmarks through the existing operator scheduler. Preserve current account/source access, bounded encrypted receipts and physical validation ownership.
+- Retain authenticated prior restrictions through recovery and paused follow-ups. Prevent deleting an instruction source needed by active accepted work, and authenticate the scheduler's complete startup import closure.
+
+The third December 12 feature batch identifies 262 of 400 implementations, with 138 still partial and 11 of 18 recorded mandatory scenario passes. Its source-bound host evidence does not qualify full Android/Room/Hilt/Compose, physical process death or sleep, real Docker isolation, installed Windows behavior, live authorized GitHub mutations, current-head CI, signed release or publication.
+
 ## December 12 remaining-feature implementation
 
 Gateway now supports source-bound syntax edits across multiple files and selects
@@ -910,6 +920,13 @@ Qualification uses exact source identities. Controlled host memory-pressure regr
 
 - Open-issue cohort disposition is administrative action; the check-inventory regression is added but not executed in this sweep. External provider, privacy, device and original run outcomes are not certified.
 
+
+### Gateway 20 retained intent and workspace progress
+
+- Retain source-bound compound task intent and covered physical mutation restrictions; add artifact-backed JVM hierarchy/possible dispatch, shared adaptive Android observation and verified workspace dependency, acceptance and CI progress. Preserve concurrent branch work, exact source identity and existing authority, memory, signing, CI and publication gates.
+
+The second December 12 feature batch identifies 253 of 400 implementations, with 147 still partial. Its portable owner, compiler and caller-route evidence does not establish full Android/Compose/Room/WorkManager integration, physical Android or Windows behavior, current-head CI, the seven remaining mandatory scenarios or signed publication.
+
 ## Pocket Caption Sync plugin
 
 - Replace Pocket's live caption owner with a deterministic session driven by final PCM and successfully written output frames. SDK estimates cannot become word highlights; uncertain clocks use explicit phrase or text precision.
@@ -922,3 +939,9 @@ Implementation contract and physical targets: [Pocket Caption Sync](docs/archite
 ### Concurrent evidence scope
 
 The retained December 12 diagnostic and Gateway receipts describe their recorded sources and declared host boundaries. Historical baseline failures are intentional controls. The desktop receipt-v3 has source inputs that differ from the combined release candidate and is not current-head qualification. These records do not establish full Android, installed Windows-to-phone, live authorized GitHub/provider, or physical-device qualification; exact-head required workflows remain mandatory.
+
+### Preserved earlier Pocket evidence boundary
+
+The earlier native-host results retain this original qualification limit:
+
+Pocket output without an available, accepted alignment keeps native synthesis estimates or audio-timed phrase captions. Optional English and multilingual alignment runs in the background and never gates speech delivery. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.

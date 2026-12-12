@@ -14,6 +14,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceContractTest {
+    @Test fun legacyAcceptanceAddsExactIntentWithoutRenewingLimitsAndNeverReplacesAnAlteredContract() {
+        val request = "Inspect source and plan the fix. Do not commit or push."
+        val requirements = GitHubRequestCompletion.requirements(request)
+        val current = GitHubAcceptanceContract.json(request, requirements)
+        val legacy = buildJsonObject {
+            put("requested_actions", request)
+            put("request_digest", GitHubEvidenceBook.digest(request))
+            put("acceptance_criteria", JsonArray(requirements.map(::JsonPrimitive)))
+            put("acceptance_contract", JsonObject(current - "intent_contract"))
+            put("accepted_at_ms", 1000)
+            put("deadline_at_ms", 61000)
+            put("tool_call_limit", 48)
+        }
+        val restored = GitHubAcceptanceContract.refineRetained(legacy)
+        assertEquals(JsonObject(legacy - "acceptance_contract"), JsonObject(restored - "acceptance_contract"))
+        assertEquals(current, restored["acceptance_contract"])
+        val changed = JsonObject(current + ("intent_contract" to GitHubTaskIntent.compile("Commit and push the fix.")))
+        val corrupted = JsonObject(legacy + ("acceptance_contract" to changed))
+        assertEquals(corrupted, GitHubAcceptanceContract.refineRetained(corrupted))
+    }
+
     @Test fun headingsWithOrWithoutMarkdownNeverBecomeObligationsIncludingAfterRestore() {
         for (heading in listOf("Acceptance criteria", "Acceptance criteria:", "## Acceptance Criteria", "**Acceptance criteria:**")) {
             val prompt = "Inspect the repository instructions\n$heading\n- Fix all issues"

@@ -21,7 +21,7 @@ from v14.config import Config
 from v14.control_settings import install_control_settings
 from v14.identity import Admission
 from v14.service import ServiceState
-from v14.retained_work_control import RetainedWorkControl, cancellation_outcome
+from v14.retained_work_control import RetainedWorkControl, RetainedWorkError, cancellation_outcome
 from v14.conversations import admission_context, QueueFull
 
 
@@ -398,6 +398,28 @@ class EngineeringQueueControlTests(unittest.TestCase):
                                           (conversation,)).fetchone()[0])
             self.assertFalse(any(private in str(value) for item in messages for value in item))
         self.store.tx(preserved)
+
+    def test_terminal_intent_source_can_be_removed_after_its_dependent_task_stops(self):
+        original = self.store.create('owner', dict(self.request, request_id='intent-source',
+                                                   objective='Repair the build. Do not edit protected.kt.'))
+        claimed, lease, _ = self.store.claim(original['id'])
+        self.store.complete(claimed, lease, 'NEEDS_INPUT', {})
+        snapshot = self.store.conversations.snapshot('owner', original['conversation_id'])
+        child = self.store.create('owner', dict(self.request, request_id='intent-followup',
+            objective='Also add a regression test.', conversation_id=original['conversation_id'],
+            expected_revision=snapshot['revision']))
+        control = RetainedWorkControl(self.runtime, self.service)
+        target = control.read(original['id'])['control_target']
+        payload = dict(target, command_id='remove-intent-source', confirmation='delete-terminal-task')
+        with self.assertRaises(RetainedWorkError) as blocked:
+            control.remove(original['id'], payload)
+        self.assertEqual('retained_work_dependency_active', blocked.exception.code)
+        self.assertIsNotNone(self.store.get(original['id']))
+        self.assertEqual(child['id'], self.store.get(original['id'])['superseded_by'])
+        self.store.control(child['id'], 'owner', 'cancel', child['revision'])
+        self.assertTrue(control.remove(original['id'], payload)['deleted'])
+        self.assertEqual('CANCELLED', self.store.get(child['id'])['state'])
+        self.assertIsNone(self.store.get(original['id']))
 
     def test_native_bridge_manager_http_stop_and_receipt_preserve_original_owner(self):
         from desktop import native_bridge

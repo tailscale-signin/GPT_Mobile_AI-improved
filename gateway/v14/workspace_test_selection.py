@@ -47,9 +47,27 @@ def select(backend, job, action):
             if (not isinstance(row, dict) or row.get('path') not in eligible
                     or tree[row['path']]['sha'] != row.get('blob_sha')):
                 continue
-            item = selected.setdefault(row['path'], {'path': row['path'], 'reasons': [], 'confidence': 'JVM_INVOKE_INSTRUCTION'})
+            relationships = row.get('relationships', [])
+            relationships = relationships if isinstance(relationships, list) else []
+            confidence = ('JVM_POSSIBLE_DISPATCH' if any(isinstance(edge, dict) and edge.get('confidence') == 'JVM_POSSIBLE_DISPATCH'
+                          for edge in relationships) else compiler.get('confidence', 'JVM_INVOKE_INSTRUCTION'))
+            item = selected.setdefault(row['path'], {'path': row['path'], 'reasons': [], 'confidence': confidence})
             item['reasons'].append('COMPILER_CALL_PATH')
             item['compiler_call_chain'] = row.get('chain', [])[:5]
+            item['compiler_confidence'] = confidence
+            item['runtime_receiver'] = 'UNOBSERVED'
+            item['compiler_relationships'] = []
+            used = 0
+            for edge in relationships[:4]:
+                if not isinstance(edge, dict):
+                    continue
+                observed = {key: edge[key] for key in ('source', 'target', 'declared_target', 'confidence', 'invocation') if key in edge}
+                size = len(json.dumps(observed, separators=(',', ':')).encode())
+                if used + size > 4096:
+                    break
+                item['compiler_relationships'].append(observed)
+                used += size
+            item['compiler_chain_truncated'] = len(row.get('chain', [])) > 5 or len(item['compiler_relationships']) < len(relationships)
     changed_tests = sorted(path for path in paths if path in eligible)
     # A filename convention is an explicit weak candidate when dependency
     # indexing is unavailable; it cannot become evidence that behavior is tested.
@@ -85,6 +103,8 @@ def select(backend, job, action):
             'index_coverage_complete': (impact.get('graph') or {}).get('coverage_complete') is True,
             'compiler_status': compiler.get('status', 'UNAVAILABLE') if compiler_valid else 'UNAVAILABLE',
             'compiler_scope': compiler.get('qualification') if compiler_valid else None,
+            'compiler_source_receipt': {key: compiler[key] for key in ('source_sha', 'artifact_id', 'artifact_sha256',
+                'analyzed_sha', 'tree_sha', 'index_schema', 'run_id', 'run_attempt') if key in compiler} if compiler_valid else None,
             'dependency_truncated': impact.get('truncated', False) or compiler.get('truncated', False),
             'candidate_coverage': 'CANDIDATES_FOUND' if rows else 'NO_MATCHING_TESTS_OBSERVED',
             'behavior_coverage': 'NOT_ESTABLISHED', 'test_execution': 'NOT_RUN',

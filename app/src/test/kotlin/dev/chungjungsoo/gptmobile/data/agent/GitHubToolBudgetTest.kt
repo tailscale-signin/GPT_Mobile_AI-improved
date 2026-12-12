@@ -18,6 +18,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubToolBudgetTest {
+    @Test fun originalTaskProhibitionRejectsBeforeAuthorizationDispatchAndBudgetSpend() = runTest {
+        var authorizations = 0
+        var dispatches = 0
+        val request = "Inspect the source. Do not commit or push."
+        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = request, maxToolCalls = 8))
+        fun raw(name: String) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "Original task restriction fixture", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("completed"), false)
+            }
+        }
+        val write = budget.bind(raw("github_commit"), authorize = { _, _ ->
+            authorizations++
+            true
+        })
+        val denied = write.execute("prohibited-commit", buildJsonObject { put("action", "commit") })
+        assertEquals("TASK_INTENT_PROHIBITED", denied.errorCode)
+        assertFalse(denied.dispatched)
+        assertEquals(JsonPrimitive("task_intent_admission"), denied.executionReceipt?.get("failed_stage"))
+        assertEquals(0, authorizations)
+        assertEquals(0, dispatches)
+        assertEquals(0, budget.usedCalls())
+        val read = budget.bind(raw("github_read"), authorize = { _, _ ->
+            authorizations++
+            true
+        })
+        assertFalse(read.execute("authorized-read", buildJsonObject {}).isError)
+        assertEquals(1, authorizations)
+        assertEquals(1, dispatches)
+        assertEquals(1, budget.usedCalls())
+    }
+
     @Test fun observedLargeWorkProtectsItsProofReserveAcrossParallelReadsAndRestart() = runTest {
         val task = (1..33).joinToString("\n") { "Run validation tests for requirement $it" }
         var retained: JsonObject? = null

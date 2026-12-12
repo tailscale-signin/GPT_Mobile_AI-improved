@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -80,7 +81,14 @@ class GatewayGraphRepository(val state: GitHubRepositoryStateStore = GitHubRepos
 
 class GatewayEngineeringRepository {
     val observations = AtomicInteger()
+    val restorations = AtomicInteger()
+    val observationRequests = MutableStateFlow(0L)
     var observed = true
-    suspend fun syncAll(): Boolean { observations.incrementAndGet(); return observed }
+    internal var observation: GatewayObservationPolicy.Observation? = null
+    internal suspend fun observePassive(): GatewayObservationPolicy.Observation {
+        observations.incrementAndGet()
+        return observation ?: GatewayObservationPolicy.Observation(if (observed) GatewayObservationPolicy.Status.OBSERVED else GatewayObservationPolicy.Status.FAILED, 60_000)
+    }
+    internal suspend fun restoreObserver() { restorations.incrementAndGet() }
     companion object { const val OBSERVER_GENERATION_KEY = "generation" }
 }

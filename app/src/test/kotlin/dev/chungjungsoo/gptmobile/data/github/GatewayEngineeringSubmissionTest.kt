@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import android.content.Context
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationPhase
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
@@ -57,7 +58,8 @@ class GatewayEngineeringSubmissionTest {
     private val originalGateway = PlatformV2(uid = "original-gateway", name = "Original gateway", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.9:8090/v1", model = "unused")
     private val savedGatewayConfig = originalGateway.engineeringConfig().withGatewayIdentity(GatewayScopeIdentity("gateway", "owner"))
     private val capability = GatewayEngineeringCapabilities("engineering-gateway", 1, enabled = true, samplingPolicyProtocol = 1, principalId = "owner", gatewayId = "gateway", taskScopeProtocol = 1, taskScopes = listOf("read", "plan", "implement"), conversationSync = true, durableDetach = true, durationHours = listOf(3, 6, 12, 24, 0), executionBudgetLimits = GatewayEngineeringBudget(512, 8_388_608, 256, 256, 900))
-    private fun repository() = GatewayEngineeringRepository(context, settings, client, mockk(), store, conversations, history, modelPreparation)
+    private fun repository(conditions: GatewayEngineeringObservationConditions = GatewayEngineeringObservationConditions(context)) =
+        GatewayEngineeringRepository(context, settings, client, mockk(), store, conversations, history, modelPreparation, observationConditions = conditions)
 
     @Before fun admissionDefaults() {
         mockkObject(WorkManager.Companion)
@@ -533,6 +535,82 @@ class GatewayEngineeringSubmissionTest {
         assertTrue(runCatching { repository.requireNoUnconfirmedAdmission(8, selected.uid, "new-command") }.isFailure)
         coVerify(exactly = 1) { history.observeCommand(any(), "original-command") }
         coVerify(exactly = 0) { client.create(any(), any()) }
+    }
+
+    @Test fun startupRestoresCancelledObservationWithoutSubmittingTheSavedCommand() = runTest {
+        val binding = retainedBinding()
+        coEvery { store.bindings(null, false) } returns listOf(binding)
+        coEvery { store.admissionState("command") } returns "OUTCOME_UNKNOWN"
+        val cancelled = mockk<WorkInfo> { every { state } returns WorkInfo.State.CANCELLED }
+        every { workManager.getWorkInfosForUniqueWorkFlow(GatewayEngineeringRepository.OBSERVER_WORK_NAME) } returns flowOf(listOf(cancelled))
+        val repository = repository()
+        repository.restoreObserver()
+        assertEquals(0L, repository.observationRequests.value)
+        verify(exactly = 1) { workManager.enqueueUniquePeriodicWork(GatewayEngineeringRepository.OBSERVER_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, any()) }
+        coVerify(exactly = 0) {
+            client.create(any(), any())
+            client.control(any(), any(), any())
+            store.markAdmission(any(), any())
+        }
+    }
+
+    @Test fun existingPeriodicObservationIsPreservedAndAnAcceptedTaskStillWakesRecovery() = runTest {
+        coEvery { store.bindings(null, false) } returns listOf(retainedBinding())
+        coEvery { store.admissionState("command") } returns "ACCEPTED"
+        val queued = mockk<WorkInfo> { every { state } returns WorkInfo.State.ENQUEUED }
+        every { workManager.getWorkInfosForUniqueWorkFlow(GatewayEngineeringRepository.OBSERVER_WORK_NAME) } returns flowOf(listOf(queued))
+        val repository = repository()
+        repository.restoreObserver()
+        repository.schedule()
+        assertEquals(1L, repository.observationRequests.value)
+        verify(exactly = 0) { workManager.enqueueUniquePeriodicWork(any(), any(), any()) }
+        coVerify(exactly = 0) { client.create(any(), any()) }
+    }
+
+    @Test fun rejectedAndFullyMirroredTerminalJobsDoNotRecreateObservation() = runTest {
+        val original = retainedBinding()
+        var retained = original
+        var admission = "REJECTED:403"
+        coEvery { store.bindings(null, false) } answers { listOf(retained) }
+        coEvery { store.admissionState("command") } answers { admission }
+        coEvery { conversations.needsEngineeringRefresh(any()) } returns false
+        val repository = repository()
+        repository.restoreObserver()
+        admission = "ACCEPTED"
+        retained = original.copy(
+            syncedRevision = 2,
+            job = GatewayEngineeringJob(
+                id = "eng_" + "a".repeat(32), repository = original.request.repository, branch = original.request.branch, chatId = 8,
+                state = "COMPLETED", revision = 2, createdAt = 1.0, deadline = 100.0, message = "Saved result"
+            )
+        )
+        repository.restoreObserver()
+        verify(exactly = 0) { WorkManager.getInstance(any()) }
+        coVerify(exactly = 0) { client.create(any(), any()) }
+    }
+
+    @Test fun resourceDeferralBlocksAutomaticReadsButExplicitCheckKeepsItsOriginalCommand() = runTest {
+        val retained = retainedBinding()
+        val conditions = mockk<GatewayEngineeringObservationConditions>()
+        every { conditions.observe() } returns GatewayObservationPolicy.Decision(GatewayObservationPolicy.Reason.DEVICE_PRESSURE, 300_000, 0, 0, 15_000)
+        coEvery { store.bindings(8, false) } returns listOf(retained)
+        coEvery { store.bindings(null, false) } returns listOf(retained)
+        coEvery { store.admissionState("command") } returns "OUTCOME_UNKNOWN"
+        coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
+        coEvery { client.principal(any(), requireReady = false, forceRefresh = false) } returns "owner"
+        coEvery { client.capabilities(any(), any()) } returns capability
+        coEvery { history.observeCommand(any(), "command") } returns null
+        val repository = repository(conditions)
+        assertEquals(GatewayObservationPolicy.Status.DEFERRED, repository.observeVisible(8) { error("automatic follow-up must wait") }.status)
+        assertNull(repository.observeWorkspace("command"))
+        coVerify(exactly = 0) { history.observeCommand(any(), any()) }
+        assertEquals("command", repository.observe("command").request.requestId)
+        coVerify(exactly = 1) { history.observeCommand(any(), "command") }
+        coVerify(exactly = 0) {
+            client.create(any(), any())
+            client.control(any(), any(), any())
+            client.workspace(any(), any())
+        }
     }
 
     private fun retainedBinding(): GatewayEngineeringBinding {

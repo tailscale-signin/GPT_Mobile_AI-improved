@@ -7,12 +7,12 @@ ACTIVE = {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW'}
 INTELLIGENCE_ACTIONS = {
     'worker', 'worker_wave', 'worker_status', 'worker_cancel', 'task_plan', 'task_plan_status', 'task_plan_complete',
     'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'tool_profile', 'integration_status', 'integration_call', 'next_edit', 'next_edit_validate',
-    'environment_qualify', 'candidate_rank', 'terminal_open', 'terminal_fork', 'terminal_switch',
+    'environment_qualify', 'candidate_rank', 'ci_status', 'terminal_open', 'terminal_fork', 'terminal_switch',
     'terminal_close', 'terminal_start', 'terminal_poll', 'terminal_cancel', 'code_intelligence'
 }
 AGENT_ACTIONS = {'agent_qualify', 'agent_start', 'agent_status', 'agent_events', 'agent_steer', 'agent_cancel',
                  'agent_import', 'agent_artifacts', 'agent_approve_plan', 'agent_compare'}
-MAINTENANCE_ACTIONS = {'environment_qualify', 'integration_status', 'agent_qualify', 'agent_status',
+MAINTENANCE_ACTIONS = {'environment_qualify', 'integration_status', 'ci_status', 'agent_qualify', 'agent_status',
                        'agent_events', 'agent_artifacts', 'agent_cancel'}
 PRODUCT_REFERENCES = (
     ('perch', 'Perch', 'Pinned source, candidate diffs, tests and private review drafts share one workspace.'),
@@ -29,13 +29,20 @@ PRODUCT_REFERENCES = (
 
 def available_actions(job):
     import re
+    from v14.engineering_pause import active as pause_active
     if not re.fullmatch('[a-f0-9]{40}', str(job['data'].get('head_sha', ''))):
         return []
     actions = {'review_draft'}
+    if pause_active(job):
+        # Explicit stop remains a separate control. Resume is required before
+        # any new execution or queued workspace operation can be admitted.
+        return sorted(actions)
     if job['state'] in ACTIVE and accepted_scope(job['request']) == 'implement':
         actions |= INTELLIGENCE_ACTIONS | AGENT_ACTIONS
     elif job['state'] in {'NEEDS_INPUT', 'MERGE_READY'} and accepted_scope(job['request']) == 'implement':
         actions |= MAINTENANCE_ACTIONS
+    if type(job['data'].get('pr')) is not int or job['data']['pr'] < 1:
+        actions.discard('ci_status')
     return sorted(actions)
 
 
@@ -129,11 +136,15 @@ def snapshot(service, principal, job_id):
     details = intelligence(service.backend, job)
     details.pop('available_actions', None)
     result.update(details)
+    from v14.workspace_progress_view import acceptance_progress, ci_progress, bound_board
+    result['acceptance_progress'] = acceptance_progress(service, job)
+    result['ci_progress'] = ci_progress(job)
     result['tool_profile'] = result.get('tool_profile') or {}
     commands = getattr(service, 'workspace_commands', None)
     if commands is not None:
         result['commands'] = commands.list(job)
         result['review_drafts'] = commands.drafts(job)
+    bound_board(result)
     # Revocation, deletion or a concurrent source move invalidates this snapshot.
     current = service.evidence_access(principal, job_id)
     if current['revision'] != job['revision'] or current['data'].get('head_sha') != head:

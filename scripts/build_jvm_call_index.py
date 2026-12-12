@@ -49,8 +49,9 @@ def create(repo, class_dirs, asm, requested=None):
     paths = [str(p.resolve()) for p in class_dirs if p.is_dir()]
     if not paths:
         raise ValueError('No compiler output directory was found')
-    extracted = {}
+    extracted, classes = {}, {}
     excluded = set()
+    excluded_classes = set()
     with tempfile.TemporaryFile() as stream:
         # JVM source-file mode runs only the trusted reader; application classes are data.
         subprocess.run(['java', '-Xmx512m', '--class-path', str(asm.resolve()), str(Path(__file__).parent / 'jvm/CompilerCalls.java'), *paths],
@@ -61,8 +62,16 @@ def create(repo, class_dirs, asm, requested=None):
         current = None
         for line in stream:
             row = line.decode().rstrip('\r\n').split('\t')
-            if row[0] == 'M':
-                _, key, owner, filename = row
+            if row[0] == 'T':
+                _, owner, filename, flags, parent, *interfaces = row
+                matches = by_name[owner.rpartition('/')[0], filename]
+                current = None
+                if owner in classes or len(matches) != 1:
+                    excluded_classes.add(owner)
+                elif owner not in excluded_classes:
+                    classes[owner] = [matches[0], int(flags), parent, interfaces]
+            elif row[0] == 'M':
+                _, key, owner, filename, flags = row
                 matches = by_name[owner.rpartition('/')[0], filename]
                 current = None
                 if len(matches) == 1 and key not in excluded:
@@ -70,19 +79,22 @@ def create(repo, class_dirs, asm, requested=None):
                         excluded.add(key)
                         del extracted[key]
                     else:
-                        current = [matches[0], 0, None]
+                        current = [matches[0], 0, None, int(flags)]
                         extracted[key] = current
             elif current is not None and row[0] == 'L':
                 n = int(row[1])
                 current[2] = row[2]
                 current[1] = n if 0 < n <= files[current[0]][2] else 0
+        classes = {owner: row for owner, row in classes.items() if owner not in excluded_classes}
+        extracted = {key: row for key, row in extracted.items() if key.split('(', 1)[0].rpartition('.')[0] in classes}
         ids = {key: n for n, key in enumerate(sorted(extracted))}
         if not ids:
             raise ValueError('No compiled methods matched tracked Java/Kotlin source')
-        methods = [[key, *extracted[key]] for key in ids]
+        methods = [[key, *extracted[key][:3]] for key in ids]
         # Resolve targets only after all method IDs are known. CPU and memory stay
         # proportional to repository-internal call edges, including unit-test callers.
-        calls = []
+        calls, invocations = [], []
+        external_invocations = 0
         stream.seek(0)
         caller = None
         targets = set()
@@ -91,14 +103,23 @@ def create(repo, class_dirs, asm, requested=None):
             if row[0] == 'M':
                 caller = ids.get(row[1])
                 targets.clear()
-            elif caller is not None and row[0] == 'C' and row[1] in ids:
+            elif caller is not None and row[0] == 'C':
                 n = int(row[2])
-                targets.add((ids[row[1]], n if 0 < n <= files[methods[caller][1]][2] else 0))
+                n = n if 0 < n <= files[methods[caller][1]][2] else 0
+                owner = row[1].split('(', 1)[0].rpartition('.')[0]
+                if owner in classes:
+                    targets.add((row[1], int(row[3]), n))
+                else:
+                    external_invocations += 1
             elif caller is not None and row[0] == 'L':
-                calls.extend([caller, callee, line] for callee, line in sorted(targets))
-    return {'schema': 1, 'commit_sha': source_sha, 'analyzed_sha': analyzed, 'tree_sha': tree,
+                invocations.extend([caller, target, opcode, line] for target, opcode, line in sorted(targets))
+                calls.extend([caller, ids[target], line] for target, _, line in sorted(targets) if target in ids)
+    return {'schema': 2, 'commit_sha': source_sha, 'analyzed_sha': analyzed, 'tree_sha': tree,
             'run_id': os.getenv('GITHUB_RUN_ID', ''), 'run_attempt': os.getenv('GITHUB_RUN_ATTEMPT', ''),
-            'files': files, 'methods': methods, 'calls': calls}
+            'files': files, 'methods': methods, 'calls': calls,
+            'classes': [[owner, *classes[owner]] for owner in sorted(classes)],
+            'method_access': [extracted[key][3] for key in ids], 'invocations': invocations,
+            'hierarchy_coverage': {'excluded_classes': len(excluded_classes), 'external_invocations': external_invocations}}
 
 
 def write_index(index, output):

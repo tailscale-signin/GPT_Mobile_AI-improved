@@ -33,6 +33,7 @@ internal class GitHubOperationTool(
     private val loadPaginationCheckpoint: (suspend (String) -> JsonObject?)? = null,
     private val savePaginationCheckpoint: (suspend (String, JsonObject) -> Unit)? = null
 ) : AgentTool {
+    internal val supportsRetainedIntentTargets: Boolean get() = backend is GitHubTool
     override val managesExecutionBudget get() = backend.managesExecutionBudget
     override val definition = definition(if (modelName.substringBefore("__").endsWith("_inspect")) operation + "_inspect" else operation, modelName).let { definition ->
         (backend as? GitHubTool)?.let {

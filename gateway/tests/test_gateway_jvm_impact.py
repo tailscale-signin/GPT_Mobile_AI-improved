@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -20,6 +20,22 @@ KEY = 'demo/Api.send(I)V'
 SECOND = 'demo/Api.send(Ljava/lang/String;)V'
 CALLER = 'demo/Client.run()V'
 CHECK = 'demo/ClientTest.check()V'
+CONTRACT = 'demo/Contract.send(I)V'
+CONTRACT_PATH = 'src/main/Contract.java'
+
+
+def with_hierarchy(data):
+    data.update(schema=2,
+                classes=[['demo/Api', 0, 33, 'java/lang/Object', ['demo/Contract']],
+                         ['demo/Client', 1, 33, 'java/lang/Object', []],
+                         ['demo/ClientTest', 2, 33, 'java/lang/Object', []],
+                         ['demo/Contract', 3, 1537, 'java/lang/Object', []]],
+                method_access=[1, 1, 9, 9, 1025],
+                invocations=[[2, CONTRACT, 185, 6], [3, CALLER, 184, 7]],
+                calls=[[2, 4, 6], [3, 2, 7]],
+                hierarchy_coverage={'excluded_classes': 0, 'external_invocations': 0})
+    data['files'].append([CONTRACT_PATH, '9' * 40, 8])
+    data['methods'].append([CONTRACT, 3, 2, '6' * 64])
 
 
 class Actions:
@@ -246,3 +262,192 @@ class CompilerEvidenceTests(unittest.TestCase):
         compact = bounded({'compiler_impact': result, 'paths': list(range(1000))}, 2048)
         self.assertEqual('COMPILER_BACKED', compact['compiler_impact']['status'])
         self.assertEqual(result['confidence'], compact['compiler_impact']['confidence'])
+
+
+class CompilerHierarchyEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Actions()
+        self.head = self.api.fixture('a' * 40, 12, change=with_hierarchy)
+        self.service = CompilerEvidence(self.api)
+
+    def impact(self, **kwargs):
+        return self.service.impact('account-one', self.head, (), None, 4, 30, descriptor=KEY, **kwargs)
+
+    def hierarchy(self, **kwargs):
+        return self.service.hierarchy('account-one', self.head, (), None, 3, 30, **kwargs)
+
+    def graph(self):
+        service = GraphService(MagicMock(), MagicMock())
+        sources = {JAVA: 'package demo;\nclass Api implements Contract {\n void send(int n) {}\n}\n',
+                   KOTLIN: 'package demo\nfun run() = 42\n', TEST: 'package demo\nfun check() = run()\n',
+                   CONTRACT_PATH: 'package demo;\ninterface Contract { void send(int value); }\n'}
+        snapshot = dict(self.head, schema_version=1, branch='feature',
+                        fragments={path: extract(path, content) for path, content in sources.items()})
+        def read(path):
+            if path == '/user':
+                return {'id': 10}
+            if path == '/repos/demo/repo':
+                return {'full_name': 'demo/repo', 'permissions': {'pull': True}}
+            if '/git/ref/heads/' in path:
+                return {'object': {'sha': self.head['sha']}}
+            if '/commits/' in path and '/git/commits/' not in path:
+                return {'sha': path.rsplit('/', 1)[1]}
+            return self.api.api(path)
+        service.backend.api.side_effect = read
+        service.backend.download_graph_artifact.side_effect = self.api.download_graph_artifact
+        service.store.load = lambda _, sha: snapshot if sha == snapshot['sha'] else None
+        service.store.measure = MagicMock()
+        return service
+
+    def test_override_impact_and_hierarchy_retain_exact_artifact_provenance(self):
+        result = self.impact()
+        self.assertEqual('COMPILER_BACKED', result['status'])
+        self.assertEqual('JVM_POSSIBLE_DISPATCH', result['confidence'])
+        self.assertEqual([CHECK, CALLER, KEY], result['tests'][0]['chain'])
+        self.assertEqual('JVM_POSSIBLE_DISPATCH', result['tests'][0]['relationships'][-1]['confidence'])
+        hierarchy = self.hierarchy(descriptor=KEY)
+        self.assertEqual('UNOBSERVED', hierarchy['runtime_receiver'])
+        self.assertEqual((KEY, CONTRACT), (hierarchy['method_relations'][0]['method']['symbol'],
+                                           hierarchy['method_relations'][0]['declaration']['symbol']))
+        for receipt in (result, hierarchy, self.hierarchy(descriptor='demo/Api')):
+            self.assertEqual(self.api.rows[self.head['sha']][0]['digest'][7:], receipt['artifact_sha256'])
+            self.assertEqual((self.head['sha'], 'e' * 40, 12, 1, 2),
+                             (receipt['analyzed_sha'], receipt['tree_sha'], receipt['run_id'], receipt['run_attempt'], receipt['index_schema']))
+        self.assertEqual(1, self.api.downloads)
+
+    def test_gateway_hierarchy_pages_do_not_drop_rows_to_fit_compiler_projection(self):
+        graph = self.graph()
+        request = {'action': 'hierarchy', 'repository': 'demo/repo', 'branch': 'feature', 'commit_sha': self.head['sha'],
+                   'limit': 3, 'budget_bytes': 8000}
+        ids, cursor, total = [], None, None
+        for _ in range(20):
+            result = graph.execute('principal', dict(request, **({'result_cursor': cursor} if cursor else {})))
+            self.assertLessEqual(len(json.dumps(result, separators=(',', ':')).encode()), request['budget_bytes'])
+            self.assertEqual('COMPILER_BACKED', result['compiler_hierarchy']['status'])
+            self.assertEqual('UNOBSERVED', result['compiler_hierarchy']['runtime_receiver'])
+            self.assertEqual(len(ids), result['page_offset'])
+            self.assertEqual(len(result['records']), result['returned_records'])
+            ids.extend(row['id'] for row in result['records'])
+            total, cursor = result['total_records'], result['next_cursor']
+            if not result['has_more']:
+                break
+        self.assertIsNone(cursor)
+        self.assertEqual(total, len(ids))
+        self.assertEqual(len(ids), len(set(ids)))
+        targeted = graph.execute('principal', dict(request, symbol=KEY))
+        self.assertTrue(targeted['compiler_hierarchy']['method_relations'])
+
+    def test_partial_visibility_cannot_bridge_a_hidden_interface_or_expose_its_descriptor(self):
+        self.head['manifest'].pop(CONTRACT_PATH)
+        self.head['session_subset'] = True
+        result = self.impact()
+        self.assertEqual([], result['tests'])
+        self.assertFalse(result['hierarchy_coverage']['all_artifact_classes_visible'])
+        self.assertIn('HIERARCHY_SOURCE_UNAVAILABLE', result['hierarchy_coverage']['incomplete_reasons'])
+        hierarchy = self.hierarchy(descriptor='demo/Api')
+        self.assertEqual([], hierarchy['method_relations'])
+        self.assertNotIn(CONTRACT, json.dumps([result, hierarchy]))
+
+    def test_bad_hierarchy_records_cycles_and_invocation_shapes_fail_closed(self):
+        corruptions = (
+            lambda data: data['classes'].append(list(data['classes'][0])),
+            lambda data: data['classes'][0].__setitem__(3, 'demo/Client'),
+            lambda data: data['method_access'].__setitem__(0, True),
+            lambda data: data['method_access'].pop(),
+            lambda data: data['invocations'][0].__setitem__(2, True),
+            lambda data: data['invocations'][0].__setitem__(1, 'demo/Contract.send(Q)V'),
+            lambda data: data['classes'][0].__setitem__(4, ['demo/Client']),
+        )
+        for corrupt in corruptions:
+            with self.subTest(corrupt=corrupt):
+                def change(data):
+                    with_hierarchy(data)
+                    # A client/base cycle is rejected before any traversal.
+                    data['classes'][1][3] = 'demo/Api'
+                    corrupt(data)
+                self.head = self.api.fixture('a' * 40, 12, change=change)
+                self.service = CompilerEvidence(self.api)
+                result = self.impact()
+                self.assertEqual('LEXICAL_FALLBACK', result['status'])
+                self.assertEqual('INVALID_INDEX_HIERARCHY', result['reason'])
+
+    def test_hierarchy_change_finds_prior_callers_even_without_changed_method_bytecode(self):
+        base = self.api.fixture('b' * 40, 11, change=with_hierarchy)
+        def detach(data):
+            with_hierarchy(data)
+            data['classes'][0][4] = []
+        self.head = self.api.fixture('a' * 40, 12, change=detach)
+        result = self.impact(previous=base)
+        self.assertEqual('AVAILABLE', result['hierarchy_comparison'])
+        self.assertEqual(2, result['hierarchy_changed_method_count'])
+        self.assertEqual([], result['tests'])
+        self.assertEqual([CHECK, CALLER, KEY], result['base_tests'][0]['chain'])
+        self.assertEqual(base['sha'], result['base_sha'])
+
+    def test_hierarchy_search_limits_remain_explicit_in_an_empty_result(self):
+        with patch('v14.code_graph.jvm_hierarchy.MAX_QUERY_STEPS', 2):
+            result = self.impact()
+        self.assertEqual('COMPILER_BACKED', result['status'])
+        self.assertEqual([], result['tests'])
+        self.assertTrue(result['truncated'])
+        self.assertEqual(2, result['hierarchy_coverage']['searched_steps'])
+        self.assertIn('HIERARCHY_SEARCH_LIMIT', result['hierarchy_coverage']['incomplete_reasons'])
+        for name, reason in (('MAX_RECEIVERS', 'DISPATCH_RECEIVER_LIMIT'), ('MAX_TARGETS', 'DISPATCH_TARGET_LIMIT')):
+            with self.subTest(name=name), patch('v14.code_graph.jvm_hierarchy.' + name, 1):
+                result = self.impact()
+            self.assertEqual([], result['tests'])
+            self.assertTrue(result['truncated'])
+            self.assertIn(reason, result['hierarchy_coverage']['incomplete_reasons'])
+
+    def test_bounded_hierarchy_keeps_confidence_and_source_receipt(self):
+        result = self.hierarchy()
+        result['type_relations'] *= 100
+        compact = bounded({'compiler_hierarchy': result, 'paths': list(range(1000))}, 2048)
+        self.assertEqual('JVM_CLASS_HIERARCHY', compact['compiler_hierarchy']['confidence'])
+        self.assertEqual(result['artifact_sha256'], compact['compiler_hierarchy']['artifact_sha256'])
+        self.assertEqual(self.head['sha'], compact['compiler_hierarchy']['source_sha'])
+        self.assertEqual('UNOBSERVED', compact['compiler_hierarchy']['runtime_receiver'])
+        response = self.graph().execute('principal', {'action': 'hierarchy', 'repository': 'demo/repo', 'branch': 'feature',
+            'commit_sha': self.head['sha'], 'symbol': KEY, 'budget_bytes': 2048})
+        self.assertLessEqual(len(json.dumps(response, separators=(',', ':')).encode()), 2048)
+        self.assertEqual(result['artifact_sha256'], response['compiler_hierarchy']['artifact_sha256'])
+        self.assertEqual('UNOBSERVED', response['compiler_hierarchy']['runtime_receiver'])
+
+    def test_compiler_download_cannot_publish_after_account_or_principal_changes(self):
+        for mode in ('account', 'principal'):
+            with self.subTest(mode=mode):
+                graph, changed = self.graph(), [False]
+                original_read = graph.backend.api.side_effect
+                graph.backend.api.side_effect = lambda path: {'id': 99} if mode == 'account' and changed[0] and path == '/user' else original_read(path)
+                def download(*args):
+                    changed[0] = True
+                    if mode == 'principal':
+                        graph.authorized = lambda principal: False
+                    return self.api.download_graph_artifact(*args)
+                graph.backend.download_graph_artifact.side_effect = download
+                with self.assertRaises(PermissionError):
+                    graph.execute('principal', {'action': 'hierarchy', 'repository': 'demo/repo', 'branch': 'feature',
+                                               'commit_sha': self.head['sha'], 'symbol': KEY})
+
+    def test_schema_one_keeps_existing_impact_and_reports_missing_hierarchy(self):
+        self.head = self.api.fixture('a' * 40, 12)
+        self.assertEqual('COMPILER_BACKED', self.impact()['status'])
+        result = self.hierarchy(descriptor=KEY)
+        self.assertEqual('LEXICAL_FALLBACK', result['status'])
+        self.assertEqual('HIERARCHY_METADATA_UNAVAILABLE', result['reason'])
+        self.assertEqual(1, result['index_schema'])
+        self.assertEqual(self.api.rows[self.head['sha']][0]['digest'][7:], result['artifact_sha256'])
+
+    def test_hierarchy_rechecks_workflow_attempt_digest_and_source_blobs(self):
+        for field in ('attempt', 'digest', 'blob'):
+            with self.subTest(field=field):
+                self.setUp()
+                self.assertEqual('COMPILER_BACKED', self.hierarchy()['status'])
+                artifact, run, _ = self.api.rows[self.head['sha']]
+                if field == 'attempt':
+                    run['run_attempt'] += 1
+                elif field == 'digest':
+                    artifact['digest'] = 'sha256:' + '0' * 64
+                else:
+                    self.head['manifest'][CONTRACT_PATH]['sha'] = '0' * 40
+                self.assertEqual('LEXICAL_FALLBACK', self.hierarchy()['status'])

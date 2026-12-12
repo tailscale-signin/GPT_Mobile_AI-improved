@@ -45,6 +45,12 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
       "authority": "Physical model invocation records and usage evidence",
       "exclusive_mutations": []
+    },
+    {
+      "symbol": "StartupRecoveryGate",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/StartupRecoveryGate.kt",
+      "authority": "Single process-wide storage and journal recovery gate shared by data and presentation callers",
+      "exclusive_mutations": []
     }
   ],
   "legacy_reverse_imports": [
@@ -448,11 +454,6 @@
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/LocalDiagnosticsPolicy.kt",
       "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches",
-      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
-    },
-    {
-      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringSyncWorker.kt",
-      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
       "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
     },
     {

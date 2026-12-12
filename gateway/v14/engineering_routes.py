@@ -7,6 +7,7 @@ import hmac
 import json
 import math
 import os
+import re
 import requests
 import sqlite3
 import time
@@ -662,7 +663,21 @@ def install_engineering_routes(app, service):
             revision = payload.get('revision')
             if type(revision) is not int or revision < 0:
                 raise ValueError('Missing exact job revision')
-            if action == 'rewind':
+            if action in {'pause', 'resume'}:
+                from v14 import engineering_pause
+                allowed = {'revision', 'head_sha', 'previous_pause_id' if action == 'pause' else 'pause_id'}
+                if set(payload) - allowed:
+                    raise ValueError('Unexpected task control fields')
+                if request.headers.get('X-Gateway-User-Action') != action + '-engineering-task':
+                    raise PermissionError('Explicit task control required')
+                if 'head_sha' not in payload or payload['head_sha'] is not None and not re.fullmatch('[a-f0-9]{40}', str(payload['head_sha'])):
+                    raise ValueError('Missing exact checkpoint source')
+                if action == 'pause':
+                    result = await control_call(engineering_pause.request, service.store, job_id, owner, revision, payload['head_sha'], payload.get('previous_pause_id'))
+                    service.wake.set()
+                else:
+                    result = await thread_call(engineering_pause.resume, service, job_id, owner, revision, payload['head_sha'], payload.get('pause_id'))
+            elif action == 'rewind':
                 from v14.engineering_checkpoints import rewind
                 if request.headers.get('X-Gateway-User-Action') != 'restore-local-candidate':
                     raise PermissionError('Explicit local candidate selection required')

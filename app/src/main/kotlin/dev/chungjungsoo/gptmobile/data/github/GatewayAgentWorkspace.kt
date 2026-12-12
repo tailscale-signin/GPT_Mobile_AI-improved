@@ -22,9 +22,13 @@ data class GatewayAgentWorkspace(
     @SerialName("head_sha") val headSha: String = "",
     val revision: Int = -1,
     val state: String = "",
+    val objective: String = "",
     val workers: List<JsonObject> = emptyList(),
     val terminals: List<JsonObject> = emptyList(),
     val requirements: List<JsonObject> = emptyList(),
+    @SerialName("acceptance_progress") val acceptanceProgress: JsonObject = JsonObject(emptyMap()),
+    @SerialName("ci_progress") val ciProgress: JsonObject = JsonObject(emptyMap()),
+    val projection: JsonObject = JsonObject(emptyMap()),
     val environment: JsonObject = JsonObject(emptyMap()),
     val agents: List<JsonObject> = emptyList(),
     @SerialName("product_references") val productReferences: List<JsonObject> = emptyList(),
@@ -41,9 +45,12 @@ data class GatewayAgentWorkspace(
     val commands: List<JsonObject> = emptyList(),
     @SerialName("review_drafts") val reviewDrafts: List<JsonObject> = emptyList(),
     @SerialName("candidate_comparison") val candidateComparison: JsonObject = JsonObject(emptyMap()),
-    @SerialName("available_actions") val availableActions: List<String> = emptyList()
+    @SerialName("available_actions") val availableActions: List<String> = emptyList(),
+    @kotlinx.serialization.Transient val historicalObservation: GatewayWorkspaceHistory? = null,
+    @kotlinx.serialization.Transient val observationRetained: Boolean? = null
 ) {
     fun requireBinding(binding: GatewayEngineeringBinding) {
+        check(historicalObservation == null && state != "HISTORICAL") { "This is a historical workspace observation. Reconnect before using a current workspace action." }
         val job = requireNotNull(binding.job) { "Reconnect to the saved job before opening its workspace." }
         check(schemaVersion == 1 && jobId == job.id && principalId.isNotBlank() && gatewayId.isNotBlank()) { "The Gateway returned an unsupported workspace identity." }
         check(principalId == binding.principalId && gatewayId == binding.gatewayId && repository == binding.request.repository && branch == job.branch) { "This workspace belongs to a different Gateway, account or repository." }
@@ -51,15 +58,15 @@ data class GatewayAgentWorkspace(
         check(workers.size <= 8 && terminals.size <= 3 && agents.size <= 32 && agentRuns.size <= 32 && requirements.size <= 256 && commands.size <= 128 && summaries.size <= 32) { "The workspace exceeds its supported bounded view." }
     }
 
-    fun canRun(action: String): Boolean = action in availableActions && action in GatewayWorkspaceAction.names
+    fun canRun(action: String): Boolean = historicalObservation == null && state != "HISTORICAL" && action in availableActions && action in GatewayWorkspaceAction.names
 
     fun canRunWithUnresolvedCommands(binding: GatewayEngineeringBinding, action: String): Boolean =
         canRun(action) && (binding.workspaceUnresolvedCommands.none { !it.settled } || state == "NEEDS_INPUT" && action in GatewayWorkspaceAction.maintenance)
 }
 
 internal object GatewayWorkspaceAction {
-    val names = setOf("worker_wave", "worker_status", "worker_cancel", "task_plan", "task_plan_status", "task_plan_complete", "context_pack", "context_summary", "tool_profile", "integration_status", "integration_call", "next_edit", "next_edit_validate", "agent_start", "agent_status", "agent_events", "agent_artifacts", "agent_steer", "agent_cancel", "agent_import", "agent_qualify", "agent_compare", "agent_approve_plan", "review_draft", "environment_qualify", "candidate_rank")
-    val maintenance = setOf("environment_qualify", "integration_status", "agent_qualify", "agent_status", "agent_events", "agent_artifacts", "agent_cancel", "review_draft")
+    val names = setOf("worker_wave", "worker_status", "worker_cancel", "task_plan", "task_plan_status", "task_plan_complete", "context_pack", "context_summary", "tool_profile", "integration_status", "integration_call", "next_edit", "next_edit_validate", "agent_start", "agent_status", "agent_events", "agent_artifacts", "agent_steer", "agent_cancel", "agent_import", "agent_qualify", "agent_compare", "agent_approve_plan", "review_draft", "environment_qualify", "candidate_rank", "ci_status")
+    val maintenance = setOf("environment_qualify", "integration_status", "agent_qualify", "agent_status", "agent_events", "agent_artifacts", "agent_cancel", "review_draft", "ci_status")
 }
 
 /** Saved before dispatch; only an exact command lookup can settle an uncertain write. */

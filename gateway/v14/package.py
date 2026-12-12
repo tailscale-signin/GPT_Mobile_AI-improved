@@ -7,6 +7,7 @@ from v14 import VERSION
 REQUIRED = {"v14/progress_wire.py", "gateway.py", "gateway_v14.py", "gateway_v13.py", "gateway_v13_runtime.py", "gateway_v13_transport.py", "gateway_security.py", "gateway_multisearch.py", "requirements.txt", "v14/__init__.py", "v14/config.py", "v14/identity.py", "v14/account_connection.py", "v14/package.py", "v14/research.py", "v14/jobs.py", "v14/memory.py", "v14/tools.py", "v14/browser.py", "v14/browser-bootstrap.js"}
 REQUIRED.update({'v14/journal.py', 'v14/service.py', 'v14/mcp.py', 'v14/health.py', 'v14/contracts.py', 'v14/actions.py', 'v14/catalog.py', 'v14/results.py', 'v14/operations.py', 'v14/github.py', 'v14/batch.py', 'v14/engineering.py', 'v14/engineering_backend.py', 'v14/engineering_routes.py'})
 REQUIRED.update({'v14/evidence.py', 'v14/engineering_diagnostics.py', 'v14/acceptance_dependencies.py'})
+REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py'})
 REQUIRED.add('v14/engineering_ownership.py')
 REQUIRED.update({'v14/engineering_memory.py', 'v14/engineering_crypto.py'})
 REQUIRED.add('v14/engineering_secret_scan.py')
@@ -32,7 +33,7 @@ REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'pre
 
 REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validation_panel.py', 'desktop/engineering_setup.py', 'desktop/engineering_setup_panel.py', 'v14/validation_host.py'})
 REQUIRED.update({'desktop/workspace_client.py', 'desktop/native/MainWindow.AgentWorkspace.cs',
-                 'v14/workspace_board.py', 'v14/workspace_commands.py', 'v14/workspace_discovery.py',
+                 'v14/workspace_board.py', 'v14/workspace_progress_view.py', 'v14/workspace_commands.py', 'v14/workspace_discovery.py',
                  'v14/workspace_checkpoint.py', 'v14/workspace_intelligence.py', 'v14/workspace_context_pack.py',
                  'v14/workspace_evidence.py', 'v14/workspace_progress.py',
                  'v14/workspace_github_surface.py',
@@ -48,9 +49,12 @@ REQUIRED.update({
     'benchmark_selected_model.py',
     'benchmarks/verified_python.py',
     'desktop/__init__.py',
+    'desktop/addons.py',
     'desktop/benchmark.py',
     'desktop/configuration.py',
     'desktop/development_profiles.py',
+    'desktop/github_credentials.py',
+    'desktop/github_setup.py',
     'desktop/phone_policies.py',
     'desktop/validation_policy.py',
     'gateway_stream_observation.py',
@@ -115,6 +119,11 @@ REQUIRED.update({
     'v14/retained_work_control.py',
     'v14/scheduled_publications.py',
     'v14/scheduled_validation.py',
+    'v14/scheduled_engineering.py',
+    'v14/scheduled_engineering_reads.py',
+    'v14/engineering_pause.py',
+    'v14/engineering_decisions.py',
+    'v14/engineering_validation_resources.py',
     'v14/state_lock.py',
     'v14/text_delivery.py',
     'v14/usage.py',

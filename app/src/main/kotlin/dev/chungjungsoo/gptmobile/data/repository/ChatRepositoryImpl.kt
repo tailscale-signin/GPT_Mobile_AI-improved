@@ -9860,7 +9860,7 @@ class ChatRepositoryImpl(
         agentRunDao.getRecoverableGatewayRuns()
 
     override suspend fun refreshGatewayConversation(chatId: Int) {
-        if (gatewayEngineering != null) gatewayEngineering.refreshChat(chatId) else gatewayConversations?.refreshChat(chatId)
+        if (gatewayEngineering != null) gatewayEngineering.refreshChat(chatId, automatic = true) else gatewayConversations?.refreshChat(chatId)
     }
 
     override suspend fun gatewayRunsForCancellation(runIds: Set<String>): List<AgentRun> =

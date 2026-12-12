@@ -88,6 +88,36 @@ class AffectedTestTests(unittest.TestCase):
         self.assertEqual('NO_MATCHING_TESTS_OBSERVED', result['candidate_coverage'])
         self.assertFalse(result['index_coverage_complete'])
 
+    def test_override_candidates_retain_possible_dispatch_relationships_and_artifact_receipt(self):
+        self.sources = {'src/A.java': 'class A implements Contract { public int a() { return 1; } }',
+                        'src/Contract.java': 'interface Contract { int a(); }',
+                        'tests/BTest.java': 'class BTest { void test(Contract value) { value.a(); } }'}
+        tree = {p: {'sha': blob_sha(s), 'mode': '100644'} for p, s in self.sources.items()}
+        self.job['data']['tree'] = tree
+        compiled = {'schema': 2,
+            'files': [[p, row['sha'], 1] for p, row in tree.items()],
+            'methods': [['A.a()I', 0, 1, '1' * 64], ['Contract.a()I', 1, 1, '2' * 64],
+                        ['BTest.test(LContract;)V', 2, 1, '3' * 64]],
+            'calls': [[2, 1, 1]], 'invocations': [[2, 'Contract.a()I', 185, 1]], 'method_access': [1, 1025, 1],
+            'classes': [['A', 0, 33, 'java/lang/Object', ['Contract']], ['Contract', 1, 1537, 'java/lang/Object', []],
+                        ['BTest', 2, 33, 'java/lang/Object', []]],
+            'hierarchy_coverage': {'excluded_classes': 0, 'external_invocations': 0}}
+        service = self.service()
+        provenance = {'source_sha': 'a' * 40, 'artifact_id': 8, 'artifact_sha256': 'd' * 64,
+                      'run_id': 9, 'run_attempt': 1, 'index_schema': 2}
+        with patch.object(service.compiler_evidence, 'load', return_value=(Index(compiled, self.snapshot()), provenance)):
+            self.backend.recall_test_impact = lambda job, paths: service.recall(job, '', paths=paths, include_test_impact=True)
+            result = select(self.backend, self.job, {'paths': ['src/A.java']})
+        row = next(row for row in result['test_candidates'] if row['path'] == 'tests/BTest.java')
+        self.assertEqual('JVM_POSSIBLE_DISPATCH', row['compiler_confidence'])
+        self.assertEqual('UNOBSERVED', row['runtime_receiver'])
+        self.assertEqual([{'source': 'BTest.test(LContract;)V', 'target': 'A.a()I', 'declared_target': 'Contract.a()I',
+                           'confidence': 'JVM_POSSIBLE_DISPATCH', 'invocation': 'INVOKEINTERFACE'}], row['compiler_relationships'])
+        self.assertFalse(row['compiler_chain_truncated'])
+        self.assertEqual(provenance, result['compiler_source_receipt'])
+        self.assertEqual('NOT_ESTABLISHED', result['behavior_coverage'])
+        self.assertTrue(result['full_validation_required'])
+
     def test_unavailable_or_stale_dependencies_remain_explicit_weak_candidates(self):
         for observation in ({'status': 'DISABLED'}, {'status': 'FOUND', 'source_sha': 'b' * 40,
                 'tests': [{'path': 'tests/test_unrelated.py'}]}):

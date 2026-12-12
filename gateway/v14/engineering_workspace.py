@@ -59,6 +59,9 @@ def act(backend, job, action):
     elif kind == 'candidate_rank':
         from v14.workspace_board import rank_candidates
         receipt.update(rank_candidates(backend, job, action))
+    elif kind == 'ci_status':
+        from v14.workspace_progress_view import refresh_ci
+        receipt.update(refresh_ci(backend, job, action))
     elif kind == 'revert_preview':
         from v14.workspace_timeline import preview
         receipt.update(preview(backend, job, action))

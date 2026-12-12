@@ -2,6 +2,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.HexFormat;
+import java.util.ArrayList;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.stream.Stream;
@@ -28,7 +29,22 @@ class CompilerCalls {
                     reader.accept(new ClassVisitor(Opcodes.ASM9) {
                         final String owner = reader.getClassName();
                         String source;
-                        @Override public void visitSource(String name, String debug) { source = name; }
+                        int access;
+                        String parent;
+                        String[] interfaces;
+                        @Override public void visit(int version, int flags, String name, String signature, String superName, String[] implemented) {
+                            access = flags;
+                            parent = superName == null ? "" : superName;
+                            interfaces = implemented == null ? new String[0] : implemented;
+                        }
+                        @Override public void visitSource(String name, String debug) {
+                            source = name;
+                            var fields = new ArrayList<String>();
+                            fields.add("T"); fields.add(owner); fields.add(source);
+                            fields.add(Integer.toString(access)); fields.add(parent);
+                            for (String implemented : interfaces) fields.add(implemented);
+                            emit(fields.toArray(String[]::new));
+                        }
                         boolean emit(String... fields) {
                             for (String s : fields) {
                                 if (s == null || s.indexOf('\t') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) return false;
@@ -39,7 +55,7 @@ class CompilerCalls {
                         @Override public MethodVisitor visitMethod(int flags, String name, String descriptor, String signature, String[] exceptions) {
                             if (source == null) return null;
                             String caller = key(owner, name, descriptor);
-                            if (!emit("M", caller, owner, source)) return null;
+                            if (!emit("M", caller, owner, source, Integer.toString(flags))) return null;
                             // Isolate each method's constant pool. Exclude debug tables and frames so
                             // unrelated edits and line moves do not change the method fingerprint.
                             var isolated = new ClassWriter(0);
@@ -55,7 +71,7 @@ class CompilerCalls {
                                 @Override public void visitLocalVariable(String name, String desc, String sig, Label start, Label end, int slot) {}
                                 @Override public void visitMethodInsn(int op, String target, String name, String desc, boolean itf) {
                                     super.visitMethodInsn(op, target, name, desc, itf);
-                                    emit("C", key(target, name, desc), Integer.toString(line));
+                                    emit("C", key(target, name, desc), Integer.toString(line), Integer.toString(op));
                                 }
                                 @Override public void visitEnd() {
                                     super.visitEnd();

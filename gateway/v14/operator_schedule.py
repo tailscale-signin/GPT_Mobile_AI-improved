@@ -8,6 +8,7 @@ import re
 import json
 from v14.scheduled_publications import KIND, run_watch
 from v14.scheduled_validation import KIND as TEST_KIND, admission, run_tests
+from v14 import scheduled_engineering
 import sqlite3
 import threading
 import time
@@ -102,6 +103,7 @@ class OperatorSchedule:
         db.execute("""CREATE TABLE IF NOT EXISTS schedule_occurrence (
             id TEXT NOT NULL REFERENCES schedule(id) ON DELETE CASCADE, due INTEGER NOT NULL,
             token TEXT, status TEXT NOT NULL, result TEXT, PRIMARY KEY(id,due))""")
+        scheduled_engineering.schema(db)
         # Older databases retain only the final state of an occurrence. Preserve
         # those observations with unknown timestamps exactly once, including when
         # worker and desktop open the same legacy database concurrently.
@@ -152,10 +154,10 @@ class OperatorSchedule:
         return True
 
     def add(self, title, kind, delay_minutes, period_hours, query=None, *, recurrence='INTERVAL',
-            timezone_name='UTC', local_time=None, weekdays=None, missed_run_policy='COALESCE'):
+            timezone_name='UTC', local_time=None, weekdays=None, missed_run_policy='COALESCE', target=None):
         if not isinstance(title, str) or not 1 <= len(title.strip()) <= 160 or any(ord(c) < 32 for c in title):
             raise ValueError('Enter a title of 1–160 characters.')
-        if kind not in ('Reminder', 'Check saved job storage', KIND, TEST_KIND) or type(delay_minutes) is not int or not 1 <= delay_minutes <= 525600:
+        if kind not in ('Reminder', 'Check saved job storage', KIND, TEST_KIND, *scheduled_engineering.KINDS) or type(delay_minutes) is not int or not 1 <= delay_minutes <= 525600:
             raise ValueError('Choose a supported task and a delay of 1–525600 minutes.')
         if type(period_hours) is not int or not 0 <= period_hours <= 8784:
             raise ValueError('Use 0 for one occurrence or a repeat interval in hours.')
@@ -165,6 +167,7 @@ class OperatorSchedule:
         policy = schedule_policy(recurrence, timezone_name, local_time, weekdays, missed_run_policy)
         first = int(self.now()) + delay_minutes * 60
         due = calendar_due(timezone_name, local_time, json.loads(policy[3]), first - 1) if recurrence == 'DAILY' else first
+        engineering = scheduled_engineering.admit(self.directory.parent, kind, target) if kind in scheduled_engineering.KINDS else None
         key = uuid.uuid4().hex
         with closing(self.connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
@@ -176,26 +179,33 @@ class OperatorSchedule:
                 db.execute('INSERT INTO publication_watch(id,query) VALUES (?,?)', (key, query.strip()))
             if test:
                 db.execute('INSERT INTO repository_test(id,repository,policy_hash) VALUES (?,?,?)', (key, *test))
+            if engineering:
+                scheduled_engineering.save_binding(db, key, engineering)
         return key
 
     def rows(self):
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute('''SELECT s.*, 'NO_OVERLAP' AS overlap_policy,
-                CASE WHEN s.cancel_requested=1 AND (w.token IS NOT NULL OR t.token IS NOT NULL) THEN 'Cancelling'
+                CASE WHEN s.cancel_requested=1 AND (w.token IS NOT NULL OR t.token IS NOT NULL OR e.token IS NOT NULL) THEN 'Cancelling'
                      WHEN s.cancel_requested=1 THEN 'Cancelled'
                      WHEN w.token IS NOT NULL AND w.lease_until > :now THEN 'Running'
                      WHEN t.token IS NOT NULL AND t.expires > :now THEN 'Running'
+                     WHEN e.token IS NOT NULL AND e.lease_until > :now THEN 'Running'
                      WHEN w.token IS NOT NULL THEN 'Unverified'
                      WHEN t.token IS NOT NULL THEN 'Unverified'
+                     WHEN e.token IS NOT NULL THEN 'Unverified'
                      WHEN s.enabled=0 THEN 'Disabled'
                      WHEN s.result LIKE 'Blocked%' THEN 'Blocked'
                      WHEN s.result LIKE 'Failed%' THEN 'Failed'
+                     WHEN s.result LIKE 'Partial%' THEN 'Partial'
+                     WHEN s.result LIKE 'Deferred%' THEN 'Deferred'
                      WHEN s.result LIKE 'Interrupted%' OR s.result LIKE 'Unverified%' THEN 'Unverified'
                      WHEN s.due IS NOT NULL THEN 'Waiting'
                      WHEN s.last_due IS NOT NULL THEN 'Completed'
                      ELSE 'Unverified' END AS state,
                 (SELECT COUNT(*) FROM schedule_notice n WHERE n.id=s.id) AS unread
                 FROM schedule s LEFT JOIN publication_watch w USING(id) LEFT JOIN repository_test t USING(id)
+                LEFT JOIN engineering_schedule_bindings e USING(id)
                 ORDER BY s.due IS NULL, s.due, s.id''', {'now': int(self.now())})]
 
     def change(self, key, revision, *, enabled=None, title=None, period_hours=None, recurrence=None,
@@ -213,7 +223,8 @@ class OperatorSchedule:
             row = db.execute('SELECT * FROM schedule WHERE id=?', (key,)).fetchone()
             if not row or row['revision'] != revision:
                 raise ValueError('Schedule changed. Reload the current revision before applying edits.')
-            active = db.execute('SELECT token FROM publication_watch WHERE id=? UNION ALL SELECT token FROM repository_test WHERE id=?', (key, key)).fetchall()
+            active = db.execute('SELECT token FROM publication_watch WHERE id=? UNION ALL SELECT token FROM repository_test WHERE id=? '
+                                'UNION ALL SELECT token FROM engineering_schedule_bindings WHERE id=?', (key, key, key)).fetchall()
             recurrence_changed = any(value is not None for value in (period_hours, recurrence, timezone_name, local_time, weekdays, missed_run_policy))
             if (recurrence_changed or enabled and row['cancel_requested']) and any(item[0] for item in active):
                 raise ValueError('Change the recurrence after the current occurrence finishes.')
@@ -246,7 +257,7 @@ class OperatorSchedule:
             # Retain physical-worker tokens until their original callable retires.
             # A cancelled generation can never publish an in-flight result.
             db.execute("UPDATE schedule SET enabled=0,cancel_requested=1,result='Cancellation requested · schedule disabled',revision=revision+1 WHERE id=?", (key,))
-            active = db.execute("SELECT due FROM schedule_occurrence WHERE id=? AND status='RUNNING' ORDER BY due DESC LIMIT 1", (key,)).fetchone()
+            active = db.execute("SELECT due FROM schedule_occurrence WHERE id=? AND status IN ('RUNNING','CLEANUP_PENDING') ORDER BY due DESC LIMIT 1", (key,)).fetchone()
             self.record_transition(db, key, active['due'] if active else row['due'], 'CANCEL_REQUESTED')
             return dict(db.execute('SELECT * FROM schedule WHERE id=?', (key,)).fetchone())
 
@@ -286,8 +297,23 @@ class OperatorSchedule:
             return [(row['due'], json.loads(row['receipt'])) for row in db.execute(
                 'SELECT due,receipt FROM test_receipt WHERE id=? ORDER BY due DESC LIMIT 10', (key,))]
 
+    def engineering_history(self, key):
+        return scheduled_engineering.preview_history(self, key)
+
+    def engineering_evidence(self, key, due):
+        if type(due) is not int or due < 0:
+            raise ValueError('Select an observed schedule occurrence.')
+        records = scheduled_engineering.history(self, key, due=due)
+        if not records:
+            raise ValueError('The selected scheduled evidence is unavailable.')
+        return records[0]
+
     def remove(self, key):
         with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM schedule s JOIN engineering_schedule_bindings e USING(id) '
+                          'WHERE s.id=? AND s.kind=? AND e.token IS NOT NULL', (key, scheduled_engineering.SUITE_KIND)).fetchone():
+                raise ValueError('Cancel and wait for the original validation cleanup before removing this schedule.')
             db.execute('DELETE FROM schedule WHERE id=?', (key,))
 
     def tick(self, jobs_path):
@@ -296,7 +322,8 @@ class OperatorSchedule:
         now = int(self.now())
         with closing(self.connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            for row in db.execute('SELECT * FROM schedule WHERE enabled=1 AND due<=? AND kind NOT IN (?,?) ORDER BY due LIMIT 8', (now, KIND, TEST_KIND)).fetchall():
+            for row in db.execute('SELECT * FROM schedule WHERE enabled=1 AND due<=? AND kind IN (?,?) ORDER BY due LIMIT 8',
+                                  (now, 'Reminder', 'Check saved job storage')).fetchall():
                 if self.skip_missed(db, row, now):
                     continue
                 result = 'Reminder due'
@@ -348,7 +375,9 @@ def schedule_lifespan(existing, root, jobs_path, state=None):
                     except asyncio.TimeoutError:
                         pass
 
-            tasks = [asyncio.create_task(worker(store.tick, jobs_path)), asyncio.create_task(worker(run_tests, store, shutdown))]
+            tasks = [asyncio.create_task(worker(store.tick, jobs_path)), asyncio.create_task(worker(run_tests, store, shutdown)),
+                     asyncio.create_task(worker(scheduled_engineering.run_scheduled, store, shutdown, 'read')),
+                     asyncio.create_task(worker(scheduled_engineering.run_scheduled, store, shutdown, 'validation'))]
             try:
                 yield
             finally:

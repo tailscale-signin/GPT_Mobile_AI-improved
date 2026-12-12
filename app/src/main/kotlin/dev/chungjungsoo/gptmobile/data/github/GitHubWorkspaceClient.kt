@@ -1824,6 +1824,7 @@ class GitHubWorkspaceClient(
     }
 
     private suspend fun commitFiles(root: String, args: JsonObject): JsonObject {
+        GitHubTaskIntentScope.requireCommit(args)
         val branch = args["branch"]?.jsonPrimitive?.content.orEmpty()
         require(branch.isNotBlank()) { "An explicit working branch is required." }
         val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()

@@ -236,6 +236,7 @@ internal object GitHubAcceptanceContract {
         put("schema", "github.acceptance-contract.v1")
         put("request_digest", GitHubEvidenceBook.digest(request))
         put("original_request", request)
+        put("intent_contract", GitHubTaskIntent.compile(request))
         put("criteria", JsonArray(criteria(task, requirements).map(Criterion::json)))
         put("constraint_scope", "The entire accepted request, authorization, budgets and deadline apply to every criterion; splitting does not broaden authority or renew limits.")
     }
@@ -271,7 +272,8 @@ internal object GitHubAcceptanceContract {
 
     /** Producer/dependency metadata is derived; accepted wording and source identities remain exact. */
     private fun sameSourceCriteria(saved: JsonObject?, current: JsonObject): Boolean {
-        if (saved == null || JsonObject(saved - "criteria") != JsonObject(current - "criteria")) return false
+        if (saved == null || JsonObject(saved - setOf("criteria", "intent_contract")) != JsonObject(current - setOf("criteria", "intent_contract"))) return false
+        if (saved["intent_contract"] != null && saved["intent_contract"] != current["intent_contract"]) return false
         val oldRows = saved["criteria"] as? JsonArray ?: return false
         val currentRows = current["criteria"] as? JsonArray ?: return false
         if (oldRows.size != currentRows.size) return false

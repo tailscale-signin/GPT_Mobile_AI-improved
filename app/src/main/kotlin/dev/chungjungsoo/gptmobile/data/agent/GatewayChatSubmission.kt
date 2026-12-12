@@ -248,7 +248,7 @@ class GatewayChatSubmission @Inject constructor(
     }
 
     suspend fun refresh(chatId: Int) {
-        engineering.refreshChat(chatId)
+        engineering.refreshChat(chatId, automatic = true)
     }
 
     suspend fun ownsRequest(runId: String): Boolean = engineering.bindings().any { it.localRunId == runId || it.request.requestId == runId }

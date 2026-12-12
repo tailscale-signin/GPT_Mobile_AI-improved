@@ -184,6 +184,42 @@ def act(backend, job, action):
             raise ValueError(result['error'])
         return dict(result, session_id=saved['session_id'], head_sha=head, image=image)
 
+def observe_quiescence(job):
+    """Read each exact saved namespace; missing containers cannot still execute."""
+    data = job.get('data', {})
+    sessions = dict(data.get('terminal_branches', {}))
+    saved = data.get('terminal_session')
+    if saved:
+        sessions[saved['session_id']] = saved
+    if len(sessions) > 16:
+        return {'quiescent': False, 'reason': 'TERMINAL_OBSERVATION_LIMIT'}
+    active = 0
+    with tempfile.TemporaryDirectory(prefix='engineering-terminal-observe-') as folder, cancellation_scope(None, time.time() + 30):
+        root = Path(folder)
+        for session in sessions.values():
+            if not re.fullmatch('[a-f0-9]{64}', str(session.get('container'))):
+                return {'quiescent': False, 'reason': 'TERMINAL_IDENTITY_UNVERIFIED'}
+            state = docker(['container', 'inspect', '--format', STATUS, session['container']], root, missing=True)
+            if state is None:
+                continue
+            parts = state.split()
+            if len(parts) != 3 or parts[:2] != [session['container'], session.get('identity')] or parts[2] not in {'true', 'false'}:
+                return {'quiescent': False, 'reason': 'TERMINAL_IDENTITY_UNVERIFIED'}
+            if parts[2] == 'false':
+                continue
+            result = json.loads(docker(['exec', session['container'], 'python3', '-I', '-c', RPC,
+                                        json.dumps({'action': 'terminal_observation'})], root))
+            if (result.get('schema') != 'gateway.terminal-quiescence.v1'
+                    or type(result.get('active_count')) is not int or type(result.get('process_count')) is not int
+                    or not 0 <= result['active_count'] <= result['process_count'] <= 64
+                    or result.get('namespace_observed') is not True
+                    or type(result.get('namespace_active_count')) is not int
+                    or not 0 <= result['namespace_active_count'] <= 512):
+                return {'quiescent': False, 'reason': 'TERMINAL_OBSERVATION_UNAVAILABLE'}
+            active += max(result['active_count'], result['namespace_active_count'])
+    return {'quiescent': active == 0, 'active_count': active, 'session_count': len(sessions)}
+
+
 def dispose(job):
     """Clean up only this job's observed container, including after policy revocation."""
     data = job.get('data', {})

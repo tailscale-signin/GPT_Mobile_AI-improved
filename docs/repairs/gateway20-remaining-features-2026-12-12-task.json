@@ -10,16 +10,31 @@
     "Bounded Android task recovery, synchronization and responsive controls",
     "Durable issue inventory and evidence-based issue intelligence",
     "Measured resource admission for parallel Gateway validation",
-    "Syntax-aware coordinated source proposals and affected-test selection"
+    "Syntax-aware coordinated source proposals and affected-test selection",
+    "Retained task-intent restrictions and compiler-backed hierarchy",
+    "Adaptive Android recovery and source-bound workspace progress",
+    "Protected offline task graphs and durable pause/resume decisions",
+    "Authorized recurring engineering schedules",
+    "Authenticated recovery restriction lineage and retained-source deletion guards"
   ],
   "completion_state": "IN_PROGRESS",
   "qualification": "Host regressions, Android/Windows runtime scenarios, current-head CI, merged-main CI and publication are separate evidence stages.",
-  "integrated_upstream_head": "a18c4e42584bf5fe01cd420b58fe59c6886fcf03",
+  "integrated_upstream_head": "77494f350bd5da60ecb670766e541792145058fa",
   "retained_upstream_commits": [
     "a4bce6c23",
     "af9964fe7",
     "47b2273dd",
-    "a18c4e425"
+    "a18c4e425",
+    "47fa173b7ece478367e5817c948b08b72634a6fa",
+    "50ff5602a2f6ce13b7a59e1f6f4ea1efc05101b0",
+    "ff7fc91816fa1b1db8f722ba2736e5abe4ebbe10",
+    "d64ec1e7adbf6423c22c02cfc1156d635fa34ecf",
+    "d9bc32b7d4705b0e858b652d39aa801ea97c937d",
+    "efddfbcc5443a6a6ac5d74aad1822174d00ae9b9",
+    "b1a69a6d50e6f876a21efcf66dff34c0409e67cc",
+    "dc4284ddba2c5f6f8be1ccdeda86179f661690fd",
+    "fc1478f9352162434d1d46b45a89a5331a2a157d",
+    "77494f350bd5da60ecb670766e541792145058fa"
   ],
   "batch_1": {
     "advanced_requirements": [
@@ -63,6 +78,101 @@
       },
       "source_state": "Executed production source is unchanged by the two subsequently integrated ledger/receipt commits. Ledger and staged scope were revalidated after integration."
     },
+    "publication": "NOT_ATTEMPTED",
+    "commit": "592d5709e831f78729d79f91ebb4850f3ed9b23d"
+  },
+  "batch_2": {
+    "advanced_requirements": [
+      "B01",
+      "B02",
+      "B09",
+      "O03",
+      "O07",
+      "AF04",
+      "AF05",
+      "AF08",
+      "AI03",
+      "AI04",
+      "AI05",
+      "AI09"
+    ],
+    "implementation_identified": 253,
+    "partial_requirements": 147,
+    "recorded_end_to_end_passes": 11,
+    "mandatory_scenarios": 18,
+    "new_host_evidence_records": 39,
+    "total_host_evidence_records": 671,
+    "requirements_with_evidence": 231,
+    "source_bound_python_receipt": "docs/repairs/evidence/gateway20-second-2026-12-12/host-v1.json",
+    "scoped_validation": {
+      "python": 24,
+      "real_compiler_cases_in_python": 3,
+      "workspace_junit": 7,
+      "android_junit": 60,
+      "sqlite": 3,
+      "caller_routes_junit": 31,
+      "intent_junit": 20,
+      "intent_cross_language_parity": "44/44",
+      "shared_startup_cases_in_android": 7,
+      "incremental_criterion_junit": 13,
+      "architecture_owner_tests": 28
+    },
+    "canonical_validation": "Superseded by successful combined batch_3 gates; prior receipts remain historical.",
     "publication": "NOT_ATTEMPTED"
+  },
+  "batch_3": {
+    "advanced_requirements": [
+      "I02",
+      "AF03",
+      "AI06",
+      "AI07",
+      "AJ02",
+      "AJ05",
+      "AJ06",
+      "AJ07",
+      "AJ08"
+    ],
+    "implementation_identified": 262,
+    "partial_requirements": 138,
+    "new_host_evidence_records": 34,
+    "total_host_evidence_records": 706,
+    "requirements_with_evidence": 240,
+    "recorded_end_to_end_passes": 11,
+    "mandatory_scenarios": 18,
+    "canonical_validation": {
+      "gateway": {
+        "passed": 3242,
+        "skipped": 40,
+        "exit_code": 0
+      },
+      "browser_bridge": {
+        "passed": 7,
+        "exit_code": 0
+      },
+      "fast": {
+        "passed": 1470,
+        "skipped": 6,
+        "exit_code": 0
+      },
+      "source_state": "Gateway production/test sources stayed frozen through the successful full run. Final generated Android/navigation owners preceded the successful fast gate; final metadata/scope were checked separately.",
+      "concurrent_update": "Preserved fc1478f9 and 77494f35. All 10 profile-check/package regressions and the final 49 unchanged-input selected cases passed after integration. Full Gateway/fast receipts retain their earlier recorded sources; Android CI must verify the concurrent benchmark fixture."
+    },
+    "publication": "NOT_ATTEMPTED",
+    "source_bound_python_receipt": "docs/repairs/evidence/gateway20-third-2026-12-12/host-v3.json",
+    "scoped_validation": {
+      "selected_python": 49,
+      "controls_python": 48,
+      "controls_kotlin": 32,
+      "android_kotlin": 93,
+      "sqlite": 3,
+      "passive_routes": 31,
+      "workspace_observation_routes": 56,
+      "workspace_progress": 7,
+      "intent_junit": 20,
+      "intent_parity": "44/44",
+      "negative_control_regressions_detected": 3,
+      "package_context_and_selected_execution": 64,
+      "populations_overlap": true
+    }
   }
 }

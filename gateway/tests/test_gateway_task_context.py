@@ -352,6 +352,8 @@ class TaskContextTests(unittest.TestCase):
 
 
 class BoundTaskContextTests(unittest.TestCase):
+    # Admit the source-selection objective before retaining the immutable task.
+    accepted_objective = 'Repair deep_target'
     setUp = selected_fixtures.SelectedExecutionTests.setUp
     tearDown = selected_fixtures.SelectedExecutionTests.tearDown
     runtime_for = selected_fixtures.SelectedExecutionTests.runtime_for
@@ -361,7 +363,6 @@ class BoundTaskContextTests(unittest.TestCase):
         source = ('# filler\n' * 200 + 'unseen_anchor = 1\n' + '# filler\n' * 250 +
                   'def deep_target():\n    return 1\n')
         sha = blob_sha(source)
-        self.job['request']['objective'] = 'Repair deep_target'
         self.job['data'].update(head_sha='a' * 40, plan={'paths': ['source.py']},
             tree={'source.py': {'sha': sha, 'mode': '100644'}},
             files={'source.py': {'sha': sha, 'content': source, 'preview_characters': 0}})

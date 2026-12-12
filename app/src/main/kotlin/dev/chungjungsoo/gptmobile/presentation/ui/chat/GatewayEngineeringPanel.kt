@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,10 +34,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDecisions
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.budgetDescription
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Persisted host jobs are shown in the ordinary conversation, including notification deep links. */
@@ -45,6 +48,13 @@ import kotlinx.serialization.json.jsonPrimitive
 fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, profile: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2?, debugMode: Boolean = false, model: GatewayEngineeringViewModel = hiltViewModel()) {
     GatewayEngineeringObservation(model, chatId)
     val state by model.state.collectAsStateWithLifecycle()
+    var controlExpiry by remember(chatId) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(state.bindings, controlExpiry) {
+        state.bindings.mapNotNull { it.job?.controlRefreshAfterMillis }.minOrNull()?.let {
+            delay(it)
+            controlExpiry++
+        }
+    }
     var page by remember(chatId) { androidx.compose.runtime.mutableIntStateOf(0) }
     val jobs = remember(state.bindings, chatId) { gatewayChatJobs(state.bindings, chatId) }
     var historyOpen by androidx.compose.runtime.saveable.rememberSaveable(chatId) { mutableStateOf(false) }
@@ -52,7 +62,19 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
     val lastPage = (displayed.size - 1).coerceAtLeast(0) / 20
     val currentPage = page.coerceAtMost(lastPage)
     val visible = displayed.drop(currentPage * 20).take(20)
+    val pendingDecisions = (jobs.current + jobs.history).mapNotNull { binding ->
+        val job = binding.job ?: return@mapNotNull null
+        val decisions = GatewayEngineeringDecisions.pending(
+            job.state,
+            job.controls,
+            job.mergeReady,
+            binding.workspaceCommand?.settled == false || binding.workspaceUnresolvedCommands.any { !it.settled },
+            job.agentDecisions
+        )
+        decisions.takeIf { it.isNotEmpty() }?.let { binding to it }
+    }
     var details by remember(chatId) { mutableStateOf<GatewayEngineeringBinding?>(null) }
+    var detailsSection by remember(chatId) { mutableStateOf("Activity") }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var wantedRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var wantedOutput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,6 +89,50 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (displayed.isNotEmpty()) Text("Saved engineering work", style = MaterialTheme.typography.titleSmall)
+        if (pendingDecisions.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().testTag("gateway_pending_decisions")) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Pending decisions (${pendingDecisions.size})", style = MaterialTheme.typography.titleSmall)
+                    pendingDecisions.take(20).forEach { (binding, decisions) ->
+                        val job = requireNotNull(binding.job)
+                        Text(binding.request.objective, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(decisions.joinToString(" · ") { it.label }, style = MaterialTheme.typography.bodySmall)
+                        if (!job.controls.isCurrent) Text("Saved observation · Check status to refresh task controls.", style = MaterialTheme.typography.bodySmall)
+                        job.agentDecisions.decisions.take(4).forEach { decision ->
+                            Text("${decision.runId} · ${decision.kind.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (job.agentDecisions.decisions.size > 4) Text("${job.agentDecisions.decisions.size - 4} more agent decisions are retained in Agents.", style = MaterialTheme.typography.bodySmall)
+                        if (job.agentDecisions.incomplete) {
+                            val coverage = if (job.agentDecisions.omittedRuns > 0) {
+                                "${job.agentDecisions.omittedRuns} agent run records were omitted or unavailable. Open Agents to refresh."
+                            } else {
+                                "The agent decision snapshot is not current. Open Agents to refresh."
+                            }
+                            Text(coverage, style = MaterialTheme.typography.bodySmall)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                detailsSection = "Activity"
+                                details = binding
+                                model.openWorkspace(binding)
+                            }) { Text("Review saved task") }
+                            if (job.agentDecisions.decisions.isNotEmpty() || job.agentDecisions.incomplete) {
+                                TextButton(onClick = {
+                                    detailsSection = "Agents"
+                                    details = binding
+                                    model.openWorkspace(binding)
+                                }) { Text("Open Agents") }
+                            }
+                            if (job.controls.canWithdraw) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Keep running") }
+                            if (job.controls.canResume) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Resume") }
+                            TextButton(onClick = { model.check(binding) }, enabled = !state.busy) { Text("Check status") }
+                        }
+                    }
+                    if (pendingDecisions.size > 20) Text("Showing 20 tasks. Earlier jobs retain the remaining decisions.", style = MaterialTheme.typography.bodySmall)
+                    Text("Merge approval remains a separate review of the exact PR and commit.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         if (jobs.history.isNotEmpty()) {
             TextButton(onClick = {
                 historyOpen = !historyOpen
@@ -115,10 +181,12 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                             Text(recovery.nextAction, style = MaterialTheme.typography.bodySmall)
                             if (recovery.canReconcileRequest) TextButton(onClick = { model.reconnect(binding) }, enabled = !state.busy) { Text("Reconcile saved request") }
                         } else {
-                            if (LocalChatProgressInHeader.current) Text(job.message, style = MaterialTheme.typography.bodyMedium) else EngineeringJobProgress(job)
+                            if (LocalChatProgressInHeader.current) Text(job.progressMessage, style = MaterialTheme.typography.bodyMedium) else EngineeringJobProgress(job)
+                            job.controls.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (recovery.reason != null || job.state == "NEEDS_INPUT") Text(recovery.nextAction, style = MaterialTheme.typography.bodySmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = {
+                                    detailsSection = "Activity"
                                     details = binding
                                     model.openWorkspace(binding)
                                 }) {
@@ -128,6 +196,9 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
                                 TextButton(onClick = { model.checkpoints(binding) }, enabled = !state.busy) { Text("Checkpoints") }
                                 job.prUrl?.takeIf { it.startsWith("https://") }?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text("Review PR") } }
                                 TextButton(onClick = { model.check(binding) }, enabled = !state.busy) { Text("Check saved job") }
+                                if (job.controls.canPause) TextButton(onClick = { model.pause(binding, job) }, enabled = !state.busy) { Text("Pause") }
+                                if (job.controls.canWithdraw) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Keep running") }
+                                if (job.controls.canResume) TextButton(onClick = { model.resumeOrKeepRunning(binding, job) }, enabled = !state.busy) { Text("Resume") }
                                 if (recovery.canCancel) TextButton(onClick = { model.control(binding, job, "cancel") }, enabled = !state.busy) { Text("Stop") }
                             }
                             if (job.mergeReady) {
@@ -142,7 +213,7 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
     details?.let { selected ->
         val current = state.bindings.firstOrNull { it.request.requestId == selected.request.requestId } ?: selected
         val recovery = gatewayRecoveryPresentation(current)
-        var tab by remember(current.request.requestId) { mutableStateOf("Activity") }
+        var tab by remember(current.request.requestId, detailsSection) { mutableStateOf(detailsSection) }
         var updatePage by remember(current.request.requestId) { androidx.compose.runtime.mutableIntStateOf(0) }
         val activityCursors = if (state.workspaceRequestId == current.request.requestId) state.activityCursors else listOf(null)
         val activity = state.activityPage?.takeIf { it.requestId == current.request.requestId && it.beforeRevision == activityCursors.last() }
@@ -158,6 +229,25 @@ fun GatewayEngineeringPanel(chatId: Int, context: GitHubConversationContext, pro
             title = { Text("Coding workspace") },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val observed = state.workspace?.takeIf {
+                        state.workspaceRequestId == current.request.requestId &&
+                            it.jobId == current.job?.id &&
+                            it.gatewayId == current.gatewayId &&
+                            it.principalId == current.principalId &&
+                            it.repository == current.request.repository &&
+                            it.branch == current.job?.branch &&
+                            (it.historicalObservation != null || it.headSha == current.job?.headSha && it.revision >= (current.job?.revision ?: Int.MAX_VALUE))
+                    }
+                    if (observed == null || observed.historicalObservation != null) {
+                        TextButton(onClick = { model.openWorkspace(current) }, enabled = !state.busy) { Text("Refresh from Gateway") }
+                        if (observed?.historicalObservation != null) {
+                            GatewayHistoricalWorkspacePanel(observed)
+                        } else {
+                            Text(if (state.busy) "Reading the saved job and its workspace…" else "The current workspace could not be verified, and no matching saved task plan is available.")
+                            Text("Reconnect to the original Gateway before viewing current checks or using workspace actions.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        return@Column
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Plan", "Workers", "Agents", "Review", "Changes", "Tests", "Environment", "Tools", "Activity").forEach { section ->
                             androidx.compose.material3.FilterChip(selected = tab == section, onClick = { tab = section }, label = { Text(section) })
@@ -366,7 +456,7 @@ internal fun GatewayEngineeringObservation(model: GatewayEngineeringViewModel, c
 
 @Composable
 internal fun EngineeringJobProgress(job: GatewayEngineeringJob, textSizeIncrease: Int = 0) {
-    GitHubLoadingHeader(job.message, !job.terminal, (job.createdAt * 1000).toLong(), job.finishedAt?.times(1000)?.toLong(), textSizeIncrease + 3, job.progress)
+    GitHubLoadingHeader(job.progressMessage, job.progressActive, (job.createdAt * 1000).toLong(), job.progressFinishedAt?.times(1000)?.toLong(), textSizeIncrease + 3, job.progress)
     Text("${job.branch} · Milestone ${job.milestonesCompleted}/${job.milestonesTotal} · ${job.repairAttempts} repair attempts", style = MaterialTheme.typography.labelSmall)
 }
 
@@ -375,7 +465,7 @@ internal fun EngineeringJobProgress(job: GatewayEngineeringJob, textSizeIncrease
 internal fun GatewayMergeInteractions(chatId: Int, model: GatewayEngineeringViewModel = hiltViewModel()) {
     GatewayEngineeringObservation(model, chatId)
     val state by model.state.collectAsStateWithLifecycle()
-    state.bindings.filter { it.chatId == chatId && it.job?.mergeReady == true }.forEach { binding ->
+    state.bindings.filter { it.chatId == chatId && it.job?.mergeReady == true && it.job?.controls?.status == dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringControlPolicy.Status.AVAILABLE }.forEach { binding ->
         val job = requireNotNull(binding.job)
         androidx.compose.runtime.key(job.id, job.revision, job.headSha) {
             GitHubPendingPrompt {

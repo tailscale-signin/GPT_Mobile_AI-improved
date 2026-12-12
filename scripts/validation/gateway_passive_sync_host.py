@@ -2,7 +2,8 @@
 """Execute optional Gateway mirror policy and caller routes with explicit host ports.
 
 Whole policy, condition reader, service, mirror, monitor, recovery poller and
-WorkManager worker sources execute. GatewayGraphRepository.synchronize is an
+WorkManager worker sources execute; their control, freshness and decision owners
+compile from complete production files. GatewayGraphRepository.synchronize is an
 exact declaration slice; HTTP/account lookup, Android sensors/scheduling,
 encrypted disk storage and Hilt/Compose remain unqualified boundary ports.
 """
@@ -21,6 +22,8 @@ parser.add_argument('--dependencies', type=Path, required=True)
 parser.add_argument('--mutation', choices=['bypass-policy', 'bypass-page-gate'])
 args = parser.parse_args()
 root, out = args.repo.resolve(), args.out.resolve()
+if (out / 'receipt.json').exists():
+    parser.error('Preserve the prior execution receipt; select a new output directory')
 source = out / 'source'
 source.mkdir(parents=True, exist_ok=True)
 for stale in source.glob('*.kt'):
@@ -94,7 +97,12 @@ whole = [app + path for path in [
     'data/github/GatewayGraphAdmissionException.kt',
     'data/github/GatewayGraphCoordination.kt',
     'data/github/GatewayEngineeringSyncWorker.kt',
+    'data/github/GatewayEngineeringObservationConditions.kt',
+    'data/github/GatewayEngineeringRecoveryObserver.kt',
     'data/github/GatewayObservationPolicy.kt',
+    'data/github/GatewayEngineeringControlPolicy.kt',
+    'data/github/GatewayEngineeringControlObservations.kt',
+    'data/github/GatewayEngineeringDecisions.kt',
     'data/network/gateway/GatewayNetworkRecoveryMonitor.kt',
     'data/network/gateway/GatewayRecoveryPoller.kt'
 ]]
@@ -156,9 +164,22 @@ compile_command = ['java', '-Xmx512m', '-cp', classpath, 'org.jetbrains.kotlin.c
 compiled = subprocess.run(compile_command, capture_output=True, text=True)
 (out / 'compile.log').write_text(compiled.stdout + compiled.stderr)
 manifest.update(compile_command=compile_command, compile_exit=compiled.returncode)
+
+
+def finish_receipt(passed):
+    bound = [*manifest['whole_files'], *manifest['declaration_slices'], *manifest['boundary_ports']]
+    unchanged = (all(sha((root / entry['path']).read_bytes()) == entry['source_sha256'] for entry in bound)
+                 and sha(Path(__file__).read_bytes()) == manifest['runner_sha256'])
+    manifest['inputs_unchanged'] = unchanged
+    manifest['log_sha256'] = {path.name: sha(path.read_bytes()) for path in out.glob('*.log')}
+    manifest['status'] = 'PASSED' if passed and unchanged and not args.mutation else ('NEGATIVE_CONTROL_DETECTED' if passed and unchanged else 'FAILED')
+    (out / 'receipt.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    return passed and unchanged
+
+
 if compiled.returncode:
     print(compiled.stdout + compiled.stderr)
-    (out / 'receipt.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    finish_receipt(False)
     raise SystemExit(compiled.returncode)
 
 test_command = ['java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + classpath,
@@ -179,6 +200,6 @@ detected = bool(args.mutation and tested.returncode and all(name + '(' in output
 manifest.update(test_command=test_command, test_exit=tested.returncode,
                 negative_control_expected_tests=expected, negative_control_detected=detected)
 manifest['test_count'] = len(manifest['test_cases'])
-(out / 'receipt.json').write_text(json.dumps(manifest, indent=2) + '\n')
+passed = finish_receipt(detected if args.mutation else tested.returncode == 0)
 print(output)
-raise SystemExit((0 if detected else 1) if args.mutation else tested.returncode)
+raise SystemExit(0 if passed else 1)

@@ -13,7 +13,9 @@
         "related tests",
         "reference document",
         "compiler-backed callers",
-        "JVM call sites"
+        "JVM call sites",
+        "compiler hierarchy",
+        "inherited dispatch"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt",
@@ -36,7 +38,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
         "gateway/v14/repository_providers.py",
         "gateway/v14/code_graph/unreachable.py",
-        "gateway/v14/code_graph/hierarchy.py"
+        "gateway/v14/code_graph/hierarchy.py",
+        "gateway/v14/code_graph/jvm_hierarchy.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -66,7 +69,8 @@
         "docs/repairs/top-eight-product-upgrades-2026-12-04.md",
         "docs/repairs/top-ten-performance-2026-12-05.md",
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
-        "docs/repairs/gateway20-2026-12-11.md"
+        "docs/repairs/gateway20-2026-12-11.md",
+        "docs/repairs/gateway20-compiler-hierarchy-2026-12-12.md"
       ],
       "invariants": [
         "Bind source ranges to selected repo/commit/blob.",
@@ -85,7 +89,8 @@
         "Lightweight JVM package/import/alias/extension analysis leaves ambiguous/external/dynamic targets unresolved; it is not compiler proof.",
         "Impact requires same repo/revision, rejects observed movement and exposes unindexed/truncated coverage. Compiler calls prove no test execution. Local selection bounds retained reference neighbors to 48 summaries.",
         "Persist ranking against actual metadata/account/source. Changed records update postings/corpus lengths; fallback preserves bounded recall, never source authority.",
-        "Hierarchy and CODEOWNERS are revision-bound source observations. Unsupported rules, incomplete indexes and unverified permissions remain explicit; they grant no review or execution authority."
+        "Hierarchy and CODEOWNERS are revision-bound source observations. Unsupported rules, incomplete indexes and unverified permissions remain explicit; they grant no review or execution authority.",
+        "Compiler hierarchy and possible dispatch retain exact artifact/run/tree/blob provenance and visibility bounds; they do not prove actual runtime receivers, reflection or uncompiled variants."
       ],
       "routing": {
         "role": "evidence",
@@ -943,7 +948,9 @@
         "source export",
         "context pack",
         "workers",
-        "repository instructions"
+        "repository instructions",
+        "task dependency graph",
+        "verified acceptance progress"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
@@ -973,7 +980,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
         "gateway/v14/acceptance_dependencies.py",
-        "gateway/v14/workspace_task_plan.py"
+        "gateway/v14/workspace_task_plan.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgress.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_workspace_guidance.py",
@@ -1002,7 +1010,9 @@
       ],
       "documents": [
         "docs/engineering/github-agent-context-workers-2026-11-22.md",
-        "docs/repairs/gateway20-2026-12-11.md"
+        "docs/repairs/gateway20-2026-12-11.md",
+        "docs/repairs/gateway20-workspace-progress-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1018,7 +1028,8 @@
         "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed.",
         "Interrupted output exports retain bounded encrypted digest-bound pages. Every destination copy rechecks source/account/privacy authority; bounded owner reconciliation retires ineligible staging.",
         "Accepted prerequisites constrain task packages. Revision-bound pending replans preserve current verified packages and original authority; a reason grants no evidence or retry.",
-        "Language-server hierarchy pages bind exact input, workspace and warm server session; null, empty, oversized and omitted results remain distinct."
+        "Language-server hierarchy pages bind exact input, workspace and warm server session; null, empty, oversized and omitted results remain distinct.",
+        "Recompute acceptance and CI from current bound evidence; preserve omissions and distinguish possible graph readiness from verified completion."
       ],
       "routing": {
         "role": "executor",
@@ -1039,7 +1050,8 @@
       "terms": [
         "gateway desktop",
         "window visibility",
-        "native hit target"
+        "native hit target",
+        "engineering schedule controls"
       ],
       "paths": [
         "gateway/desktop/ui.py",
@@ -1056,10 +1068,14 @@
         "gateway/tests/test_gateway_desktop_native_ui.py",
         "gateway/desktop/native/tests/Program.cs",
         "gateway/tests/test_gateway_queue_controls.py",
-        "gateway/tests/test_gateway_package_runtime.py"
+        "gateway/tests/test_gateway_package_runtime.py",
+        "gateway/tests/test_gateway_scheduled_engineering.py"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "The fixture presents its empty owner before production window construction; production controls remain subject to strict screen hit tests.",
         "Failure diagnostics retain one captured hit and bounded content-free application geometry, focus and stacking observations.",
@@ -4409,14 +4425,19 @@
       "terms": [
         "gateway heartbeat",
         "saved job observation",
-        "event replay fallback"
+        "event replay fallback",
+        "Android recovery observer",
+        "resource-aware polling",
+        "foreground network wake"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObserver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserver.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayCoordinatorRecoveryTest.kt",
@@ -4427,11 +4448,15 @@
       "commands": [],
       "documents": [
         "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
-        "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json"
+        "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+        "docs/repairs/gateway20-android-observer-lifecycle-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "A heartbeat is local receipt liveness, not useful progress or completion. Bounded supported event replay falls back to the same coordinated saved-result read and cannot replay mutations or shorten Retry-After.",
-        "Delayed saved-job diagnostics retain the original capture epoch across tracking and private-session transitions; same-capture issue evidence remains available with app log tracking off."
+        "Delayed saved-job diagnostics retain the original capture epoch across tracking and private-session transitions; same-capture issue evidence remains available with app log tracking off.",
+        "Startup and foreground recovery observe the original accepted request and cursor without resubmitting work.",
+        "Automatic reads share measured resource cadence and bounded page admission; explicit controls preempt passive reads. Confirmed pause keeps idle cadence after display freshness expires."
       ],
       "routing": {
         "role": "evidence",
@@ -4952,7 +4977,9 @@
         "incremental backup",
         "ownership history",
         "encrypted restore",
-        "journal schema migration"
+        "journal schema migration",
+        "offline task graph",
+        "saved workspace observation"
       ],
       "paths": [
         "gateway/v14/engineering_backup.py",
@@ -4962,7 +4989,10 @@
         "gateway/v14/engineering.py",
         "gateway/v14/engineering_routes.py",
         "gateway/v14/journal.py",
-        "gateway/v14/engineering_archive_stream.py"
+        "gateway/v14/engineering_archive_stream.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallback.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_incremental_backup.py",
@@ -4977,14 +5007,18 @@
       ],
       "documents": [
         "gateway/README.md",
-        "docs/repairs/gateway20-durable-state-2026-12-11.md"
+        "docs/repairs/gateway20-durable-state-2026-12-11.md",
+        "docs/repairs/gateway20-offline-task-graph-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Incremental restores require every ordered authenticated parent and the original encryption identity. Restore preserves unresolved operations and never dispatches work.",
         "Ownership metadata commits with its lease transition, contains no bearer leases and grants no authority. Upgraded jobs retain an explicit incomplete-history origin.",
         "Schema checks reject incompatible keys, affinities and unsupported versions before recovery; migration and metadata publication are atomic.",
         "Cold expansion obeys the same disk and time limits as the initial snapshot. Failed publication preserves source and parents.",
-        "Both committed incremental archive formats and CLI forms share ordered-chain verification and atomic restore; same-key foreign installations are rejected by either writer."
+        "Both committed incremental archive formats and CLI forms share ordered-chain verification and atomic restore; same-key foreign installations are rejected by either writer.",
+        "Historical task graphs bind the original request, account, Gateway, credential revision and accepted definitions. Omitted details stay explicit and confer no live CI or action authority.",
+        "Only transport loss or measured network deferral may open historical state; authority, privacy, TLS and cancellation failures cannot become fallback success."
       ],
       "routing": {
         "role": "evidence",
@@ -5492,6 +5526,130 @@
         "decline": "Keep unavailable payloads and mixed recovery requirements explicit",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt#protectedSourceLimitsDoNotRecommendRepeatingTheSameCaptureOrEnablingLogs",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt#mixedSourceLimitsAndDisabledLogsKeepBothRecoveryRequirements",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-engineering-controls",
+      "title": "Durable engineering pause and pending decisions",
+      "terms": [
+        "pause and resume",
+        "pending engineering decisions",
+        "validation resource retirement"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "gateway/v14/engineering_pause.py",
+        "gateway/v14/engineering_validation_resources.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_engineering_pause.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-engineering-pause-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
+      "invariants": [
+        "Pause retains worker ownership until known operations are quiescent. Resume retains scope, budgets and deadline, and requires new merge evidence and approval.",
+        "Control eligibility is a transient recent observation; restored, stale, failed or disconnected observations cannot authorize an action.",
+        "Persist validation resource identity before dispatch. Absence cannot prove a missing producer return; cleanup stays with the original owner."
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "gateway/v14/engineering_pause.py",
+        "proof": "Exact original checkpoint and observed quiescence of physical work",
+        "admission": "Current task owner and explicit control action under existing scope",
+        "decline": "Retain pending control while physical outcomes or current authority are unknown",
+        "positive_fixture": "gateway/tests/test_gateway_engineering_pause.py#test_resume_keeps_same_job_scope_deadline_budgets_and_does_not_reuse_approval",
+        "negative_fixture": "gateway/tests/test_gateway_engineering_pause.py#test_unknown_external_outcome_stays_pending_across_restart_and_is_never_replayed",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-engineering-schedules",
+      "title": "Authorized recurring engineering observations and validation",
+      "terms": [
+        "PR commit watch",
+        "repository health schedule",
+        "recurring issue triage",
+        "scheduled engineering benchmarks"
+      ],
+      "paths": [
+        "gateway/v14/scheduled_engineering.py",
+        "gateway/v14/scheduled_engineering_reads.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_scheduled_engineering.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
+      "invariants": [
+        "Recurring checks reauthorize the original account and repository for each occurrence and retain bounded encrypted evidence.",
+        "Metadata checks confer no issue or release mutation authority. Approved validation preserves physical ownership until exact resource retirement."
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "gateway/v14/scheduled_engineering.py",
+        "proof": "Original encrypted occurrence and current source/account observations",
+        "admission": "Explicit operator schedule and current original repository authority",
+        "decline": "Retain partial or blocked occurrence when scope, inventory or physical retirement is unverified",
+        "positive_fixture": "gateway/tests/test_gateway_scheduled_engineering.py#test_pr_head_change_is_detected_after_reopen_without_replaying_the_due_slot",
+        "negative_fixture": "gateway/tests/test_gateway_scheduled_engineering.py#test_account_connection_repository_identity_and_read_revocation_block_fresh_work",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-task-intent",
+      "title": "Retained engineering intent and recovery restrictions",
+      "terms": [
+        "retained task restrictions",
+        "compound objectives",
+        "recovery instruction lineage"
+      ],
+      "paths": [
+        "gateway/v14/engineering_intent.py",
+        "gateway/v14/engineering.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_recovery_intent_lineage.py"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/repairs/gateway20-retained-task-intent-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
+      "invariants": [
+        "Retain literal intent spans and unsupported clauses without granting authority; physical effects obey accepted restrictions.",
+        "Recovery and paused amendments intersect authenticated prior restrictions. Diagnostic text grants no authority, and active dependents prevent deletion of their instruction owner."
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "gateway/v14/engineering_intent.py",
+        "proof": "Exact accepted source and authenticated predecessor restrictions",
+        "admission": "Existing task acceptance and operation authorization",
+        "decline": "Retain unresolved clauses and reject unsupported or conflicting effects",
+        "positive_fixture": "gateway/tests/test_gateway_recovery_intent_lineage.py#test_enqueue_keeps_exact_immediate_objective_and_normal_admission_hash",
+        "negative_fixture": "gateway/tests/test_gateway_recovery_intent_lineage.py#test_forged_recovery_caller_cannot_replace_authoritative_parent_objective",
         "plugins": [],
         "tools": [],
         "decline_terms": []

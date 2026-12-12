@@ -418,6 +418,7 @@ class ConversationTests(unittest.TestCase):
                 store = EngineeringStore(self.runtime, lambda: self.time)
                 EngineeringService(store, self.backend)
         backend = GitHubEngineeringBackend(self.runtime)
+        backend.assert_task_intent = store.assert_intent
         backend.identity = lambda job: {'id': 7}
         backend.api = lambda *args, **kwargs: {'default_branch': 'main', 'permissions': {'pull': True}}
         backend.tree = lambda job, head: {'file': {'mode': '100644', 'sha': blob_sha('source')}}

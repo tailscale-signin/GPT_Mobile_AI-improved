@@ -34,6 +34,7 @@ from v14.engineering_batch_policy import authorize_request, load_policy as load_
 from v14.engineering_batch_plan import new_plan, claimed as batch_claimed, transition as batch_transition, control_transition as batch_control, summary as batch_summary
 from v14.debug import capture_context_snapshot, execution_diagnostic_context
 from v14.conversations import Conversations, ConversationConflict, short_title
+from v14 import engineering_pause
 
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
@@ -66,6 +67,8 @@ def original_task(previous, request):
             or request.get('adopt_pr') and request['adopt_pr'] != original.get('adopt_pr')):
         raise ConversationConflict('The saved task scope changed. Refresh its objective and acceptance requirements.')
     resumed = dict(request, objective=original['objective'], acceptance=original.get('acceptance', []))
+    from v14.engineering_intent import retained as retained_intent
+    retained_intent(previous)
     for key in ('adopt_pr', 'sampling_policy', 'memory_mode', 'specialist_roles', 'batch_preferences'):
         if key in request and request[key] != original.get(key):
             raise ConversationConflict('The saved execution settings changed. Submit the revised task explicitly.')
@@ -308,6 +311,7 @@ class EngineeringStore:
             if row and row[0] == '2':
                 from v14.engineering_state_history import schema as state_history_schema
                 state_history_schema(db)
+                engineering_pause.schema(db)
                 return
             if row and row[0] != '1':
                 raise sqlite3.DatabaseError('Unsupported engineering store schema')
@@ -340,6 +344,7 @@ class EngineeringStore:
         WorkspaceCommands.schema(db)
         from v14.engineering_state_history import schema as state_history_schema
         state_history_schema(db)
+        engineering_pause.schema(db)
         db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','2') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
 
     def read(self, operation):
@@ -359,7 +364,9 @@ class EngineeringStore:
                     history = db.execute(
                         "SELECT value FROM gateway_installation WHERE key='engineering_state_history_schema'"
                     ).fetchone() if exists else None
-                    if row and row[0] == '2' and history and history[0] == '1':
+                    pause = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_pause_schema'").fetchone() if exists else None
+                    validation_resources = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_validation_resources_schema'").fetchone() if exists else None
+                    if row and row[0] == '2' and history and history[0] == '1' and pause and pause[0] == '1' and validation_resources and validation_resources[0] == '1':
                         return self._invoke(db, operation)
             finally:
                 db.close()
@@ -451,6 +458,12 @@ class EngineeringStore:
             connection = db if db is not None else self._connection.get()
             job = job_payload(connection, row[0]) if connection is not None else self.read(lambda db: job_payload(db, row[0]))
         job.update(state=row[1], revision=row[2])
+        connection = db if db is not None else self._connection.get()
+        pause = engineering_pause.latest(connection, job['id']) if connection is not None else self.read(lambda db: engineering_pause.latest(db, job['id']))
+        if pause:
+            job['_pause'] = pause
+        else:
+            job.pop('_pause', None)
         return job
 
     @staticmethod
@@ -545,6 +558,7 @@ class EngineeringStore:
         if capture is not None:
             job['diagnostic_capture'] = capture
         def insert(db):
+            recovery_source = None
             if recovery_of is not None:
                 parent = db.execute('SELECT state,revision,lease,data FROM engineering_jobs WHERE id=? AND principal=?',
                                     (recovery_of['id'], principal)).fetchone()
@@ -552,6 +566,11 @@ class EngineeringStore:
                 if (not parent or tuple(parent[:3]) != (recovery_of['state'], recovery_of['revision'], recovery_of.get('_execution_lease'))
                         or parent[2] is None or not epoch or epoch[0] != recovery_of.get('_owner_epoch')):
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'Recovery admission lost its original job owner.')
+                recovery_source = self.decode((parent[3], parent[0], parent[1]), db)
+                self._verify_intent_lineage(db, recovery_source)
+                if (request['objective'] != recovery_source['request']['objective']
+                        or recovery_of['request'] != recovery_source['request']):
+                    raise ExecutionBindingError('TASK_INTENT_LINEAGE_CHANGED', 'Recovery cannot replace the retained accepted objective.', 409)
                 retained = self._recovery_in_transaction(db, recovery_of)
                 if retained is not None:
                     return retained
@@ -585,6 +604,13 @@ class EngineeringStore:
                     self.resume_paused_objective(db, previous, job, now)
                 if previous.get('recovery_of'):
                     self.replace_paused_recovery(db, previous, job, now)
+                else:
+                    # An explicit amendment still replaces this paused task.
+                    # It cannot silently retire the preceding user restrictions.
+                    # Completed, unrelated conversation turns do not enter here.
+                    self._verify_intent_lineage(db, previous)
+                    from v14.engineering_intent import inherit
+                    job['intent_lineage'] = inherit(previous, job, 'CONTINUATION')
                 previous.update(approval=None, updated_at=now, finished_at=now, superseded_by=job['id'],
                                 message='Stopped at its paused checkpoint by an explicit follow-up. Earlier operation receipts and uncertain outcomes remain retained.')
                 batch_control(previous, 'CANCELLED', 'superseded')
@@ -642,6 +668,15 @@ class EngineeringStore:
                                                'selection': 'IMMEDIATE_ENGINEERING_PREDECESSOR',
                                                'source_job_id': previous['id']}
             job.update({key: receipt[key] for key in ('conversation_id', 'command_id', 'gateway_id', 'principal_id', 'accepted_at', 'detach_safe')})
+            from v14.engineering_intent import compile_intent, admission_problems, contracts, inherit
+            if recovery_source is not None:
+                job['intent_lineage'] = inherit(recovery_source, job, 'RECOVERY')
+            intent = compile_intent(job['request']['objective'])
+            job['data']['intent_contract'] = intent
+            self._verify_intent_lineage(db, job)
+            problems = [problem for contract in contracts(job) for problem in admission_problems(job['request'], contract)]
+            if problems:
+                raise ExecutionBindingError(problems[0], 'The original task conflicts with this engineering route. Its objectives and restrictions have been retained.', 409)
             job.update(title=short_title(job['request']['objective']), queued_at=now, started_at=None)
             db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,0,?,NULL,?)',
                        (job['id'], principal, request['request_id'], request_hash, 'PLAN', now, json.dumps(job)))
@@ -765,10 +800,13 @@ class EngineeringStore:
         retained = self._recovery_in_transaction(db, parent)
         if retained is None or retained['id'] != previous['id']:
             raise ConversationConflict('The retained recovery changed. Refresh the original task before sending.')
+        self._verify_intent_lineage(db, previous)
         self.transfer_budget(db, previous, successor, now, parent['deadline'])
         successor.update(recovery_of=parent_id, recovery_depth=previous['recovery_depth'],
                          recovery_objective=previous['recovery_objective'])
         successor['data']['ci'] = deepcopy(parent['data'].get('post_merge_recovery_origin', {}))
+        from v14.engineering_intent import inherit
+        successor['intent_lineage'] = inherit(previous, successor, 'CONTINUATION')
         if request.get('execution_mode') == 'full':
             successor['data']['integration_batch'] = new_plan(successor, load_batch_policy())
         parent_data = parent['data']
@@ -874,6 +912,7 @@ class EngineeringStore:
                 or mapped is not None and mapped[0] != child['id']
                 or linked is not None and linked != child['id']):
             raise ExecutionBindingError('POST_MERGE_RECOVERY_IDENTITY_UNAVAILABLE', 'The retained recovery identity does not match its parent.')
+        self._verify_intent_lineage(db, child)
         # Also binds a unique child retained by an older version before its
         # parent checkpoint. Never choose arbitrarily among historical children.
         self._record_recovery(db, parent, child)
@@ -901,6 +940,66 @@ class EngineeringStore:
         if not job_id:
             return None
         return self.decode(db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone(), db)
+
+    def _verify_intent_lineage(self, db, job, seen=None):
+        """Resolve restrictive source owners through the authenticated journal.
+
+        No user submission can supply this metadata. The local snapshot alone
+        never proves an ancestor's authority or permits a missing source.
+        """
+        from v14.engineering_intent import retained, local_lineage, inherit, MAX_LINEAGE_DEPTH
+        visited = set() if seen is None else set(seen)
+        if job['id'] in visited or len(visited) > MAX_LINEAGE_DEPTH:
+            raise ExecutionBindingError('TASK_INTENT_LINEAGE_CHANGED', 'The recovery constraint source chain is cyclic or incomplete.', 409)
+        visited.add(job['id'])
+        retained(job)
+        lineage = local_lineage(job)
+        if lineage is None:
+            # Finished unrelated turns are display history, not constraint
+            # owners. Only a cancelled paused predecessor can have been
+            # superseded by this job; do not load other cold history here.
+            row = db.execute("SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=? AND state='CANCELLED'",
+                             (job.get('continuation_of'), job['principal'])).fetchone()
+            predecessor = self.decode(row, db) if row else None
+            if (job.get('resumed_task') is not None
+                    or predecessor is not None and predecessor.get('superseded_by') == job['id']):
+                raise ExecutionBindingError('TASK_INTENT_LINEAGE_UNAVAILABLE', 'The paused task constraint lineage is unavailable.', 409)
+            return
+        source = self.get_in_transaction(db, lineage['source_job_id'], job['principal'])
+        if source is None:
+            raise ExecutionBindingError('TASK_INTENT_LINEAGE_UNAVAILABLE', 'The original accepted constraint owner is unavailable.', 409)
+        self._verify_intent_lineage(db, source, visited)
+        same_authority = (source['principal'] == job['principal']
+                          and source.get('gateway_id') == job.get('gateway_id')
+                          and source.get('execution_binding') == job.get('execution_binding')
+                          and all(source['request'].get(key) == job['request'].get(key)
+                                  for key in ('repository', 'base', 'execution_binding_id')))
+        if lineage['relation'] == 'RECOVERY':
+            relation = (job.get('recovery_of') == source['id']
+                        and job.get('recovery_depth') == source.get('recovery_depth', 0) + 1
+                        and job['request']['objective'] == source['request']['objective'])
+        else:
+            relation = (job.get('recovery_of') == source.get('recovery_of')
+                        and job.get('continuation_of') == source['id']
+                        and job.get('recovery_depth') == source.get('recovery_depth')
+                        and job['request']['branch'] == source['request']['branch']
+                        and job.get('conversation_id') == source.get('conversation_id')
+                        and source.get('superseded_by') == job['id'] and source['state'] == 'CANCELLED')
+        if not same_authority or not relation or lineage != inherit(source, job, lineage['relation']):
+            raise ExecutionBindingError('TASK_INTENT_LINEAGE_CHANGED', 'The retained recovery constraints do not match their original owner.', 409)
+
+    def assert_intent(self, job):
+        """Validate authority before new inference/mutation, not outcome readback."""
+        def check(db):
+            saved = self.get_in_transaction(db, job['id'], job['principal'])
+            if (saved is None or saved['request'] != job['request']
+                    or saved.get('recovery_of') != job.get('recovery_of')
+                    or saved.get('intent_lineage') != job.get('intent_lineage')):
+                raise ExecutionBindingError('TASK_INTENT_LINEAGE_CHANGED', 'The current invocation changed its retained accepted intent.', 409)
+            self._verify_intent_lineage(db, saved)
+            from v14.engineering_intent import retained
+            retained(job)
+        self.read(check)
 
     def existing_request(self, principal, request):
         """Reconcile a lost create receipt without admitting new work or changing the request identity."""
@@ -931,7 +1030,7 @@ class EngineeringStore:
     def due(self, *, exclude_branches=()):
         from v14.workspace_board import MAINTENANCE_ACTIONS
         placeholders = ','.join('?' for _ in MAINTENANCE_ACTIONS)
-        query = "SELECT id FROM engineering_jobs WHERE lease IS NULL AND next_at<=? AND (state NOT IN ('MERGE_READY','NEEDS_INPUT','COMPLETED','CANCELLED','FAILED','CANCELLING') OR (state IN ('MERGE_READY','NEEDS_INPUT') AND EXISTS (SELECT 1 FROM engineering_workspace_commands WHERE job_id=engineering_jobs.id AND status IN ('QUEUED','RUNNING') AND action IN (" + placeholders + "))))"
+        query = "SELECT id FROM engineering_jobs WHERE lease IS NULL AND next_at<=? AND state NOT IN ('COMPLETED','CANCELLED','FAILED','CANCELLING') AND NOT EXISTS (SELECT 1 FROM engineering_pause_controls WHERE job_id=engineering_jobs.id AND status='PAUSED') AND (state NOT IN ('MERGE_READY','NEEDS_INPUT') OR EXISTS (SELECT 1 FROM engineering_pause_controls WHERE job_id=engineering_jobs.id AND status='REQUESTED') OR EXISTS (SELECT 1 FROM engineering_validation_resources WHERE job_id=engineering_jobs.id AND state!='RETIRED') OR EXISTS (SELECT 1 FROM engineering_workspace_commands WHERE job_id=engineering_jobs.id AND status IN ('QUEUED','RUNNING') AND action IN (" + placeholders + ")))"
         parameters = [self.now(), *sorted(MAINTENANCE_ACTIONS)]
         # Filter occupied branches before the bounded window, otherwise their
         # queued jobs can hide independent work while another worker is free.
@@ -958,13 +1057,22 @@ class EngineeringStore:
             job = self.decode(row)
             from v14.workspace_commands import WorkspaceCommands
             maintenance = bool(job and job['state'] in {'NEEDS_INPUT', 'MERGE_READY'} and WorkspaceCommands.maintenance_pending(db, job_id))
-            if not job or job['state'] in PAUSED and not maintenance or job.get('provider_wait') and row[3] > self.now():
+            pause = (job or {}).get('_pause') or {}
+            observing_pause = pause.get('status') == 'REQUESTED' or job is not None and job['data'].get('pause_unconfirmed_mutation') is not None
+            from v14.engineering_validation_resources import blocked as validation_blocked
+            observing_validation = job is not None and validation_blocked(db, job)
+            observing_only = observing_pause or observing_validation
+            if (not job or job['state'] in engineering_pause.TERMINAL or pause.get('status') == 'PAUSED'
+                    or job['state'] in PAUSED and not maintenance and not observing_only
+                    or not observing_only and job.get('provider_wait') and row[3] > self.now()):
                 return None
             claimed_at = self.now()
             job['started_at'] = job.get('started_at') or claimed_at
-            self.conversations.consume_instructions(db, job)
-            batch_claimed(job)
-            db.execute('UPDATE engineering_jobs SET lease=?,data=? WHERE id=? AND lease IS NULL', (lease, json.dumps(job), job_id))
+            if not observing_only:
+                self.conversations.consume_instructions(db, job)
+                batch_claimed(job)
+            checkpoint = {key: value for key, value in job.items() if not key.startswith('_')}
+            db.execute('UPDATE engineering_jobs SET lease=?,data=? WHERE id=? AND lease IS NULL', (lease, json.dumps(checkpoint), job_id))
             db.execute('INSERT INTO engineering_owner_epochs VALUES(?,1) ON CONFLICT(job_id) DO UPDATE SET epoch=epoch+1', (job_id,))
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job_id,)).fetchone()[0]
             self._record_owner(db, job_id, 'CLAIMED', after=lease)
@@ -975,7 +1083,9 @@ class EngineeringStore:
             job['_legacy_dispatch_receipt'] = receipt is not None and receipt[0] == 'DISPATCHING'
             job['_execution_lease'] = lease
             job['_owner_epoch'] = epoch
-            if not maintenance and job['state'] in PHASES:
+            job['_pause_observation_only'] = observing_pause
+            job['_validation_observation_only'] = observing_validation
+            if not maintenance and not observing_only and job['state'] in PHASES:
                 # A recovered receipt includes unknown time under the old lease.
                 # An immediate wake (zero) has no wall-clock eligibility instant.
                 due_at = row[3]
@@ -1167,6 +1277,7 @@ class EngineeringStore:
             if not unchanged:
                 self.event(db, job, phase, job['revision'] + 1, self.now())
             db.execute("UPDATE engineering_receipts SET status='CONFIRMED',output_json=? WHERE job_id=? AND revision=?", (output_json, job['id'], job['revision']))
+            engineering_pause.checkpoint(db, dict(job, state=phase, revision=job['revision'] + 1), self.now())
             return True
         committed = self.tx(save)
         if committed and job['data'].get('terminal_session') and phase in {'COMPLETED', 'CANCELLED', 'FAILED'}:
@@ -1285,6 +1396,8 @@ class EngineeringStore:
             job = self.decode(row)
             if not job or job['revision'] != expected_revision:
                 raise EngineeringControlRejected('Job changed; refresh before confirming')
+            if action != 'cancel' and engineering_pause.active(job):
+                raise EngineeringControlRejected('Resume the confirmed pause before other execution controls')
             if job['state'] in {'CANCELLED', 'COMPLETED', 'FAILED'}:
                 raise EngineeringControlRejected('The job is already finished')
             if job['state'] == 'CANCELLING':
@@ -1488,6 +1601,7 @@ class EngineeringService:
         backend.save_specialists = self.store.save_specialists
         backend.save_adaptive_planning = self.store.save_adaptive_planning
         backend.before_mutation = self.validate_mutation
+        backend.assert_task_intent = self.store.assert_intent
         backend.operations = self.operations
         backend.private_artifacts = self.artifacts
         from v14.workspace_commands import WorkspaceCommands
@@ -1533,6 +1647,8 @@ class EngineeringService:
 
     def job_response(self, job):
         result = public_job(job)
+        from v14.engineering_decisions import projection as pending_agent_decisions
+        result['pending_agent_decisions'] = pending_agent_decisions(self.store, job)
         result['model_usage'] = self.store.model_usage(job)
         partial = job['data'].get('partial_read')
         if (partial and partial['head_sha'] == job['data'].get('head_sha') and job['state'] in {'READ', 'NEEDS_INPUT'}
@@ -1593,6 +1709,10 @@ class EngineeringService:
             result['adopt_pr'] = value['adopt_pr']
         result['validation_objective_sha256'] = hashlib.sha256(value['objective'].encode()).hexdigest()
         result['objective_sha256'] = hashlib.sha256(request['objective'].encode()).hexdigest()
+        if value['objective'] != request['objective']:
+            result['resolved_intent_contract'] = result.get('intent_contract')
+            from v14.engineering_intent import compile_intent
+            result['intent_contract'] = compile_intent(request['objective'])
         result['validation_source_sha'] = value.get('source_sha')
         result['source_sha'] = request.get('source_sha')
         result['checks']['selected_model'] = 'ready'
@@ -1614,6 +1734,7 @@ class EngineeringService:
 
     def validate_execution(self, job, *, force=False):
         self.store.assert_claim(job)
+        self.store.assert_intent(job)
         if not self.authorized(job):
             raise ExecutionBindingError('EXECUTION_AUTHORIZATION_REVOKED', 'The gateway execution authority was revoked.', 403)
         binding, route, capability = self.bindings.validate(job['principal'], job['request'].get('execution_binding_id'), force=force)
@@ -1627,10 +1748,13 @@ class EngineeringService:
 
     def validate_mutation(self, job):
         self.store.assert_claim(job)
+        self.store.assert_intent(job)
         if accepted_scope(job['request']) != 'implement':
             raise ExecutionBindingError('TASK_SCOPE_READ_ONLY', 'This conversation turn does not authorize repository writes.', 403)
         if job['state'] not in MUTATIONS:
             raise ExecutionBindingError('EXECUTION_OPERATION_PHASE_INVALID', 'This stage has no authority to dispatch a repository mutation.')
+        from v14.engineering_intent import require_phase
+        require_phase(job)
         if not self.authorized(job) or job['data'].get('execution_integrity') != 'VERIFIED':
             raise ExecutionBindingError('EXECUTION_INTEGRITY_BLOCKED', 'A revoked or contradictory execution receipt blocks dependent writes.')
         binding = self.bindings.read(job['principal'], job['request'].get('execution_binding_id'))
@@ -1839,8 +1963,9 @@ class EngineeringService:
             return
         job, lease, recovering = claimed
         try:
+            from v14.engineering_validation_resources import owner_scope
             with execution_diagnostic_context(job.get('diagnostic_capture'), self.store.runtime, job['principal'],
-                                              lambda: self.authorized(job)):
+                                              lambda: self.authorized(job)), owner_scope(self.store, job):
                 self._tick_claimed(job, lease, recovering)
         finally:
             self.store.confirm_cancellation(job_id, job['_owner_epoch'])
@@ -1871,6 +1996,19 @@ class EngineeringService:
         return recovered
 
     def _tick_claimed(self, job, lease, recovering):
+        if job.get('_pause_observation_only'):
+            return engineering_pause.observe(self, job, lease, recovering)
+        from v14 import engineering_validation_resources as validation_resources
+        if job.get('_validation_observation_only') or self.store.read(lambda db: validation_resources.blocked(db, job)):
+            try:
+                validation_resources.observe(self.store, job)
+            except (ValueError, OSError):
+                pass
+            blocked = self.store.read(lambda db: validation_resources.blocked(db, job))
+            job['message'] = ('An earlier validation container has no confirmed retirement. Its original outcome is retained; no new work was dispatched.'
+                              if blocked else 'The original validation container was observed absent. Existing task decisions still apply.')
+            self.store.complete(job, lease, job['state'], {'validation_resource_observation': 'UNCONFIRMED' if blocked else 'RETIRED'}, delay=30 if blocked else 0)
+            return
         phase, output, delay = job['state'], {}, 0
         host_verification = phase == 'REVIEW' and verification_only(job['request'])
         if phase in {'NEEDS_INPUT', 'MERGE_READY'}:
@@ -2017,6 +2155,7 @@ class EngineeringService:
                 # authority from today's settings or a reused display name.
                 if host_verification:
                     self.store.assert_claim(job)
+                    self.store.assert_intent(job)
                     binding, _ = self.bindings.bound_route(job['principal'], job['request'].get('execution_binding_id'))
                     self.assert_execution_binding(job, binding)
                 elif phase in {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW'}:
@@ -2518,13 +2657,15 @@ def public_job(job):
             **({'changed_file_coverage': readiness['changed_file_coverage']} if 'changed_file_coverage' in readiness else {}),
             'tests': readiness.get('checks', []), 'checks_passed': readiness.get('checks_passed', False),
             'ci_observation': ci_observation,
-            'merge_ready': state == 'MERGE_READY' and bool(EngineeringSupervisor.readiness(readiness)),
-            'approval_expires_at': None if stale_readiness else (job.get('approval') or {}).get('expires_at'),
+            'pause_supported': True, 'pause': engineering_pause.public(job),
+            'merge_ready': not engineering_pause.active(job) and state == 'MERGE_READY' and bool(EngineeringSupervisor.readiness(readiness)),
+            'approval_expires_at': None if stale_readiness or engineering_pause.active(job) else (job.get('approval') or {}).get('expires_at'),
             'merge_sha': data.get('merge_sha'), 'review': data.get('review', {}),
             'post_merge': data.get('post_merge'), 'recovery_of': job.get('recovery_of'),
             'recovery_job_id': data.get('post_merge_recovery_job_id'),
             'qualified_revision': (data.get('post_merge') or {}).get('qualified_revision'),
             'acceptance': job['request'].get('acceptance', []), 'admission': data.get('admission'),
+            'intent_contract': data.get('intent_contract'),
             'execution_owner': 'GATEWAY' if job.get('detach_safe') else 'NOT_CONFIRMED',
             'completion_verification': None if stale_readiness else data.get('completion_verification'), 'evidence_policy': 'github.evidence.v1',
             'workspace_plan': str((data.get('plan') or {}).get('plan', ''))[:8000] if isinstance(data.get('plan'), dict) else '',

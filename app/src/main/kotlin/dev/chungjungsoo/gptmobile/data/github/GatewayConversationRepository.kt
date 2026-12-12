@@ -453,12 +453,14 @@ class GatewayConversationRepository @Inject constructor(
     }
 
     /** Resolve an ambiguous ordinary admission without dispatching a replacement generation. */
-    suspend fun reconcileOrdinaryAdmissions(chatId: Int? = null, connectionProfileUid: String? = null, endpoint: String? = null, forceRefresh: Boolean = false) {
+    suspend fun reconcileOrdinaryAdmissions(chatId: Int? = null, connectionProfileUid: String? = null, endpoint: String? = null, forceRefresh: Boolean = false, canObserve: (() -> Boolean)? = null) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         if (chatId != null) requireUnprotectedConversation(chatId)
         for (pending in dao.pendingOrdinary(chatId).asReversed()) {
             if (connectionProfileUid != null && (pending.connectionProfileUid != connectionProfileUid || pending.endpoint != endpoint?.trimEnd('/'))) continue
             if (chatId == null && dao.localChat(pending.chatId)?.privacyModeLocked != false) continue
+            if (!forceRefresh && !GatewayCommandReconciliation.due(pending)) continue
+            if (canObserve?.invoke() == false) break
             val reservation = json.decodeFromString<GatewayOrdinaryReservation>(pending.payload)
             val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
             val receipt = pendingCommand(pending, route.config, reservation.gatewayId, reservation.principalId, "generation", forceRefresh) ?: continue
@@ -684,11 +686,13 @@ class GatewayConversationRepository @Inject constructor(
     }
 
     /** Lost instruction replies are reconciled with GET only, even after process death. */
-    suspend fun refreshPendingInstructions(chatId: Int? = null) {
+    suspend fun refreshPendingInstructions(chatId: Int? = null, canObserve: (() -> Boolean)? = null) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         if (chatId != null) requireUnprotectedConversation(chatId)
         for (pending in dao.pendingInstructions(chatId)) {
             if (chatId == null && dao.localChat(pending.chatId)?.privacyModeLocked != false) continue
+            if (!GatewayCommandReconciliation.due(pending)) continue
+            if (canObserve?.invoke() == false) break
             val local = pending.conversationKey?.let { dao.conversation(it) } ?: continue
             val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
             val receipt = pendingCommand(pending, route.config, local.gatewayId, local.principalId, "engineering") ?: continue
@@ -742,17 +746,29 @@ class GatewayConversationRepository @Inject constructor(
         }?.let { dao.saveSubmission(GatewayCommandReconciliation.deferred(it)) }
     }
 
-    suspend fun refreshChat(chatId: Int) = attachmentLock.withLock {
+    suspend fun refreshChat(chatId: Int) = refreshChatBound(chatId, null)
+
+    internal suspend fun observeChat(chatId: Int, conditions: () -> GatewayObservationPolicy.Decision) = refreshChatBound(chatId, conditions)
+
+    private suspend fun refreshChatBound(chatId: Int, conditions: (() -> GatewayObservationPolicy.Decision)?) = attachmentLock.withLock {
         requireUnprotectedConversation(chatId)
-        reconcileOrdinaryAdmissions(chatId)
-        refreshPendingInstructions(chatId)
+        var reads = 0
+        val canObserve: (() -> Boolean)? = conditions?.let { observe ->
+            {
+                val decision = observe()
+                (decision.allowed && reads < decision.maxJobs).also { if (it) reads++ }
+            }
+        }
+        reconcileOrdinaryAdmissions(chatId, canObserve = canObserve)
+        refreshPendingInstructions(chatId, canObserve)
         for (local in dao.conversationsForChat(chatId)) {
             projectRetained(local)
+            if (canObserve?.invoke() == false) break
             val route = jobs.originalRoute(local.connectionProfileUid, local.endpoint, local.gatewayId, local.principalId)
             val snapshot = client.conversation(route.config, local.conversationId)
             requireSameIdentity(snapshot, local.gatewayId, local.principalId, local.conversationId)
             val retained = retainSnapshot(local, route, snapshot) ?: continue
-            sync(retained, snapshot)
+            sync(retained, snapshot, conditions)
         }
     }
 
@@ -828,15 +844,13 @@ class GatewayConversationRepository @Inject constructor(
         reproject(local)
     }
 
-    private suspend fun sync(initial: GatewayConversationRecord, snapshot: GatewayConversationSnapshot) {
+    private suspend fun sync(initial: GatewayConversationRecord, snapshot: GatewayConversationSnapshot, conditions: (() -> GatewayObservationPolicy.Decision)? = null) {
         val route = jobs.originalRoute(initial.connectionProfileUid, initial.endpoint, initial.gatewayId, initial.principalId)
         var local = initial
         if (local.messageCursor == null && local.historyLimitation?.startsWith("Retained from the earlier gateway history format.") == true) local = local.copy(historyComplete = snapshot.historyComplete, historyLimitation = snapshot.historyLimitation)
         // Bounded pages keep a large remote conversation from monopolizing a foreground observer.
-        var pageCount = 0
         var resetCursor = false
-        var more: Boolean
-        do {
+        GatewayObservationPages.read(10, conditions) {
             requireUnprotectedTranscript(local.key)
             val page = try {
                 client.messages(route.config, local.conversationId, local.messageCursor)
@@ -859,10 +873,8 @@ class GatewayConversationRepository @Inject constructor(
                 reproject(local)
                 true
             }
-            if (!applied) return
-            more = page.hasMore
-            pageCount++
-        } while (more && pageCount < 10)
+            applied && page.hasMore
+        }
     }
 
     private suspend fun importPart(conversation: GatewayConversationRecord, remote: GatewayTranscriptMessage) {

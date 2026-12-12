@@ -33,7 +33,7 @@ def schedules(root, action, args):
     policy = {name: args[key] for key, name in (('recurrence', 'recurrence'), ('timezone', 'timezone_name'),
               ('local_time', 'local_time'), ('weekdays', 'weekdays'), ('missed_run_policy', 'missed_run_policy')) if key in args}
     if action == 'schedule-add':
-        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'), **policy)
+        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'), target=args.get('target'), **policy)
         return {'id': key}
     if action == 'schedule-list':
         return {'items': store.rows()}
@@ -52,7 +52,10 @@ def schedules(root, action, args):
         store.acknowledge(key, args['through'])
     elif action == 'schedule-results':
         return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key),
-                'occurrences': store.occurrences(key), 'history': store.history(key), 'history_limit': store.HISTORY_LIMIT}
+                'engineering': store.engineering_history(key), 'occurrences': store.occurrences(key),
+                'history': store.history(key), 'history_limit': store.HISTORY_LIMIT}
+    elif action == 'schedule-evidence':
+        return {'receipt': store.engineering_evidence(key, args.get('due'))}
     else:
         raise ValueError('Unknown schedule operation.')
     return {'id': key}

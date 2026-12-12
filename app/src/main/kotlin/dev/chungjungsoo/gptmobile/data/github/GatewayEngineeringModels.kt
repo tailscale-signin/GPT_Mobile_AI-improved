@@ -291,6 +291,7 @@ data class GatewayPullRequestAdoption(
 
 internal fun GatewayEngineeringRequest.withPreflight(result: GatewayEngineeringPreflight): GatewayEngineeringRequest {
     require(result.ready && result.sourceSha == sourceSha && result.objectiveSha256 == GitHubRepositoryStateStore.digest(objective))
+    require(result.intentContract == null || result.intentContract == GitHubTaskIntent.compile(objective)) { "The Gateway intent contract differs from this exact request." }
     val adopted = result.adoptPr ?: adoptPr
     adopted?.requireSource(this)
     val existingRevision = result.acceptance.isNotEmpty() && result.acceptance.none { it.type == "SOURCE_CHANGE" }
@@ -331,6 +332,7 @@ data class GatewayEngineeringJob(
     @SerialName("has_more_updates") val hasMoreUpdates: Boolean = false,
     @SerialName("finished_at") val finishedAt: Double? = null,
     @SerialName("completion_verification") val completionVerification: JsonObject? = null,
+    @SerialName("intent_contract") val intentContract: JsonObject? = null,
     @SerialName("latest_evidence") val latestEvidence: JsonObject? = null,
     @SerialName("execution_binding_id") val executionBindingId: String? = null,
     @SerialName("execution_binding") val executionBinding: JsonObject? = null,
@@ -370,11 +372,38 @@ data class GatewayEngineeringJob(
     @SerialName("workspace_workers") val workspaceWorkers: List<JsonObject> = emptyList(),
     @SerialName("workspace_outputs") val workspaceOutputs: List<JsonObject> = emptyList(),
     @SerialName("workspace_tests") val workspaceTests: List<JsonObject> = emptyList(),
-    @SerialName("workspace_steps") val workspaceSteps: List<JsonObject> = emptyList()
+    @SerialName("workspace_steps") val workspaceSteps: List<JsonObject> = emptyList(),
+    @SerialName("task_scope") val taskScope: String? = null,
+    @SerialName("pause_supported") val pauseSupported: Boolean = false,
+    val pause: GatewayEngineeringPause? = null,
+    @SerialName("pending_agent_decisions") val pendingAgentDecisions: GatewayAgentDecisionObservation? = null,
+    @kotlinx.serialization.Transient val controlObservation: GatewayEngineeringControlObservation? = null
 ) {
+    val agentDecisions: GatewayEngineeringDecisions.AgentView
+        get() = GatewayEngineeringDecisions.agents(pendingAgentDecisions, id, revision, headSha)
+    val controls: GatewayEngineeringControlPolicy.Presentation
+        get() = GatewayEngineeringControlPolicy.present(controlSnapshot(controlObservationAge))
+
+    internal fun controlSnapshot(age: Long? = null) =
+        GatewayEngineeringControlPolicy.Snapshot(
+            id, commandId, repository, branch, taskScope, state, revision, headSha,
+            detachSafe && acceptedAt != null && id.isNotBlank(), pauseSupported, deadline, serverNow, pause, age
+        )
+
+    private val controlObservationAge: Long?
+        get() = controlObservation?.ageMillis(System.nanoTime() / 1_000_000, dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch)
+
+    val controlRefreshAfterMillis: Long?
+        get() = GatewayEngineeringControlPolicy.refreshAfterMillis(controlSnapshot(controlObservationAge))
+    val progressMessage: String get() = controls.progressLabel ?: message
+    val progressActive: Boolean get() = !terminal && controls.progressActive
+    val progressFinishedAt: Double? get() = if (controls.status == GatewayEngineeringControlPolicy.Status.PAUSED) pause?.confirmedAt else finishedAt
     val ownershipLabel: String get() = if (detachSafe && acceptedAt != null && id.isNotBlank()) {
         when {
             terminal -> "Saved on Gateway"
+            controls.status == GatewayEngineeringControlPolicy.Status.PAUSED -> if (controls.isCurrent) "Saved on Gateway · paused" else "Saved on Gateway · last observed paused"
+            controls.status == GatewayEngineeringControlPolicy.Status.PAUSE_PENDING -> if (controls.isCurrent) "Saved on Gateway · pause pending" else "Saved on Gateway · last observed pause pending"
+            controls.status == GatewayEngineeringControlPolicy.Status.UNCONFIRMED -> "Saved on Gateway · control status unconfirmed"
             providerRetryAt != null -> "Saved on Gateway · waiting to retry"
             state in setOf("MERGE_READY", "NEEDS_INPUT") -> "Saved on Gateway · waiting for your input"
             else -> "Saved and running on Gateway"
@@ -418,9 +447,10 @@ data class GatewayEngineeringBinding(
 
 /** The implement workflow commits changes; an explicit prohibition cannot be silently discarded. */
 internal fun requireGatewayCommitPermission(objective: String, taskScope: String, acceptance: List<GatewayEngineeringAcceptance> = emptyList()) {
-    val denied = Regex("\\b(?:(?:do not|don't|never)\\s+(?:commit|push)|without\\s+(?:commit(?:s|ting)?|push(?:es|ing)?))\\b", RegexOption.IGNORE_CASE)
     val verificationOnly = acceptance.isNotEmpty() && acceptance.all { it.type == "BEHAVIOR_VERIFICATION" }
-    check(taskScope != "implement" || verificationOnly || !denied.containsMatchIn(objective)) { "Gateway implementation jobs include commits. This request explicitly forbids them; revise the task or use a read/planning request." }
+    val contract = GitHubTaskIntent.compile(objective)
+    check(taskScope != "implement" || (contract["contradictions"] as? kotlinx.serialization.json.JsonArray).orEmpty().isEmpty()) { "The request contains contradictory operations on the same target. Its original wording must be resolved before admission." }
+    check(taskScope != "implement" || verificationOnly || listOf("COMMIT", "PUSH", "CREATE_PR").none { GitHubTaskIntent.rejection(contract, it) != null }) { "Gateway implementation jobs publish a working branch and draft PR. The original request restricts that operation; use a compatible task scope." }
 }
 
 /** A server-owned branch is authorized only from this exact pinned implement request. */
@@ -447,6 +477,8 @@ data class GatewayEngineeringPreflight(
     @SerialName("source_sha") val sourceSha: String? = null,
     @SerialName("validation_policy_state") val validationPolicyState: String? = null,
     @SerialName("acceptance_preparation") val acceptancePreparation: JsonObject? = null,
+    @SerialName("intent_contract") val intentContract: JsonObject? = null,
+    @SerialName("resolved_intent_contract") val resolvedIntentContract: JsonObject? = null,
     @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null
 )
 

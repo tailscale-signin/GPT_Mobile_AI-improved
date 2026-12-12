@@ -220,6 +220,57 @@ def visible_single_generation_consistent(sample):
             and len(set(known)) <= 1)
 
 
+def visible_calibration_debt_evidence(stages, budget):
+    """Recompute current calibration allowances from independently reported stage debt."""
+    if not 2 <= len(stages) <= 4:
+        return False
+    visible, ceiling = budget["visibleAnswerReserveTokens"], budget["ceilingTokens"]
+    low = peak = None
+    for index, stage in enumerate(stages[:-1]):
+        sample = stage["sample"]
+        cap = sample.get("effectiveRequestOutputTokens")
+        if cap is None:
+            cap = sample.get("requestedOutputTokens")
+        next_sample = stages[index + 1]["sample"]
+        next_cap = next_sample.get("effectiveRequestOutputTokens")
+        if next_cap is None:
+            next_cap = next_sample.get("requestedOutputTokens")
+        debt = sample.get("reasoningTokens")
+        if (type(cap) is not int or type(next_cap) is not int or type(debt) is not int
+                or not visible <= cap < next_cap <= ceiling or not 0 < debt <= cap
+                or sample.get("reasoningTokenConfidence") != "final_reported"):
+            return False
+        low = debt if low is None else min(low, debt)
+        peak = debt if peak is None else max(peak, debt)
+        if stage.get("passed") is True:
+            # Match benchmarkCalibratedReasoningReserve: the successful probe
+            # reserves both peak reasoning and observed variability.
+            if peak > ceiling - visible:
+                return False
+            reserve = min(ceiling - visible, peak + max(peak, 2 * (peak - low)))
+            source = "successful-probe-reasoning-plus-visible-envelope"
+        elif stage.get("passed") is False:
+            reason = sample.get("finishReason")
+            if not isinstance(reason, str) or reason.lower() not in ("length", "max_tokens", "output_limit"):
+                return False
+            reserve = debt
+            source = "reported-reasoning-plus-visible-envelope"
+        else:
+            return False
+        required = visible + reserve
+        if not cap < required <= ceiling:
+            return False
+        # The third and final adjustment uses the remaining configured cap.
+        if next_cap != (ceiling if index == 2 else required):
+            return False
+    return (type(budget.get("minimumObservedReasoning")) is int
+            and type(budget.get("maximumObservedReasoning")) is int
+            and budget["minimumObservedReasoning"] == low
+            and budget["maximumObservedReasoning"] == peak
+            and budget["reasoningReserveTokens"] == reserve
+            and budget.get("source") == source)
+
+
 def visible_budget_evidence(run, stages):
     """Reject a declared remote envelope that contradicts its final probe."""
     if run.get("local") is True:
@@ -251,6 +302,11 @@ def visible_budget_evidence(run, stages):
     # Every admitted remote calibration stage must describe one retired
     # generation. A valid final sample cannot hide an ambiguous earlier probe.
     if any(not visible_single_generation_consistent(stage["sample"]) for stage in stages):
+        return False
+    # Current adjusted plans require the complete reported-debt arithmetic.
+    # Historical unmarked envelopes remain readable without inventing measurements.
+    if (readiness.get("workloadQualificationPolicy") == "benchmark-workload-readiness-v5"
+            and len(stages) > 1 and not visible_calibration_debt_evidence(stages, budget)):
         return False
     sample = stages[-1]["sample"]
     previous, source = budget.get("previousOutputTokens"), budget.get("sourceProbeId")

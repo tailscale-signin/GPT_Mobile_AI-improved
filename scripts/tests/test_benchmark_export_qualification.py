@@ -1060,6 +1060,73 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(stages[-1]["sample"])
                 self.assertEqual(expected, qualification.readiness_terminal_evidence(run))
 
+    def test_current_visible_calibration_recomputes_every_debt_adjustment(self):
+        policy = "benchmark-visible-answer-v2"
+        scenarios = (
+            ((880, 1760, 2640, 4096), (880, 1760, 2640), (False, False, False), 2640, 880, 2640),
+            ((1200, 1680, 2080, 4096), (400, 600, 1000), (True, True, True), 2200, 400, 1000),
+            ((880, 1760, 2640, 4096), (880, 600, 2640), (False, True, False), 2640, 600, 2640),
+            ((1200, 1680), (400,), (True,), 800, 400, 400),
+        )
+        for caps, debts, passed, reserve, low, peak in scenarios:
+            with self.subTest(caps=caps, debts=debts):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                receipt = run["readiness"]
+                run["outputBudgetPolicy"] = receipt["outputBudgetPolicy"] = policy
+                receipt["workloadQualificationPolicy"] = "benchmark-workload-readiness-v5"
+                budget = dict(policy=policy, category="speed", outputTokens=caps[-1],
+                              visibleAnswerReserveTokens=880, reasoningReserveTokens=reserve,
+                              ceilingTokens=4096, previousOutputTokens=caps[-2],
+                              sourceProbeId=f"calibration-attempt-{len(caps) - 2}",
+                              minimumObservedReasoning=low, maximumObservedReasoning=peak,
+                              source=("successful-probe-reasoning-plus-visible-envelope" if passed[-1]
+                                      else "reported-reasoning-plus-visible-envelope"))
+                receipt["outputBudgets"] = {"speed": budget}
+                original = next(p for p in receipt["probes"] if p["id"] == "readiness-visible-answer-0")
+                stages = []
+                for index, cap in enumerate(caps):
+                    probe = copy.deepcopy(original)
+                    probe["id"] = f"readiness-visible-answer-{index}"
+                    probe["passed"] = passed[index] if index < len(debts) else True
+                    debt = debts[index] if index < len(debts) else 100
+                    probe["sample"].update(
+                        testId=probe["id"], attemptId=f"calibration-attempt-{index}",
+                        physicalRequestIds=[f"calibration-physical-{index}"],
+                        outcome="PASSED" if probe["passed"] else "FAILED",
+                        finishReason="stop" if probe["passed"] else "length",
+                        outputBudgetPolicy=policy, effectiveRequestOutputTokens=cap,
+                        outputTokens=debt + (1 if probe["passed"] else 0),
+                        outputTokenConfidence="final_reported",
+                        reasoningTokens=debt, reasoningTokenConfidence="final_reported", rounds=[])
+                    stages.append(probe)
+                pos = receipt["probes"].index(original)
+                receipt["probes"][pos:pos + 1] = stages
+                next(c for c in receipt["checks"] if c["id"] == "workload:visible-answer")["sample"] = copy.deepcopy(stages[-1]["sample"])
+                self.assertTrue(qualification.visible_calibration_debt_evidence(stages, budget))
+                self.assertTrue(qualification.visible_budget_evidence(run, stages))
+                for key, value in (("minimumObservedReasoning", None),
+                                   ("maximumObservedReasoning", peak + 1),
+                                   ("reasoningReserveTokens", reserve - 1),
+                                   ("source", "unrelated")):
+                    with self.subTest(key=key):
+                        invalid = copy.deepcopy(budget)
+                        invalid[key] = value
+                        receipt["outputBudgets"]["speed"] = invalid
+                        self.assertFalse(qualification.visible_budget_evidence(run, stages))
+                receipt["outputBudgets"]["speed"] = budget
+                for key, value in (("reasoningTokens", 0),
+                                   ("reasoningTokenConfidence", "unknown"),
+                                   ("effectiveRequestOutputTokens", None)):
+                    with self.subTest(key=key):
+                        invalid_stages = copy.deepcopy(stages)
+                        invalid_stages[0]["sample"][key] = value
+                        invalid_stages[0]["sample"].pop("requestedOutputTokens", None)
+                        self.assertFalse(qualification.visible_budget_evidence(run, invalid_stages))
+                if len(caps) == 4:
+                    invalid_stages = copy.deepcopy(stages)
+                    invalid_stages[1]["sample"]["effectiveRequestOutputTokens"] -= 1
+                    self.assertFalse(qualification.visible_budget_evidence(run, invalid_stages))
+
     def test_declared_visible_budget_rejects_contradictory_earlier_usage(self):
         policy = "benchmark-visible-answer-v2"
         for changes, expected in (

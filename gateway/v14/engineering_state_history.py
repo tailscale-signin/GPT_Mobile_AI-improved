@@ -31,6 +31,9 @@ def schema(db):
         'data TEXT NOT NULL, created_at REAL NOT NULL, complete_history INTEGER NOT NULL, '
         'PRIMARY KEY(job_id,sequence))'
     )
+    had_usage = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_state_history_usage'"
+    ).fetchone()
     db.execute(
         'CREATE TABLE IF NOT EXISTS engineering_state_history_usage ('
         'job_id TEXT PRIMARY KEY, records INTEGER NOT NULL, bytes INTEGER NOT NULL)'
@@ -58,11 +61,6 @@ def schema(db):
             (0.0,)
         )
     db.execute(
-        'INSERT INTO engineering_state_history_usage(job_id,records,bytes) '
-        'SELECT job_id,COUNT(*),SUM(LENGTH(CAST(data AS BLOB))) FROM engineering_state_history GROUP BY job_id '
-        'ON CONFLICT(job_id) DO UPDATE SET records=excluded.records,bytes=excluded.bytes'
-    )
-    db.execute(
         'CREATE TRIGGER IF NOT EXISTS engineering_state_history_insert '
         'AFTER INSERT ON engineering_jobs BEGIN '
         "SELECT CASE WHEN json_valid(NEW.data)!=1 THEN RAISE(ABORT,'invalid engineering task state') END; "
@@ -75,29 +73,44 @@ def schema(db):
         'INSERT INTO engineering_state_history_usage VALUES('
         'NEW.id,1,LENGTH(CAST(NEW.data AS BLOB))); END'
     )
-    db.execute(
-        'CREATE TRIGGER IF NOT EXISTS engineering_state_history_update '
+    update_trigger = (
+        'CREATE TRIGGER engineering_state_history_update '
         'AFTER UPDATE ON engineering_jobs WHEN '
         'OLD.state IS NOT NEW.state OR OLD.revision IS NOT NEW.revision OR '
         'OLD.next_at IS NOT NEW.next_at OR (OLD.lease IS NULL)!=(NEW.lease IS NULL) OR OLD.data IS NOT NEW.data '
         'BEGIN '
         "SELECT CASE WHEN json_valid(NEW.data)!=1 THEN RAISE(ABORT,'invalid engineering task state') END; "
+        "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM engineering_state_history_usage "
+        "WHERE job_id=NEW.id AND records>0 AND bytes>=0 AND records=(SELECT sequence+1 "
+        "FROM engineering_state_history WHERE job_id=NEW.id ORDER BY sequence DESC LIMIT 1)) "
+        "THEN RAISE(ABORT,'invalid engineering state history accounting') END; "
         f'SELECT CASE WHEN (SELECT records FROM engineering_state_history_usage WHERE job_id=NEW.id)>={MAX_TRANSITIONS_PER_JOB} '
         f'OR (SELECT bytes FROM engineering_state_history_usage WHERE job_id=NEW.id)'
         f'+LENGTH(CAST(NEW.data AS BLOB))>{MAX_RETAINED_BYTES_PER_JOB} '
         "THEN RAISE(ABORT,'engineering state history capacity') END; "
         'INSERT INTO engineering_state_history '
         '(job_id,sequence,revision,state,next_at,lease_active,data,created_at,complete_history) '
-        'SELECT NEW.id,COALESCE(MAX(sequence),-1)+1,NEW.revision,NEW.state,NEW.next_at,'
-        "NEW.lease IS NOT NULL,NEW.data,(julianday('now')-2440587.5)*86400.0,MIN(complete_history) "
-        'FROM engineering_state_history WHERE job_id=NEW.id; '
+        'VALUES(NEW.id,(SELECT records FROM engineering_state_history_usage WHERE job_id=NEW.id),'
+        "NEW.revision,NEW.state,NEW.next_at,NEW.lease IS NOT NULL,NEW.data,(julianday('now')-2440587.5)*86400.0,"
+        '(SELECT complete_history FROM engineering_state_history WHERE job_id=NEW.id AND sequence=0)); '
         'UPDATE engineering_state_history_usage SET records=records+1,'
         'bytes=bytes+LENGTH(CAST(NEW.data AS BLOB)) WHERE job_id=NEW.id; END'
     )
-    db.execute(
-        "INSERT INTO gateway_installation VALUES('engineering_state_history_schema',?) "
-        'ON CONFLICT(key) DO UPDATE SET value=excluded.value', (str(VERSION),)
-    )
+    # The v1 table layout is unchanged. Rebuild counters once in the same
+    # writer transaction that installs the new trigger (also on older backups).
+    installed = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='engineering_state_history_update'"
+    ).fetchone()
+    if marker is None or not had_usage or not installed or installed[0] != update_trigger:
+        db.execute(
+            'INSERT INTO engineering_state_history_usage(job_id,records,bytes) '
+            'SELECT job_id,COUNT(*),SUM(LENGTH(CAST(data AS BLOB))) FROM engineering_state_history GROUP BY job_id '
+            'ON CONFLICT(job_id) DO UPDATE SET records=excluded.records,bytes=excluded.bytes'
+        )
+        db.execute('DROP TRIGGER IF EXISTS engineering_state_history_update')
+        db.execute(update_trigger)
+    if marker is None:
+        db.execute("INSERT INTO gateway_installation VALUES('engineering_state_history_schema',?)", (str(VERSION),))
 
 
 def compact_to_baseline(db, job_id):

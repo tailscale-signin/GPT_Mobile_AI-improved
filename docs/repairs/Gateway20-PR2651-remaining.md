@@ -4,12 +4,12 @@ Snapshot of the proposed changes against PR #2651 at `47bee201cef430fcd9c578525c
 
 | Measure | PR base for this patch | With these changes |
 | --- | ---: | ---: |
-| Identified implementations | 361 | 365 |
-| Partial requirements | 39 | 35 |
-| Host evidence records | 1,110 | 1,125 |
+| Identified implementations | 361 | 371 |
+| Partial requirements | 39 | 29 |
+| Host evidence records | 1,110 | 1,147 |
 | Recorded end-to-end passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 297 have at least one linked host record. All 1,125 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of the 400 requirements, 303 have at least one linked host record. All 1,147 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
 
 ## Android planning and progress
 
@@ -22,6 +22,14 @@ Run `scripts/validation/gateway_ui_planner_host.py` separately for `progress` an
 ## Saved-task read handoff
 
 A saved job can move its authorized reads to a verified alternate address on the same Gateway. The store compares the original execution identity, job revision and cursor again when it saves the choice. If another worker advances the job while the new route is being prepared, the operation stops before the first task read. A response can only update a previously saved selection. The separate write route and execution owner stay unchanged.
+
+The integrated branch also includes the [scheduled GitHub App credential changes](gateway20-schedule-app-2026-12-12.md) and [companion patch checks](gateway20-companion-patches-2026-12-12.md) from `46205446d`. Their documented test boundaries apply.
+
+## Task checkpoint performance
+
+A Gateway write used to recount the bytes and rows in the entire transition history. Schema migration now rebuilds the counters once, in the transaction that installs the updated SQLite trigger. Each later append uses the job’s indexed tail and baseline, checks its storage limits, and advances its counters atomically. An inconsistent tail or missing counter aborts the write.
+
+In a local SQLite 3.53.1 comparison against `6e6f6e999`, two disposable jobs each received 1,000 revisions with 1 KiB of text. A progress handler counted virtual machine instructions for one more transaction including schema checks. The original ran 33,490 instructions and the updated version ran 460. The saved sequences, states, revisions, payloads, completeness markers and usage counters matched. This measures database work for the fixture. It does not predict wall time on an installed Gateway.
 
 ## Windows verification
 
@@ -68,19 +76,13 @@ This policy prevents early removal of retained engineering tasks. It never remov
 | Q08 | Model routing | Coordinate explicitly authorized local and cloud inference. |
 | S06 | Native Git | Support authorized merge and rebase operations. |
 | T10 | Concurrent workers | Coordinate publication across simultaneously active workers. |
-| U06 | Coding engine | Update affected tests along with implementation changes. |
-| U07 | Coding engine | Update dependencies when required by an accepted patch. |
 | X09 | GitHub Actions | Rerun only eligible affected jobs. |
 | Y09 | Branch protection and merge | Use GitHub's merge queue when the applicable policy requires it. |
 | Z04 | Issue intelligence | Group issues with shared root causes. |
 | Z10 | Issue intelligence | Apply authorized issue-closure policy while recording outstanding work. |
 | AA07 | Release publication | Sign APKs and installers within the approved release boundary. |
 | AB01 | Authorization and security | Apply centralized authorization before dispatch. |
-| AB02 | Authorization and security | Limit GitHub App permissions to the selected operations. |
 | AC01 | Credentials | Encrypt Gateway credentials at rest. |
-| AC02 | Credentials | Support short-lived GitHub installation tokens. |
-| AC03 | Credentials | Renew expiring credentials within their existing account scope. |
-| AC05 | Credentials | Retain explicit account and installation identity. |
 | AC06 | Credentials | Redact credentials from model-visible results and receipts. |
 | AC10 | Credentials | Support revocation and emergency suspension of credential use. |
 | AE01 | Windows runtime | Run Gateway as a managed Windows service. |

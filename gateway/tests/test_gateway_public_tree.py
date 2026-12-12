@@ -2,10 +2,11 @@
 import base64
 import json
 import unittest
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from requests import Response
-from requests.exceptions import ChunkedEncodingError
+from requests.exceptions import ChunkedEncodingError, ConnectionError
 
 import test_gateway_v14_engineering_http as http_fixture
 from v14.code_graph.public_github import PublicGitHubReader
@@ -99,6 +100,49 @@ class PublicTreeTests(unittest.TestCase):
                 else:
                     self.assertNotIn('Retry-After', response.headers)
             self.assertEqual(2, get.call_count)
+
+    def test_anonymous_graph_retry_journals_each_physical_attempt_under_the_real_owner(self):
+        reader = PublicGitHubReader()
+        self.addCleanup(reader.close)
+        receipts = []
+
+        class Observer:
+            @contextmanager
+            def context(self, role, path):
+                receipt = {'role': role, 'path': path, 'status': None, 'success': False}
+                receipts.append(receipt)
+                try:
+                    yield receipt
+                    receipt['success'] = True
+                finally:
+                    receipt['finished'] = True
+
+        complete = Response()
+        complete.status_code = 200
+        complete.headers = {}
+        complete._content = b'{"id": 42}'
+        complete._content_consumed = True
+        with patch('v14.code_graph.public_github.requests.get',
+                   side_effect=[ConnectionError('interrupted before headers'), complete]) as get, \
+                reader.physical_owner(Observer()):
+            self.assertEqual({'id': 42}, reader.api('/repos/org/repo'))
+        self.assertEqual(2, get.call_count)
+        self.assertEqual(['ANONYMOUS_GRAPH_API'] * 2, [item['role'] for item in receipts])
+        self.assertEqual(['/repos/org/repo'] * 2, [item['path'] for item in receipts])
+        self.assertEqual([None, 200], [item['status'] for item in receipts])
+        self.assertEqual([False, True], [item['success'] for item in receipts])
+        self.assertTrue(all(item['finished'] for item in receipts))
+
+        class RetiredOwner:
+            @contextmanager
+            def context(self, _role, _path):
+                raise PermissionError('retired graph owner')
+                yield
+
+        with patch('v14.code_graph.public_github.requests.get') as get, \
+                reader.physical_owner(RetiredOwner()), self.assertRaises(PermissionError):
+            reader.api('/repos/org/repo')
+        get.assert_not_called()
 
     def test_public_file_retries_interrupted_body_at_the_same_revision_and_offset(self):
         self.enable_public()

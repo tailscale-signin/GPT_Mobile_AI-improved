@@ -2037,25 +2037,43 @@ class GitHubWorkspaceClient(
 
     private suspend fun issueMutation(root: String, action: String, args: JsonObject): JsonObject {
         require(token.isNotBlank()) { "Connect GitHub before changing issues." }
-        val creating = action == "create_issue"
-        val number = if (creating) null else args["issue_number"]?.jsonPrimitive?.content?.toIntOrNull().also { require(it != null && it > 0) }
-        val before = if (number == null) null else requestUntracked("$root/issues/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
-        if (before != null) {
-            require("pull_request" !in before) { "Use github_pr for pull requests." }
-            require(!args["expected_updated_at"]?.jsonPrimitive?.content.isNullOrBlank() && args["expected_updated_at"]?.jsonPrimitive?.content == before["updated_at"]?.jsonPrimitive?.content) { "Issue changed; refresh and review it before updating." }
+        if (action == "update_issue") {
+            val credential = requestCredential()
+            val requireCurrent: suspend () -> Unit = {
+                refreshCredential()
+                require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                    "The selected GitHub connection changed during issue mutation. Reconcile with the current account."
+                }
+            }
+            return GitHubIssueMutation.update(
+                root,
+                args,
+                read = { requestUntracked(it, HttpMethod.Get, null, authenticated = true, forceLiveRead = true).jsonObject },
+                write = { path, method, body, replayOnly ->
+                    request(path, method, body, authenticated = true, beforeMutation = {
+                        requireCurrent()
+                        if (replayOnly) throw GitHubRequestRejected(0, "A retained issue operation cannot dispatch another mutation.")
+                    }).jsonObject
+                },
+                retained = { path, method, body ->
+                    hasRetainedRequestClaim("http.${method.value}", requestIdentity(path, method, body)) ||
+                        hasRetainedRequestClaim("http.${method.value}", legacyRequestIdentity(path, body))
+                },
+                requireCurrent = requireCurrent
+            ).also { responseCache.invalidateMutable(root) }
         }
+        require(action == "create_issue")
         val body = JsonObject(args.filterKeys { it in setOf("title", "body", "state") })
         require(body.isNotEmpty()) { "Supply title, body or state." }
-        require(!creating || !body["title"]?.jsonPrimitive?.content.isNullOrBlank()) { "Issue title is required." }
+        require(!body["title"]?.jsonPrimitive?.content.isNullOrBlank()) { "Issue title is required." }
         body["state"]?.let { require(it.jsonPrimitive.content in setOf("open", "closed")) }
-        val result = request(if (creating) "$root/issues" else "$root/issues/$number", if (creating) HttpMethod.Post else HttpMethod.Patch, body).jsonObject
+        val result = request("$root/issues", HttpMethod.Post, body).jsonObject
         responseCache.invalidateMutable(root)
         return buildJsonObject {
             put("issue", result)
             put("upstream_completed", true)
             put("expected_updated_at", result["updated_at"] ?: JsonNull)
             put("history_scope", "This receipt records this operation; GitHub timeline does not expose every previous issue body.")
-            before?.let { put("previous", project(it, "id", "number", "title", "body", "state", "updated_at")) }
             put(
                 "continuation",
                 buildJsonObject {

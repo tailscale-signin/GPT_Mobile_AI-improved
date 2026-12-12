@@ -141,7 +141,7 @@ def dependencies(data, tools, capabilities):
                  'worker', 'worker_wave', 'worker_status', 'worker_cancel', 'task_plan', 'task_plan_status', 'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'tool_profile', 'integration_status', 'github_surface', 'repository_assets'}
     supported = {'repository'}
     if admission.get('policy_sha256'):
-        available.update(('checks', 'check', 'check_output', 'discover_tests', 'affected_tests', 'inspect_failure', 'candidates', 'compare_candidates', 'candidate_files', 'run_test', 'compile_module', 'lint_changed_files', 'check_patch', 'task_plan_complete'))
+        available.update(('checks', 'check', 'check_output', 'discover_tests', 'affected_tests', 'test_update', 'dependency_update', 'inspect_failure', 'candidates', 'compare_candidates', 'candidate_files', 'run_test', 'compile_module', 'lint_changed_files', 'check_patch', 'task_plan_complete'))
         supported.add('validation')
     if admission.get('workspace_terminal_enabled'):
         available.update(('terminal_open', 'terminal_start', 'terminal_poll', 'terminal_cancel'))

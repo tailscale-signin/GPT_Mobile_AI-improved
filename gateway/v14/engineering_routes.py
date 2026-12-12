@@ -692,8 +692,19 @@ def install_engineering_routes(app, service):
         async def run():
             offset = int(request.query_params.get('offset', '0'))
             length = int(request.query_params.get('length', '65536'))
-            return await thread_call(service.artifact_page, principal(request), job_id, artifact_id, offset, length,
-                                     request.query_params.get('expected_sha256'))
+            owner = principal(request)
+            value = await thread_call(service.artifact_page, owner, job_id, artifact_id, offset, length,
+                                      request.query_params.get('expected_sha256'))
+            # artifact_page revalidates current repository access before and
+            # after reading the exact private range. A validator never skips it.
+            identity = [service.store.conversations.gateway_id(), getattr(service.store.runtime, 'gateway_instance_id', None),
+                        owner, job_id, artifact_id, offset, length, value]
+            digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            etag = '"gateway-artifact-v1-' + digest + '"'
+            headers = {'ETag': etag, 'Cache-Control': 'private, no-cache, max-age=0, must-revalidate', 'Vary': 'Authorization'}
+            if request.headers.get('if-none-match') == etag:
+                return Response(status_code=304, headers=headers)
+            return JSONResponse(value, headers=headers)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/qualification')

@@ -764,6 +764,9 @@ class GraphService:
                 if not isinstance(log, str) or len(log) > 24000:
                     raise ValueError('Diagnostic excerpt exceeds its bound')
                 result = graph.diagnose(log)
+                if re.search(r'(?m)^\s*at\s+[^\n]+\.(?:kt|java):\d+\)', log):
+                    result['compiler_runtime'] = self.compiler_evidence.diagnose(
+                        namespace, snapshot, log, request.get('limit', 30))
                 result['previous_repairs'] = self.store.notes(namespace, snapshot, log, relevant_only=True, kind='repair')[:8]
             elif action == 'contracts':
                 result = graph.contracts(request.get('producer', ''), request.get('consumer', ''))
@@ -804,7 +807,7 @@ class GraphService:
         if action == 'static_reachability' and result.get('truncated'):
             # Never detach a negative conclusion from its artifact or source identity.
             result = dict(status='RESULT_EXCEEDS_BUDGET', commit_sha=request['commit_sha'], truncated=True)
-        if action in {'hierarchy', 'impact', 'diff', 'runtime_origin', 'build_origin', 'static_reachability'} and not self.authorized(principal):
+        if action in {'hierarchy', 'impact', 'diff', 'diagnose', 'runtime_origin', 'build_origin', 'static_reachability'} and not self.authorized(principal):
             raise PermissionError('Repository map access changed during compiler retrieval')
         # Do not publish cached source if the host switches accounts during the read.
         if not self.public and self.backend.api('/user')['id'] != actor:

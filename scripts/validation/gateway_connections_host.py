@@ -51,7 +51,7 @@ def main():
     paths = [base + 'network/gateway/' + name + '.kt' for name in (
         'GatewayConnectionOwner', 'GatewayControlTransport', 'GatewayControlModels', 'GatewayControlRepository',
         'GatewayReadRouteHandoff', 'GatewayReadRouteRegistry')]
-    paths += [base + 'network/BoundedMetadata.kt', base + 'network/LocalEndpointConnectionPolicy.kt']
+    paths += [base + 'network/BoundedMetadata.kt', base + 'network/LocalEndpointConnectionPolicy.kt', base + 'github/GatewayArtifactReadCache.kt']
     paths += [tests + name + '.kt' for name in ('GatewayConnectionOwnerTest', 'GatewayControlConnectionTransportTest', 'GatewayReadRouteHandoffTest')]
     fixtures = sorted((root / 'scripts/validation/fixtures/gateway_connections').glob('*.kt'))
     inputs = {path: digest(root / path) for path in paths}

@@ -1,10 +1,14 @@
 """Verify parent-scoped inspection through the real workspace and artifact store."""
+import copy
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+import requests
 
 import test_gateway_github_surface as fixtures
 from v14.engineering_backend import is_graphql_read
 from v14.engineering_workspace import act
+from v14.execution_binding import canonical, ExecutionBindingError
 
 
 class WorkspaceChildrenTests(unittest.TestCase):
@@ -77,7 +81,7 @@ class WorkspaceChildrenTests(unittest.TestCase):
 
     def test_package_versions_reject_unobserved_node_and_cross_repository_then_page(self):
         package = {'id': 'PK-1', 'name': 'dist', 'repository': {'nameWithOwner': 'owner/repo'}}
-        version = {'id': 'V-1', 'version': '1', 'preRelease': False}
+        version = {'id': 'V-1', 'version': '1', 'preRelease': False, 'package': {'id': 'PK-1'}}
         self.documents = [fixtures.response(self.graph([package])),
                           self.nested('PK-1', [version], repo='other'),
                           self.nested('PK-1', [version], total=2, after='next'),
@@ -107,6 +111,102 @@ class WorkspaceChildrenTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.child('discussion_replies', comment_id='C-1')
         self.assertEqual(1, sum(url.endswith('/graphql') for _, url, _ in self.calls))
+
+    def test_cached_child_pages_recheck_parent_identity_without_refetching_the_collection(self):
+        self.documents = [fixtures.response(self.graph([{'id': 'PK-1', 'repository': {'nameWithOwner': 'owner/repo'}}])),
+                          self.nested('PK-1', [{'id': 'V-1', 'version': '1', 'package': {'id': 'PK-1'}}])]
+        self.execute('packages')
+        first = self.child('package_versions', package_id='PK-1')
+        self.reopen()
+        self.documents = [self.nested('PK-1', []), self.nested('PK-1', [], repo='transferred-repository')]
+        cached = self.child('package_versions', package_id='PK-1')
+        self.assertTrue(cached['retained_page'])
+        self.assertEqual(first['result_ref'], cached['result_ref'])
+        query = self.calls[-1][2]['json']
+        self.assertNotIn('versions(', query['query'])
+        self.assertEqual({'owner': 'owner', 'repo': 'repo', 'node': 'PK-1'}, query['variables'])
+        with self.assertRaisesRegex(ValueError, 'another repository'):
+            self.child('package_versions', package_id='PK-1')
+
+    def test_cached_replies_require_current_discussion_visibility_and_original_parent_capture(self):
+        reply = {'id': 'R-1', 'replyTo': {'id': 'C-1'}, 'bodyText': 'Saved reply'}
+        self.documents = [fixtures.response(self.graph([{'id': 'C-1'}], parent=8)),
+                          self.nested('C-1', [reply], discussion=8)]
+        self.execute('discussion_comments', discussion_number=8)
+        first = self.child('discussion_replies', comment_id='C-1')
+        self.assertEqual('C-1', first['items'][0]['replyTo']['id'])
+        self.documents = [self.nested('C-1', [], discussion=9), fixtures.response({'message': 'PRIVATE_DENIAL'}, status=403)]
+        with self.assertRaisesRegex(ValueError, 'another discussion'):
+            self.child('discussion_replies', comment_id='C-1')
+        with self.assertRaises(requests.HTTPError):
+            self.child('discussion_replies', comment_id='C-1')
+        self.assertNotIn('PRIVATE_DENIAL', canonical(self.receipts))
+        self.job['data']['workspace_github_captures'].pop('capture')
+        graph_calls = sum(url.endswith('/graphql') for _, url, _ in self.calls)
+        with self.assertRaises(PermissionError):
+            self.child('discussion_replies', comment_id='C-1')
+        self.assertEqual(graph_calls, sum(url.endswith('/graphql') for _, url, _ in self.calls))
+
+    def test_package_version_records_must_belong_to_the_observed_package(self):
+        self.documents = [fixtures.response(self.graph([{'id': 'PK-1', 'repository': {'nameWithOwner': 'owner/repo'}}])),
+                          self.nested('PK-1', [{'id': 'V-1', 'version': '1', 'package': {'id': 'other-package'}}]),
+                          self.nested('PK-1', [{'id': 'V-1', 'version': '1'}]),
+                          self.nested('PK-1', [{'id': 'V-1', 'version': '1', 'package': {'id': 'PK-1'},
+                                               'readme': 'PRIVATE_OMITTED_VALUE'}])]
+        self.execute('packages')
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, 'another package'):
+                self.child('package_versions', package_id='PK-1')
+            self.assertNotIn('child', self.job['data']['workspace_github_captures'])
+        result = self.child('package_versions', package_id='PK-1')
+        self.assertEqual('PK-1', result['items'][0]['package']['id'])
+        retained = self.backend.private_artifacts.json_value(self.job, result['result_ref'])
+        for value in (result, retained, self.receipts):
+            self.assertNotIn('PRIVATE_OMITTED_VALUE', canonical(value))
+
+    def test_parent_page_readback_fences_retired_owner_and_changed_credentials_before_node_query(self):
+        self.documents = [fixtures.response(self.graph([{'id': 'C-1'}], parent=8))]
+        self.execute('discussion_comments', discussion_number=8)
+        artifacts = self.backend.private_artifacts
+        original = artifacts.json_value
+        graph_calls = sum(url.endswith('/graphql') for _, url, _ in self.calls)
+        def retire(job, reference):
+            value = original(job, reference)
+            self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET lease=? WHERE id=?', ('retired', job['id'])))
+            return value
+        with patch.object(artifacts, 'json_value', side_effect=retire), self.assertRaises(ExecutionBindingError):
+            self.child('discussion_replies', comment_id='C-1')
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET lease=? WHERE id=?', ('lease', self.job['id'])))
+        def rotate(job, reference):
+            value = original(job, reference)
+            self.backend.token.return_value = 'rotated-during-parent-read'
+            return value
+        with patch.object(artifacts, 'json_value', side_effect=rotate), self.assertRaises(PermissionError):
+            self.child('discussion_replies', comment_id='C-1')
+        self.assertEqual(graph_calls, sum(url.endswith('/graphql') for _, url, _ in self.calls))
+
+    def test_second_parent_page_and_interrupted_child_continuation_keep_exact_cursor_ownership(self):
+        self.documents = [fixtures.response(self.graph([{'id': 'C-1'}], parent=8, total=2, after='parent-cursor')),
+                          fixtures.response(self.graph([{'id': 'C-2'}], parent=8, total=2))]
+        first_parent = self.execute('discussion_comments', discussion_number=8)
+        self.execute('discussion_comments', discussion_number=8, cursor=first_parent['next_cursor'])
+        reply = {'id': 'R-1', 'replyTo': {'id': 'C-2'}}
+        self.documents = [self.nested('C-2', [reply], discussion=8, total=2, after='child-cursor'),
+                          requests.ConnectionError('interrupted'),
+                          self.nested('C-2', [dict(reply, id='R-2')], discussion=8, total=2)]
+        arguments = dict(comment_id='C-2', parent_page_cursor=first_parent['next_cursor'])
+        first_child = self.child('discussion_replies', **arguments)
+        original = copy.deepcopy(self.job['data']['workspace_github_captures'])
+        with self.assertRaises(requests.ConnectionError):
+            self.child('discussion_replies', cursor=first_child['next_cursor'], **arguments)
+        self.assertEqual(original, self.job['data']['workspace_github_captures'])
+        with self.assertRaises(PermissionError):
+            self.child('discussion_replies', cursor=first_child['next_cursor'], comment_id='C-2')
+        self.reopen()
+        final = self.child('discussion_replies', cursor=first_child['next_cursor'], **arguments)
+        self.assertEqual('child-cursor', self.calls[-1][2]['json']['variables']['after'])
+        self.assertEqual(2, final['record_count'])
+        self.assertTrue(final['pagination_complete'])
 
     def test_workflow_negotiates_pinned_version_and_routes_issue_steps_without_inference(self):
         self.metadata['has_issues'] = True

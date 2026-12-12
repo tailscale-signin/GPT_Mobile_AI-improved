@@ -16,7 +16,10 @@ def tools(job, profile):
     from v14.workspace_guidance import dependencies
     if profile not in PROFILES:
         raise ValueError('Choose plan, edit, review, test or retrieve')
-    desired = sorted(ROLES[PROFILES[profile]])
+    desired = set(ROLES[PROFILES[profile]])
+    if profile == 'edit' and not job.get('_workspace_scoped_worker'):
+        desired.add('dependency_update')
+    desired = sorted(desired)
     missing = dependencies(job['data'], desired, [])['missing_tools']
     return [tool for tool in desired if tool not in missing], missing
 

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,17 @@ _validation_deadline = ContextVar('validation_deadline', default=None)
 MAX_SOURCE_ARCHIVE_BYTES = 128 * 1024 * 1024
 MAX_SOURCE_EXPANDED_BYTES = 256 * 1024 * 1024
 MAX_SOURCE_MEMBERS = 100000
+
+# Windows attaches this trusted, blocked supervisor to its Job object before
+# releasing the gate. Git cannot create children in the Popen/AssignProcess gap.
+NATIVE_CHILD_GATE = (
+    'import os,subprocess,sys,time\n'
+    'gate=sys.argv[1]; deadline=time.monotonic()+15\n'
+    'while not os.path.isfile(gate):\n'
+    ' if time.monotonic()>=deadline: raise SystemExit(125)\n'
+    ' time.sleep(.01)\n'
+    'raise SystemExit(subprocess.call(sys.argv[2:]))\n'
+)
 
 
 @contextmanager
@@ -152,26 +164,71 @@ def check_cancellation():
         raise TimeoutError('Engineering job deadline exhausted before validation launch')
 
 
-def run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL):
+def run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL,
+                isolate_git_config=False):
     check_cancellation()
     from v14.validation_host import command
     with command(argv) as approved:
-        return _run_bounded(approved, cwd, timeout, maximum, destination, stdin=stdin)
+        return _run_bounded(approved, cwd, timeout, maximum, destination, stdin=stdin,
+                            isolate_git_config=isolate_git_config)
 
 
-def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL):
+def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL,
+                 isolate_git_config=False):
     started = time.monotonic()
     output = bytearray()
     total = 0
     digest = hashlib.sha256()
     environment = {'PATH': os.defpath, 'HOME': str(cwd), 'LANG': 'C.UTF-8'}
+    if isolate_git_config:
+        # A source checkout can contain .gitconfig. It must not become a global
+        # configuration just because this credential-free child uses it as HOME.
+        # Only this fixed environment is available, never caller-supplied values.
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                           GIT_ATTR_NOSYSTEM='1', GIT_NO_REPLACE_OBJECTS='1',
+                           GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
     # Windows needs SystemRoot to initialize runtime DLLs, including Winsock.
     # Keep the environment otherwise isolated from host credentials and hooks.
     if os.name == 'nt' and os.environ.get('SystemRoot'):
         environment['SystemRoot'] = os.environ['SystemRoot']
     check_cancellation()
-    process = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               env=environment)
+    from desktop import windows_job
+    from v14.workspace_git_retention import current_owner
+    physical_owner = current_owner() if isolate_git_config else None
+    physical_receipt = physical_owner.process_started() if physical_owner else None
+    process_job = None
+    process = None
+    gate_directory = None
+    try:
+        process_job = windows_job.create() if isolate_git_config else None
+        command = argv
+        if isolate_git_config and os.name == 'nt':
+            gate_directory = tempfile.TemporaryDirectory(prefix='gateway-native-child-')
+            gate = Path(gate_directory.name) / 'attached'
+            command = [sys.executable, '-I', '-c', NATIVE_CHILD_GATE, str(gate), *argv]
+        process = subprocess.Popen(command, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   env=environment, start_new_session=isolate_git_config and os.name != 'nt',
+                                   creationflags=subprocess.CREATE_NO_WINDOW if isolate_git_config and os.name == 'nt' else 0)
+        if isolate_git_config:
+            windows_job.attach(process_job, process)
+            if gate_directory is not None:
+                gate.write_bytes(b'ATTACHED')
+    except BaseException:
+        windows_job.close(process_job)
+        if process is not None:
+            if isolate_git_config and os.name != 'nt':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+        if gate_directory is not None:
+            gate_directory.cleanup()
+        if physical_owner:
+            physical_owner.process_retired(physical_receipt)
+        raise
     # Windows selectors accept sockets, not subprocess pipes. A bounded reader
     # also lets the deadline run while the child is silent or emits no newline.
     blocks = queue.Queue(maxsize=2)
@@ -238,12 +295,27 @@ def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, 
                 'output_tail': output[-16000:].decode('utf-8', 'replace')}
     finally:
         stopped.set()
+        if isolate_git_config:
+            # Git can spawn a merge or rebase child. Its physical workspace
+            # owner outlives every descendant, not just the initiating process.
+            windows_job.close(process_job)
+            if os.name != 'nt':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
         if process.poll() is None:
             process.kill()
             process.wait(timeout=10)
         # The reader owns the pipe. Do not close it under a blocked read: an
         # inherited pipe may stay open until container cleanup kills descendants.
-        reader.join(timeout=.25)
+        reader.join(timeout=10 if isolate_git_config else .25)
+        if gate_directory is not None:
+            gate_directory.cleanup()
+        if isolate_git_config and reader.is_alive():
+            raise RuntimeError('The native Git process tree did not retire its output owner')
+        if physical_owner:
+            physical_owner.process_retired(physical_receipt)
 
 
 class ValidationPolicyError(ValueError):
@@ -297,6 +369,8 @@ def validate_policy_entry(policy, *, allow_unprepared_image=False):
                 group != list(range(group[0], group[0] + len(group))) or occupied.intersection(group)):
             raise ValueError('Parallel validation groups must contain distinct contiguous command indexes')
         occupied.update(group)
+    from v14.dependency_update_policy import settings as dependency_settings
+    dependency_settings(policy, commands)
     coverage = policy.get('acceptance_map', [])
     if not isinstance(coverage, list) or len(coverage) > 256:
         raise ValueError('Host acceptance coverage exceeds its bound')
@@ -398,7 +472,8 @@ def materialize_checkout(job, mirror, changes, root, cancel):
     return checkout
 
 
-def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
+def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None,
+             dependency_update_id=None):
     from v14.engineering_validation_resources import current_owner
     resource_owner = job.get('_validation_resource_owner') or current_owner()
     if resource_owner is not None and callable(getattr(resource_owner, 'for_validation', None)):
@@ -407,7 +482,8 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
         job = dict(job, _validation_resource_owner=resource_owner)
     try:
         return _validate(job, changes, cancel, command_index=command_index, artifacts=artifacts,
-                         retain_output=retain_output, retain_build_output=retain_build_output)
+                         retain_output=retain_output, retain_build_output=retain_build_output,
+                         dependency_update_id=dependency_update_id)
     except WorkspaceCapacityError as error:
         return {'status': 'BLOCKED', 'patch_identity': patch_identity(job['data']['head_sha'], changes),
                 'source_sha': job['data']['head_sha'], 'reason': str(error),
@@ -449,7 +525,8 @@ def remove_validation_container(name, identity):
         return False
 
 
-def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
+def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None,
+              dependency_update_id=None):
     identity = patch_identity(job['data']['head_sha'], changes)
     try:
         policy, mirror, image, commands, coverage = load_policy(job['request']['repository'])
@@ -462,6 +539,13 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
         return {'status': 'BLOCKED', 'patch_identity': identity, 'reason': 'The host validation contract changed after admission; review the new policy before a new job'}
     if command_index is not None and (type(command_index) is not int or not 0 <= command_index < len(commands)):
         raise ValueError('Select an existing approved validation command')
+    from v14 import dependency_update_policy
+    dependency_recipes = dependency_update_policy.settings(policy, commands)
+    if dependency_update_id is not None and (dependency_update_id not in dependency_recipes or
+            command_index != dependency_recipes[dependency_update_id]['resolver_index']):
+        raise ValueError('Dependency generation requires one exact host-approved resolver')
+    dependency_by_index = {recipe['resolver_index']: recipe for recipe in dependency_recipes.values()}
+    generated_dependencies = []
     selected = list(range(len(commands))) if command_index is None else [command_index]
     selected_coverage = [item for item in coverage if item['command_index'] in selected]
     head = job['data']['head_sha']
@@ -481,6 +565,9 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
     with tempfile.TemporaryDirectory(prefix='engineering-validation-') as directory:
         root = Path(directory)
         checkout = materialize_checkout(job, mirror, changes, root, cancel)
+        dependency_baseline = {name: dependency_update_policy.snapshot(checkout, recipe)
+                               for name, recipe in dependency_recipes.items()}
+        generated_lockfiles = dependency_recipes[dependency_update_id]['lockfiles'] if dependency_update_id else ()
         if artifacts:
             if (not isinstance(artifacts, dict) or len(artifacts) > 8
                     or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,103}', name)
@@ -502,6 +589,8 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
             from v14 import workspace_outputs
             output_patterns = workspace_outputs.patterns(policy) if retain_build_output else ()
             baseline = workspace_outputs.files(command_checkout, output_patterns)
+            dependency_recipe = dependency_by_index.get(index)
+            dependency_before = dependency_update_policy.snapshot(command_checkout, dependency_recipe) if dependency_recipe else None
             prepare_behavior_reports(command_coverage, command_checkout)
             with cancellation_scope(cancel, job.get('deadline')):
                 check_cancellation()
@@ -548,10 +637,23 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                 raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
             result['resource_admission'] = reservation.receipt()
             with cancellation_scope(cancel, job.get('deadline')):
+                check_cancellation()
                 if output_patterns:
                     result['build_outputs'] = workspace_outputs.capture(
                         command_checkout, output_patterns, baseline, retain_build_output, check=check_cancellation)
+                if dependency_recipe and result['exit_code'] == 0:
+                    dependency_after = dependency_update_policy.snapshot(command_checkout, dependency_recipe, require_locks=True)
+                    resolution, generated = dependency_update_policy.observe(job, dependency_recipe, dependency_before,
+                        dependency_after, generate=dependency_update_id == dependency_recipe['id'])
+                    result['dependency_resolution'] = dict(resolution, patch_identity=identity)
+                    generated_dependencies.extend(generated)
+                if dependency_recipes:
+                    result['dependency_candidate_integrity'] = [dependency_update_policy.candidate_integrity(
+                        recipe, dependency_baseline[name], dependency_update_policy.snapshot(command_checkout, recipe),
+                        source_sha=head, patch_identity=identity, allowed_lockfiles=generated_lockfiles)
+                        for name, recipe in dependency_recipes.items()]
                 snapshots = capture_behavior_reports(command_coverage, command_checkout)
+                check_cancellation()
             return dict(result, command=command, command_index=index, report_snapshots=snapshots)
 
         index = 0
@@ -585,11 +687,17 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                 break
         evidence = behavior_receipts(selected_coverage, results, head, image)
     passed = (len(results) == len(selected) and all(item['exit_code'] == 0 for item in results)
+              and all(item.get('dependency_resolution', {}).get('status') != 'LOCKFILE_DRIFT' for item in results)
+              and all(record['status'] != 'DEPENDENCY_INPUT_DRIFT' for item in results
+                      for record in item.get('dependency_candidate_integrity', []))
               and len(evidence) == len(selected_coverage) and all(item['status'] == 'PASSED' for item in evidence))
-    return {'status': 'PASSED' if passed else 'FAILED',
+    outcome = {'status': 'PASSED' if passed else 'FAILED',
             'scope': 'complete' if command_index is None else 'exploratory', 'complete_validation': command_index is None,
             'patch_identity': identity, 'source_sha': head, 'image': image, 'commands': results, 'network': 'disabled', 'device_tested': False,
             'validation_workers': workers, 'requirement_evidence': evidence}
+    if dependency_update_id is not None:
+        outcome['generated_dependency_changes'] = generated_dependencies if passed else []
+    return outcome
 
 
 def verify_full_validation(job, changes, result):
@@ -619,6 +727,8 @@ def verify_full_validation(job, changes, result):
                 or row.get('command') != commands[index] or type(row.get('exit_code')) is not int or row['exit_code'] != 0
                 or not re.fullmatch('[a-f0-9]{64}', str(row.get('output_sha256')))):
             raise ValueError('Approved command completion evidence changed')
+    from v14.dependency_update_policy import verify_result as verify_dependencies
+    verify_dependencies(policy, commands, rows, source_sha=head, patch_identity=result['patch_identity'])
     observed = behavior_receipts(coverage, rows, head, image)
     claimed = result.get('requirement_evidence')
     if not isinstance(claimed, list) or len(claimed) != len(observed):

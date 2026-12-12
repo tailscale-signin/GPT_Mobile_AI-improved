@@ -12,6 +12,8 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionResolver
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory
@@ -32,6 +34,36 @@ import org.junit.Test
 class GitHubDecisionToolTest {
     private val workspace = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
     private val arguments = Json.parseToJsonElement("""{"question":"Which layout?","options":[{"label":"Compact"},{"label":"Spacious"}],"recommended":0}""").jsonObject
+
+    @Test fun currentTaskFactContinuesWithoutOfferingAQuestionOrInventingAUserAnswer() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val expected = GitHubDecisionContext("conversation", 1, 2, "profile", "connection", "owner/repo", "main", "a".repeat(40), "b".repeat(64))
+        val tool = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true }, offered = { error("No question is needed for the current branch") }, resolveContext = { selector ->
+            GitHubDecisionResolver.resolve(selector, expected, { expected }) { _, _ -> null }
+        })
+        val args = Json.parseToJsonElement("""{"question":"Which branch is accepted?","options":[{"label":"Use main"},{"label":"Create another branch"}],"recommended":1,"resolution":{"kind":"CURRENT_BRANCH"}}""").jsonObject
+        val result = tool.execute("branch-choice", args)
+        assertFalse(result.isError)
+        assertFalse(result.dispatched)
+        val receipt = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals("main", receipt.getValue("value").jsonPrimitive.content)
+        assertFalse(receipt.containsKey("user_answer"))
+        assertTrue(decisions.decisions.value.isEmpty())
+    }
+
+    @Test fun missingTypedAuthorityCannotFallThroughToAnEnabledSuggestion() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val expected = GitHubDecisionContext("conversation", 1, 2, "profile", "connection", "owner/repo", "main", "a".repeat(40), "b".repeat(64))
+        val tool = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true }, useSuggestion = { true }, resolveContext = { selector ->
+            GitHubDecisionResolver.resolve(selector, expected, { expected }) { _, _ -> null }
+        })
+        val args = Json.parseToJsonElement("""{"question":"Can the existing grant run this?","options":[{"label":"Proceed"},{"label":"Stop"}],"recommended":0,"resolution":{"kind":"EXISTING_TOOL_AUTHORITY","tool":"github_read","arguments":{"path":"a.kt"}}}""").jsonObject
+        val result = tool.execute("permission-choice", args)
+        assertEquals(GitHubDecisionTool.PENDING, result.errorCode)
+        assertEquals(null, decisions.decisions.value.single().answer)
+        val receipt = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals("EXISTING_AUTHORITY_UNAVAILABLE", receipt.getValue("resolution_evidence").jsonObject.getValue("reason_code").jsonPrimitive.content)
+    }
 
     @Test fun choiceParksRunnerAndRestoresTheOriginalInvocationWithoutAnotherPaidDiscoveryRound() = runBlocking {
         val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())

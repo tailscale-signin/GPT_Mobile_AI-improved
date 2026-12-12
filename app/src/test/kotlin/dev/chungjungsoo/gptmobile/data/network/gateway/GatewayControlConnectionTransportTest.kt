@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.network.gateway
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCache
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.LocalEndpointConnectionPolicy
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
@@ -11,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
+import io.ktor.http.HttpHeaders
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,6 +35,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -55,6 +58,7 @@ class GatewayControlConnectionTransportTest {
         var rejectSettings = false
         var settings: GatewayControlSnapshot? = null
         var blockedPath = "/gateway/blocked"
+        var conditionalReply: Pair<String, String>? = null
         private val executor = Executors.newCachedThreadPool()
         private val server = HttpsServer.create(InetSocketAddress("0.0.0.0", 0), 0)
         val endpoint: String get() = "https://127.0.0.1:${server.address.port}"
@@ -109,7 +113,8 @@ class GatewayControlConnectionTransportTest {
                     if (!valid) {
                         exchange.sendResponseHeaders(401, -1)
                     } else {
-                        observed += Observation(exchange.remoteAddress.port, path, exchange.requestMethod, nonce, token)
+                        val validator = exchange.requestHeaders.getFirst("If-None-Match")
+                        observed += Observation(exchange.remoteAddress.port, path, exchange.requestMethod, nonce, token, validator)
                         if (rejectSettings && path == "/gateway/settings") {
                             exchange.sendResponseHeaders(401, -1)
                             return@createContext
@@ -119,7 +124,14 @@ class GatewayControlConnectionTransportTest {
                             entered.countDown()
                             check(release.await(10, TimeUnit.SECONDS))
                         }
-                        val reply = (if (path == "/gateway/settings" && settings != null) Json.encodeToString(requireNotNull(settings)) else exchange.remoteAddress.port.toString()).toByteArray()
+                        conditionalReply?.let { (tag, _) ->
+                            exchange.responseHeaders.add("ETag", tag)
+                            if (validator == tag) {
+                                exchange.sendResponseHeaders(304, -1)
+                                return@createContext
+                            }
+                        }
+                        val reply = (conditionalReply?.second ?: if (path == "/gateway/settings" && settings != null) Json.encodeToString(requireNotNull(settings)) else exchange.remoteAddress.port.toString()).toByteArray()
                         exchange.sendResponseHeaders(200, reply.size.toLong())
                         exchange.responseBody.use { it.write(reply) }
                     }
@@ -148,7 +160,7 @@ class GatewayControlConnectionTransportTest {
         }
     }
 
-    private data class Observation(val port: Int, val path: String, val method: String, val nonce: String, val token: String)
+    private data class Observation(val port: Int, val path: String, val method: String, val nonce: String, val token: String, val validator: String?)
 
     private class Vault : SecretVault {
         private val rows = ConcurrentHashMap<String, ByteArray>()
@@ -208,6 +220,100 @@ class GatewayControlConnectionTransportTest {
     }.execute { response ->
         check(response.status.value == 200)
         response.boundedMetadata()
+    }
+
+    @Test fun pairedReadIdentityIncludesSameDeviceGrantAndEligibilityChanges() = runBlocking {
+        Server().use { server ->
+            val transport = GatewayControlTransport(server.signer)
+            val vault = Vault()
+            val binding = server.binding()
+            seed(vault, binding)
+            val repository = GatewayControlRepository(vault, GatewayControlDeviceKeys(), transport)
+            try {
+                val original = requireNotNull(repository.identity(binding.config()))
+                for (replacement in listOf(binding.copy(token = "owner-b"), binding.copy(keyAlias = "replacement-key"), binding.copy(role = "viewer"), binding.copy(connectedAccount = true))) {
+                    seed(vault, replacement)
+                    assertNotEquals(original, repository.identity(binding.config()))
+                }
+                for (ineligible in listOf(binding.copy(engineeringBindingConfirmed = false), binding.copy(revoked = true), binding.copy(revocationPending = true))) {
+                    seed(vault, ineligible)
+                    assertTrue(runCatching { repository.identity(binding.config()) }.isFailure)
+                }
+                seed(vault, binding.copy(lastConfirmedAtMillis = 1234))
+                assertEquals(original, repository.identity(binding.config()))
+                assertTrue(server.observed.isEmpty())
+            } finally {
+                transport.retireAll()
+            }
+        }
+    }
+
+    private suspend fun rejectsGrantReplacementDuringConditionalArtifactRead(replacement: (GatewayControlBinding) -> GatewayControlBinding) = coroutineScope {
+        Server().use { server ->
+            val transport = GatewayControlTransport(server.signer)
+            val vault = Vault()
+            val binding = server.binding()
+            seed(vault, binding)
+            val repository = GatewayControlRepository(vault, GatewayControlDeviceKeys(), transport)
+            val cache = GatewayArtifactReadCache()
+            val path = "/gateway/engineering/jobs/eng_${"a".repeat(32)}/artifacts/art_${"b".repeat(32)}?offset=0&length=65536&expected_sha256=${"c".repeat(64)}"
+            val tag = "\"gateway-artifact-v1-${"d".repeat(64)}\""
+            val body = "{\"page\":\"original private bytes\"}"
+            val statuses = CopyOnWriteArrayList<Int>()
+            server.conditionalReply = tag to body
+            suspend fun readArtifact() = cache.read(currentAuthority = { requireNotNull(repository.identity(binding.config())) }, resource = path) { validator ->
+                val prepared = requireNotNull(repository.prepare(binding.config(), "GET", path))
+                prepared.withConnection {
+                    prepared.http.prepareGet(prepared.endpoint) {
+                        bearerAuth(prepared.token)
+                        prepared.headers.forEach { (key, value) -> header(key, value) }
+                        validator?.let { header(HttpHeaders.IfNoneMatch, it) }
+                    }.execute { response ->
+                        statuses += response.status.value
+                        GatewayArtifactReadCache.Response(response.status.value, response.headers[HttpHeaders.ETag], if (response.status.value == 304) "" else response.boundedMetadata())
+                    }
+                }
+            }
+            try {
+                assertEquals(body, readArtifact())
+                server.blockedPath = path
+                val conditional = async(Dispatchers.IO) { runCatching { readArtifact() } }
+                try {
+                    assertTrue(withContext(Dispatchers.IO) { server.entered.await(5, TimeUnit.SECONDS) })
+                    seed(vault, replacement(binding))
+                    // Started reads can finish after pool retirement. Their
+                    // cached body still requires the current saved authority.
+                    transport.retire(binding)
+                    server.release.countDown()
+                    assertTrue(conditional.await().exceptionOrNull() is IllegalStateException)
+                    assertEquals(listOf(200, 304), statuses.toList())
+                    seed(vault, binding)
+                    assertEquals(body, readArtifact())
+                    assertEquals(listOf(null, tag, null), server.observed.map { it.validator })
+                } finally {
+                    server.release.countDown()
+                    conditional.cancelAndJoin()
+                }
+            } finally {
+                transport.retireAll()
+            }
+        }
+    }
+
+    @Test fun sameDeviceTokenRotationRejectsInFlightConditionalArtifact() = runBlocking {
+        rejectsGrantReplacementDuringConditionalArtifactRead { it.copy(token = "owner-b") }
+    }
+
+    @Test fun sameDeviceSigningKeyRotationRejectsInFlightConditionalArtifact() = runBlocking {
+        rejectsGrantReplacementDuringConditionalArtifactRead { it.copy(keyAlias = "replacement-key") }
+    }
+
+    @Test fun sameDeviceRoleChangeRejectsInFlightConditionalArtifact() = runBlocking {
+        rejectsGrantReplacementDuringConditionalArtifactRead { it.copy(role = "viewer") }
+    }
+
+    @Test fun withdrawnEngineeringConfirmationRejectsInFlightConditionalArtifact() = runBlocking {
+        rejectsGrantReplacementDuringConditionalArtifactRead { it.copy(engineeringBindingConfirmed = false) }
     }
 
     @Test fun realTlsHealthyRequestsReuseTheAuthenticatedSocketWithFreshSignatures() = runBlocking {

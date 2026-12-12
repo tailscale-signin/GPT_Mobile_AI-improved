@@ -46,6 +46,8 @@ class GatewayAgentWorkspaceTest {
         assertTrue(runCatching { board.copy(requirements = List(257) { row }).requireBinding(binding) }.isFailure)
         assertTrue(runCatching { board.copy(workers = List(9) { row }).requireBinding(binding) }.isFailure)
         assertTrue(runCatching { board.copy(terminals = List(4) { row }).requireBinding(binding) }.isFailure)
+        board.copy(nativeGitOperations = List(8) { row }).requireBinding(binding)
+        assertTrue(runCatching { board.copy(nativeGitOperations = List(9) { row }).requireBinding(binding) }.isFailure)
     }
 
     @Test fun unadvertisedOrNewServerActionsCannotBeInvoked() {
@@ -153,6 +155,18 @@ class GatewayAgentWorkspaceTest {
         val restored = Json.decodeFromString<GatewayEngineeringBinding>(Json.encodeToString(retained))
         assertEquals(unknown, restored.workspaceUnresolvedCommands.single())
         assertFalse(restored.workspaceUnresolvedCommands.single().settled)
+    }
+
+    @Test fun unresolvedNativeGitCommandsAllowOnlyRetainedReadbackAndAbort() {
+        val unknown = command.copy(action = "git_rebase", receipt = GatewayWorkspaceCommandReceipt(1, jobId, command.commandId, sha, "UNKNOWN"))
+        val retained = binding.copy(workspaceUnresolvedCommands = listOf(unknown))
+        val nativeActions = listOf("git_merge", "git_rebase", "git_status", "git_conflict", "git_resolve", "git_continue", "git_abort", "git_import")
+        val paused = board.copy(state = "NEEDS_INPUT", availableActions = nativeActions)
+        nativeActions.forEach { action ->
+            assertEquals(action in setOf("git_status", "git_conflict", "git_abort"), paused.canRunWithUnresolvedCommands(retained, action))
+            assertFalse(board.canRun(action))
+            assertFalse(paused.copy(state = "HISTORICAL").canRun(action))
+        }
     }
 
     @Test fun fixedReasonAndPrivateArtifactReferenceSurviveMetadataRetention() {

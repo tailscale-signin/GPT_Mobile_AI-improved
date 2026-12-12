@@ -1082,6 +1082,9 @@ def bounded(value, maximum=16000):
     result = json.loads(encoded(value))
     result['truncated'] = True
     result['unbounded_bytes'] = original
+    origin = value.get('execution_verified') is False and isinstance(value.get('build'), dict)
+    origin_records = {'build', 'observation', 'declaration', 'generated_origin', 'runtime_coverage'} if origin else set()
+    origin_identities = {'symbol', 'path', 'task', 'task_type'} if origin else set()
     # Drop from the largest list/text recursively, retaining identities and confidence.
     while len(encoded(result).encode()) > maximum:
         candidates = []
@@ -1090,9 +1093,9 @@ def bounded(value, maximum=16000):
                 for key, child in item.items():
                     if isinstance(child, list) and child:
                         candidates.append((len(encoded(child)), item, key, 'list'))
-                    elif isinstance(child, dict) and len(child) > 1 and key not in {'graph', 'retrieval', 'compiler_impact', 'compiler_hierarchy'}:
+                    elif isinstance(child, dict) and len(child) > 1 and key not in {'graph', 'retrieval', 'compiler_impact', 'compiler_hierarchy', 'compiler_runtime'} | origin_records:
                         candidates.append((len(encoded(child)), item, key, 'dict'))
-                    elif isinstance(child, str) and len(child) > 400 and key not in {'id', 'url'}:
+                    elif isinstance(child, str) and len(child) > 400 and key not in {'id', 'url'} | origin_identities:
                         candidates.append((len(child), item, key, 'text'))
                     else:
                         visit(child)
@@ -1104,17 +1107,24 @@ def bounded(value, maximum=16000):
             metadata = value.get('graph', {})
             compact = {'status': 'RESULT_EXCEEDS_BUDGET', 'truncated': True, 'unbounded_bytes': original,
                        'graph': {k: metadata[k] for k in ('schema_version', 'repository', 'branch', 'commit_sha') if k in metadata}}
-            for key in ('compiler_impact', 'compiler_hierarchy'):
+            if origin:
+                compact.update({key: value[key] for key in ('build', 'observation', 'execution_verified',
+                               'runtime_receiver', 'input_observation') if key in value})
+                compact['origin_status'] = value['status']
+                compact['omitted_by_output_budget'] = True
+            for key in ('compiler_impact', 'compiler_hierarchy', 'compiler_runtime'):
                 compiler = value.get(key)
                 if isinstance(compiler, dict):
                     compact[key] = {field: compiler[field] for field in ('status', 'confidence', 'reason', 'source_sha',
                         'artifact_id', 'artifact_sha256', 'analyzed_sha', 'tree_sha', 'index_schema', 'run_id', 'run_attempt',
-                        'runtime_receiver', 'test_execution') if field in compiler}
+                        'runtime_receiver', 'test_execution', 'input_observation') if field in compiler}
                     compact[key].update(truncated=True, omitted_by_output_budget=True)
             return compact
         _, owner, key, kind = max(candidates, key=lambda row: row[0])
         if kind == 'list':
             owner[key] = owner[key][:len(owner[key]) // 2]
+            if origin and key in {'inputs', 'lines'}:
+                owner.update(truncated=True, omitted_by_output_budget=True)
         elif kind == 'dict':
             owner[key] = dict(list(owner[key].items())[:len(owner[key]) // 2])
         else:

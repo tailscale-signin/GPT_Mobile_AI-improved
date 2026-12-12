@@ -79,6 +79,94 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
     private val requestScopes = java.util.concurrent.ConcurrentHashMap<String, ScopedToolGrant>()
     private val requestAuthorities = java.util.concurrent.ConcurrentHashMap<String, ToolTrustStore.Approval>()
     val pending = dao.pending()
+
+    /** Observe a current grant for a compiled-in read or local patch. Never approve, claim or dispatch. */
+    internal suspend fun inspectRoutineAuthority(
+        connectionId: String,
+        runId: String,
+        chatId: Int,
+        sourceMessageId: Int,
+        profileUid: String,
+        workspace: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext,
+        originalRequest: String,
+        tool: String,
+        arguments: JsonObject,
+        schema: JsonObject,
+        nativeGitHub: Boolean,
+        executionAllowed: suspend () -> Boolean
+    ): dev.chungjungsoo.gptmobile.data.github.GitHubRoutineAuthority? {
+        if (!nativeGitHub || workspace.connectionUid != connectionId || !executionAllowed()) return null
+        val native = if (tool == "github") arguments else dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.nativeArguments(tool, arguments) ?: return null
+        fun text(key: String) = (native[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        // Omitted native destination fields use the selected workspace at normal
+        // dispatch. Preserve the original argument identity for its saved grant.
+        if (text("owner")?.equals(workspace.owner, true) == false || text("repo")?.equals(workspace.repo, true) == false) return null
+        if (native["owner"] != null && text("owner") == null || native["repo"] != null && text("repo") == null) return null
+        if (listOf("ref", "branch").any { key -> native[key] != null && text(key) !in setOf(workspace.ref, workspace.commitSha) }) return null
+        if (native["expected_head_sha"] != null && text("expected_head_sha") != workspace.commitSha) return null
+        val read = GitHubAuthorizationBoundary.isReplayableRead("github", native) && !GitHubAuthorizationBoundary.isBranchSelection("github", native)
+        val staging = GitHubAuthorizationBoundary.isLocalPatchStaging("github", native)
+        if ((!read && !staging) || GitHubAuthorizationBoundary.requiresElevatedAuthorization("github", native)) return null
+        if (staging &&
+            (
+                !dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.implementation(originalRequest) ||
+                    text("expected_head_sha") != workspace.commitSha ||
+                    text("restore_stage_id") != null ||
+                    (native["edits"] as? kotlinx.serialization.json.JsonArray).orEmpty().any { row ->
+                        (row as? JsonObject)?.get("delete") == kotlinx.serialization.json.JsonPrimitive(true)
+                    }
+                )
+        ) {
+            return null
+        }
+        val intent = dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntent.compile(originalRequest)
+        if (dev.chungjungsoo.gptmobile.data.github.GitHubIntentAdmission.rejection(intent, "github", native) != null) return null
+        val connection = connections.getConnection(connectionId)?.takeIf { it.type == "GITHUB" } ?: return null
+        val permissionStore = trust ?: return null
+        val scope = ScopedToolGrant.from(chatId, schema, native)
+        val captured = permissionStore.captureApproval(connection, "github", scope) ?: return null
+        val argumentHash = ScopedToolGrant.canonicalHash(native)
+        suspend fun connectionCurrent(): Boolean = connections.getConnection(connectionId)?.let { permissionStore.isApprovalCurrent(captured, it) } == true
+        suspend fun existing(): String? {
+            if (!executionAllowed() || !connectionCurrent()) return null
+            val run = database.agentRunDao().getById(runId) ?: return null
+            if (run.chatId != chatId ||
+                run.userMessageId != sourceMessageId ||
+                run.profileUid != profileUid ||
+                run.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal
+            ) {
+                return null
+            }
+            val liveWorkspace = settings?.getFeatureSettings()?.conversationGitHub?.get(chatId) ?: return null
+            if (!liveWorkspace.sameWorkspace(workspace) || liveWorkspace.commitSha != workspace.commitSha) return null
+            if (!read && dao.previousMatchingAction(runId, connection.name, "github", argumentHash) != null) return null
+            val policy = runCatching { ToolPolicy.valueOf(connection.toolPolicy) }.getOrDefault(ToolPolicy.ASK_WRITES)
+            val readGrant = "github" in connection.approvedReadTools.lines().map(String::trim)
+            val reason = when {
+                policy == ToolPolicy.READ_ONLY && !liveWorkspace.autoApproveTools && !readGrant -> null
+                readGrant -> "APPROVED_NATIVE_READ_SCOPE"
+                liveWorkspace.autoApproveTools -> "ACCEPTED_WORKSPACE_POLICY"
+                policy == ToolPolicy.TRUSTED -> "TRUSTED_CONNECTION_POLICY"
+                permissionStore.allows(connection, "github") -> "SAVED_TOOL_GRANT"
+                permissionStore.allowsScoped(connection, "github", scope) -> "SAVED_SCOPED_GRANT"
+                else -> null
+            }
+            return reason?.takeIf { executionAllowed() && connectionCurrent() }
+        }
+        val reason = existing() ?: return null
+        val evidence = kotlinx.serialization.json.buildJsonObject {
+            put("reason", kotlinx.serialization.json.JsonPrimitive(reason))
+            put("tool", kotlinx.serialization.json.JsonPrimitive("github"))
+            put("native_action", requireNotNull(native["action"]))
+            put("schema_sha256", kotlinx.serialization.json.JsonPrimitive(ScopedToolGrant.canonicalHash(schema)))
+            put("arguments_sha256", kotlinx.serialization.json.JsonPrimitive(argumentHash))
+            put("scope_sha256", kotlinx.serialization.json.JsonPrimitive(scope.key()))
+            put("head_sha", kotlinx.serialization.json.JsonPrimitive(workspace.commitSha))
+            put("authority_generation_sha256", kotlinx.serialization.json.JsonPrimitive(ScopedToolGrant.canonicalHash(kotlinx.serialization.json.JsonObject(captured.snapshot.generations.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))))
+        }
+        return dev.chungjungsoo.gptmobile.data.github.GitHubRoutineAuthority(evidence) { existing() == reason }
+    }
+
     suspend fun recover() {
         dao.interrupt()
         dao.prune(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)

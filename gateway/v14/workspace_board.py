@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 from v14.engineering_scope import accepted_scope
+from v14.workspace_git import ACTIONS as GIT_ACTIONS
 
 ACTIVE = {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW'}
 INTELLIGENCE_ACTIONS = {
@@ -10,10 +11,11 @@ INTELLIGENCE_ACTIONS = {
     'environment_qualify', 'candidate_rank', 'ci_status', 'terminal_open', 'terminal_fork', 'terminal_switch',
     'terminal_close', 'terminal_start', 'terminal_poll', 'terminal_cancel', 'code_intelligence'
 }
+INTELLIGENCE_ACTIONS |= GIT_ACTIONS
 AGENT_ACTIONS = {'agent_qualify', 'agent_start', 'agent_status', 'agent_events', 'agent_steer', 'agent_cancel',
                  'agent_import', 'agent_artifacts', 'agent_approve_plan', 'agent_compare'}
 MAINTENANCE_ACTIONS = {'environment_qualify', 'integration_status', 'ci_status', 'agent_qualify', 'agent_status',
-                       'agent_events', 'agent_artifacts', 'agent_cancel'}
+                       'agent_events', 'agent_artifacts', 'agent_cancel', 'git_status', 'git_conflict', 'git_abort'}
 PRODUCT_REFERENCES = (
     ('perch', 'Perch', 'Pinned source, candidate diffs, tests and private review drafts share one workspace.'),
     ('devswarm', 'DevSwarm', 'Role-scoped workers and separate candidate checkouts retain source and conflict evidence.'),
@@ -113,6 +115,10 @@ def snapshot(service, principal, job_id):
               'branch': job['request']['branch'], 'head_sha': head, 'revision': job['revision'], 'state': job['state'],
               'objective': job['request']['objective'],
               'workers': workers, 'terminals': terminal_rows, 'requirements': requirements,
+              'native_git_operations': [{key: deepcopy(value[key]) for key in
+                  ('operation_id', 'kind', 'source_sha', 'target_sha', 'target_branch', 'state', 'result_sha',
+                   'candidate_check_id', 'observation') if key in value}
+                  for value in list(data.get('workspace_git_operations', {}).values())[-8:]],
               'requirement_count': len(job['request'].get('acceptance', [])),
               'environment': _environment(job), 'agents': [], 'agent_runs': [],
               'product_references': [{'id': key, 'name': name, 'state': 'REFERENCE_ONLY',

@@ -60,7 +60,7 @@ internal class GitHubProgressLoader(private val source: GitHubProgressSource) {
         return GitHubProgressTarget(owner, repo, ref, sha, null, listOf("No open pull request was found. Showing the selected branch."))
     }
 
-    suspend fun load(target: GitHubProgressTarget, retained: GitHubRepositoryProgressSnapshot? = null, now: () -> Long = System::currentTimeMillis): GitHubRepositoryProgressSnapshot = coroutineScope {
+    suspend fun load(target: GitHubProgressTarget, retained: GitHubStatusProgressSnapshot? = null, now: () -> Long = System::currentTimeMillis): GitHubStatusProgressSnapshot = coroutineScope {
         val started = System.nanoTime()
         val sameHead = retained?.takeIf {
             it.repository.equals(target.repository, true) &&
@@ -98,7 +98,7 @@ internal class GitHubProgressLoader(private val source: GitHubProgressSource) {
             val sha = objectAt("${root(target.owner, target.repo)}/commits/${segment(target.ref)}").string("sha")
             if (sha != target.headSha) throw GitHubProgressRevisionMoved()
         }
-        GitHubRepositoryProgressSnapshot(
+        GitHubStatusProgressSnapshot(
             repository = target.repository,
             ref = target.ref,
             headSha = target.headSha,
@@ -125,7 +125,7 @@ internal class GitHubProgressLoader(private val source: GitHubProgressSource) {
         }
     }
 
-    private suspend fun architecture(target: GitHubProgressTarget, retained: GitHubRepositoryProgressSnapshot?): Pair<GitHubProgressArchitecture?, List<String>> {
+    private suspend fun architecture(target: GitHubProgressTarget, retained: GitHubStatusProgressSnapshot?): Pair<GitHubProgressArchitecture?, List<String>> {
         retained?.architecture?.let { return it to emptyList() }
         return optional("Architecture ledger", {
             GitHubProgressParser.architecture(readFile(target, LEDGER_PATH))
@@ -161,7 +161,7 @@ internal class GitHubProgressLoader(private val source: GitHubProgressSource) {
         return GitHubProgressParser.ci(rows, target.headSha, complete, expected)
     }
 
-    private suspend fun changes(target: GitHubProgressTarget, retained: GitHubRepositoryProgressSnapshot?, sameHead: GitHubRepositoryProgressSnapshot?): Pair<List<GitHubProgressCommit>?, List<String>> {
+    private suspend fun changes(target: GitHubProgressTarget, retained: GitHubStatusProgressSnapshot?, sameHead: GitHubStatusProgressSnapshot?): Pair<List<GitHubProgressCommit>?, List<String>> {
         if (sameHead != null && sameHead.commits.isNotEmpty()) {
             return sameHead.commits to sameHead.notes.filter { it.startsWith("Commit list:") }
         }
@@ -201,7 +201,7 @@ internal class GitHubProgressLoader(private val source: GitHubProgressSource) {
         }
     }
 
-    private suspend fun benchmarks(target: GitHubProgressTarget, architecture: GitHubProgressArchitecture?, retained: GitHubRepositoryProgressSnapshot?): Pair<List<GitHubProgressBenchmark>, List<String>> {
+    private suspend fun benchmarks(target: GitHubProgressTarget, architecture: GitHubProgressArchitecture?, retained: GitHubStatusProgressSnapshot?): Pair<List<GitHubProgressBenchmark>, List<String>> {
         if (architecture == null) return emptyList<GitHubProgressBenchmark>() to emptyList()
         val rows = mutableListOf<GitHubProgressBenchmark>()
         val notes = mutableListOf<String>()

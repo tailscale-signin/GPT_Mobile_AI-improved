@@ -87,6 +87,8 @@ def act(backend, job, action):
     kind = action['action']
     if kind == 'inspect_failure':
         kind = 'check_output'
+    if kind == 'test_update' and 'extend_candidate' in action:
+        raise ValueError('Select either a test update or a companion extension, never both')
     artifacts = backend.private_artifacts
     if kind == 'discover_tests':
         _, checks = catalog(job)
@@ -144,7 +146,8 @@ def act(backend, job, action):
     index = action.get('check_index')
     if type(index) is not int or not 0 <= index < len(checks):
         raise ValueError('Select an exact approved check_index from checks')
-    if kind in {'run_test', 'compile_module', 'lint_changed_files', 'check_patch'} and kind not in checks[index]['capabilities']:
+    capability = 'run_test' if kind == 'test_update' else kind
+    if capability in {'run_test', 'compile_module', 'lint_changed_files', 'check_patch'} and capability not in checks[index]['capabilities']:
         raise ValueError('The selected approved command does not provide this capability')
     proposal = action.get('proposal')
     attempt = action.get('attempt_id')
@@ -152,8 +155,12 @@ def act(backend, job, action):
         raise ValueError('Fresh execution requires an attempt_id of 1–64 letters, digits, underscores or hyphens')
     saved_checks = data.setdefault('workspace_checks', {})
     candidate = action.get('candidate_check_id')
+    update_receipt = None
     extension = None
-    if 'extend_candidate' in action:
+    if kind == 'test_update':
+        from v14.workspace_test_updates import candidate as updated_tests
+        changes, update_receipt = updated_tests(backend, job, action)
+    elif 'extend_candidate' in action:
         if action['extend_candidate'] is not True or not candidate or not proposal:
             raise ValueError('Explicitly select both a parent candidate and companion changes.')
         from v14.workspace_companions import extend
@@ -172,6 +179,8 @@ def act(backend, job, action):
         raise ValueError('An exploratory patch must use the normal inspected-source proposal contract')
     identity = patch_identity(data['head_sha'], changes)
     identity_parts = [data['head_sha'], identity, policy_sha, index]
+    if update_receipt is not None:
+        identity_parts.append(update_receipt)
     if attempt is not None:
         identity_parts.append(attempt)
     check_id = hashlib.sha256(json.dumps(identity_parts).encode()).hexdigest()
@@ -198,6 +207,9 @@ def act(backend, job, action):
             'status': result['status'], 'reason': result.get('reason'), 'exit_code': command.get('exit_code'),
             'output_tail': command.get('output_tail', ''), 'output_sha256': command.get('output_sha256'),
             'output_bytes': command.get('output_bytes'), 'complete_validation': False}
+        if update_receipt is not None:
+            saved_checks[check_id]['test_update'] = dict(update_receipt, candidate_patch_identity=identity,
+                                                       test_execution=result['status'])
         # Keep only bounded logs. Receipts for evicted checks remain in evidence;
         # the model must not confuse them with output still available here.
         while len(saved_checks) > 24:

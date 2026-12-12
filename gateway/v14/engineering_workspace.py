@@ -49,7 +49,11 @@ def act(backend, job, action):
     receipt = {'action': kind, 'head_sha': job['data']['head_sha']}
     from v14.workspace_intelligence import ACTIONS, act as intelligence
     from v14.workspace_board import AGENT_ACTIONS
-    if kind in ACTIONS:
+    from v14.workspace_git import ACTIONS as GIT_ACTIONS
+    if kind in GIT_ACTIONS:
+        from v14.workspace_git import act as native_git
+        receipt.update(native_git(backend, job, action))
+    elif kind in ACTIONS:
         receipt.update(intelligence(backend, job, action))
     elif kind in AGENT_ACTIONS:
         receipt.update(backend.agent_runs.act(job, action))
@@ -68,6 +72,9 @@ def act(backend, job, action):
     elif kind == 'worker':
         from v14.workspace_workers import advance
         receipt.update(advance(backend, job, action))
+    elif kind == 'dependency_update':
+        from v14.workspace_dependency_updates import act as dependency_update
+        receipt.update(dependency_update(backend, job, action))
     elif kind in {'terminal_open', 'terminal_start', 'terminal_poll', 'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence'}:
         from v14.workspace_terminal import act as terminal
         receipt.update(terminal(backend, job, action))
@@ -100,7 +107,7 @@ def act(backend, job, action):
     elif kind in {'repo_search', 'glob', 'symbols', 'relationships', 'explore'} or kind == 'search' and 'paths' not in action:
         from v14.workspace_search import WorkspaceSearchService
         receipt.update(WorkspaceSearchService(backend, job).act(action))
-    elif kind in {'checks', 'check', 'check_output', 'candidates', 'candidate_files', 'discover_tests', 'affected_tests', 'run_test', 'compile_module', 'lint_changed_files', 'check_patch', 'inspect_failure', 'compare_candidates'}:
+    elif kind in {'checks', 'check', 'check_output', 'candidates', 'candidate_files', 'discover_tests', 'affected_tests', 'test_update', 'run_test', 'compile_module', 'lint_changed_files', 'check_patch', 'inspect_failure', 'compare_candidates'}:
         from v14.engineering_workspace_checks import act as check_action
         receipt.update(check_action(backend, job, action))
     elif kind == 'paths':
@@ -210,6 +217,9 @@ def view(data):
             'working_summaries': data.get('workspace_summaries', [])[-2:],
             'worker_summaries': [{key: value.get(key) for key in ('role', 'state', 'calls', 'budget', 'candidate_check_id', 'depends_on')}
                                  for value in data.get('workspace_workers', {}).values()],
+            'dependency_updates': [{key: value.get(key) for key in ('update_id', 'attempt_id', 'state', 'base_candidate_check_id',
+                                                                  'candidate_check_id', 'failure', 'next_action')}
+                                   for value in data.get('workspace_dependency_updates', {}).values()],
             'ci': data.get('ci'), 'review': data.get('review')}
 
 

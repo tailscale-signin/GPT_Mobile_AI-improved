@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run complete issue-management, journal, store and cursor owners on the JVM.
+"""Run complete issue-management, issue-update, journal, store and cursor owners on the JVM.
 
 The controlled HTTP callbacks exercise actual management orchestration and the
 production mutation journal/store. Android transport, scheduler, permission UI,
@@ -39,7 +39,7 @@ def main():
             raise SystemExit("Pinned dependency mismatch: " + jar.name)
     base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/"
     owners = [
-        "github/GitHubIssueManagement", "github/GitHubExecutionJournal",
+        "github/GitHubIssueManagement", "github/GitHubIssueMutation", "github/GitHubExecutionJournal",
         "github/GitHubRepositoryStateStore", "github/GitHubRestPagination",
         "github/WeakIdentityObservations", "github/GitHubOrganizationDiscovery",
         "github/GitHubComparisonPage", "github/GitHubInventoryQuery",
@@ -49,6 +49,7 @@ def main():
     ]
     paths = [base + name + ".kt" for name in owners]
     paths += ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt"]
+    paths += ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutationTest.kt"]
     paths += ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementPaginationTest.kt"]
     receipt = {
         "scope": __doc__,
@@ -58,6 +59,9 @@ def main():
         "whole_files": [], "declaration_slices": [], "ports": {},
         "dependencies": pins, "mutation": args.mutation, "commands": [], "test_cases": {}
     }
+    callers = [base + "github/GitHubWorkspaceClient.kt",
+               "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt"]
+    receipt["integration_not_compiled"] = {path: digest((root / path).read_bytes()) for path in callers}
     for path in paths:
         raw = (root / path).read_bytes()
         body = raw.decode()
@@ -150,7 +154,8 @@ import kotlinx.serialization.json.JsonPrimitive
     command = [
         "java", "-ea", "-Xmx256m", "-cp", str(out / "tests.jar") + ":" + cp,
         "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github.GitHubIssueManagementTest",
-        "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubIssueManagementPaginationTest"
+        "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubIssueManagementPaginationTest",
+        "dev.chungjungsoo.gptmobile.data.github.GitHubIssueMutationTest"
     ]
     receipt["commands"].append(command)
     tested = subprocess.run(command, capture_output=True, text=True)
@@ -172,6 +177,9 @@ import kotlinx.serialization.json.JsonPrimitive
     for owner in receipt["whole_files"]:
         if digest((root / owner["path"]).read_bytes()) != owner["source_sha256"]:
             raise SystemExit("Source changed during execution: " + owner["path"])
+    for path, expected_hash in receipt["integration_not_compiled"].items():
+        if digest((root / path).read_bytes()) != expected_hash:
+            raise SystemExit("Integration source changed during execution: " + path)
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(logs)
     return (0 if detected else 1) if args.mutation else tested.returncode

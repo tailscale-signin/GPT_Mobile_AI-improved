@@ -424,9 +424,10 @@ class AgentToolResolver @Inject constructor(
             featureSettings.isToolPluginEnabledForProfile(profileUid, ToolServiceCatalog.forConnection(connection).id)
         }
         val resolved = mutableListOf<ResolvedAgentTool>()
+        val routineDecisionTools = java.util.concurrent.atomic.AtomicReference<List<ResolvedAgentTool>>(emptyList())
 
         if (!webEvidenceOnly) {
-            appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal)
+            appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal, routineDecisionTools::get)
             resolved += resolveHealthTools(profileUid, platform, featureSettings, chatToolConfig, disableLocal)
 
             if (!disableLocal) {
@@ -566,6 +567,7 @@ class AgentToolResolver @Inject constructor(
         // Only expose native fallbacks that survived the same filtering and data
         // provenance wrappers as model-visible native operations.
         nativeGraphFallbacks.set(finalized.filter { it.nativeGitHub && it.realToolName == "github_context" })
+        routineDecisionTools.set(finalized.filter { it.nativeGitHub })
         if (inventoryNativeOnly) return finalized
         recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
@@ -739,10 +741,24 @@ class AgentToolResolver @Inject constructor(
         platform: PlatformV2?,
         chatToolConfig: ChatMcpToolConfig?,
         userMessage: MessageV2?,
-        disableLocal: Boolean
+        disableLocal: Boolean,
+        availableTools: () -> List<ResolvedAgentTool>
     ) {
         val decisionWorkspace = chatToolConfig?.github
         if (!disableLocal && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true && decisionWorkspace?.mainProfileUid == profileUid && userMessage != null && userMessage.chatId > 0 && userMessage.id > 0 && gitHubDecisions != null) {
+            val conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
+            val expected = dev.chungjungsoo.gptmobile.data.github.GitHubDecisionContext(
+                conversationIdentity, userMessage.chatId, userMessage.id, profileUid, decisionWorkspace.connectionUid,
+                decisionWorkspace.owner + "/" + decisionWorkspace.repo, decisionWorkspace.ref, decisionWorkspace.commitSha,
+                dev.chungjungsoo.gptmobile.data.github.GitHubDecisionContext.hash(userMessage.content)
+            )
+            suspend fun currentContext(): dev.chungjungsoo.gptmobile.data.github.GitHubDecisionContext? {
+                val live = settingRepository.getFeatureSettings()
+                val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
+                val selected = live.conversationGitHub[userMessage.chatId]
+                if (current?.enabled != true || current.disableAllTools || current.disableLocalTools || selected?.sameWorkspace(decisionWorkspace) != true) return null
+                return expected.copy(conversationIdentity = live.conversationIdentities[userMessage.chatId].orEmpty(), headSha = selected.commitSha)
+            }
             val tool = GitHubDecisionTool(
                 gitHubDecisions,
                 userMessage.chatId,
@@ -750,15 +766,25 @@ class AgentToolResolver @Inject constructor(
                 profileUid,
                 decisionWorkspace,
                 persistent = factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false,
-                allowed = {
-                    val live = settingRepository.getFeatureSettings()
-                    val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
-                    val selected = live.conversationGitHub[userMessage.chatId]
-                    current?.enabled == true && !current.disableAllTools && !current.disableLocalTools && selected?.sameWorkspace(decisionWorkspace) == true
-                },
+                allowed = { currentContext()?.conversationIdentity == conversationIdentity },
                 offered = { gitHubDecisionNotifications?.offered(it) },
                 useSuggestion = { settingRepository.getFeatureSettings().githubDecisionMode(userMessage.chatId, decisionWorkspace) != GitHubDecisionMode.ASK },
-                conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
+                conversationIdentity = conversationIdentity,
+                resolveContext = { selector ->
+                    dev.chungjungsoo.gptmobile.data.github.GitHubDecisionResolver.resolve(selector, expected, ::currentContext) authority@{ name, arguments ->
+                        val selected = availableTools().singleOrNull { it.modelToolName == name && it.nativeGitHub && it.connectionUid == decisionWorkspace.connectionUid }
+                            ?: return@authority null
+                        if (selected.requiresPrivateServiceConsent) return@authority null
+                        val definition = selected.tool.definition
+                        if (dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.admission(arguments, definition, definition).second.isNotEmpty()) return@authority null
+                        val runId = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId ?: return@authority null
+                        toolApprovals?.inspectRoutineAuthority(
+                            decisionWorkspace.connectionUid, runId, userMessage.chatId, userMessage.id, profileUid,
+                            decisionWorkspace, userMessage.content, definition.name, arguments, definition.inputSchema, selected.nativeGitHub,
+                            executionAllowed = { currentContext() == expected && selected.tool.definition == definition && selected.canReuseResult?.invoke() == true }
+                        )
+                    }
+                }
             )
             resolved += ResolvedAgentTool(tool, null, "GitHub decisions", tool.definition.name, tool.definition.name)
         }

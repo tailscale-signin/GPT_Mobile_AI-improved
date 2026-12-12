@@ -122,10 +122,28 @@ def main() -> int:
         source = root / path
         (snapshot / source.name).write_bytes(source.read_bytes())
     before = {path: sha(root / path) for path in paths}
+    # Compile the existing chat snapshot declaration alongside the status model.
+    # Both live in one production package; compiling them in separate portable
+    # suites previously hid a duplicate JVM/Kotlin class until the Android build.
+    narrator = PREFIX + "data/github/GitHubProgressNarrator.kt"
+    narrator_text = (root / narrator).read_text()
+    start = narrator_text.index("internal data class GitHubProgressSnapshot(")
+    end = narrator_text.index("/** Receipt-derived progress", start)
+    declaration = narrator_text[start:end]
+    before[narrator] = sha(root / narrator)
+    (snapshot / "GitHubChatSnapshot.kt").write_text(
+        "package dev.chungjungsoo.gptmobile.data.github\n\n" + declaration)
     receipt = {
         "schema": "github.progress-host.v1", "scope": __doc__,
         "source_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
-        "source_binding": "EXACT_WORKING_TREE_BYTES", "whole_files": before,
+        "source_binding": "EXACT_WORKING_TREE_BYTES", "whole_files": dict(before),
+        "declaration_slices": {narrator: {
+            "source_sha256": before[narrator],
+            "declaration_sha256": hashlib.sha256(declaration.encode()).hexdigest(),
+            "start_marker": "internal data class GitHubProgressSnapshot(",
+            "end_marker": "/** Receipt-derived progress",
+            "scope": "Existing chat snapshot type only; narration and provider execution are not compiled or exercised by this runner.",
+        }},
         "runner_sha256": sha(Path(__file__)),
         "verification_manifest_sha256": sha(root / "gradle/verification-metadata.xml"),
         "dependency_sha256": {jar.name: sha(jar) for jar in jars + [plugin]},
@@ -134,6 +152,7 @@ def main() -> int:
         "not_run": ["Full Android compilation/Hilt integration", "Encrypted Android history storage",
                     "Compose runtime and device rendering", "Device lifecycle and live GitHub", "Release qualification"],
     }
+    receipt["whole_files"].pop(narrator)
     cp = os.pathsep.join(map(str, jars))
 
     def run(label: str, command: list[str]) -> bool:
@@ -163,6 +182,7 @@ def main() -> int:
             source = root / path
             (ui_snapshot / source.name).write_bytes(source.read_bytes())
             before[path] = sha(source)
+            receipt["whole_files"][path] = before[path]
         ui_cp = os.pathsep.join([str(classes), cp] + [str(path) for path in compose if path != compose_plugin])
         ui_passed = run("compose-compile", ["java", "-Xmx768m", "-cp", cp, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
                                            "-no-stdlib", "-no-reflect", "-jvm-target", "21", "-classpath", ui_cp,

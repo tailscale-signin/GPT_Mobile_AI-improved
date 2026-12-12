@@ -92,17 +92,19 @@ def host_memory():
 class MemoryObserver:
     def __init__(self, runtime, *, clock=time.monotonic, host=host_memory):
         self.runtime, self.clock, self.host = runtime, clock, host
-        self.lock, self.cached = threading.Lock(), None
+        self.lock, self.cached, self.cache_identity = threading.Lock(), None, None
 
     def __call__(self):
         with self.lock:
             now = self.clock()
-            if self.cached and 0 <= now - self.cached['observed_monotonic'] < .25:
+            callback = getattr(self.runtime, 'inference_backend_memory_snapshot', None)
+            from v14.inference_device_memory import observation_identity, device_memory_snapshot
+            identity = observation_identity(self.runtime), id(callback)
+            if self.cached and identity == self.cache_identity and 0 <= now - self.cached['observed_monotonic'] < .25:
                 return copy.deepcopy(self.cached)
             measured = self.host()
             host = dict(measured, observed_monotonic=now) if measured else {'origin': 'UNKNOWN'}
             backend = {'origin': 'UNKNOWN', 'reason': 'BACKEND_ALLOCATION_NOT_MEASURED'}
-            callback = getattr(self.runtime, 'inference_backend_memory_snapshot', None)
             if callable(callback):
                 try:
                     value = callback()
@@ -110,8 +112,22 @@ class MemoryObserver:
                         backend = copy.deepcopy(value)
                 except Exception:
                     backend['reason'] = 'BACKEND_OBSERVER_UNAVAILABLE'
+            else:
+                backend = device_memory_snapshot(self.runtime, clock=self.clock)
             self.cached = {'schema_version': 1, 'observed_monotonic': now, 'host': host, 'backend': backend}
+            self.cache_identity = identity
             return copy.deepcopy(self.cached)
+
+
+def configured_memory_profile(runtime):
+    """Read only host configuration; no request or model result can qualify memory."""
+    value = getattr(runtime, 'GATEWAY_INFERENCE_MEMORY_PROFILE', None) or os.getenv('GATEWAY_INFERENCE_MEMORY_PROFILE')
+    try:
+        if isinstance(value, str) and len(value) <= 8192:
+            value = json.loads(value)
+        return copy.deepcopy(value) if isinstance(value, dict) else None
+    except (ValueError, TypeError, RecursionError):
+        return None
 
 
 def memory_profile(runtime, capability):
@@ -121,10 +137,8 @@ def memory_profile(runtime, capability):
     deliberately not inferred from weight size, parameter count, or host RAM.
     Its values alone never establish available backend memory.
     """
-    value = getattr(runtime, 'GATEWAY_INFERENCE_MEMORY_PROFILE', None) or os.getenv('GATEWAY_INFERENCE_MEMORY_PROFILE')
+    value = configured_memory_profile(runtime)
     try:
-        if isinstance(value, str) and len(value) <= 8192:
-            value = json.loads(value)
         if not isinstance(value, dict) or not isinstance(capability, dict):
             return None
         expected = {key: capability.get(key) for key in

@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.data.github.workspaceFlag
 import dev.chungjungsoo.gptmobile.data.github.workspaceText
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubCodeDiff
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -91,7 +92,10 @@ internal fun GatewayAgentWorkspaceSection(binding: GatewayEngineeringBinding, se
         "Agents" -> GatewayAgentBackendPanel(board, binding, enabled, model)
         "Review" -> GatewayWorkspaceReview(board, binding, state, enabled, model)
         "Environment" -> GatewayWorkspaceEnvironment(board, binding, enabled, model)
-        "Tools" -> GatewayWorkspaceTools(board, binding, enabled, model)
+        "Tools" -> {
+            GatewayWorkspaceTools(board, binding, enabled, model)
+            GatewayNativeGitWorkspace(board, binding, enabled, model, receipt?.result as? JsonObject)
+        }
     }
     if (section in setOf("Tools", "Agents", "Environment")) {
         receipt?.result?.let { GatewayWorkspaceReceipt("Latest command evidence", it.toString()) }

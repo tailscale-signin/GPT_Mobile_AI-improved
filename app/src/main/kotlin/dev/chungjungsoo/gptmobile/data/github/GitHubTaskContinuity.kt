@@ -159,6 +159,10 @@ internal object GitHubTaskContinuity {
 
     private val fixControls = setOf("fix", "fix it", "fix them", "apply the fixes", "implement the fixes")
 
+    /** Whole-turn continuation only; quoted, pasted, negated and appended instructions are new input. */
+    fun fixRemaining(text: String): Boolean = normalized(text).removeSuffix(" please") in
+        setOf("fix everything", "fix all remaining", "fix all remaining issues", "fix all remaining defects", "fix all remaining requirements")
+
     private val followUpControls = fixControls + setOf(
         "yes", "yes please", "do it", "finish", "finish it", "finish the task", "finish the work", "finalize", "complete the task",
         "do the remaining work", "do all remaining work", "finish the remaining work", "complete the remaining work",
@@ -176,7 +180,7 @@ internal object GitHubTaskContinuity {
     /** Whole-turn controls preserve a saved task; appended steering is a new intent. */
     fun originalTaskDirective(text: String): Boolean {
         val directive = normalized(text).removeSuffix(" please")
-        return remainingWorkDirective.matches(directive) || completionDirective.matches(directive)
+        return fixRemaining(text) || remainingWorkDirective.matches(directive) || completionDirective.matches(directive)
     }
 
     /** Appended reports and constraints remain substantive turns for intent compilation. */
@@ -194,6 +198,9 @@ internal object GitHubTaskContinuity {
 
     fun resolved(current: String, previous: String): String {
         if (!followUp(current) || previous.isBlank()) return request(current)
+        // Membership comes from the protected accepted contract, never a newly
+        // compiled "everything" request or the previous answer's prose.
+        if (fixRemaining(current)) return request(previous)
         if (remainingWork(current)) {
             return "Continue the saved engineering task below. Keep its original acceptance criteria, prohibitions, repository identity and completed operation receipts. Apply the latest user instruction as the next-step direction; current repository access and authorization are still required.\n\nLatest instruction:\n${request(current)}\n\nOriginal accepted task:\n${request(previous)}"
         }

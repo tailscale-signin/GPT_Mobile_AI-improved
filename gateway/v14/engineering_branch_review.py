@@ -19,6 +19,10 @@ def protected_paths(job, safe_path):
         paths.update(criterion.get('paths', []))
     for worker in (data.get('workspace_workers') or {}).values():
         paths.update(worker.get('paths', []))
+    for update in (data.get('workspace_dependency_updates') or {}).values():
+        if update.get('source_sha') == data.get('head_sha'):
+            paths.update(update.get('manifest_paths', []))
+            paths.update(update.get('lockfile_paths', []))
     return {safe_path(path) for path in paths}
 
 
@@ -87,7 +91,7 @@ def invalidate(data, *, adopted=False):
         return
     for name in ('tree', 'files', 'changes', 'graph_retrieval', 'read_batch', 'source_preparation', 'source_comparison', 'active_instructions',
                  'workspace_receipts', 'workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries',
-                 'workspace_hypotheses', 'workspace_context_pack', 'workspace_next_edits', 'workspace_workers',
+                 'workspace_hypotheses', 'workspace_context_pack', 'workspace_next_edits', 'workspace_workers', 'workspace_dependency_updates',
                  'progress_notes', 'workflow', 'workflow_batch', 'after_edit_hook', 'summary', 'workspace_continue'):
         data.pop(name, None)
     data['plan'] = {'paths': [], 'plan': 'Select fresh source at the adopted PR revision before repair.'}
@@ -95,9 +99,11 @@ def invalidate(data, *, adopted=False):
 
 def has_open_leases(data):
     from v14.workspace_workers import RETIRED_STATES
-    return any(worker.get('state') not in RETIRED_STATES
+    return (any(update.get('state') in {'RESOLVING', 'RECONCILIATION_REQUIRED'}
+                for update in (data.get('workspace_dependency_updates') or {}).values()) or
+            any(worker.get('state') not in RETIRED_STATES
                or (worker.get('write_lease') or {}).get('state') in ('ACTIVE', 'RESERVED')
-               for worker in (data.get('workspace_workers') or {}).values())
+               for worker in (data.get('workspace_workers') or {}).values()))
 
 
 def current_branch_review(data):

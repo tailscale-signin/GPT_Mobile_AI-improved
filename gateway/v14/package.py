@@ -35,7 +35,7 @@ REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 
 REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'prepare_voice_pack.py', 'setup_voice_cuda.py', 'requirements-voice.txt'})
 
 REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validation_panel.py', 'desktop/engineering_setup.py', 'desktop/engineering_setup_panel.py', 'v14/validation_host.py'})
-REQUIRED.update({'desktop/workspace_client.py', 'desktop/native/MainWindow.AgentWorkspace.cs',
+REQUIRED.update({'desktop/workspace_client.py', 'desktop/native/MainWindow.AgentWorkspace.cs', 'desktop/native/MainWindow.NativeGitWorkspace.cs',
                  'v14/workspace_board.py', 'v14/workspace_progress_view.py', 'v14/workspace_commands.py', 'v14/workspace_discovery.py',
                  'v14/workspace_checkpoint.py', 'v14/workspace_intelligence.py', 'v14/workspace_context_pack.py',
                  'v14/workspace_evidence.py', 'v14/workspace_progress.py',
@@ -117,6 +117,7 @@ REQUIRED.update({
     'v14/inference_budget.py',
     'v14/inference_execution.py',
     'v14/inference_resources.py',
+    'v14/inference_device_memory.py',
     'v14/inference_scheduler.py',
     'v14/job_catalog.py',
     'v14/mcp_protocol.py',
@@ -148,6 +149,11 @@ REQUIRED.update({
 REQUIRED.update({'v14/execution_lanes.py', 'v14/inference_resources.py', 'v14/engineering_archive_stream.py',
                  'v14/engineering_cold_history.py', 'v14/engineering_state_history.py'})
 REQUIRED.update({'v14/engineering_syntax.py', 'v14/workspace_test_selection.py', 'v14/workspace_resources.py'})
+REQUIRED.add('v14/workspace_test_updates.py')
+REQUIRED.update({'v14/dependency_update_policy.py', 'v14/workspace_dependency_updates.py'})
+REQUIRED.add('v14/workspace_git.py')
+REQUIRED.add('v14/workspace_git_retention.py')
+REQUIRED.add('desktop/windows_job.py')
 
 
 def validate_package(root):

@@ -14,7 +14,7 @@ from v14.engineering_crypto import EngineeringCipher
 from v14.execution_binding import canonical, fingerprint
 
 FILTERS = {'action', 'path', 'check_id', 'requirement_id', 'receipt_sha256'}
-CHECK_ACTIONS = {'check', 'run_test', 'compile_module', 'lint_changed_files', 'check_patch', 'next_edit_validate'}
+CHECK_ACTIONS = {'check', 'run_test', 'test_update', 'compile_module', 'lint_changed_files', 'check_patch', 'next_edit_validate'}
 FIELDS = ('action', 'head_sha', 'receipt_sha256', 'path', 'blob_sha', 'start_line', 'end_line',
           'next_line', 'total_lines', 'content_sha256', 'check_id', 'patch_identity', 'policy_sha256',
           'status', 'scope', 'complete_validation')

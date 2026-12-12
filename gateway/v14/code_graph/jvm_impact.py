@@ -24,8 +24,8 @@ MAX_IMPACT_VISITED = 5000
 
 def manifest_identity(snapshot):
     """A pinned commit can still have a growing, partial local tree manifest."""
-    rows = sorted((path, entry['sha']) for path, entry in snapshot['manifest'].items()
-                  if path.endswith(('.kt', '.java')))
+    # Generated outputs also depend on committed schemas, templates and build files.
+    rows = sorted((path, entry['sha']) for path, entry in snapshot['manifest'].items())
     return hashlib.sha256(json.dumps([rows, not snapshot.get('tree_frontier'),
                                       not snapshot.get('session_subset')],
                                      separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
@@ -41,6 +41,12 @@ def positive(value):
 
 def numbered(value, maximum):
     return type(value) is int and 0 <= value < maximum
+
+
+def source_path(value):
+    return (isinstance(value, str) and 0 < len(value) <= 800 and '\\' not in value
+            and ':' not in value and not any(ord(character) < 32 for character in value)
+            and not any(part in {'', '.', '..'} for part in value.split('/')))
 
 
 def unpack(raw, receipt):
@@ -69,9 +75,35 @@ class Index:
         self.by_key = {}
         self.by_path = defaultdict(list)
         self.incoming = defaultdict(list)
+        self.generated = {}
+        origins = data.get('generated_origins', [])
+        tasks = data.get('generation_tasks', [])
+        if (not isinstance(origins, list) or len(origins) > len(files)
+                or not isinstance(tasks, list) or len(tasks) > 256):
+            raise Unavailable('INVALID_GENERATED_ORIGINS')
+        for task in tasks:
+            inputs = task.get('inputs')
+            if (not isinstance(task.get('task'), str) or not re.fullmatch(r'(?::[A-Za-z0-9_.-]+)+', task['task'])
+                    or not isinstance(task.get('task_type'), str) or not re.fullmatch(r'[A-Za-z0-9_.$]{1,300}', task['task_type'])
+                    or task.get('input_coverage') != 'TRACKED_TASK_INPUTS_AND_BUILD_DEFINITIONS'
+                    or not isinstance(inputs, list) or not 1 <= len(inputs) <= 16000):
+                raise Unavailable('INVALID_GENERATED_ORIGIN')
+            paths = set()
+            for path, blob in inputs:
+                if not source_path(path) or path in paths or not isinstance(blob, str) or not SHA.fullmatch(blob):
+                    raise Unavailable('INVALID_GENERATOR_INPUT')
+                paths.add(path)
+                current = snapshot['manifest'].get(path)
+                if current is not None and current['sha'] != blob:
+                    raise Unavailable('GENERATOR_INPUT_BLOB_MISMATCH')
+        for origin in origins:
+            file, task = origin.get('file'), origin.get('task_index')
+            if not numbered(file, len(files)) or file in self.generated or not numbered(task, len(tasks)):
+                raise Unavailable('INVALID_GENERATED_ORIGIN')
+            self.generated[file] = tasks[task]
         visible, source_paths = set(), set()
         for i, (path, blob, lines) in enumerate(files):
-            if (not isinstance(path, str) or not path.endswith(('.kt', '.java'))
+            if (not source_path(path) or not path.endswith(('.kt', '.java'))
                     or path in source_paths or not isinstance(blob, str) or not SHA.fullmatch(blob) or not positive(lines)):
                 raise Unavailable('INVALID_INDEX_SOURCE')
             source_paths.add(path)
@@ -80,6 +112,10 @@ class Index:
                 raise Unavailable('INDEX_SOURCE_BLOB_MISMATCH')
             if current is not None:
                 visible.add(i)
+            elif i in self.generated and all(snapshot['manifest'].get(path, {}).get('sha') == blob
+                                             for path, blob in self.generated[i]['inputs']):
+                visible.add(i)
+        self.visible_files = visible
         self.all_keys = set()
         for i, (key, file, line, fingerprint) in enumerate(methods):
             if (not isinstance(key, str) or not 1 < len(key) <= 8192 or '(' not in key or not numbered(file, len(files))
@@ -90,12 +126,52 @@ class Index:
             if file in visible:
                 self.by_key[key] = i
                 self.by_path[files[file][0]].append(i)
+        self.method_lines = data.get('method_lines')
+        if self.method_lines is not None:
+            if not isinstance(self.method_lines, list) or len(self.method_lines) != len(methods):
+                raise Unavailable('INVALID_COMPILER_LINE_TABLE')
+            count = 0
+            for i, lines in enumerate(self.method_lines):
+                if (not isinstance(lines, list) or len(lines) > 200000 or
+                        any(not positive(line) or line > files[methods[i][1]][2] for line in lines)
+                        or lines != sorted(set(lines))):
+                    raise Unavailable('INVALID_COMPILER_LINE_TABLE')
+                count += len(lines)
+                if count > 4000000:
+                    raise Unavailable('COMPILER_LINE_TABLE_TOO_LARGE')
+        self.observed_lines = {}
+        self.runtime_receipt = None
+        runtime = data.get('runtime_coverage')
+        if runtime is not None:
+            compiled = data.get('compiled_class_files')
+            if (not isinstance(runtime, dict) or runtime.get('kind') != 'JACOCO_EXECUTED_LINES'
+                    or not isinstance(runtime.get('report_sha256'), str) or not DIGEST.fullmatch(runtime['report_sha256'])
+                    or not positive(runtime.get('session_count'))
+                    or not numbered(runtime.get('unmapped_source_files'), 1000000)
+                    or not isinstance(runtime.get('lines'), list) or len(runtime['lines']) > 1200000
+                    or not isinstance(compiled, dict) or not 1 <= len(compiled) <= 160000
+                    or any(not source_path(path) or not path.endswith('.class') or not isinstance(digest, str)
+                           or not DIGEST.fullmatch(digest) for path, digest in compiled.items())
+                    or runtime.get('compiled_classes_sha256') != hashlib.sha256(
+                        json.dumps(compiled, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                    or any(runtime.get(key) != data.get('commit_sha' if key == 'source_sha' else key)
+                           for key in ('source_sha', 'analyzed_sha', 'tree_sha', 'run_id', 'run_attempt'))):
+                raise Unavailable('INVALID_RUNTIME_OBSERVATION')
+            for file, line, instructions, branches in runtime['lines']:
+                if (not numbered(file, len(files)) or not positive(line) or line > files[file][2]
+                        or not numbered(instructions, 2 ** 31) or not numbered(branches, 2 ** 31)
+                        or instructions + branches == 0 or (file, line) in self.observed_lines):
+                    raise Unavailable('INVALID_RUNTIME_LINE')
+                self.observed_lines[file, line] = (instructions, branches)
+            self.runtime_receipt = {key: runtime[key] for key in ('kind', 'report_sha256', 'compiled_classes_sha256', 'session_count', 'unmapped_source_files')}
         # Hidden artifact keys are used internally only to distinguish missing
         # authorization/coverage from an actual method addition or removal.
         self.coverage = {'artifact_source_files': len(files), 'visible_source_files': len(visible),
                          'artifact_methods': len(methods), 'visible_methods': len(self.by_key),
                          'manifest_complete': not snapshot.get('tree_frontier') and not snapshot.get('session_subset'),
-                         'all_artifact_methods_visible': len(self.by_key) == len(methods)}
+                         'all_artifact_methods_visible': len(self.by_key) == len(methods),
+                         'generated_source_files': len(self.generated),
+                         'visible_generated_source_files': len(visible & self.generated.keys())}
         for caller, target, line in calls:
             if (not numbered(caller, len(methods)) or not numbered(target, len(methods))
                     or not numbered(line, files[methods[caller][1]][2] + 1)):
@@ -131,7 +207,56 @@ class Index:
     def describe(self, i):
         key, file, line, _ = self.methods[i]
         path, blob, _ = self.files[file]
-        return {'symbol': key, 'path': path, 'line': line, 'blob_sha': blob}
+        return {'symbol': key, 'path': path, 'line': line, 'blob_sha': blob,
+                **({'generated_origin': self.describe_origin(file)} if file in self.generated else {})}
+
+    def describe_origin(self, file):
+        origin = self.generated[file]
+        return {key: origin[key] for key in ('task', 'task_type', 'input_coverage')} | {
+            'inputs': origin['inputs'][:10], 'input_count': len(origin['inputs']), 'truncated': len(origin['inputs']) > 10,
+            'inputs_sha256': hashlib.sha256(json.dumps(origin['inputs'], separators=(',', ':')).encode()).hexdigest()}
+
+    def runtime(self, paths, limit):
+        if self.runtime_receipt is None:
+            return {'status': 'NOT_OBSERVED', 'runtime_receiver': 'UNOBSERVED'}
+        selected = set(paths)
+        rows = []
+        for (file, line), (instructions, branches) in self.observed_lines.items():
+            path, blob, _ = self.files[file]
+            if file not in self.visible_files or selected and path not in selected:
+                continue
+            methods = [self.methods[i][0] for i in self.by_path[path]
+                       if self.method_lines is not None and line in self.method_lines[i]]
+            rows.append({'path': path, 'blob_sha': blob, 'line': line,
+                         'executed_instructions': instructions, 'covered_branches': branches,
+                         'compiler_methods': methods[:10], 'methods_truncated': len(methods) > 10,
+                         **({'generated_origin': self.describe_origin(file)} if file in self.generated else {})})
+            if len(rows) > limit:
+                break
+        return dict(self.runtime_receipt, status='OBSERVED_SOURCE_LINES', lines=rows[:limit], truncated=len(rows) > limit,
+                    runtime_receiver='UNOBSERVED', confidence='EXECUTED_LINE_AT_COMPILED_REVISION',
+                    qualification='Executed instructions/branches at source lines; compiler methods are line-table mappings, not observed call edges or runtime receivers.')
+
+    def diagnose(self, log, limit):
+        frames = list(re.finditer(r'(?m)^\s*at\s+(?:[\w.@-]*/){0,2}([\w.$]+)\.([\w$<>-]+)\(([^():/\\]+\.(?:kt|java)):(\d{1,9})\)', log))
+        rows, paths = [], set()
+        for frame in frames[:limit]:
+            owner, name, filename, number = frame.groups()
+            line = int(number)
+            prefix = owner.replace('.', '/') + '.' + name + '('
+            candidates = [i for key, i in self.by_key.items() if key.startswith(prefix)
+                          and self.files[self.methods[i][1]][0].rsplit('/', 1)[-1] == filename
+                          and self.method_lines is not None and line in self.method_lines[i]]
+            mapped = [dict(self.describe(i), observed_line=line) for i in candidates[:10]]
+            paths.update(row['path'] for row in mapped)
+            rows.append({'frame': frame.group(0).strip(), 'source_line': line, 'methods': mapped,
+                         'status': 'COMPILER_LINE_MAPPING' if len(candidates) == 1 else 'AMBIGUOUS' if candidates else 'UNMAPPED',
+                         'truncated': len(candidates) > 10})
+        return {'status': 'COMPILER_SOURCE_MAPPING', 'confidence': 'JVM_DEBUG_LINE_TABLE', 'frames': rows,
+                'truncated': len(frames) > limit, 'input_observation': 'CALLER_SUPPLIED_UNVERIFIED',
+                'root_cause_proven': False, 'runtime_receiver': 'UNOBSERVED',
+                'runtime_coverage': self.runtime(paths, limit) if paths else {'status': 'NO_MAPPED_SOURCE_LINES'},
+                'qualification': 'Stack excerpt matching does not establish which binary produced the log. Separate workflow coverage records measured execution at the selected revision.'}
 
     def impact(self, seeds, depth, limit):
         if not seeds:
@@ -200,6 +325,7 @@ class Index:
                 'visited_methods': len(parents), 'omitted_seed_methods': len(seeds) - len(admitted_seeds),
                 'truncated': visited_at_limit or omitted or len(seeds) > min(limit, MAX_IMPACT_SEEDS) or bool(hierarchy_info and hierarchy_info['truncated']),
                 'max_depth': depth, 'source_coverage': self.coverage,
+                'runtime_coverage': self.runtime({self.files[self.methods[i][1]][0] for i in admitted_seeds}, limit),
                 'test_execution': 'NOT_RUN', 'qualification': HIERARCHY_QUALIFICATION if hierarchy else QUALIFICATION,
                 **({'hierarchy_coverage': hierarchy_info, 'runtime_receiver': 'UNOBSERVED'} if hierarchy else {})}
 
@@ -447,3 +573,18 @@ class CompilerEvidence:
             reason = 'COMPILER_EVIDENCE_UNAVAILABLE'
         return dict(receipt, status='LEXICAL_FALLBACK', confidence='SOURCE_CANDIDATE', reason=reason,
                     test_execution='NOT_RUN', runtime_receiver='UNOBSERVED')
+
+    def diagnose(self, namespace, snapshot, log, limit):
+        receipt = {'source_sha': snapshot['sha']}
+        try:
+            index, receipt = self.load(namespace, snapshot)
+            return dict(index.diagnose(log, min(limit, 30)), **receipt)
+        except InterruptedError:
+            raise
+        except Unavailable as error:
+            reason = str(error)
+        except (requests.RequestException, TimeoutError, ValueError, TypeError, KeyError, IndexError,
+                AttributeError, zipfile.BadZipFile, NotImplementedError, RecursionError):
+            reason = 'COMPILER_EVIDENCE_UNAVAILABLE'
+        return dict(receipt, status='LEXICAL_FALLBACK', confidence='SOURCE_CANDIDATE', reason=reason,
+                    input_observation='CALLER_SUPPLIED_UNVERIFIED', runtime_receiver='UNOBSERVED')

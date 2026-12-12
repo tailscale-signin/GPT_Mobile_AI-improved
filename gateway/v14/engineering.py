@@ -1844,11 +1844,18 @@ class EngineeringService:
         # Saved-result reads have their own lifetime, independent of the model
         # execution deadline. GitHub authorization is refreshed before private
         # source leaves the encrypted journal.
-        inspection = dict(job, state='VERIFY')
-        self.backend.identity(inspection)
-        metadata = self.backend.api(self.backend.root(inspection), job=inspection)
+        # Preserve the persisted phase for physical request attribution. A
+        # synthetic VERIFY phase fails the execution-owner fence for every
+        # active task. Only these two authorization reads get this private,
+        # bounded lifetime; the accepted execution deadline stays unchanged.
+        inspection = dict(job, deadline=time.time() + 90, _evidence_inspection=True)
+        actor = self.backend.identity(inspection, read_only=True)
+        metadata = self.backend.api(self.backend.root(inspection), job=inspection,
+                                    read_only=True, expected_actor=actor['id'])
         if metadata.get('permissions', {}).get('pull') is not True:
             raise PermissionError('Repository evidence authorization was revoked')
+        if not self.authorized(job) or self.backend.stopping.is_set() or self.backend.cancelled(job['id']):
+            raise PermissionError('Evidence authorization ended during inspection')
         return job
 
     def artifact_page(self, principal, job_id, artifact_id, offset=0, length=65536, expected_sha256=None):

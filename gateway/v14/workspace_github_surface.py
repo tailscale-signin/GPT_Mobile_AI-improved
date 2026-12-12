@@ -48,13 +48,17 @@ CURSOR_CONTROLS = {'webhook_deliveries': {'cursor'}, 'dependabot_alerts': {'afte
 CONNECTION = 'totalCount pageInfo { hasNextPage endCursor } nodes { %s }'
 # Global node IDs may only come from a previous verified page under this job.
 PARENTS = {'discussion_replies': 'discussion_comments', 'package_versions': 'packages'}
+PARENT_IDENTITIES = {
+    'discussion_replies': '... on DiscussionComment { id discussion { number repository { id nameWithOwner } } }',
+    'package_versions': '... on Package { id repository { id nameWithOwner } }',
+}
 GRAPH_OPERATIONS = {
     'pull_request_project_items': ('parent: pullRequest(number:$number) { number collection: projectItems(first:$first,after:$after,includeArchived:true) { ' +
                  CONNECTION % 'id type isArchived createdAt updatedAt project { id number title url closed }' + ' } }', 'pull_request_number'),
     'discussion_replies': ('... on DiscussionComment { id discussion { number repository { id nameWithOwner } } collection: replies(first:$first,after:$after) { ' +
                  CONNECTION % 'id bodyText url createdAt updatedAt isAnswer author { login } replyTo { id }' + ' } }', 'comment_id'),
     'package_versions': ('... on Package { id repository { id nameWithOwner } collection: versions(first:$first,after:$after) { ' +
-                 CONNECTION % 'id version platform preRelease' + ' } }', 'package_id'),
+                 CONNECTION % 'id version platform preRelease package { id }' + ' } }', 'package_id'),
     'projects': ('collection: projectsV2(first:$first,after:$after) { ' +
                  CONNECTION % 'id number title url closed createdAt updatedAt' + ' }', None),
     'issue_project_items': ('parent: issue(number:$number) { number collection: projectItems(first:$first,after:$after,includeArchived:true) { ' +
@@ -175,8 +179,12 @@ def record(operation, value):
             if type(count) is not int or count < 0:
                 raise ValueError('Invalid discussion comment count')
             result[counts + '_count'] = count
+        if operation == 'discussion_replies':
+            result['replyTo'] = fields(value.get('replyTo'), ('id',))
     elif operation == 'packages' and value.get('latestVersion') is not None:
         result['latestVersion'] = fields(value['latestVersion'], ('id', 'version', 'platform', 'preRelease'))
+    elif operation == 'package_versions':
+        result['package'] = fields(value.get('package'), ('id',))
     return result
 
 
@@ -374,13 +382,23 @@ def _observed_parent(backend, job, parameters, credential, repository_id):
     if reference is None:
         raise ValueError('Read the parent page before inspecting its children')
     page = backend.private_artifacts.json_value(job, reference)
+    if (page.get('capture_id') != parameters['parent_capture_id'] or page.get('operation') != PARENTS[operation]
+            or page.get('repository') != job['request']['repository'] or page.get('source_sha') != job['data']['head_sha']
+            or page.get('filters') != {key: value for key, value in parent['parameters'].items() if key != 'operation'}):
+        raise ValueError('The original parent page no longer matches its retained capture')
     ident = parameters[GRAPH_OPERATIONS[operation][1]]
-    if not any(row['id'] == ident for row in page['items']):
+    if sum(row['id'] == ident for row in page['items']) != 1:
         raise ValueError('The selected node was not present in this parent page')
+    # Artifact materialization may overlap owner retirement or account changes.
+    # Fence again before any global-node query can observe private children.
+    _live(backend, job)
+    if (hashlib.sha256(backend.token(read_only=True).encode()).hexdigest() != credential
+            or parent['scope'] != _scope(job, parent['parameters'], credential)[0]):
+        raise PermissionError('The parent capture authority changed during readback')
     return parent['parameters']
 
 
-def _graphql(backend, parameters, metadata, repository, position, api_options, parent=None):
+def _graphql(backend, parameters, metadata, repository, position, api_options, parent=None, *, parent_only=False):
     operation = parameters['operation']
     selection, required = GRAPH_OPERATIONS[operation]
     owner, name = repository.split('/')
@@ -389,6 +407,11 @@ def _graphql(backend, parameters, metadata, repository, position, api_options, p
     if operation in PARENTS:
         definitions += ',$node:ID!'
         variables['node'] = parameters[required]
+        if parent_only:
+            selection = PARENT_IDENTITIES[operation]
+            definitions = '$owner:String!,$repo:String!,$node:ID!'
+            variables.pop('first')
+            variables.pop('after')
     elif required:
         definitions += ',$number:Int!'
         variables['number'] = parameters[required]
@@ -429,6 +452,8 @@ def _graphql(backend, parameters, metadata, repository, position, api_options, p
             if (not isinstance(owner_repo, dict) or owner_repo.get('id') != repo['id']
                     or str(owner_repo.get('nameWithOwner', '')).casefold() != repository.casefold()):
                 raise ValueError('The parent node belongs to another repository')
+            if parent_only:
+                return {'parent_id': source['id'], 'repository_id': metadata['id']}
         elif not isinstance(source, dict) or required and (type(source.get('number')) is not int or source['number'] != parameters[required]):
             raise ValueError('GraphQL evidence belongs to another issue, pull request or discussion')
         collection = source.get('collection')
@@ -444,6 +469,9 @@ def _graphql(backend, parameters, metadata, repository, position, api_options, p
         if operation == 'discussion_replies' and any(not isinstance(row, dict) or not isinstance(row.get('replyTo'), dict)
                 or row['replyTo'].get('id') != parameters['comment_id'] for row in rows):
             raise ValueError('GitHub returned a reply to another comment')
+        if operation == 'package_versions' and any(not isinstance(row, dict) or not isinstance(row.get('package'), dict)
+                or row['package'].get('id') != parameters['package_id'] for row in rows):
+            raise ValueError('GitHub returned a version belonging to another package')
         if operation == 'packages' and any(not isinstance(row, dict) or not isinstance(row.get('repository'), dict)
                 or not isinstance(row['repository'].get('nameWithOwner'), str)
                 or row['repository']['nameWithOwner'].casefold() != repository.casefold() for row in rows):
@@ -546,7 +574,11 @@ def act(backend, job, action, *, workflow_guard=None):
     if saved is not None and saved['repository_id'] != metadata['id']:
         raise PermissionError('The selected repository identity changed')
     artifacts = backend.private_artifacts
+    parent = (_observed_parent(backend, job, parameters, credential, metadata['id'])
+              if parameters['operation'] in PARENTS else None)
     if saved is not None and page_key in saved['pages']:
+        if parent is not None:
+            _graphql(backend, parameters, metadata, repository, ['after', None], api_options, parent, parent_only=True)
         _live(backend, job)
         return _deliver(backend, job, saved['pages'][page_key], scope, parameters, reused=True, offset=offset)
     state = copy.deepcopy(saved) if saved is not None else {
@@ -558,8 +590,6 @@ def act(backend, job, action, *, workflow_guard=None):
     if position is None:
         raise ValueError('This GitHub capture is already complete')
     if relative is None:
-        parent = (_observed_parent(backend, job, parameters, credential, metadata['id'])
-                  if parameters['operation'] in PARENTS else None)
         document = _graphql(backend, parameters, metadata, repository, position, api_options, parent)
         following = document['next_position']
     else:

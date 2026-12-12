@@ -6096,7 +6096,7 @@ class ChatRepositoryImpl(
                     activePointer
                 ) { binding -> workspace?.protectedSynthesisCheckpoint("github-evidence:$binding:task_contract") }
             }
-            check(previous != null || (!dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(originalUserRequest) && dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.renewedDuration(originalUserRequest) == null)) {
+            check(previous != null || (!dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(originalUserRequest) && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.fixRemaining(originalUserRequest) && dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.renewedDuration(originalUserRequest) == null)) {
                 "GITHUB_TASK_IDENTITY_CHANGED: The original approval task's evidence contract is unavailable. Its saved mutation will not be repeated or given a new budget."
             }
             val previousTask = previous?.acceptedTask.orEmpty()
@@ -6269,6 +6269,7 @@ class ChatRepositoryImpl(
                     it.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)
                 }
                 if (reuse) it.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null)
+                if (reuse) it.retainRemainingWork(originalUserRequest, user.id, definitions, executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null)
                 if (reuse && !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) it.admitGrantedExecution(user.id)
                 it.retainPolicy(dispatchAuthority.revision, definitions)
             }

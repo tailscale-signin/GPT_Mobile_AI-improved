@@ -23,10 +23,12 @@ object CriterionHostMain {
                 println("TEST_IGNORED ${description.methodName}")
             }
         })
-        val result = junit.run(GitHubCriterionIncrementalTest::class.java)
+        val suites = listOf(GitHubCriterionIncrementalTest::class.java) + if (args.singleOrNull() == "remaining-work") listOf(Class.forName("dev.chungjungsoo.gptmobile.data.github.GitHubRemainingWorkTest")) else emptyList()
+        val expected = suites.sumOf { suite -> suite.methods.count { it.getAnnotation(org.junit.Test::class.java) != null } }
+        val result = junit.run(*suites.toTypedArray())
         println("BOUNDARY_ABSENT_REPOSITORY_LIFECYCLE ${CriterionHostPorts.absentRepositoryLifecycleChecks}")
         println("BOUNDARY_ABSENT_RECOVERY ${CriterionHostPorts.absentRecoveryChecks}")
         println("JUNIT_RESULT run=${result.runCount} failed=${result.failureCount} ignored=${result.ignoreCount}")
-        if (!result.wasSuccessful() || result.runCount != 13 || result.ignoreCount != 0) kotlin.system.exitProcess(1)
+        if (!result.wasSuccessful() || result.runCount != expected || result.ignoreCount != 0) kotlin.system.exitProcess(1)
     }
 }

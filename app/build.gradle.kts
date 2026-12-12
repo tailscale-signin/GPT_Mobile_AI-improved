@@ -620,7 +620,27 @@ tasks.register<Exec>("writeJvmCallIndex") {
     doFirst {
         val asm = requireNotNull(gradle.gradleHomeDir).resolve("lib").listFiles().orEmpty().single { it.name.matches(Regex("""asm-[0-9][0-9.]*\.jar""")) }
         val dirs = kotlinTasks.map { it.get().destinationDirectory.get().asFile } + javaTasks.map { it.get().destinationDirectory.get().asFile }
-        commandLine(listOf("python3", "scripts/build_jvm_call_index.py", "--asm", asm.absolutePath, "--head", System.getenv("JVM_CALL_INDEX_HEAD").orEmpty(), "--output", outputFile.get().asFile.absolutePath, "--classes") + dirs.map { it.absolutePath })
+        val repository = rootProject.projectDir.toPath()
+        fun relativePaths(files: Set<File>): List<String> = files.mapNotNull { file ->
+            val path = file.toPath().toAbsolutePath().normalize()
+            if (path.startsWith(repository)) repository.relativize(path).toString().replace('\\', '/') else null
+        }.distinct().sorted()
+        val generators = tasks.filter { task ->
+            task.state.executed &&
+                task.state.failure == null &&
+                (task.name.startsWith("ksp") || task.name.startsWith("kapt") || task.name.startsWith("generate"))
+        }.map { task ->
+            mapOf(
+                "task" to task.path,
+                "task_type" to task.javaClass.name,
+                "inputs" to relativePaths(task.inputs.files.files),
+                "outputs" to relativePaths(task.outputs.files.files)
+            )
+        }
+        val origins = layout.buildDirectory.file("reports/jvm-generated-origins.json").get().asFile
+        origins.parentFile.mkdirs()
+        origins.writeText(groovy.json.JsonOutput.toJson(mapOf("schema" to 1, "tasks" to generators)))
+        commandLine(listOf("python3", "scripts/build_jvm_call_index.py", "--asm", asm.absolutePath, "--head", System.getenv("JVM_CALL_INDEX_HEAD").orEmpty(), "--generation-manifest", origins.absolutePath, "--output", outputFile.get().asFile.absolutePath, "--classes") + dirs.map { it.absolutePath })
     }
 }
 

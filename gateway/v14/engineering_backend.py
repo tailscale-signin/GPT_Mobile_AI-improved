@@ -502,16 +502,19 @@ class GitHubEngineeringBackend:
                     response_headers_ms=response_headers_ms,
                     transport_and_decode_ms=max(0, int((time.monotonic() - dispatched_at) * 1000)))
             return value
+        inspection_read = job is not None and job.get('_evidence_inspection') is True
+        if inspection_read and not read_only:
+            raise PermissionError('Retained evidence inspection cannot dispatch a write')
         if not path.startswith('/') or path.startswith('//') or self.stopping.is_set() or job and self.cancelled(job['id']):
             raise InterruptedError('Engineering operation stopped')
-        if job and job['state'] not in {'MERGE', 'VERIFY'} and time.time() >= job['deadline']:
+        if job and (inspection_read or job['state'] not in {'MERGE', 'VERIFY'}) and time.time() >= job['deadline']:
             raise InterruptedError('Engineering duration limit reached')
         def admission_stopped():
             # A shared account can queue behind another job. Recheck the
             # accepted deadline while waiting, before any physical dispatch.
             return self.stopping.is_set() or job is not None and (
                 self.cancelled(job['id']) or
-                job['state'] not in {'MERGE', 'VERIFY'} and time.time() >= job['deadline'])
+                (inspection_read or job['state'] not in {'MERGE', 'VERIFY'}) and time.time() >= job['deadline'])
         if job:
             self.origins.require_request(job['request'], job.get('data'))
         url = self.origins.api_url(path)
@@ -776,9 +779,9 @@ class GitHubEngineeringBackend:
         return {'host_github_connection': 'ready', 'repository_access': 'ready',
                 **({'github_qualification': qualification} if qualification is not None else {})}
 
-    def identity(self, job):
+    def identity(self, job, *, read_only=False):
         qualification = self.qualify_origin(job['request'])
-        actor = self.api('/user', job=job)
+        actor = self.api('/user', job=job, **({'read_only': True} if read_only else {}))
         if qualification is not None:
             if actor.get('id') != qualification['account_id']:
                 raise PermissionError('The Enterprise account changed after route qualification')
@@ -1499,7 +1502,8 @@ class GitHubEngineeringBackend:
                         'progress_notes': data.get('progress_notes'), 'terminal_session': data.get('terminal_session'),
                         'terminal_branches': data.get('terminal_branches', {}), 'closed_terminal_sessions': data.get('closed_terminal_sessions', []), 'workspace_workers': data.get('workspace_workers', {}),
                         **{key: data[key] for key in ('workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries', 'workspace_hypotheses',
-                           'workspace_context_pack', 'workspace_integrations', 'workspace_next_edits') if key in data}}
+                           'workspace_context_pack', 'workspace_integrations', 'workspace_next_edits',
+                           'workspace_dependency_updates') if key in data}}
             if 'revert_commit' in proposal:
                 from v14.workspace_timeline import corrective_candidate
                 changes = corrective_candidate(self, job, proposal['revert_commit'])

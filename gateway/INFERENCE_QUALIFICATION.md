@@ -66,9 +66,26 @@ with all of:
 | `available_bytes`, `reserve_bytes` | Nonnegative integer bytes in the qualified backend device memory domain |
 | `backend_endpoint_identity`, `requested_model_id`, `profile_digest` | Exact reservation identity; `profile_digest` is the SHA-256 fingerprint of the canonical complete profile |
 
-No GPU vendor/free-memory observer is invented by this feature. Without that
-host integration the device status stays unknown. Unqualified backend allocation
-stays serial, while a known device footprint waits for its matching observation.
+The built-in NVIDIA observer supplies this callback contract for a qualified
+single-device runtime on the same host. Add `device_uuid` (the full `GPU-...`
+UUID from the qualified runtime) and optionally `device_reserve_bytes` (defaults
+to 256 MiB) to the complete measured profile. The profile must still match the
+configured endpoint and runtime revision. The backend address must be numeric
+loopback; remote and DNS-aliased backends need their own qualified observer.
+
+Gateway uses a bounded, read-only `nvidia-smi` query for that exact UUID and
+checks identity, total/free memory, freshness, and configuration again after the
+query. Device indexes are not stable identities. Missing drivers, unsupported
+telemetry, multiple devices, changed profiles and malformed results keep device
+status unknown. Host RAM never substitutes for device memory. A supplied host
+callback retains precedence for other qualified devices. The command contract
+is documented in [NVIDIA System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/).
+
+This is admission against measured headroom, not a GPU allocator or isolation
+from unrelated GPU clients. Qualify the model/device association and peak
+per-request memory on the actual deployment before enabling overlap. Unqualified
+backend allocation stays serial, while a known device footprint waits for its
+matching observation.
 The qualified slot ceiling remains the lower of `LLAMA_SLOT_COUNT` and
 `GATEWAY_QUALIFIED_LOCAL_SLOTS`, clamped to the supported range 1–8. Neither a
 memory profile nor a free-memory report increases that ceiling.

@@ -6,10 +6,13 @@ lease and scope. Optional external inference is never enabled by model text.
 
 
 def tools(job):
+    from v14.workspace_git import ACTIONS as GIT_ACTIONS, worker_enabled
     profile = job['data'].get('workspace_tool_profile') or {}
     if profile and profile.get('head_sha') == job['data'].get('head_sha'):
         from v14.workspace_intelligence import tools as selected_tools
         selected, missing = selected_tools(job, profile['profile'])
+        if profile['profile'] == 'edit' and worker_enabled(job):
+            selected = sorted(set(selected) | GIT_ACTIONS)
         return {'profile': profile['profile'], 'actions': selected, 'missing_tools': missing,
                 'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
     from v14.workspace_workers import ROLES
@@ -19,7 +22,10 @@ def tools(job):
         'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence',
         'agent_status', 'agent_events', 'agent_artifacts', 'agent_import', 'requirements', 'skills', 'skill', 'workflow_step',
         'workflow_batch', 'workflow_batch_status', 'workflow_batch_step', 'progress', 'revert_preview',
-        'compile_module', 'lint_changed_files', 'check_patch', 'github_surface', 'repository_assets'}
+        'compile_module', 'lint_changed_files', 'check_patch', 'github_surface', 'repository_assets', 'dependency_update',
+        'git_status', 'git_conflict'}
+    if worker_enabled(job):
+        actions |= GIT_ACTIONS
     return {'profile': 'default', 'actions': sorted(actions), 'missing_tools': [],
             'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
 
@@ -51,15 +57,35 @@ def instruction(job):
         'Replacements use exact declaration bytes; Python declarations include whole lines and indentation. '
         'The entire resulting file must parse. Coordinate up to 20 files in one ordinary proposal and run approved checks. ')
     add({'checks'}, 'checks lists approved checks. ')
+    add({'git_status'},
+        'git_status reads a retained native merge/rebase by operation_id. '
+        'When the admitted host policy enables the local workspace, the primary implementation owner can use git_merge/git_rebase '
+        'with a stable operation_id, observed target_branch and target_sha; rebase also needs the exact common upstream_sha. '
+        'git_conflict reads an observed conflicting path with start_line and line_count; follow next_line to read all its current text. '
+        'git_resolve takes the observed snapshot_sha256 and resolutions:[{path,working_sha256,content}]. '
+        'git_continue/git_abort take that same current snapshot; git_import retains the completed result as an unverified candidate. '
+        'Explicit workspace controls use the same scope, lease and intent fences. '
+        'Unresolved or interrupted transformations retain their original operation; never create a second ID to evade uncertainty. '
+        'An imported candidate must pass the ordinary review and validation path before publication. ')
     add({'repository_assets'},
         'repository_assets with operation inventory discovers exact-source submodules, LFS declarations and dependency manifests. '
         'Use operation submodules to reconcile gitlinks with .gitmodules; lfs_attributes/lfs_configuration/manifest inspect an observed path; '
         'lfs_pointer inspects one observed source file for an object identifier and size. Continue with next_offset as offset. '
         'External content is never fetched or executed. Attribute rules are lexical observations; manifest coverage and unresolved specifications stay explicit. ')
+    add({'dependency_update'},
+        'dependency_update with operation list shows exact host-approved resolver recipes. '
+        'After retaining an inspected manifest patch as a candidate, use operation resolve, update_id, candidate_check_id and a stable attempt_id. '
+        'The parent runs the approved offline resolver in an isolated checkout, retains only declared lockfiles, '
+        'then runs all approved compatibility checks against the combined candidate. Reuse the same attempt identity after interruption. '
+        'An unknown resolver outcome blocks replacement attempts. operation reconcile checks the original validation-resource journal; '
+        'only confirmed retirement permits a new attempt_id. READY_FOR_REVIEW still requires complete final validation. ')
     add({'github_surface'},
         'github_surface with operation capabilities advertises named read-only GitHub inspections for this repository. '
         'Select an advertised operation, unique capture_id and any required identifier; follow its exact next_cursor as cursor with the same arguments. '
         'Retained result_ref contains every projected row when the preview is bounded; use next_result_offset as result_offset with that same page cursor to read the rest. '
+        'discussion_replies takes comment_id from a captured discussion_comments page; package_versions takes package_id from a captured packages page. '
+        'Supply its original parent_capture_id and parent_page_cursor, omitting parent_page_cursor for the first page. '
+        'Cached child pages still require a live parent identity check under the original account, repository, task, source and policy. '
         'Pagination completeness is not an atomic snapshot or acceptance proof. '
         'A missing or denied security capability is unavailable, never an empty alert inventory. ')
     add({'discover_tests'},
@@ -70,6 +96,11 @@ def instruction(job):
         'and returns a bounded discover_tests request with paths. Page next_cursor as cursor with the same selection. '
         'Discover matching cases before selecting an approved check_index. '
         'Candidates are not passing tests; missing or partial dependencies never waive full final validation. ')
+    add({'test_update'},
+        'test_update attaches inspected test-only proposal edits to an existing implementation candidate_check_id. '
+        'Copy selection_id from affected_tests for that exact candidate and select an approved test check_index. '
+        'The original implementation bytes are preserved; already changed test paths require parent reconciliation. '
+        'The returned candidate contains both implementation and tests and still requires complete final review. ')
     add({'check'},
         'check takes check_index and optionally proposal with the normal changes contract; omitting proposal tests unchanged source. '
         'To extend a retained implementation use check with candidate_check_id, extend_candidate:true and proposal.changes. '
@@ -87,7 +118,7 @@ def instruction(job):
         'candidates lists retained patches; candidate_files takes candidate_check_id. compare_candidates takes left_check_id, right_check_id and offset from next_offset. '
         'Finalize an unchanged tested candidate with {"candidate_check_id":"exact retained check ID","summary":"..."}. ')
     add({'worker', 'worker_wave'},
-        'worker takes worker_id, objective, role planner/retrieval/editor/reviewer, observed paths, depends_on and budget (2–12 calls). '
+        'worker takes worker_id, objective, role planner/retrieval/editor/reviewer/test worker, observed paths, depends_on and budget (2–12 calls). '
         'worker_cancel takes an existing worker_id and retires it between calls. '
         'Repeat the same worker_id to continue its immutable scope. worker_wave takes workers:[worker arguments] and runs dependency-ready read-only workers concurrently; '
         'edit/check operations retain serialized shared budgets. Overlapping writable paths wait for their earlier worker lease; an unknown outcome retains its lease. '

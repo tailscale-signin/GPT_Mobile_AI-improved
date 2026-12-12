@@ -3,6 +3,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.HexFormat;
 import java.util.ArrayList;
+import java.util.TreeSet;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.stream.Stream;
@@ -64,9 +65,13 @@ class CompilerCalls {
                             return new MethodVisitor(Opcodes.ASM9, body) {
                                 int line;
                                 int firstLine = Integer.MAX_VALUE;
+                                final TreeSet<Integer> sourceLines = new TreeSet<>();
                                 @Override public void visitLineNumber(int n, Label at) {
                                     line = n;
-                                    if (n > 0) firstLine = Math.min(firstLine, n);
+                                    if (n > 0) {
+                                        firstLine = Math.min(firstLine, n);
+                                        sourceLines.add(n);
+                                    }
                                 }
                                 @Override public void visitLocalVariable(String name, String desc, String sig, Label start, Label end, int slot) {}
                                 @Override public void visitMethodInsn(int op, String target, String name, String desc, boolean itf) {
@@ -76,6 +81,7 @@ class CompilerCalls {
                                 @Override public void visitEnd() {
                                     super.visitEnd();
                                     isolated.visitEnd();
+                                    for (int n : sourceLines) emit("N", Integer.toString(n));
                                     emit("L", Integer.toString(firstLine == Integer.MAX_VALUE ? 0 : firstLine), fingerprint(isolated.toByteArray()));
                                 }
                             };

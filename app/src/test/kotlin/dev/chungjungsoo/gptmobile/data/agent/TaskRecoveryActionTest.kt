@@ -8,6 +8,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskRecoveryActionTest {
+    @Test fun fixEverythingPreservesTheAcceptedRootRestrictionsAndBudget() {
+        val original = "Implement the parser repair. Do not publish, merge, delete files or modify src/Locked.kt. Budget: at most 12 tool calls."
+        val history = mutableListOf(user(1, original))
+        for ((index, control) in listOf("Fix everything", "Please fix all remaining", "fix all remaining requirements").withIndex()) {
+            history += user(index + 2, control)
+            val recovered = requireNotNull(resolveTaskRecovery(history))
+            assertEquals(1, recovered.sourceMessageId)
+            assertEquals(original, recovered.originalRequest)
+            assertFalse(recovered.renewsToolBudget)
+            assertFalse(recovered.retryUndispatchedBudgetFailures)
+            assertEquals(original, dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.resolved(control, original))
+        }
+        val review = "Review parser behavior. Do not modify source."
+        assertEquals(review, dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.resolved("Fix everything", review))
+    }
+
+    @Test fun quotedPastedNegatedAndExtendedFixEverythingCannotBecomeAControl() {
+        for (text in listOf("\"fix everything\"", "> fix everything", "```\nfix everything\n```", "Do not fix everything", "The report says fix everything", "Fix everything\n97 requirements passed", "Fix everything and publish", "Fix all remaining\nBudget: 300 calls")) {
+            assertNull(text, TaskRecoveryAction.fromText(text))
+            assertNull(text, resolveTaskRecovery(listOf(user(1, "Implement the accepted repair."), user(2, text))))
+        }
+        assertNull(resolveTaskRecovery(listOf(user(1, "Fix everything"))))
+    }
+
     private fun user(id: Int, text: String) = MessageV2(id = id, chatId = 1, content = text, platformType = null)
 
     @Test fun acceptedQueueFollowUpsKeepImmutableRecoveryIdentityAndRemainInContext() {

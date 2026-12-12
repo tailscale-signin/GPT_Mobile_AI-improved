@@ -758,13 +758,15 @@ class GitHubWorkspaceClientTest {
 
     @Test fun uncertainIssueMutationCannotReturnAFakeCompletedReceipt() = runTest {
         var writes = 0
+        var updated = "first"
         val http = HttpClient(
             MockEngine { request ->
                 if (request.method == HttpMethod.Patch) {
                     writes++
+                    updated = "second"
                     throw java.io.IOException("Lost response")
                 }
-                respond("""{"id":1,"updated_at":"first"}""")
+                respond("""{"id":1,"number":1,"updated_at":"$updated"}""")
             }
         )
         try {

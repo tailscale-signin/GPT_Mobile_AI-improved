@@ -105,7 +105,7 @@ def bound_board(result):
             omissions[field] = count
             projection['complete'] = False
     for field in ('requirements', 'instructions', 'agents', 'agent_runs', 'commands', 'review_drafts',
-                  'candidates', 'summaries', 'next_edits', 'workers', 'terminals', 'working_hypotheses'):
+                  'candidates', 'summaries', 'next_edits', 'workers', 'terminals', 'native_git_operations', 'working_hypotheses'):
         values = result.get(field)
         if encoded_size(result) <= BOARD_BYTES:
             break

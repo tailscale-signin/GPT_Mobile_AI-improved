@@ -53,6 +53,11 @@ class RetainedWorkControl:
         # They make an exact explicit retry idempotent without recreating deleted work.
         db.execute('CREATE TABLE IF NOT EXISTS gateway_job_deletion_receipts ('
                    'command_id TEXT PRIMARY KEY, job_hash TEXT NOT NULL, fingerprint TEXT NOT NULL, receipt_json TEXT NOT NULL)')
+        # An interrupted filesystem cleanup retains its exact plan and task.
+        # Successful purge removes this private intent with the other job rows.
+        db.execute('CREATE TABLE IF NOT EXISTS gateway_job_deletion_intents ('
+                   'command_id TEXT PRIMARY KEY, job_id TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL, '
+                   'plan_json TEXT NOT NULL, status TEXT NOT NULL)')
 
     @staticmethod
     def validate_id(job_id):
@@ -171,22 +176,36 @@ class RetainedWorkControl:
         outcome = cancellation_outcome(kind, job)
         reconcile = kind == 'generation' and bool(job.get('pending_client_tool_call_ids'))
         retention = None
+        removal_cleanup = None
         if kind == 'engineering' and hasattr(self.store.conversations, 'read'):
             def uncertain(db):
-                if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'").fetchone():
-                    return False
-                return db.execute("SELECT 1 FROM engineering_operations WHERE job_id=? AND state!='COMPLETED' AND json_extract(payload,'$.dispatched')=1 LIMIT 1", (job_id,)).fetchone() is not None
-            reconcile = self.store.conversations.read(uncertain)
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                unresolved = 'engineering_operations' in tables and db.execute(
+                    "SELECT 1 FROM engineering_operations WHERE job_id=? AND state!='COMPLETED' AND json_extract(payload,'$.dispatched')=1 LIMIT 1", (job_id,)).fetchone() is not None
+                if 'engineering_native_workspaces' in tables:
+                    unresolved |= db.execute("SELECT 1 FROM engineering_native_workspaces WHERE job_id=? AND "
+                                             "(json_extract(payload,'$.state')!='RETIRED' OR "
+                                             "json_extract(payload,'$.process_state')!='RETIRED') LIMIT 1", (job_id,)).fetchone() is not None
+                if 'engineering_validation_resources' in tables:
+                    from v14.engineering_validation_resources import blocked
+                    unresolved |= blocked(db, task)
+                deletion = db.execute('SELECT command_id,plan_json,status FROM gateway_job_deletion_intents WHERE job_id=?',
+                                      (job_id,)).fetchone() if 'gateway_job_deletion_intents' in tables else None
+                cleanup = dict(command_id=deletion[0], state=deletion[2], registered_workspaces=len(json.loads(deletion[1])),
+                               logical_rows_removed=False) if deletion else None
+                return unresolved, cleanup
+            reconcile, removal_cleanup = self.store.conversations.read(uncertain)
             if outcome in {'confirmed', 'already_terminal'}:
                 retention = self._retention(self.retention_policy(), task, self.store.now())
         return dict(gateway_id=gateway, principal_id=principal, job_kind=kind, job=job, read_only=True,
                     control_target=target, cancel_available=target is not None and outcome == 'unconfirmed',
                     removal_available=outcome in {'confirmed', 'already_terminal'} and not (retention or {}).get('blocked', False),
                     retention=retention, cancellation_outcome=outcome,
+                    removal_cleanup=removal_cleanup,
                     cancellation_scope='local_execution' if kind != 'copilot' else 'unsupported',
                     reconciliation_required=reconcile,
                     reconciliation_action=('Inspect the original client-tool handoff and its tool result receipts; stopping local continuation does not cancel or reverse a remote tool.' if kind == 'generation' else
-                                           'Inspect the original dispatched operation receipts; stopping local execution does not reverse a GitHub change.') if reconcile else None)
+                                           'Inspect the original operation outcomes and physical-process retirement receipts before deleting this task.') if reconcile else None)
 
     def listing(self, cursor=None, limit=100):
         """Bounded active-first pages across owners, with complete observed counts."""
@@ -461,7 +480,7 @@ class RetainedWorkControl:
         job_hash = hashlib.sha256(job_id.encode()).hexdigest()
         fingerprint = hashlib.sha256(json.dumps([job_hash, target], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
-        def purge(db):
+        def prior_receipt(db):
             self.schema(db)
             old = db.execute('SELECT job_hash,fingerprint,receipt_json FROM gateway_job_deletion_receipts WHERE command_id=?',
                              (command,)).fetchone()
@@ -469,6 +488,8 @@ class RetainedWorkControl:
                 if tuple(old[:2]) != (job_hash, fingerprint):
                     raise RetainedWorkError('removal_command_changed', 'A deletion command cannot change its original task target.')
                 return json.loads(old[2])
+
+        def terminal(db):
             row = db.execute('SELECT principal,state,revision,lease,data FROM engineering_jobs WHERE id=?', (job_id,)).fetchone()
             if row is None:
                 raise RetainedWorkError('retained_work_not_found', 'The original task is not retained.', 404)
@@ -477,7 +498,8 @@ class RetainedWorkControl:
             if row['state'] not in {'COMPLETED', 'CANCELLED', 'FAILED'} or row['lease'] is not None:
                 raise RetainedWorkError('retained_work_not_terminal', 'Stop the task and confirm its terminal state before deletion.')
             # A hold or extension may have been installed after the supervisor's
-            # preview. Read the policy and terminal timestamps under the purge lock.
+            # preview or after the cleanup intent committed. Read the policy and
+            # terminal timestamps in both admission and physical-purge transactions.
             if self.store.conversations.identity(db) != target['gateway_id']:
                 raise RetainedWorkError('retained_work_identity_changed', 'The selected Gateway installation changed.')
             task = json.loads(row['data'])
@@ -493,6 +515,63 @@ class RetainedWorkControl:
                     (job_id,)).fetchone():
                 raise RetainedWorkError('retained_work_reconciliation_required',
                                         'Reconcile every dispatched operation before deleting this task.')
+            task = self.store.get_in_transaction(db, job_id, row['principal'])
+            from v14.engineering_validation_resources import blocked
+            if blocked(db, task):
+                raise RetainedWorkError('retained_work_reconciliation_required',
+                                        'Confirm the original physical validation resources retired before deleting this task.')
+            if (not isinstance(task.get('conversation_id'), str) or not task['conversation_id'] or
+                    not isinstance(task.get('command_id'), str) or not task['command_id']):
+                raise RetainedWorkError('retained_work_removal_incomplete',
+                                        'The task conversation identity cannot be safely removed.')
+            return row, task, retention
+
+        def prepare(db):
+            old = prior_receipt(db)
+            if old:
+                return
+            _, task, _ = terminal(db)
+            from v14.workspace_git_retention import cleanup_plan
+            try:
+                plan = cleanup_plan(db, task)
+            except (ValueError, OSError) as error:
+                raise RetainedWorkError('retained_work_native_cleanup_unconfirmed',
+                                        'Native workspace ownership or retirement is unconfirmed. The task is retained.') from error
+            previous = db.execute('SELECT command_id,job_id,fingerprint,plan_json FROM gateway_job_deletion_intents '
+                                  'WHERE command_id=? OR job_id=?', (command, job_id)).fetchall()
+            raw = json.dumps(plan, sort_keys=True, separators=(',', ':'))
+            if previous:
+                if len(previous) != 1 or tuple(previous[0]) != (command, job_id, fingerprint, raw):
+                    raise RetainedWorkError('removal_command_changed',
+                                            'Retry the original deletion command and its unchanged task target.')
+                return
+            db.execute('INSERT INTO gateway_job_deletion_intents VALUES(?,?,?,?,?)',
+                       (command, job_id, fingerprint, raw, 'PENDING'))
+
+        # Commit the exact private cleanup plan before touching any checkout.
+        # A crash during removal leaves the original task and plan retryable.
+        self.store.tx(prepare)
+
+        def purge(db):
+            old = prior_receipt(db)
+            if old:
+                return old
+            row, task, retention = terminal(db)
+            from v14.workspace_git_retention import cleanup_plan, remove_workspaces
+            intent = db.execute('SELECT fingerprint,plan_json FROM gateway_job_deletion_intents '
+                                'WHERE command_id=? AND job_id=?', (command, job_id)).fetchone()
+            if not intent or intent[0] != fingerprint:
+                raise RetainedWorkError('removal_command_changed', 'The original deletion intent is unavailable.')
+            plan = json.loads(intent[1])
+            try:
+                if cleanup_plan(db, task) != plan:
+                    raise ValueError('Native workspace ownership changed during deletion')
+                physical_cleanup = remove_workspaces(plan)
+            except (ValueError, OSError) as error:
+                # Commit failure status without deleting any logical evidence.
+                # Partial filesystem removal is idempotent under the same plan.
+                db.execute("UPDATE gateway_job_deletion_intents SET status='FAILED' WHERE command_id=?", (command,))
+                return {'native_cleanup_failed': True}
 
             db.execute('PRAGMA secure_delete=ON')
             artifact_ids = [item[0] for item in db.execute('SELECT id FROM engineering_artifacts WHERE job_id=?', (job_id,))]
@@ -585,6 +664,7 @@ class RetainedWorkControl:
                        'deleted_at': self.store.now(), 'deleted_rows': removed,
                        'logical_rows_removed': True, 'sqlite_secure_delete': True,
                        'retention_revision': retention['revision'], 'minimum_days': retention['minimum_days'],
+                       'native_workspace_cleanup': physical_cleanup,
                        'database_compaction': 'PENDING', 'wal_cleanup': 'PENDING',
                        'storage_media_erasure_guaranteed': False,
                        'external_backups_covered': False}
@@ -593,6 +673,9 @@ class RetainedWorkControl:
             return receipt
 
         receipt = self.store.tx(purge)
+        if receipt.get('native_cleanup_failed'):
+            raise RetainedWorkError('retained_work_native_cleanup_incomplete',
+                                    'Native workspace cleanup failed. The task and original deletion command are retained for retry.')
         # Rebuild pages that may contain superseded pre-deletion task revisions,
         # then remove their WAL frames. A retry repeats this bounded cleanup even
         # when only the hash-only deletion receipt remains.
@@ -606,4 +689,6 @@ class RetainedWorkControl:
                 db.close()
         result = dict(receipt, database_compaction='COMPLETE',
                       wal_cleanup='COMPLETE' if checkpoint and checkpoint[0] == 0 else 'PENDING')
+        result.setdefault('native_workspace_cleanup', dict(state='NOT_RECORDED', registered_workspaces=None,
+                          absent_workspaces=None, original_host_paths_only=True, storage_media_erasure_guaranteed=False))
         return {'deleted': True, 'job_id': job_id, 'receipt': result}

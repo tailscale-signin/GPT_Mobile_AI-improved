@@ -30,16 +30,14 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextSymbols.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndex.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPersistedRanking.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+        "gateway/v14/code_graph/jvm_impact.py",
+        "gateway/v14/code_graph/jvm_origin.py",
+        "scripts/build_jvm_call_index.py",
+        "scripts/jvm/CompilerCalls.java",
         "gateway/v14/repository_providers.py",
-        "gateway/v14/code_graph/unreachable.py",
-        "gateway/v14/code_graph/hierarchy.py",
-        "gateway/v14/code_graph/jvm_hierarchy.py"
+        "gateway/v14/code_graph/hierarchy.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -54,9 +52,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRankingIndexTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt",
-        "gateway/tests/test_gateway_repository_providers.py",
-        "gateway/tests/test_gateway_v14_code_graph.py",
-        "gateway/tests/test_gateway_graph_hierarchy.py"
+        "gateway/tests/test_gateway_jvm_provenance.py",
+        "gateway/tests/test_gateway_jvm_origin.py",
+        "scripts/tests/test_jvm_provenance.py",
+        "gateway/tests/test_gateway_v14_code_graph.py"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -66,11 +65,9 @@
         "docs/architecture/github-out-of-box-intelligence.md",
         "docs/architecture/feature-map-history.json",
         "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md",
-        "docs/repairs/top-ten-performance-2026-12-05.md",
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
         "docs/repairs/gateway20-2026-12-11.md",
-        "docs/repairs/gateway20-compiler-hierarchy-2026-12-12.md"
+        "docs/repairs/gateway20-compiler-hierarchy-2026-12-12.md",
+        "docs/repairs/gateway20-jvm-origin-runtime-2026-12-12.md"
       ],
       "invariants": [
         "Bind source ranges to selected repo/commit/blob.",
@@ -208,18 +205,11 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechAudioReference.kt",
         "local-kokoro-runtime/src/main/cpp/kokoro_shape_cache.h",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AssistantTimelineItem.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackgroundPlayback.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt"
       ],
       "tests": [
@@ -240,19 +230,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSynchronizationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCueRevisionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionCaptionValidationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSourceFallbackTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClockTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Presented audio/reply identity owns captions; synthesis end is not playback end.",
         "Acceleration/latency need device data; plan whole utterances within native bounds, separating execution/profiles/qualified comparisons.",
@@ -314,8 +297,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSyncProjection.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSyncMetrics.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt"
@@ -336,7 +317,8 @@
         "bash scripts/validate.sh test"
       ],
       "documents": [
-        "docs/architecture/pocket-caption-sync.md"
+        "docs/architecture/pocket-caption-sync.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Pocket Caption Sync consumes final presented-PCM observations; estimates never become live word emphasis. Phrase emphasis needs explicit source/audio ownership, otherwise retain static text.",
@@ -627,7 +609,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Pulse only listening; idle is neutral. Capture/preparation/reply show Stop; preparation/speech stays static.",
@@ -765,20 +747,12 @@
         "authentication/incident_report_contract.py",
         "scripts/check_issue_reporting_configuration.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
         ".github/workflows/pr-validation.yml",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournal.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRange.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceFeasibility.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceAdmissionDiagnostics.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
@@ -793,23 +767,8 @@
         "scripts/tests/test_secret_history_reporting.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentPolicyInvalidationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchDeliveryProofTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerSavedPageResizeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedViewRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceFeasibilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceAdmissionDiagnosticsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssueInventoryProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPreparedExecutionLifecycleTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineRecoveryTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -818,10 +777,7 @@
       "documents": [
         ".github/instructions/ai-engineering.md",
         "docs/ci-cd/modernization.md",
-        "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md",
-        "docs/repairs/intelligence-diagnostics-3414-2026-12-05.md",
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -910,7 +866,7 @@
         "gateway/benchmarks/PHONE_ACTIONS.md",
         "docs/engineering/github-routing-replay.md",
         "gateway/benchmarks/NATIVE_CAMPAIGNS.md",
-        "docs/repairs/benchmark-followup-recheck-2026-12-04-task.json"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Freeze source, profile, task, budget and environment before comparison.",
@@ -961,14 +917,16 @@
         "gateway/v14/workspace_lsp.py",
         "gateway/v14/conversations.py",
         "gateway/v14/code_graph/maintenance.py",
-        "gateway/v14/job_catalog.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+        "gateway/v14/workspace_git.py",
+        "gateway/v14/workspace_test_updates.py",
+        "gateway/v14/workspace_dependency_updates.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
-        "gateway/v14/acceptance_dependencies.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgress.kt"
+        "gateway/v14/workspace_git_retention.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayNativeGitWorkspace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCache.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_workspace_guidance.py",
@@ -983,14 +941,12 @@
         "gateway/tests/test_gateway_repository_index_sync.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt",
-        "gateway/tests/test_gateway_acceptance_dependencies.py",
         "gateway/tests/test_gateway_workspace_intelligence.py",
-        "gateway/tests/test_gateway_workspace_lsp.py",
-        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
-        "gateway/tests/test_gateway_continuity_authority_http.py"
+        "gateway/tests/test_gateway_workspace_git.py",
+        "gateway/tests/test_gateway_test_updates.py",
+        "gateway/tests/test_gateway_dependency_updates.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+        "gateway/tests/test_gateway_artifact_conditionals.py"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"
@@ -999,7 +955,12 @@
         "docs/engineering/github-agent-context-workers-2026-11-22.md",
         "docs/repairs/gateway20-2026-12-11.md",
         "docs/repairs/gateway20-workspace-progress-2026-12-12.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/gateway20-native-git-operations-2026-12-12.md",
+        "docs/repairs/gateway20-test-dependency-updates-2026-12-12.md",
+        "docs/repairs/gateway20-native-workspace-retention-2026-12-12.md",
+        "docs/repairs/gateway20-integrated-implementation-2026-12-12.md",
+        "docs/repairs/gateway20-android-conditional-artifacts-2026-12-12.md"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1016,7 +977,9 @@
         "Interrupted output exports retain bounded encrypted digest-bound pages. Every destination copy rechecks source/account/privacy authority; bounded owner reconciliation retires ineligible staging.",
         "Accepted prerequisites constrain task packages. Revision-bound pending replans preserve current verified packages and original authority; a reason grants no evidence or retry.",
         "Language-server hierarchy pages bind exact input, workspace and warm server session; null, empty, oversized and omitted results remain distinct.",
-        "Recompute acceptance and CI from current bound evidence; preserve omissions and distinguish possible graph readiness from verified completion."
+        "Recompute acceptance and CI from current bound evidence; preserve omissions and distinguish possible graph readiness from verified completion.",
+        "Private native workspaces are removed only from captured physical identities after original subprocess retirement and current retention-policy checks; failed cleanup preserves the original durable retry plan.",
+        "Every cached artifact-page reuse requires a fresh authenticated response, unchanged current full paired-grant authority and an exact installation/runtime-bound validator; a 304 never skips server access or encrypted-page checks."
       ],
       "routing": {
         "role": "executor",
@@ -1114,8 +1077,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationSelectionMemory.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationHistoryRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
@@ -1141,7 +1102,8 @@
       "commands": [],
       "documents": [
         "docs/architecture/conversation-search-and-history.md",
-        "docs/architecture/visual-replies.md"
+        "docs/architecture/visual-replies.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Keep privacy-sensitive content out of the shared parsed-document cache.",
@@ -1243,11 +1205,8 @@
       "commands": [],
       "documents": [
         "docs/contracts/repository-operation-report-v1.json",
-        "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md",
-        "docs/repairs/intelligence-diagnostics-3414-2026-12-05.md",
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md",
-        "docs/architecture/intelligence-engine-8.md"
+        "docs/architecture/intelligence-engine-8.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1439,8 +1398,8 @@
       ],
       "documents": [
         "docs/architecture/github-capability-conformance.md",
-        "docs/repairs/voice-and-legacy-backup-2026-12-05.md",
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Bound read retries to the same authorized repo, PR and connection. Never replay mutations.",
@@ -1516,8 +1475,7 @@
         "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
         "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
         "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
-        "docs/repairs/voice-and-legacy-backup-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
@@ -1605,7 +1563,7 @@
         "python3 -m unittest discover -s local-kokoro-runtime/src/testHost -p test_kokoro_reference_comparison.py"
       ],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Unmeasured PCM is unknown; measured silence explicit. Signed durations cannot wrap or invent zeros.",
@@ -1699,7 +1657,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Optional silent fixed-phrase CPU prep binds resident model/speaker/rate/cool thermals. Live speech cancels before queueing; late deadline cannot cancel later work.",
@@ -1966,7 +1924,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "One incremental stream: exact source, bounded text/PCM/backpressure/cancellation; retire before lease release.",
@@ -2200,11 +2158,8 @@
       "documents": [
         "docs/architecture/intelligence-system-7.0.md",
         "gateway/benchmarks/README.md",
-        "docs/repairs/gateway-integration-upgrade-2026-12-04.md",
         "docs/architecture/adaptive-evidence-execution.md",
-        "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/benchmark-intelligence-35-2026-12-05.md",
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -2466,7 +2421,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Capture raw available memory and active Java reservations once for admission, receipt and rejection. Retry backoff uses refreshed effective headroom, retains unknown state and clears only at the actual admission boundary. Legacy receipt fields retain their raw observation meaning."
@@ -2552,7 +2507,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Explicit current response-detail instructions exclude conflicting recalled defaults before ranking; optional semantic failures retain ordinary local retrieval and propagate cancellation.",
@@ -3019,7 +2974,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/benchmark-intelligence-35-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Tool Health uses existing encrypted inventory generations and exact-contract execution history. Targeted source repair rechecks current authority and backoff; discovery/admission never claims successful execution.",
@@ -3069,7 +3024,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Derived conversation search tables are not canonical backup data. Older archives remain restorable; canonical restore triggers remove stale tokens and queue reindexing without copying SQLite FTS shadow tables.",
@@ -3159,6 +3114,11 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionResolution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgressViewModel.kt"
       ],
       "tests": [
@@ -3176,11 +3136,19 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionResolutionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressLoaderTest.kt"
       ],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
         "docs/repairs/gateway20-facade-resolution-2026-12-11.md",
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/gateway20-context-decision-resolution-2026-12-12.md",
+        "docs/repairs/gateway20-frozen-remaining-work-2026-12-12.md",
         "docs/repairs/github-status-progress-2026-12-12.md"
       ],
       "commands": [],
@@ -3198,6 +3166,8 @@
         "Separate complete local catalogs from bounded model schemas; config changes cannot expose revoked executors.",
         "Explicit child selection leaves absent parent neutral in allowlists, grants no siblings, and cannot override chat/workspace/plugin denials.",
         "Resolve an explicit connection alias only within that suffix. Ambiguous current tool names require exact selection and cannot trigger repeated cold acquisition or imply equivalent account authority.",
+        "Typed routine questions may observe exact accepted context or an existing applicable grant, with freshness checks before delivery. They create no user answer, approval or execution; actual dispatch retains its own authorization.",
+        "Exact whole-turn fix-everything continuations freeze the full accepted criterion cohort. Current source/authority-qualified proof can reopen items; bounded previews never shrink durable membership, and pending approvals or unknown writes retain their fences.",
         "Status keeps source-bound history, evidence, CI and publication separate."
       ],
       "routing": {
@@ -3306,8 +3276,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Planning/replay/continuation/final serialization share one effective ceiling/provenance; smaller routes require replanning.",
@@ -3388,8 +3357,8 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
-        "docs/repairs/gateway20-2026-12-11.md"
+        "docs/repairs/gateway20-2026-12-11.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Persist cooldown/tool handoff/transport/output-length/no-progress as separate states.",
@@ -3475,8 +3444,8 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md",
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Bounded native lookups need publication proof/authority, even without replay.",
@@ -3585,7 +3554,9 @@
         "gateway/v14/engineering_routes.py",
         "gateway/v14/execution_binding.py",
         "gateway/v14/workspace_board.py",
-        "gateway/v14/workspace_discovery.py"
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/inference_device_memory.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3601,12 +3572,13 @@
         "gateway/tests/test_gateway_streaming_history.py",
         "gateway/tests/test_gateway_admission_diagnostics.py",
         "gateway/tests/test_gateway_artifact_resume.py",
-        "gateway/tests/test_gateway_worker_contracts.py"
+        "gateway/tests/test_gateway_worker_contracts.py",
+        "gateway/tests/test_gateway_device_memory_observer.py"
       ],
       "commands": [],
       "documents": [
         "gateway/INFERENCE_QUALIFICATION.md",
-        "docs/repairs/intelligence-audit-completion-2026-12-04.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "New admissions use ACTIVE next actions; accepted policy and original request/rejection identities are retained.",
@@ -3746,7 +3718,7 @@
       "commands": [],
       "documents": [
         "docs/implementation/benchmark-quick-retest.md",
-        "docs/repairs/benchmark-intelligence-35-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Only a complete canonical fixture manifest and matching executed observations can publish a comparable Standard overall score.",
@@ -4306,7 +4278,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage.",
@@ -4370,7 +4342,6 @@
         "docs/architecture/pocket-multilingual-acoustic-alignment.md",
         "docs/licenses/pocket-multilingual-alignment.md",
         "docs/audits/pocket-multilingual-acoustic-native.json",
-        "docs/repairs/pocket-word-timing-2026-12-05.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -4437,14 +4408,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObserverPollingTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlConnectionTransportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt",
+        "gateway/tests/test_gateway_evidence_inspection.py"
       ],
       "commands": [],
       "documents": [
         "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
         "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
         "docs/repairs/gateway20-android-observer-lifecycle-2026-12-12.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/gateway20-evidence-inspection-owner-2026-12-12.md"
       ],
       "invariants": [
         "A heartbeat is local receipt liveness, not useful progress or completion. Bounded supported event replay falls back to the same coordinated saved-result read and cannot replay mutations or shorten Retry-After.",
@@ -4687,8 +4660,8 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-audit-completion-2026-12-04.md",
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
+        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Read recovery preserves task, source, authority, deadline, settled journal and spent round/output allowances; unknown writes and changed evidence require reconciliation."
@@ -4731,7 +4704,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Core recovery completes before navigation or optional feature preparation.",
@@ -4774,8 +4747,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/top-ten-performance-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Only admitted identical read operations share execution; cached payloads preserve provenance and each subscriber call identity.",
@@ -4833,7 +4805,6 @@
       ],
       "documents": [
         "docs/architecture/conversation-search-and-history.md",
-        "docs/repairs/top-ten-performance-2026-12-05.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5343,13 +5314,15 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagementTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementPaginationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubIssueManagementIntegrationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutationTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",

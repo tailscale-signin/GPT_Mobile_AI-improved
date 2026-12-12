@@ -1,15 +1,23 @@
 # Gateway 20 and Intelligence Engine 10 qualification gaps
 
-Snapshot of the proposed changes against PR #2651 at `47bee201cef430fcd9c578525ccbd239595ebe90`. The architecture ledger records implementation locations and the scope of their supporting tests. It does not certify the release.
+Integrated continuation of PR #2651, including shared-branch changes through `873d5a750`. The architecture ledger identifies production owners and scoped host evidence; it does not certify a release.
 
-| Measure | PR base for this patch | With these changes |
+| Measure | Incoming shared branch | Integrated continuation |
 | --- | ---: | ---: |
-| Identified implementations | 361 | 373 |
-| Partial requirements | 39 | 27 |
-| Host evidence records | 1,110 | 1,158 |
-| Recorded end-to-end passes | 11 of 18 | 11 of 18 |
+| Identified implementations | 373 | 377 |
+| Partial requirements | 27 | 23 |
+| Host evidence records | 1,167 | 1,316 |
+| Requirements linked to host records | 304 | 307 |
+| Recorded mandatory scenario passes | 11 of 18 | 11 of 18 |
 
-Of the 400 requirements, 304 have at least one linked host record. All 1,158 host records match their declared inputs. Multiple records can refer to one test. The earlier end-to-end passes were collected on their recorded revisions and environments. A release still requires current verification.
+Of 400 requirements, 307 have at least one linked host record. At this
+integration snapshot, **784 records match their declared current inputs** and
+**532 remain historical** after shared execution and read-owner changes.
+The historical records are retained with their original source hashes; they are
+not relabeled as current passes. Multiple records can refer to one test. Earlier
+end-to-end passes remain observations on their recorded revisions and environments.
+
+The [integrated implementation report](gateway20-integrated-implementation-2026-12-12.md) describes native merge/rebase, physical cleanup, test/dependency updates, frozen remaining work, routine decision resolution, compiler/runtime provenance and conditional artifact reads. It separates executed portable tests from unrun Android, Windows, live-provider and release gates.
 
 ## Android planning and progress
 
@@ -19,25 +27,9 @@ The chat screen follows the active room. It renders progress counters at most on
 
 Run `scripts/validation/gateway_ui_planner_host.py` separately for `progress` and `contracts`, with `--dependencies` pointing to the pinned jars and `--output` pointing to a new repository JSON path. Each case must pass independently. The runner verifies jar digests against Gradle metadata. The receipt distinguishes compiled files from integration points.
 
-## Reopening a result page
-
-Opening a source page, file list, checkpoint history, candidate comparison or evidence preview still asks the Gateway to authorize and read the result. If the exact JSON representation matches the strong SHA-256 validator sent by Android, the Gateway can reply with HTTP 304 and an empty body. A changed result returns the new data. The Gateway still does the work of reading the result. The saving is in bytes transferred to the phone.
-
-Android can reuse up to 12 pages totalling 262,144 UTF-16 code units in memory for 60 seconds. The lookup includes the account, connection, permissions, selected route and full query. A successful refresh must match the validator originally sent. Access denial, expiry and incompatible validators prevent reuse. Writes, active job polling and exported files do not use this cache.
-
-The [authenticated HTTP tests](../../gateway/tests/test_gateway_workspace_http.py) and [JVM page tests](evidence/gateway20-pages-4de0dd0/pages.json) exercise the two sides separately. The Kotlin transport test needs the Android build environment. The shared branch also includes [concurrent publication control](gateway20-publication-ownership-2026-12-12.md) from `e33b1566e`. Its live contention and lost-response scenarios remain open.
-
 ## Saved-task read handoff
 
 A saved job can move its authorized reads to a verified alternate address on the same Gateway. The store compares the original execution identity, job revision and cursor again when it saves the choice. If another worker advances the job while the new route is being prepared, the operation stops before the first task read. A response can only update a previously saved selection. The separate write route and execution owner stay unchanged.
-
-The integrated branch also includes the [scheduled GitHub App credential changes](gateway20-schedule-app-2026-12-12.md) and [companion patch checks](gateway20-companion-patches-2026-12-12.md) from `46205446d`. Their documented test boundaries apply.
-
-## Task checkpoint performance
-
-A Gateway write used to recount the bytes and rows in the entire transition history. Schema migration now rebuilds the counters once, in the transaction that installs the updated SQLite trigger. Each later append uses the job’s indexed tail and baseline, checks its storage limits, and advances its counters atomically. An inconsistent tail or missing counter aborts the write.
-
-In a local SQLite 3.53.1 comparison against `6e6f6e999`, two disposable jobs each received 1,000 revisions with 1 KiB of text. A progress handler counted virtual machine instructions for one more transaction including schema checks. The original ran 33,490 instructions and the updated version ran 460. The saved sequences, states, revisions, payloads, completeness markers and usage counters matched. This measures database work for the fixture. It does not predict wall time on an installed Gateway.
 
 ## Windows verification
 
@@ -57,7 +49,7 @@ The Android release worker now has a [read-only recovery command](gateway20-andr
 
 A local supervisor can read `GET /gateway/admin/retained-work/policy/retention` and update the same path with `POST`. Send the observed `gateway_id`, the current revision as `expected_revision`, a Boolean `hold`, an integer `minimum_days` from 0 to 36500, and `confirmation` set to `set-engineering-retention`. Refresh after another supervisor changes the policy. The default is no hold and zero days.
 
-This policy prevents early removal of retained engineering tasks. It never removes them automatically. A hold overrides age. The minimum age starts at the last terminal update. The Gateway checks the policy again in the same transaction as the exact task removal. Existing task ownership, revision, lease, lineage and operation checks still apply. Local cleanup covers the SQLite journal. It cannot erase separate backup copies, Android records or the underlying storage medium.
+This policy prevents early removal of retained engineering tasks. It never removes them automatically. A hold overrides age. The minimum age starts at the last terminal update. The Gateway checks the policy again in the same transaction as the exact task removal. Existing task ownership, revision, lease, lineage and operation checks still apply. Local cleanup covers the SQLite journal and captured private native Git workspaces after physical retirement. A durable plan preserves exact retries after filesystem failure, and holds/minimum age are checked again before file removal. It cannot erase separate backup copies, Android records or the underlying storage medium.
 
 ## Outstanding mandatory scenarios
 
@@ -75,33 +67,29 @@ This policy prevents early removal of retained engineering tasks. It never remov
 
 | ID | Area | Criterion |
 | --- | --- | --- |
-| A07 | Persistent execution kernel | Restore an accepted task after terminating the Android process. |
-| B04 | Intent compilation | Retain prohibited actions when compiling and resuming intent. |
-| B06 | Intent compilation | Resolve latest PR, fix everything and continue against the current task. |
-| B10 | Intent compilation | Resolve reversible ambiguity from context without prompting. |
-| H02 | Execution ownership | Fence Android and Gateway mutations against the same target. |
-| J07 | Failure classification and repair | Escalate only a decision the current grants cannot resolve. |
-| Q08 | Model routing | Coordinate explicitly authorized local and cloud inference. |
-| S06 | Native Git | Support authorized merge and rebase operations. |
-| X09 | GitHub Actions | Rerun only eligible affected jobs. |
-| Y09 | Branch protection and merge | Use GitHub's merge queue when the applicable policy requires it. |
-| Z04 | Issue intelligence | Group issues with shared root causes. |
-| Z10 | Issue intelligence | Apply authorized issue-closure policy while recording outstanding work. |
-| AA07 | Release publication | Sign APKs and installers within the approved release boundary. |
-| AB01 | Authorization and security | Apply centralized authorization before dispatch. |
-| AC01 | Credentials | Encrypt Gateway credentials at rest. |
-| AC06 | Credentials | Redact credentials from model-visible results and receipts. |
-| AC10 | Credentials | Support revocation and emergency suspension of credential use. |
-| AE01 | Windows runtime | Run Gateway as a managed Windows service. |
-| AE02 | Windows runtime | Verify Gateway startup after reboot. |
-| AE07 | Windows runtime | Bound CPU, RAM, GPU and storage allocation. |
-| AF01 | Android | Keep repository work off the Android main thread. |
-| AF10 | Android | Keep task controls responsive under memory pressure. |
-| AG01 | Observability | Trace a task across Android, Gateway, GitHub and inference. |
-| AH01 | Conformance | Exercise all supported GitHub capabilities in a conformance suite. |
-| AK05 | GitHub surface | Manage packages and package versions when authorized. |
-| AL10 | Extensibility | Test compatibility across all supported operating systems. |
-| AN01 | Architecture governance | Consolidate duplicated orchestration between Android and Gateway. |
+| A07 |  | Restore an accepted task after terminating the Android process. |
+| B04 |  | Retain prohibited actions when compiling and resuming intent. |
+| H02 |  | Fence Android and Gateway mutations against the same target. |
+| Q08 |  | Coordinate explicitly authorized local and cloud inference. |
+| X09 |  | Rerun only eligible affected jobs. |
+| Y09 |  | Use GitHub's merge queue when the applicable policy requires it. |
+| Z04 |  | Group issues with shared root causes. |
+| Z10 |  | Apply authorized issue-closure policy while recording outstanding work. |
+| AA07 |  | Sign APKs and installers within the approved release boundary. |
+| AB01 |  | Apply centralized authorization before dispatch. |
+| AC01 |  | Encrypt Gateway credentials at rest. |
+| AC06 |  | Redact credentials from model-visible results and receipts. |
+| AC10 |  | Support revocation and emergency suspension of credential use. |
+| AE01 |  | Run Gateway as a managed Windows service. |
+| AE02 |  | Verify Gateway startup after reboot. |
+| AE07 |  | Bound CPU, RAM, GPU and storage allocation. |
+| AF01 |  | Keep repository work off the Android main thread. |
+| AF10 |  | Keep task controls responsive under memory pressure. |
+| AG01 |  | Trace a task across Android, Gateway, GitHub and inference. |
+| AH01 |  | Exercise all supported GitHub capabilities in a conformance suite. |
+| AK05 |  | Manage packages and package versions when authorized. |
+| AL10 |  | Test compatibility across all supported operating systems. |
+| AN01 |  | Consolidate duplicated orchestration between Android and Gateway. |
 
 ## Verification
 

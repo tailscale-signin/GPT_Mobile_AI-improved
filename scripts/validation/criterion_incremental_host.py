@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--fixtures", type=Path, default=Path(__file__).resolve().parent / "fixtures" / "criterion_incremental")
     parser.add_argument("--negative-control", choices=["mutable-is-immutable"], help="Mutate only the copied compiler input; a passing suite then fails this runner")
+    parser.add_argument("--remaining-work", action="store_true", help="Also execute the complete remaining-work inventory owner and its portable regressions")
     args = parser.parse_args()
     root = args.repo.resolve()
     out = args.out.resolve()
@@ -77,13 +78,14 @@ def main():
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
     source_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     receipt = {
-        "schema": "github.criterion-incremental-host.v1",
+        "schema": "github.remaining-work-host.v1" if args.remaining_work else "github.criterion-incremental-host.v1",
         "scope": __doc__,
         "started_at": started,
         "source_revision": source_revision,
         "source_state": "Exact source-file and declaration hashes identify the executed checkout; production sources are never edited.",
         "runner_sha256": digest(Path(__file__).read_bytes()),
         "fixture_sha256": {},
+        "boundary_ports": {},
         "source_sha256": {},
         "slice_sha256": {},
         "whole_files": [],
@@ -105,6 +107,7 @@ def main():
         ],
     }
     observed_sources = {}
+    remaining_test = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt"
 
     def observe(path, raw):
         identity = digest(raw)
@@ -124,6 +127,11 @@ def main():
             if len(names) != 13 or len(set(names)) != 13:
                 raise ValueError("The retained criterion suite must contain exactly its existing 13 tests")
             receipt["test_cases"]["GitHubCriterionIncrementalTest"] = names
+        elif path == remaining_test:
+            names = re.findall(r"@Test\s+fun ([A-Za-z0-9_]+)\(", raw.decode())
+            if not names or len(names) != len(set(names)):
+                raise ValueError("Remaining-work regression identities must be nonempty and unique")
+            receipt["test_cases"]["GitHubRemainingWorkTest"] = names
 
     def declaration(label, path, start, end=None):
         path = BASE + path
@@ -154,6 +162,14 @@ def main():
     for path in WHOLE:
         whole(BASE + path)
     whole(TEST)
+    if args.remaining_work:
+        whole(BASE + "github/GitHubRemainingWork.kt")
+        whole(remaining_test)
+        receipt["qualification_limits"].extend([
+            "The whole remaining-work inventory/projection owner and all portable regressions execute against real criterion continuity and acceptance contracts.",
+            "Exact normalizer and fixRemaining declarations execute; full TaskRecovery, EvidenceBook and ChatRepository wiring do not execute.",
+            "Execution-ledger projections are declared inputs to the new owner; the Android persistence/restart and permission-owner regressions require the regular Android test lane.",
+        ])
 
     owner("GitHubRequestCompletion", [
         declaration("completion_intent", "github/GitHubRequestCompletion.kt", "    private val question", "    /** Only explicit work"),
@@ -187,7 +203,10 @@ def main():
     owner("GitHubTaskContinuity", [
         declaration("workspace_header", "github/GitHubTaskContinuity.kt", "    private val workspaceHeader", "\n"),
         declaration("original_request", "github/GitHubTaskContinuity.kt", "    fun request(text:", "\n"),
-    ])
+    ] + ([
+        declaration("whole_turn_normalizer", "github/GitHubTaskContinuity.kt", "    private fun normalized(text:", "\n\n"),
+        declaration("fix_remaining_control", "github/GitHubTaskContinuity.kt", "    fun fixRemaining(text:", "\n\n"),
+    ] if args.remaining_work else []))
     owner("GitHubSemanticSummary", [
         declaration("result_unwrap", "github/GitHubSemanticSummary.kt", "    internal fun data(", "\n\n"),
     ])
@@ -222,6 +241,10 @@ def main():
     for file in sorted(fixtures.glob("*.kt")):
         raw = file.read_bytes()
         receipt["fixture_sha256"][file.name] = digest(raw)
+        if file.is_relative_to(root):
+            path = str(file.relative_to(root))
+            receipt["boundary_ports"][path] = digest(raw)
+            observed_sources[path] = digest(raw)
         if (source / file.name).exists():
             raise ValueError("Fixture cannot replace production compiler input: " + file.name)
         (source / file.name).write_bytes(raw)
@@ -266,18 +289,18 @@ def main():
     test_log = ""
     if compile_exit == 0:
         receipt["compiled_artifact_sha256"] = digest((out / "criterion-tests.jar").read_bytes())
-        test_exit, test_log = run("junit", ["java", "-Xmx256m", "-cp", str(out / "criterion-tests.jar") + os.pathsep + classpath, "dev.chungjungsoo.gptmobile.data.github.CriterionHostMain"], 90)
+        test_exit, test_log = run("junit", ["java", "-Xmx256m", "-cp", str(out / "criterion-tests.jar") + os.pathsep + classpath, "dev.chungjungsoo.gptmobile.data.github.CriterionHostMain", *(["remaining-work"] if args.remaining_work else [])], 90)
     receipt["test_exit"] = test_exit
     receipt["test_output"] = test_log
     receipt["source_stable"] = all(digest((root / path).read_bytes()) == sha for path, sha in observed_sources.items())
     receipt["compiler_inputs_stable"] = all(digest((source / path).read_bytes()) == sha for path, sha in receipt["compiler_input_sha256"].items())
     receipt["source_inputs_sha256"] = observed_sources
-    names = receipt["test_cases"]["GitHubCriterionIncrementalTest"]
+    names = [name for tests in receipt["test_cases"].values() for name in tests]
     started_tests = re.findall(r"^TEST_STARTED (\S+)$", test_log, re.MULTILINE)
     finished_tests = re.findall(r"^TEST_FINISHED (\S+)$", test_log, re.MULTILINE)
     failed_tests = re.findall(r"^TEST_FAILED (\S+)$", test_log, re.MULTILINE)
     complete = sorted(started_tests) == sorted(names) and sorted(finished_tests) == sorted(names) and "TEST_IGNORED" not in test_log
-    receipt["executed_tests"] = {"started": started_tests, "finished": finished_tests, "failed": failed_tests, "all_13_executed_without_skips": complete}
+    receipt["executed_tests"] = {"started": started_tests, "finished": finished_tests, "failed": failed_tests, "all_declared_executed_without_skips": complete}
     receipt["completed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     success = compile_exit == 0 and complete and receipt["source_stable"] and receipt["compiler_inputs_stable"] and ((test_exit != 0 and bool(failed_tests)) if args.negative_control else test_exit == 0)
     receipt["result"] = "EXPECTED_NEGATIVE_CONTROL_FAILURE" if success and args.negative_control else "PASS" if success else "FAIL"

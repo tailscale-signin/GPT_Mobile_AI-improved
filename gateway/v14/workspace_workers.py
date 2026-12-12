@@ -15,12 +15,12 @@ ROLES = {
     'retrieval': READS,
     'planner': READS | {'requirements'},
     'reviewer': READS | {'candidate_files', 'compare_candidates', 'check_output', 'affected_tests'},
-    'test worker': READS | {'discover_tests', 'affected_tests', 'checks', 'run_test', 'inspect_failure', 'check_output'},
-    'implementation worker': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests'},
-    'editor': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests'}
+    'test worker': READS | {'discover_tests', 'affected_tests', 'test_update', 'candidate_files', 'checks', 'run_test', 'inspect_failure', 'check_output'},
+    'implementation worker': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests', 'test_update'},
+    'editor': READS | {'checks', 'check', 'candidate_files', 'check_output', 'affected_tests', 'test_update'}
 }
 READ_ONLY_ROLES = {'investigator', 'retrieval', 'planner', 'reviewer'}
-EDIT_ROLES = {'editor', 'implementation worker'}
+EDIT_ROLES = {'editor', 'implementation worker', 'test worker'}
 RETIRED_STATES = {'COMPLETED', 'BUDGET_REACHED', 'ACTION_FAILED', 'CANCELLED', 'DEPENDENCY_FAILED'}
 
 
@@ -80,6 +80,14 @@ def admit(job, action):
 
 
 def _check_scope(backend, local, saved, tool):
+    if saved['role'] == 'test worker' and tool.get('proposal'):
+        from v14.code_graph.engine import is_test
+        if (tool.get('action') != 'test_update' or
+                not isinstance(tool['proposal'], dict) or
+                not isinstance(tool['proposal'].get('changes'), list) or
+                any(not isinstance(change, dict) or not isinstance(change.get('path'), str)
+                    or not is_test(change['path']) for change in tool['proposal'].get('changes', []))):
+            raise ValueError('A test worker proposes only test updates bound to an implementation candidate')
     paths = saved.get('paths', [])
     if not paths:
         return
@@ -112,7 +120,7 @@ def _isolate_context(backend, local, saved):
     for key in ('changes', 'local_validation', 'repair_feedback', 'progress_notes', 'workflow',
                 'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries', 'workspace_hypotheses',
                 'workspace_context_pack', 'workspace_next_edits', 'completion_verification',
-                'historical_memory', 'graph_context', 'conversation_context'):
+                'historical_memory', 'graph_context', 'conversation_context', 'workspace_dependency_updates'):
         data.pop(key, None)
     if not paths:
         return

@@ -723,7 +723,9 @@ internal class GatewayControlRepository @Inject constructor(
         check(original != null || config.gatewayReadRoute == null) { "The saved read handoff requires its original paired connection." }
         if (original == null) return null
         val binding = readRouteBinding(config, original, "GET", "/gateway/engineering/capabilities")
-        return gatewayControlDigest("${binding.endpoint}|${binding.fingerprint}|${binding.installationId}|${binding.principalId}|${binding.deviceId}|${config.gatewayReadRoute?.handoffId.orEmpty()}")
+        // Read caches must observe replacement of the paired grant even when
+        // its installation, principal and device identifiers remain unchanged.
+        return gatewayControlDigest("${readRouteAuthority(binding)}|${config.gatewayReadRoute?.handoffId.orEmpty()}")
     }
 
     private companion object {

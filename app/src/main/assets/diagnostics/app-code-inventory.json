@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "dd19f9ed3eef33a4c1070a4479a6ce5ac78f8fb800075aa14c8505a1740aaf42",
-  "file_count": 3851,
-  "indexed_line_count": 682593,
+  "source_digest": "8ff69749b1bdabfe5f4e5d564829bb292459dc94a1ba40fa396245e2e228cf01",
+  "file_count": 3863,
+  "indexed_line_count": 685381,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -42,8 +42,8 @@
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
-      "file_count": 704,
-      "indexed_line_count": 121883
+      "file_count": 705,
+      "indexed_line_count": 122060
     },
     {
       "id": "accessibility_and_localization",
@@ -55,13 +55,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 324,
-      "indexed_line_count": 62177
+      "indexed_line_count": 62178
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 121,
-      "indexed_line_count": 29213
+      "indexed_line_count": 29281
     },
     {
       "id": "mcp_plugins",
@@ -97,7 +97,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 45,
-      "indexed_line_count": 8287
+      "indexed_line_count": 8289
     },
     {
       "id": "network",
@@ -108,8 +108,8 @@
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
-      "file_count": 476,
-      "indexed_line_count": 90797
+      "file_count": 480,
+      "indexed_line_count": 91421
     },
     {
       "id": "research",
@@ -145,7 +145,7 @@
       "id": "auth_and_security",
       "label": "Permissions, privacy and credentials",
       "file_count": 58,
-      "indexed_line_count": 8432
+      "indexed_line_count": 8520
     },
     {
       "id": "voice_and_media",
@@ -168,8 +168,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 367,
-      "indexed_line_count": 133333
+      "file_count": 374,
+      "indexed_line_count": 135161
     },
     {
       "id": "authentication_service",
@@ -3072,8 +3072,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "9f211b5c153fe1090db028683de346eb34d189424f1a727f9db3b9c433c7bc19",
-      "indexed_lines": 2947
+      "sha256": "e5b1bba482ac109a5fd86d53fc64f18c7c9320c84849f2274a8fffa72c776bf0",
+      "indexed_lines": 2973
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbMcpResultTool.kt",
@@ -3282,8 +3282,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "6ad22db60f33c3ace0590b6f5d53ac8858f8452286e87f9c9edcb66a4d05424b",
-      "indexed_lines": 158
+      "sha256": "9194a7669abdf88fd0460900357ce02c7aee99c37bd5900a9034b2e9f50541b3",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringApi.kt",
@@ -8014,8 +8014,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspace.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "77854ecd1bc119f7f5cf80f3c8ccd91cd26acb5fe6666bbe286f86113c7b3533",
-      "indexed_lines": 169
+      "sha256": "8a158ddf4d7e50de4952410f1c58d21a7198923c11d471e8164c279ce8edb1b4",
+      "indexed_lines": 170
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCache.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "051b3ededcf2bd7c18490531d4253e95a9f88ba4d3dbc4ec60c597880dd5e18c",
+      "indexed_lines": 86
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayChatCreator.kt",
@@ -8091,8 +8098,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "55e502604a4da0cac5b1a56430694c4a0c99f1f11c91c707bdcecefd0eddc2ca",
-      "indexed_lines": 736
+      "sha256": "56f6ddc35dcf6a283696495fdb873dc49539469ea1bce5e5ae8560e92cf37165",
+      "indexed_lines": 762
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt",
@@ -9166,6 +9173,13 @@
       "indexed_lines": 47
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionResolution.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "9a23b3e7c42ad1f2deec5cb8f4c58c629fe240604d877d4cdd193ede5c093ad9",
+      "indexed_lines": 111
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClock.kt",
       "area_id": "github",
       "kind": "source",
@@ -9267,8 +9281,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a509dee6ec2941bb542cdad260f2f04757e8da2b635378e52abdcd26c33de792",
-      "indexed_lines": 1742
+      "sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+      "indexed_lines": 1793
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceExcerpts.kt",
@@ -9607,6 +9621,13 @@
       "indexed_lines": 412
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueMutation.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "975c82540cd6d5dcdaa02d9f47ff3288a7b79c2b4b15e7c721718fb0acd72e3d",
+      "indexed_lines": 83
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt",
       "area_id": "github",
       "kind": "source",
@@ -9869,7 +9890,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressHistory.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "19154d72b3320097f4058d6abb742ae8e4e7532f41019c0ebb95e2cd85e747dd",
+      "sha256": "3778f7af0161e1fc2627d0af54013127541c86818a97131f88059fb4d0e9b22d",
       "indexed_lines": 65
     },
     {
@@ -9883,14 +9904,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressLoader.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "991bbe095288c46902bc9f1066167056de51684a1021bb0e720f15024ea16968",
+      "sha256": "a803a236fb6e01dedf6aabf58ac4807fad22086e5c29d047b08d491dc231e657",
       "indexed_lines": 279
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressModels.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a7720877efbd9861679cee302825c209b65562d905a8bf3e0edfbad07da4cdd2",
+      "sha256": "0866d93c432cd94692b847ea2d0be4457773ee9864abf6d3e0fd650e3f79b14c",
       "indexed_lines": 156
     },
     {
@@ -10095,6 +10116,13 @@
       "kind": "source",
       "sha256": "86afaf997a64466e3abddd217b0cdcf1dba02e56a669483b4ad62dacc9bc6dcf",
       "indexed_lines": 77
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWork.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "e69d72bad9b7ad71ad4ab3e58af88098c576cc112f1f8758b8df114967c6bc57",
+      "indexed_lines": 241
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepairVerificationLedger.kt",
@@ -10632,8 +10660,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "675122ab9af73d0640676237a89a9161b3a6428e0a6dad93de39e6e770da58e6",
-      "indexed_lines": 255
+      "sha256": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
+      "indexed_lines": 262
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
@@ -10877,8 +10905,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b65c68474626e6e1a928662e1532e3223fe12a54bdd9bb2cdc2a5f75fc917906",
-      "indexed_lines": 3525
+      "sha256": "0b748cebd52fd779563a5245a48245d873ce6a2c9ef72f73782daa76a73ce95e",
+      "indexed_lines": 3543
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceDraftStore.kt",
@@ -13418,8 +13446,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "03e7ef16d81aa1ff28a7dc0831bd0354ea51b2b712c90796db31805c9f752063",
-      "indexed_lines": 737
+      "sha256": "bdd0cae17da3a29a23b78b3bd99fc61362c300b3c07ec38b4f47d9b7716d16fa",
+      "indexed_lines": 739
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt",
@@ -13908,8 +13936,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
       "area_id": "auth_and_security",
       "kind": "source",
-      "sha256": "b227c137e4b16a59951f6784b73bced512396738b562d3e8c507d7aaf73a76fa",
-      "indexed_lines": 332
+      "sha256": "7341c2fc46a8eb1a236441a829796ee54f246917a09903e4cc3de3bfab2a6f89",
+      "indexed_lines": 420
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolAuthorizationRejected.kt",
@@ -14629,8 +14657,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "26fb895f9b1c2eb4ff07b45931ee5dcfa267c4395a47d199aa3d5721fc8db864",
-      "indexed_lines": 10286
+      "sha256": "860cf540f334fce641e159d699c7447cf4df1452a00e8269d88b954b6f3bc0d8",
+      "indexed_lines": 10287
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -18899,8 +18927,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspacePanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e2a327706cfed2912d32a967d353fd714dc8d62637f52537a367f935f3769df8",
-      "indexed_lines": 251
+      "sha256": "5b9fb6f5e8da50582c9a1a9fc5c4ee0ae488552775a109abafd5fb8431dfbd7c",
+      "indexed_lines": 255
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
@@ -18922,6 +18950,13 @@
       "kind": "source",
       "sha256": "3f160d91233b8759b52df24305c87b4c07a9c6a6a1af14a378a150a95c948a94",
       "indexed_lines": 74
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayNativeGitWorkspace.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "73f2afdca824107b03b1194d17deebc23f044478c0e17753c2eca5f34bb7b34e",
+      "indexed_lines": 173
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentation.kt",
@@ -20775,7 +20810,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgressDashboard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "1dee8ecdc3b76f7d9261848be5609938e78ba569cb62ec1b1de9fb6466273c6f",
+      "sha256": "4fcc4245ecd65e64c371df3b18cb0017b4c1b3417af3a91e498b6ad71eee8a62",
       "indexed_lines": 433
     },
     {
@@ -24737,8 +24772,8 @@
       "path": "gateway/desktop/native/MainWindow.AgentWorkspace.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "49dc7a37de4ca7cf9e8aec77b50be0483e2f588cc302bbb90456e5e3520a3873",
-      "indexed_lines": 413
+      "sha256": "4fca3b5c47db2aefa02699443e03729c94f6994db8f530f46fd6bd1047ed84e0",
+      "indexed_lines": 416
     },
     {
       "path": "gateway/desktop/native/MainWindow.Benchmarks.cs",
@@ -24788,6 +24823,13 @@
       "kind": "source",
       "sha256": "586f4ac08d2f939c12808cdd98b5722ff6dd535536005b1d20049a2a1deb6b82",
       "indexed_lines": 625
+    },
+    {
+      "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "79fcc9f49c3c5d45539bbeb881b53098fd37bfad827379ebd0dc6fa63c5be9c7",
+      "indexed_lines": 75
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeProducts.cs",
@@ -25332,8 +25374,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ebf60e801401190ba3f3b56c9ee77bd71ee147533b15601f507fda673b2c18a1",
-      "indexed_lines": 1126
+      "sha256": "8458964a55824a02f55ad03416b041dd072ba08fe5f8e383796bb34b7a848d2f",
+      "indexed_lines": 1136
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -25388,8 +25430,8 @@
       "path": "gateway/v14/code_graph/jvm_impact.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "29fcba5db124ea06f3ff494022fed1b2ee05e16d5e7c32eb4442258e66d0c8c5",
-      "indexed_lines": 449
+      "sha256": "83c4ff7bd05ed66411ef387f14b10ff1b2858a5c40ef2b8df5ea82dbb652042d",
+      "indexed_lines": 590
     },
     {
       "path": "gateway/v14/code_graph/jvm_index_limits.py",
@@ -25402,8 +25444,8 @@
       "path": "gateway/v14/code_graph/jvm_origin.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "eef0c56ef84ff60917ce2f19af63ecaac2e72d071c16f2ecff386ab8f624a735",
-      "indexed_lines": 90
+      "sha256": "ba80cf874d19d03c5f0c221ac48720cd77b07c20e001e97e262154b252a7ffcf",
+      "indexed_lines": 107
     },
     {
       "path": "gateway/v14/code_graph/jvm_reachability.py",
@@ -25444,8 +25486,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f772f6bf8a8d670002e232124b979b4a90aeb2c9735a09ce0fc661afc80f7b7b",
-      "indexed_lines": 1180
+      "sha256": "b0f6d71215da209bc82195ea7a3199725de1bced4434c821c5cb35eaddc71134",
+      "indexed_lines": 1183
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -25465,7 +25507,7 @@
       "path": "gateway/v14/code_graph/tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3f8463ea36138d53c4a024fce99e46992909ae9fd01d27c6e34b48c40003bbe0",
+      "sha256": "a9d05f12424fe71074f076ec5e2d86827851ba6e1fd81ce223715be8e48fa9f6",
       "indexed_lines": 57
     },
     {
@@ -25553,6 +25595,13 @@
       "indexed_lines": 238
     },
     {
+      "path": "gateway/v14/dependency_update_policy.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "eb81e73e04afb2aa26fd99e8fa7d6d4cc77822571478326a2cffcbb95b0bf0fc",
+      "indexed_lines": 130
+    },
+    {
       "path": "gateway/v14/diagnostic_events.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -25577,8 +25626,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c467f6b8de089b4d2d31e44310c5ecf38bca4382552d2bc84604a46010a28606",
-      "indexed_lines": 2746
+      "sha256": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
+      "indexed_lines": 2753
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -25605,8 +25654,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5a2d58dc0f0ea8c4bdd8716cf159e21d19f615f6432790da58bf21a49d9d2010",
-      "indexed_lines": 2050
+      "sha256": "fb1e4477757cefeb0ab695424ce536ac5686880886718dcb8cdf36781d57c9d3",
+      "indexed_lines": 2054
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -25633,8 +25682,8 @@
       "path": "gateway/v14/engineering_branch_review.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c9562332cd617bf33cc832eb7011a4f771ed666968c79eb4e7cd0424322634d3",
-      "indexed_lines": 108
+      "sha256": "147d432048b4b28ea5c422d81c5d6bb915699f7a8308ef43daf1739356505d09",
+      "indexed_lines": 114
     },
     {
       "path": "gateway/v14/engineering_check_inventory.py",
@@ -25815,8 +25864,8 @@
       "path": "gateway/v14/engineering_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "60293ab3b93a83ed5cf959b91722dd5d7fd548cecd9dbbdc68689d764826d869",
-      "indexed_lines": 887
+      "sha256": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
+      "indexed_lines": 898
     },
     {
       "path": "gateway/v14/engineering_scope.py",
@@ -25871,8 +25920,8 @@
       "path": "gateway/v14/engineering_validation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cf5ec535daa267df1f2ca08e7e8da3d41909acad35c6b72a86738a99796b1257",
-      "indexed_lines": 642
+      "sha256": "dd4d6fc430c9cdeb1ef5baa9a379ccff055cdf6919c98d2fb6910971800bfb9e",
+      "indexed_lines": 752
     },
     {
       "path": "gateway/v14/engineering_validation_resources.py",
@@ -25892,15 +25941,15 @@
       "path": "gateway/v14/engineering_workspace.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cfefff745e41fd2e434c24295e23505c663c97749bbad3cb8cd8bd3ca98c029a",
-      "indexed_lines": 341
+      "sha256": "8472ce099c77d917afdc8e238f48177190039c2272f5f3d7a4d8ea9e01809f29",
+      "indexed_lines": 351
     },
     {
       "path": "gateway/v14/engineering_workspace_checks.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "52e33f1d1564d43222410dbba86285b6aed72c3df74a4ba88a3540172f3c7778",
-      "indexed_lines": 210
+      "sha256": "c02320650d0bab0cfa9f4b6e53bda685a60d99948336e0bdc481377954cd15e9",
+      "indexed_lines": 222
     },
     {
       "path": "gateway/v14/errors.py",
@@ -26022,6 +26071,13 @@
       "indexed_lines": 584
     },
     {
+      "path": "gateway/v14/inference_device_memory.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
+      "indexed_lines": 107
+    },
+    {
       "path": "gateway/v14/inference_execution.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -26032,8 +26088,8 @@
       "path": "gateway/v14/inference_resources.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224",
-      "indexed_lines": 181
+      "sha256": "11cd249812eb16cb6b01e3bc044e13d67c12a073881e82dda07b6b4c66d79f7a",
+      "indexed_lines": 195
     },
     {
       "path": "gateway/v14/inference_scheduler.py",
@@ -26123,8 +26179,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1099e5f5ae02afe77f00f19e366da8224b712f56168fc1d562fc019fcdaa2a6a",
-      "indexed_lines": 165
+      "sha256": "089b7a2efe7dfd73895c73100aa8bfe4ab69623ab4c934d0682dbca22513ee42",
+      "indexed_lines": 171
     },
     {
       "path": "gateway/v14/prefix_cache.py",
@@ -26242,8 +26298,8 @@
       "path": "gateway/v14/retained_work_control.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "236aee053c2624cae0332c9888764fdf16d17ecba30feec59c2f273b67b3aa15",
-      "indexed_lines": 609
+      "sha256": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
+      "indexed_lines": 694
     },
     {
       "path": "gateway/v14/scheduled_app.py",
@@ -26361,15 +26417,15 @@
       "path": "gateway/v14/workspace_board.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b477589454114111e9962e0ad1b2ae17812240aca67da2f538626f36094d4f03",
-      "indexed_lines": 254
+      "sha256": "38bc066e8a763eb1d99aa0ff2973e7b41ab7044ad22c68aada5f733ac2062bc5",
+      "indexed_lines": 260
     },
     {
       "path": "gateway/v14/workspace_checkpoint.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6c961d404af752ee9868a65adcfe86103bfb89d5996b9ca77086e501b228f80a",
-      "indexed_lines": 38
+      "sha256": "5c53fd48f622d1cd920f9fa0bd41780b52a7aca269ae44431dbb97a65d779406",
+      "indexed_lines": 39
     },
     {
       "path": "gateway/v14/workspace_commands.py",
@@ -26393,11 +26449,18 @@
       "indexed_lines": 161
     },
     {
+      "path": "gateway/v14/workspace_dependency_updates.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "be4d3f613858e41558896275457ad8984534a1ea2ea914c4917c6ed515e40419",
+      "indexed_lines": 161
+    },
+    {
       "path": "gateway/v14/workspace_discovery.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b07fc7cd3345472406f456e80ca52045c30c29b1140b25f2cad525f900c93f80",
-      "indexed_lines": 130
+      "sha256": "287b5a2539ad9c2431141f5c76d1e378bfbe4649f9a1bbfa1cb9d059827c45cb",
+      "indexed_lines": 161
     },
     {
       "path": "gateway/v14/workspace_environment.py",
@@ -26410,21 +26473,35 @@
       "path": "gateway/v14/workspace_evidence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "fc6d646d83772d224bd16592301dd026137096772a867db7ab87b0ae813daf1f",
+      "sha256": "bdfc30adcbfae1dadbef51730eecab8189e11727f16a7b609806eb1489d2b53e",
       "indexed_lines": 257
+    },
+    {
+      "path": "gateway/v14/workspace_git.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "6c423b06fe085d73567b6632a4387abfb361f315a01180050c142a84ba9d7fb5",
+      "indexed_lines": 569
+    },
+    {
+      "path": "gateway/v14/workspace_git_retention.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "7eae4146f00876384b586936b8a1dbc81baaa4422df44f2e87e1dc67fd73e708",
+      "indexed_lines": 227
     },
     {
       "path": "gateway/v14/workspace_github_surface.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1be64da67a1372510b8abc5951a8337852ea3adf305b56dd2fa8f75249397e5d",
-      "indexed_lines": 625
+      "sha256": "76d9b97ee3f66792154e0b085e84288443517218c0b3633db019b8d6fa4a08b8",
+      "indexed_lines": 655
     },
     {
       "path": "gateway/v14/workspace_guidance.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6a1687a4d3869202318366ffeb62988929b4d986ef9abce92f6226754887c794",
+      "sha256": "29a23d5eba49ba371f0d6d020cd9f6d5a7f25009c9e6b716430641e165c7fd9c",
       "indexed_lines": 294
     },
     {
@@ -26438,8 +26515,8 @@
       "path": "gateway/v14/workspace_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "d84608cc95f07c6fefb3617ba5a7efa41bcf67d33a46f1cccccac448c72d61c7",
-      "indexed_lines": 241
+      "sha256": "70a7a75b596985487b4bc28ed3c2c743876455fd1fbb67bd9d4bac6a7e302595",
+      "indexed_lines": 244
     },
     {
       "path": "gateway/v14/workspace_lsp.py",
@@ -26480,7 +26557,7 @@
       "path": "gateway/v14/workspace_progress_view.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "78e13bc77acbb77a376040d7178a081b63b2987981d334e299782151d434586e",
+      "sha256": "44c3d6a2f86daa5674a73d136e661d084b76457c64fe5bd487dbafae76a3339e",
       "indexed_lines": 207
     },
     {
@@ -26526,6 +26603,13 @@
       "indexed_lines": 114
     },
     {
+      "path": "gateway/v14/workspace_test_updates.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "8acd3709e91e02c61b5bd9d7ec1b10e18dc27f9131e9034c8dfa10353f70c0e4",
+      "indexed_lines": 41
+    },
+    {
       "path": "gateway/v14/workspace_timeline.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -26550,8 +26634,8 @@
       "path": "gateway/v14/workspace_workers.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "107c7f9f5815ff67a9945b83b74e2633fb81f79be54c228d0328e9b1a31ca575",
-      "indexed_lines": 373
+      "sha256": "efa3407b8b5d233b481297ffd673f6c898dc2f24c4c8eda648b5f4cb88c54e44",
+      "indexed_lines": 381
     },
     {
       "path": "gateway/voice_worker.py",

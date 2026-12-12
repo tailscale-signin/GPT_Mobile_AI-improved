@@ -28,7 +28,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubProgressBenchmark
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressCi
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressHistory
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPullRequest
-import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryProgressSnapshot
+import dev.chungjungsoo.gptmobile.data.github.GitHubStatusProgressSnapshot
 import dev.chungjungsoo.gptmobile.data.github.githubElapsedTime
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -230,7 +230,7 @@ internal fun GitHubProgressDashboard(
 }
 
 @Composable
-private fun GitHubProgressHeader(snapshot: GitHubRepositoryProgressSnapshot?, refreshing: Boolean, error: String?, now: Long, onRefresh: () -> Unit, open: (String) -> Unit) {
+private fun GitHubProgressHeader(snapshot: GitHubStatusProgressSnapshot?, refreshing: Boolean, error: String?, now: Long, onRefresh: () -> Unit, open: (String) -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .24f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .16f)), modifier = Modifier.fillMaxWidth().testTag("github_progress_header")) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,8 +324,8 @@ private fun GitHubProgressCiContent(ci: GitHubProgressCi?, inspectedHead: String
     }
 }
 
-private fun progressStatistics(initial: GitHubRepositoryProgressSnapshot?, previous: GitHubRepositoryProgressSnapshot?, latest: GitHubRepositoryProgressSnapshot): List<GitHubProgressComparisonRow> {
-    val rows = listOf<Pair<String, (GitHubRepositoryProgressSnapshot) -> Number?>>(
+private fun progressStatistics(initial: GitHubStatusProgressSnapshot?, previous: GitHubStatusProgressSnapshot?, latest: GitHubStatusProgressSnapshot): List<GitHubProgressComparisonRow> {
+    val rows = listOf<Pair<String, (GitHubStatusProgressSnapshot) -> Number?>>(
         "Implementation identified" to { it.architecture?.identified },
         "Partially implemented" to { it.architecture?.partial },
         "Missing implementation" to { it.architecture?.missing },
@@ -339,8 +339,8 @@ private fun progressStatistics(initial: GitHubRepositoryProgressSnapshot?, previ
     return rows.map { (label, value) -> GitHubProgressComparisonRow(label, githubProgressNumber(initial?.let(value)), githubProgressNumber(previous?.let(value)), githubProgressNumber(value(latest))) }
 }
 
-private fun repositoryStatistics(initial: GitHubRepositoryProgressSnapshot?, previous: GitHubRepositoryProgressSnapshot?, latest: GitHubRepositoryProgressSnapshot): List<GitHubProgressComparisonRow> {
-    val rows = listOf<Pair<String, (GitHubRepositoryProgressSnapshot) -> String>>(
+private fun repositoryStatistics(initial: GitHubStatusProgressSnapshot?, previous: GitHubStatusProgressSnapshot?, latest: GitHubStatusProgressSnapshot): List<GitHubProgressComparisonRow> {
+    val rows = listOf<Pair<String, (GitHubStatusProgressSnapshot) -> String>>(
         "Latest commit" to { it.headSha.take(12) },
         "PR commits" to { githubProgressNumber(it.pullRequest?.commits) },
         "Changed files" to { githubProgressNumber(it.pullRequest?.changedFiles) },
@@ -380,7 +380,7 @@ private fun percentageDelta(current: GitHubProgressArchitecture, previous: GitHu
 private fun progressGrowth(current: Int?, initial: Int?): String =
     if (current != null && initial != null && initial > 0) NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(current.toDouble() / initial) + "×" else "Not available"
 
-private fun sameProgressSelection(before: GitHubRepositoryProgressSnapshot, after: GitHubRepositoryProgressSnapshot): Boolean =
+private fun sameProgressSelection(before: GitHubStatusProgressSnapshot, after: GitHubStatusProgressSnapshot): Boolean =
     before.repository.equals(after.repository, true) &&
         before.ref == after.ref &&
         before.pullRequest?.number == after.pullRequest?.number &&

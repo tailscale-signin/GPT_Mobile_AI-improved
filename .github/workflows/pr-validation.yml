@@ -152,7 +152,7 @@ jobs:
           JVM_GRAPH_ASM: ${{ steps.compiled_index.outputs.asm }}
         run: |
           test -f "$JVM_GRAPH_ASM"
-          python3 -m unittest discover -s scripts/tests -p test_jvm_call_index.py -v
+          python3 -m unittest discover -s scripts/tests -p 'test_jvm*.py' -v
 
       - name: Run early Android regression classes
         id: early_regressions
@@ -716,6 +716,13 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish compiled caller and test index
+        run: >-
+          python3 scripts/build_jvm_call_index.py
+          --coverage app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          --started-at-file app-audit-test-started.txt
+          --output app/build/reports/jvm-call-index.json
+
+      - name: Upload compiler and observed runtime source index
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: jvm-call-index-${{ steps.compiled_index.outputs.source_sha }}

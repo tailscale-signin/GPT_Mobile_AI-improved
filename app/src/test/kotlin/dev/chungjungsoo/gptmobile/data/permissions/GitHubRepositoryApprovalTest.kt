@@ -38,6 +38,83 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [34])
 @OptIn(ExperimentalCoroutinesApi::class)
 class GitHubRepositoryApprovalTest {
+    @Test fun routineAuthorityObservationNeverQueuesClaimsOrExecutesAnOperation() = runTest {
+        val fixture = Fixture()
+        val proof = requireNotNull(fixture.routine())
+        assertTrue(proof.current())
+        assertEquals(JsonPrimitive("APPROVED_NATIVE_READ_SCOPE"), proof.evidence["reason"])
+        assertTrue(fixture.pending.value.isEmpty())
+        assertEquals(null, fixture.state().value)
+        assertEquals(0, fixture.claims)
+        assertEquals(0, fixture.executions)
+    }
+
+    @Test fun scopedRoutineGrantRequiresTheExactSchemaAndUnexpiredScope() = runTest {
+        val fixture = Fixture(policy = "ASK_WRITES", approvedReadTools = "")
+        val args = fixture.routineArguments()
+        assertEquals(null, fixture.routine(args))
+        val scope = ScopedToolGrant.from(7, schema, args)
+        fixture.trust.allowScoped(fixture.connection, "github", scope)
+        val proof = requireNotNull(fixture.routine(args))
+        assertEquals(JsonPrimitive("SAVED_SCOPED_GRANT"), proof.evidence["reason"])
+        assertEquals(null, fixture.routine(args, selectedSchema = buildJsonObject { put("revision", 2) }))
+        fixture.trust.allowScoped(fixture.connection, "github", scope, now = System.currentTimeMillis() - 3_600_001)
+        assertFalse(proof.current())
+        assertEquals(null, fixture.routine(args))
+    }
+
+    @Test fun routineObservationRechecksRevocationDeletedConnectionAndReplacementAccount() = runTest {
+        for (change in listOf("revocation", "deleted", "replaced")) {
+            val fixture = Fixture()
+            val proof = requireNotNull(fixture.routine())
+            when (change) {
+                "revocation" -> fixture.trust.revoke(fixture.connection.connectionUid)
+                "deleted" -> fixture.live = null
+                else -> fixture.live = fixture.connection.copy(oauthClientId = "replacement")
+            }
+            assertFalse(change, proof.current())
+        }
+    }
+
+    @Test fun routineAuthorityCannotChangeTheAcceptedRunProfileSourceOrWorkspace() = runTest {
+        val fixture = Fixture()
+        val proof = requireNotNull(fixture.routine())
+        fixture.runProfile = "other-profile"
+        assertFalse(proof.current())
+        fixture.runProfile = "profile"
+        fixture.runMessage = 99
+        assertFalse(proof.current())
+        fixture.runMessage = 8
+        fixture.liveWorkspace = fixture.workspace.copy(commitSha = "b".repeat(40))
+        assertFalse(proof.current())
+        assertEquals(null, fixture.routine())
+    }
+
+    @Test fun localPatchAuthorityKeepsReadOnlyIntentAndUncertainWritesBlocked() = runTest {
+        val fixture = Fixture()
+        val args = fixture.routineArguments("stage_patch")
+        assertTrue(requireNotNull(fixture.routine(args)).current())
+        assertEquals(null, fixture.routine(args, request = "Review source. Do not modify files."))
+        assertEquals(null, fixture.routine(args, request = "Implement parser repair. Do not modify src/Parser.kt."))
+        for (state in listOf("PENDING", "OUTCOME_UNKNOWN", "COMPLETED")) {
+            fixture.state("old-stage").value = ToolApproval("old-stage", "run", fixture.connection.name, "github", ScopedToolGrant.canonicalHash(args), state = state)
+            assertEquals(state, null, fixture.routine(args))
+        }
+        assertEquals(0, fixture.claims)
+    }
+
+    @Test fun ordinaryGrantsCannotResolveDestructivePublicationOrForeignOperations() = runTest {
+        val fixture = Fixture(workspaceApproved = true)
+        fixture.trust.allowProvider(fixture.connection)
+        for (action in listOf("merge_pull_request", "create_release", "delete_branch", "commit_files", "create_repository")) {
+            assertEquals(action, null, fixture.routine(fixture.routineArguments(action)))
+        }
+        assertEquals(null, fixture.routine(JsonObject(fixture.routineArguments("stage_patch") + ("commit_immediately" to JsonPrimitive(true)))))
+        assertEquals(null, fixture.routine(JsonObject(fixture.routineArguments() + ("repo" to JsonPrimitive("other-repository")))))
+        assertEquals(null, fixture.routine(JsonObject(fixture.routineArguments() + ("ref" to JsonPrimitive("other-branch")))))
+        assertEquals(null, fixture.routine(native = false))
+    }
+
     @Test fun issueManagementRequiresExactApprovalDespiteWorkspaceAndRememberedGrants() = runTest {
         for (action in listOf("create_milestone", "update_milestone", "add_dependency", "remove_dependency")) {
             val fixture = Fixture(workspaceApproved = true)
@@ -466,16 +543,19 @@ class GitHubRepositoryApprovalTest {
         var claims = 0
         var executions = 0
         val manager: ToolApprovalManager
+        val workspace = GitHubConversationContext(nonce, "selected-owner", "selected-repository", "work", "a".repeat(40), "profile", autoApproveTools = workspaceApproved)
+        var liveWorkspace = workspace
+        var runProfile = "profile"
+        var runMessage = 8
 
         init {
-            val workspace = mockk<GitHubConversationContext> {
-                every { autoApproveTools } returns workspaceApproved
-                every { connectionUid } returns nonce
-                every { owner } returns "selected-owner"
-                every { repo } returns "selected-repository"
+            coEvery { database.agentRunDao().getById(any()) } returns mockk {
+                every { chatId } returns 7
+                every { userMessageId } answers { runMessage }
+                every { profileUid } answers { runProfile }
+                every { status } returns "RUNNING"
             }
-            coEvery { database.agentRunDao().getById(any()) } returns mockk { every { chatId } returns 7 }
-            coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(conversationGitHub = mapOf(7 to workspace))
+            coEvery { settings.getFeatureSettings() } answers { AppFeatureSettings(conversationGitHub = mapOf(7 to liveWorkspace)) }
             every { dao.pending() } returns pending
             every { dao.observe(any()) } answers { state(firstArg()) }
             coEvery { dao.insert(any()) } coAnswers {
@@ -524,6 +604,21 @@ class GitHubRepositoryApprovalTest {
         }
 
         fun state(id: String = "run:call") = states.getOrPut(id) { MutableStateFlow(null) }
+
+        fun routineArguments(action: String = "get_file_contents") = buildJsonObject {
+            put("action", action)
+            put("owner", workspace.owner)
+            put("repo", workspace.repo)
+            put("ref", workspace.commitSha)
+            put("path", "src/Parser.kt")
+            if (action == "stage_patch") {
+                put("expected_head_sha", workspace.commitSha)
+                put("target_file", "src/Parser.kt")
+            }
+        }
+
+        suspend fun routine(args: JsonObject = routineArguments(), request: String = "Implement the parser repair.", selectedSchema: JsonObject = schema, native: Boolean = true) =
+            manager.inspectRoutineAuthority(connection.connectionUid, "run", 7, 8, "profile", workspace, request, "github", args, selectedSchema, native) { true }
 
         private fun save(request: ToolApproval) {
             state(request.id).value = request

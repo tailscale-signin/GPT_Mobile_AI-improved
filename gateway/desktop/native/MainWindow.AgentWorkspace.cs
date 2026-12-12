@@ -128,6 +128,9 @@ public partial class MainWindow
                 agents.Children.Add(Ui.Text(reference.Text("name")+" · "+reference.Text("state")+"\n"+reference.Text("feature"),12,"MutedBrush"));
             AddTab("Agents",agents);
 
+            if(Allowed("git_merge")||board.Array("native_git_operations").Count>0)
+                AddTab("Local Git",NativeGitWorkspace(board,(label,action,arguments,enabled)=>ActionButton(label,action,arguments,enabled)));
+
             var review=new StackPanel();var candidates=board.Array("candidates").OfType<JsonObject>().ToArray();
             foreach(var candidate in candidates)
             {

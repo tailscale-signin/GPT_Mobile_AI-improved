@@ -5,11 +5,11 @@ import kotlinx.serialization.Serializable
 /** Compact, caller-scoped history; repeated CI polls cannot consume the preceding source revision. */
 @Serializable
 data class GitHubProgressHistory(
-    val initial: GitHubRepositoryProgressSnapshot? = null,
-    val previous: GitHubRepositoryProgressSnapshot? = null,
-    val latest: GitHubRepositoryProgressSnapshot? = null
+    val initial: GitHubStatusProgressSnapshot? = null,
+    val previous: GitHubStatusProgressSnapshot? = null,
+    val latest: GitHubStatusProgressSnapshot? = null
 ) {
-    fun record(snapshot: GitHubRepositoryProgressSnapshot): GitHubProgressHistory {
+    fun record(snapshot: GitHubStatusProgressSnapshot): GitHubProgressHistory {
         require(snapshot.headSha.matches(Regex("[a-fA-F0-9]{40}")) && snapshot.checkedAt >= 0)
         val last = latest ?: return GitHubProgressHistory(initial = snapshot, latest = snapshot)
         if (snapshot.checkedAt < last.checkedAt) return this
@@ -44,7 +44,7 @@ data class GitHubProgressHistory(
     }
 
     companion object {
-        fun comparableArchitecture(before: GitHubRepositoryProgressSnapshot, after: GitHubRepositoryProgressSnapshot): Boolean {
+        fun comparableArchitecture(before: GitHubStatusProgressSnapshot, after: GitHubStatusProgressSnapshot): Boolean {
             val left = before.architecture ?: return false
             val right = after.architecture ?: return false
             return sameSelection(before, after) &&
@@ -53,10 +53,10 @@ data class GitHubProgressHistory(
                 left.requirements.map { it.id }.toSet() == right.requirements.map { it.id }.toSet()
         }
 
-        private fun changedInventory(before: GitHubRepositoryProgressSnapshot, after: GitHubRepositoryProgressSnapshot): Boolean =
+        private fun changedInventory(before: GitHubStatusProgressSnapshot, after: GitHubStatusProgressSnapshot): Boolean =
             before.architecture != null && after.architecture != null && !comparableArchitecture(before, after)
 
-        private fun sameSelection(before: GitHubRepositoryProgressSnapshot, after: GitHubRepositoryProgressSnapshot): Boolean =
+        private fun sameSelection(before: GitHubStatusProgressSnapshot, after: GitHubStatusProgressSnapshot): Boolean =
             before.repository.equals(after.repository, true) &&
                 before.ref == after.ref &&
                 before.pullRequest?.number == after.pullRequest?.number &&

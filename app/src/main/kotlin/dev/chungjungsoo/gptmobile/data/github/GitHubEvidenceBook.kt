@@ -1083,6 +1083,53 @@ internal class GitHubEvidenceBook(
 
     @Volatile private var issueCohort: JsonObject? = null
 
+    @Volatile private var remainingWorkInventory: JsonObject? = null
+
+    /** Freeze only an authorized whole-turn continuation of this original task. */
+    suspend fun retainRemainingWork(instruction: String, instructionMessageId: Int, tools: List<AgentToolDefinition>, executionAllowed: Boolean = true) {
+        if (!GitHubTaskContinuity.fixRemaining(instruction) || !executionAllowed) return
+        check(authorizeTaskContinuation()) { "GITHUB_REMAINING_WORK_AUTHORITY_CHANGED" }
+        val accepted = acceptedTaskRequest() ?: error("GITHUB_REMAINING_WORK_CONTRACT_UNAVAILABLE")
+        // Reuse the normal native progress/qualification chain. Its final save is
+        // fenced by the current receipt epoch and digest; no operation is sent.
+        retainProgress(accepted, tools)
+        mutex.withLock {
+            check(authorizeTaskContinuation()) { "GITHUB_REMAINING_WORK_AUTHORITY_CHANGED" }
+            val contract = taskContract ?: taskJournal.read() ?: error("GITHUB_REMAINING_WORK_CONTRACT_UNAVAILABLE")
+            val receipts = records.toMap()
+            val report = load("verification_current_" + digest(binding).take(24))
+            val inventory = retainedRemainingWorkLocked(contract) ?: GitHubRemainingWork.freeze(
+                contract, report, receipts, criterionContinuityContext(receipts), now(), epoch, instruction, instructionMessageId,
+                if (GitHubReviewComparison.latestPullRequested(accepted)) GitHubReviewComparison.taskSourceBinding(accepted, receipts, repository = repository, binding = binding) else null
+            ).also { save(GitHubRemainingWork.key(binding), it) }
+            remainingWorkInventory = inventory
+            // A restart reuses the immutable membership and requalifies current
+            // progress; it never replaces the cohort with a model's next report.
+            if (report != null) saveCurrent("verification", withRemainingWorkLocked(report, receipts))
+        }
+    }
+
+    private suspend fun retainedRemainingWorkLocked(contract: JsonObject): JsonObject? {
+        val key = GitHubRemainingWork.key(binding)
+        val retained = remainingWorkInventory ?: load(key)
+        check(retained != null || !retainedRecordExists(key)) { "GITHUB_REMAINING_WORK_INVENTORY_UNREADABLE" }
+        retained?.let { GitHubRemainingWork.validate(it, contract) }
+        return retained
+    }
+
+    private suspend fun withRemainingWorkLocked(report: JsonObject, receipts: Map<String, JsonObject>): JsonObject {
+        val contract = taskContract ?: taskJournal.read() ?: return report
+        val inventory = retainedRemainingWorkLocked(contract) ?: return report
+        val execution = GitHubExecutionLedger.attach(report, receipts)["execution_ledger"] as? JsonObject ?: JsonObject(emptyMap())
+        val progress = GitHubRemainingWork.project(inventory, contract, report, receipts, criterionContinuityContext(receipts), now(), epoch, execution)
+        return JsonObject(report + (GitHubRemainingWork.KEY to progress))
+    }
+
+    suspend fun remainingWorkProgress(): JsonObject? = mutex.withLock {
+        val report = load("verification_current_" + digest(binding).take(24)) ?: JsonObject(emptyMap())
+        withRemainingWorkLocked(report, records.toMap())[GitHubRemainingWork.KEY] as? JsonObject
+    }
+
     /** The first complete intake survives refreshed inventories and process restart. */
     suspend fun issueRemediation(task: String): GitHubIssueRemediation.Context? = mutex.withLock {
         val accepted = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull ?: task
@@ -1109,6 +1156,9 @@ internal class GitHubEvidenceBook(
 
     suspend fun retainSemanticSteps(task: String, plan: JsonObject) = mutex.withLock {
         val current = taskContract ?: taskJournal.read() ?: return@withLock
+        // Once the user resumed the accepted membership, a later interpretation
+        // cannot silently replace its criterion IDs. The original criteria remain.
+        if (retainedRemainingWorkLocked(current) != null) return@withLock
         val accepted = (current["requested_actions"] as? JsonPrimitive)?.contentOrNull ?: return@withLock
         if (current["binding"] != JsonPrimitive(binding) ||
             current["request_digest"] != JsonPrimitive(digest(accepted)) ||
@@ -1141,7 +1191,8 @@ internal class GitHubEvidenceBook(
         val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source", "final_output_contract") }
         val request = (contract["requested_actions"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val source = if (GitHubReviewComparison.latestPullRequested(request)) GitHubReviewComparison.taskSourceBinding(request, snapshot().first, repository = repository, binding = binding) else null
-        JsonObject(accepted + source?.let { mapOf("task_source_binding" to it) }.orEmpty())
+        val remaining = remainingWorkProgress()?.let(GitHubRemainingWork::preview)
+        JsonObject(accepted + source?.let { mapOf("task_source_binding" to it) }.orEmpty() + remaining?.let { mapOf(GitHubRemainingWork.KEY to it) }.orEmpty())
     }
 
     /** Immutable accepted format plus the same current source fence used by receipt verification. */
@@ -1478,7 +1529,7 @@ internal class GitHubEvidenceBook(
         mutex.withLock {
             // A late receipt or mutation cannot be replaced by a progress view of an older epoch.
             if (epoch != progressEpoch || records.snapshot().digest != GitHubReceiptLedger.digest(receipts)) return@withLock
-            saveCurrent("verification", JsonObject(durable + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })))
+            saveCurrent("verification", withRemainingWorkLocked(JsonObject(durable + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })), receipts))
         }
     }
 
@@ -1568,7 +1619,7 @@ internal class GitHubEvidenceBook(
             }
         )
         val cause = GitHubCausalFailure.capture(durable)
-        val explained = JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: taskJournal.read())) + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it }))
+        val explained = withRemainingWorkLocked(JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: taskJournal.read())) + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })), receipts)
         saveCurrent("verification", explained)
         if (sourceRunId != null && explained["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("PARTIAL"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("FAILED"))) {
             save(GitHubRunIncident.key(sourceRunId), GitHubRunIncident.project(sourceRunId, now(), receipts.values, explained))

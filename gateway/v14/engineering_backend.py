@@ -1657,6 +1657,9 @@ class GitHubEngineeringBackend:
                           recovery_action='RESTORE_BRANCH_POLICY_VISIBILITY')
         elif inventory['unsatisfied_count'] and not (blocked_checks or failed_checks):
             result.update(message='Waiting for required checks from the configured integrations.')
+        elif inventory.get('aggregate_conflict'):
+            result.update(message='GitHub aggregate CI state disagrees with enumerated successful contexts; recheck the exact revision before promotion.',
+                          recovery_action='REVALIDATE_EXACT_PR_CI')
         if passed:
             from v14.pull_file_inventory import collect
             result['changed_files'], coverage = collect(self, job, result['pr'], result['base_sha'], result['head_sha'], artifacts=self.private_artifacts)

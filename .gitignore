@@ -28,6 +28,7 @@
 app/release/**
 app/build/**
 core-domain/build/**
+/caption-core/build/
 macrobenchmark/build/**
 local-gguf-runtime/build/**
 local-kokoro-runtime/build/**

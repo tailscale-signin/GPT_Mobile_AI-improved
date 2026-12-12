@@ -161,6 +161,41 @@ class BaselineProfilesTest(unittest.TestCase):
         with patch.dict('os.environ', {'GITHUB_SHA': 'e' * 40}), self.assertRaises(ValueError):
             profiles.source_identity(repo)
 
+    def test_caption_core_generated_output_does_not_dirty_profile_source(self):
+        repo = self.root / 'caption-repo'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+        git('init')
+        git('config', 'user.name', 'Fixture')
+        git('config', 'user.email', 'fixture@example.invalid')
+        (repo / '.gitignore').write_bytes((Path(__file__).resolve().parents[2] / '.gitignore').read_bytes())
+        source = repo / 'caption-core/src/jvmMain/kotlin/Real.kt'
+        source.parent.mkdir(parents=True)
+        source.write_text('class Real\n')
+        git('add', '.gitignore', str(source.relative_to(repo)))
+        git('commit', '-m', 'Fixture')
+        with patch.dict('os.environ', {'GITHUB_SHA': git('rev-parse', 'HEAD')}):
+            identity = profiles.source_identity(repo)
+            generated = repo / 'caption-core/build/libs/caption-core-jvm.jar'
+            generated.parent.mkdir(parents=True)
+            generated.write_bytes(b'fixture generated output')
+            self.assertEqual(identity, profiles.source_identity(repo))
+            source.write_text('class Changed\n')
+            with self.assertRaisesRegex(ValueError, 'clean source checkout'):
+                profiles.source_identity(repo)
+            git('checkout', '--', str(source.relative_to(repo)))
+            extra = source.with_name('Extra.kt')
+            extra.write_text('class Extra\n')
+            with self.assertRaisesRegex(ValueError, 'clean source checkout'):
+                profiles.source_identity(repo)
+            extra.unlink()
+            unrelated = repo / 'other/build/untracked.txt'
+            unrelated.parent.mkdir(parents=True)
+            unrelated.write_text('not an approved output directory')
+            with self.assertRaisesRegex(ValueError, 'clean source checkout'):
+                profiles.source_identity(repo)
+
     def test_optimized_and_generator_builds_retain_compile_admission_and_distinct_r8_policy(self):
         for variant in ('benchmark', 'benchmarkOptimized'):
             command = android_pipeline.command_for('legacy', variant, 'compile')

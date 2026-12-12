@@ -1489,7 +1489,7 @@
 "scripts/scan_secrets.py":"8779cb597fb30c084d7f87f9e8e92575ce4b0212",
 "scripts/smoke_mediapipe_speech.py":"888f1b9249fdf7e5afa5154aaa9b344fe6d0b4c8",
 "scripts/tests/test_architecture_owners.py":"e6b7ab6913d95acddae3d24f194b0645ac85db42",
-"scripts/tests/test_baseline_profiles.py":"616915a9a38f0da8b1e6d918537b5b99279dacf0",
+"scripts/tests/test_baseline_profiles.py":"a6a48ccd1c7fc8b6cc6585075169d5932f8eaf0f",
 "scripts/tests/test_changed_behavior_coverage.py":"a47a2aae28cb0536bfd9aeb632028a982fb6ef06",
 "scripts/tests/test_chat_method_size.py":"bc12cbb59f656d6d1fdc01ad0432e9f864937642",
 "scripts/tests/test_ci_modernization.py":"8d9a7cfe1a9a24b7140e778b02fe0c3307bc5be3",

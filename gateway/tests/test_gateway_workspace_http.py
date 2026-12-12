@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import unittest
+from threading import Event
 from unittest.mock import Mock
 
 import test_gateway_v14_engineering_http as http_fixtures
@@ -18,8 +19,10 @@ class WorkspaceHTTPTests(unittest.TestCase):
         self.content = 'answer = 42\n'
         job['data'].update(head_sha='a' * 40, tree={'file': {'sha': blob_sha(self.content), 'mode': '100644'}}, files={}, plan={})
         self.store.complete(job, lease, 'IMPLEMENT', {})
+        self.backend.stopping = Event()
+        self.backend.cancelled = lambda job_id: False
         self.backend.root = lambda job: '/repos/owner/repo'
-        self.backend.identity = Mock()
+        self.backend.identity = Mock(return_value={'id': 73, 'login': 'fixture-owner'})
         self.backend.api = Mock(side_effect=lambda path, **kwargs: {
             'permissions': {'pull': True}} if path == '/repos/owner/repo' else {
             'encoding': 'base64', 'size': len(self.content), 'content': base64.b64encode(self.content.encode()).decode()})

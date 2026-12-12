@@ -9,7 +9,7 @@ data class AgentToolDefinition(val name: String, val description: String, val in
 sealed interface ToolResultContent {
     data class Json(val value: JsonElement) : ToolResultContent
 }
-data class AgentToolResult(val callId: String, val content: ToolResultContent, val isError: Boolean = false, val dispatched: Boolean = false, val sharedResult: Boolean = false, val errorCode: String? = null)
+data class AgentToolResult(val callId: String, val content: ToolResultContent, val isError: Boolean, val dispatched: Boolean = true, val sharedResult: Boolean = false, val errorCode: String? = null)
 interface AgentTool {
     val managesExecutionBudget: Boolean get() = false
     val definition: AgentToolDefinition

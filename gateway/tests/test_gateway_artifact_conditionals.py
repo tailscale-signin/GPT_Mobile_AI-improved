@@ -1,6 +1,7 @@
 """Conditional artifact HTTP reads through the actual encrypted store and access owner."""
 from types import SimpleNamespace
 from unittest import TestCase
+from threading import Event
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -18,13 +19,29 @@ class ArtifactConditionalTests(TestCase):
         self.job = self.store.claim(self.store.create('owner', self.request)['id'])[0]
         self.reference = self.service.artifacts.put(self.job, [b'private tool result\n' * 100], purpose='conditional-fixture')
         self.revoked, self.authorizations = False, 0
-        def identity(job):
+
+        def identity(job, *, read_only):
+            self.assertIs(read_only, True)
+            self.assertIs(job['_evidence_inspection'], True)
+            self.assertEqual(self.job['id'], job['id'])
+            self.assertEqual(self.job['state'], job['state'])
             self.authorizations += 1
             if self.revoked:
                 raise PermissionError('Revoked original repository access')
+            return {'id': 73, 'login': 'fixture-owner'}
+
+        def repository(path, *, job, read_only, expected_actor):
+            self.assertEqual('/repos/owner/repo', path)
+            self.assertIs(read_only, True)
+            self.assertIs(job['_evidence_inspection'], True)
+            self.assertEqual(73, expected_actor)
+            return {'permissions': {'pull': not self.revoked}}
+
         self.backend.identity = identity
+        self.backend.stopping = Event()
+        self.backend.cancelled = lambda job_id: False
         self.backend.root = lambda job: '/repos/owner/repo'
-        self.backend.api = lambda path, **kwargs: {'permissions': {'pull': not self.revoked}}
+        self.backend.api = repository
         self.runtime.gateway_instance_id = 'original-runtime'
         app = FastAPI()
         @app.middleware('http')

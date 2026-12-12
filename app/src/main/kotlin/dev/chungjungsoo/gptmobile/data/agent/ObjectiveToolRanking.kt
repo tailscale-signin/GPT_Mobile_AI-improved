@@ -91,8 +91,11 @@ internal class ObjectiveToolRanking(objective: String) {
                 )?.takeIf { it.isString }?.content
             val links = tool.workflowLinks.filter { link ->
                 val actionTerms = terms(link.action)
-                link.action == action || link.action == "default" ||
-                    action == null && actionTerms.isNotEmpty() && words.containsAll(actionTerms)
+                link.action == action ||
+                    link.action == "default" ||
+                    action == null &&
+                    actionTerms.isNotEmpty() &&
+                    words.containsAll(actionTerms)
             }
             // A prior operation is only a selection signal. Re-read and mutation guards
             // still check scope, freshness and revision on every proposed dispatch.

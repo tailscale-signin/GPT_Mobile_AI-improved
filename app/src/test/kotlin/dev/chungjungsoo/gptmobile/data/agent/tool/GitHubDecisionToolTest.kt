@@ -45,6 +45,7 @@ class GitHubDecisionToolTest {
         val result = tool.execute("branch-choice", args)
         assertFalse(result.isError)
         assertFalse(result.dispatched)
+        assertTrue(result.sharedResult)
         val receipt = (result.content as ToolResultContent.Json).value.jsonObject
         assertEquals("main", receipt.getValue("value").jsonPrimitive.content)
         assertFalse(receipt.containsKey("user_answer"))

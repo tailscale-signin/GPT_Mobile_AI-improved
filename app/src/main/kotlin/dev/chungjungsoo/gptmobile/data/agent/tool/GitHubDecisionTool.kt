@@ -141,7 +141,7 @@ internal class GitHubDecisionTool(
         var resolution = selector?.let { resolveContext(it) }
         if (resolution?.resolved == true) {
             check(allowed()) { "The GitHub conversation or profile changed while resolving its current context." }
-            if (resolution.current()) return AgentToolResult(callId, ToolResultContent.Json(resolution.receipt), dispatched = false, sharedResult = true)
+            if (resolution.current()) return AgentToolResult(callId, ToolResultContent.Json(resolution.receipt), isError = false, dispatched = false, sharedResult = true)
             resolution = GitHubDecisionResolution(
                 JsonObject(resolution.receipt + mapOf("status" to JsonPrimitive("EXISTING_CONTEXT_INSUFFICIENT"), "reason_code" to JsonPrimitive("CONTEXT_OR_AUTHORITY_CHANGED"))),
                 { false }

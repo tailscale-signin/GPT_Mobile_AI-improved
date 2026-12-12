@@ -373,6 +373,8 @@ class GraphServiceTests(unittest.TestCase):
                 self.observer = None
             def physical_owner(self, observer):
                 return Binding(self, observer)
+            def physical_observer(self):
+                return self.observer
             def api(self, path, *args, **kwargs):
                 if self.observer is None:
                     return fixture.api(path)
@@ -400,6 +402,8 @@ class GraphServiceTests(unittest.TestCase):
         self.assertGreaterEqual(len(page['requests']), 6)
         self.assertTrue(all(row['started']['sync_index_request_id'] == receipt for row in page['requests']))
         self.assertTrue(all(row['finished']['success'] for row in page['requests']))
+        paths = [row['started']['path'] for row in page['requests']]
+        self.assertTrue(any('/git/blobs/' in path for path in paths))
         self.assertNotIn('job_id', json.dumps(page))
 
     def test_large_pull_inventory_pages_from_durable_exact_revision_after_restart(self):

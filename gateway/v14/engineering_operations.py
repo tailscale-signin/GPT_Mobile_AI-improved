@@ -8,6 +8,57 @@ from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 from v14.debug import diagnostic_execution_event
 
 
+def publication_targets(request, method, path):
+    """The admitted request owns the host and branches, including before ref creation."""
+    from v14.github_origins import GitHubOrigins
+    repository = request['repository'].casefold()
+    root = '/repos/' + repository
+    route = path.casefold()
+    merge = method == 'PUT' and re.fullmatch(re.escape(root) + r'/pulls/[1-9][0-9]*/merge', route)
+    if not (merge or method == 'POST' and route in {root + '/git/refs', root + '/pulls', '/graphql'}
+            or method == 'PATCH' and route.startswith(root + '/git/refs/heads/')):
+        return set()
+    host = GitHubOrigins.from_endpoint(request.get('github_host')).host
+    branches = {request['branch']}
+    if merge:
+        branches.add(request['base'])
+    return {(host, repository, branch) for branch in branches}
+
+
+def require_publication_slot(db, job, record):
+    """Check and record the dispatch in the same BEGIN IMMEDIATE transaction.
+
+    Read the original durable job and physical operation, including rows from
+    older installations. A changed lease is not a reconciliation. Blob, tree
+    and commit creation cannot move a branch and need no publication slot.
+    """
+    targets = publication_targets(job['request'], record['method'], record['path'])
+    if not targets:
+        return
+    from v14.engineering_pause import _reconciled
+    pending = db.execute(
+        "SELECT o.job_id,o.payload,json_extract(j.data,'$.request'),"
+        "json_extract(j.data,'$.data.mutation_reconciliations') "
+        "FROM engineering_operations o LEFT JOIN engineering_jobs j ON j.id=o.job_id "
+        "WHERE o.state IN ('DISPATCHED','UNKNOWN_OUTCOME')")
+    for owner, payload, request, proofs in pending:
+        try:
+            other = json.loads(payload)
+            previous = json.loads(request)
+            if targets.isdisjoint(publication_targets(previous, other['method'], other['path'])):
+                continue
+            if (other['job_id'] == owner and proofs and _reconciled(
+                    {'id': owner, 'data': {'mutation_reconciliations': json.loads(proofs)}}, other)):
+                continue
+        except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+            # Corrupt or orphaned dispatch records cannot prove retirement.
+            pass
+        error = ExecutionBindingError('EXECUTION_PUBLICATION_PENDING',
+            'A publication is active or unconfirmed. Verify the original outcome and refresh the branch before continuing.')
+        error.dispatched = False
+        raise error
+
+
 class EngineeringOperations:
     # COMPLETED denotes an acknowledged HTTP response, not feature acceptance.
     # Reconciliation remains a separate, independently verified observation.
@@ -36,6 +87,8 @@ class EngineeringOperations:
     @staticmethod
     def schema(db):
         db.execute('CREATE TABLE IF NOT EXISTS engineering_operations (id TEXT PRIMARY KEY,job_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,payload TEXT NOT NULL)')
+        db.execute("CREATE INDEX IF NOT EXISTS engineering_pending_publications ON engineering_operations(job_id) "
+                   "WHERE state IN ('DISPATCHED','UNKNOWN_OUTCOME')")
 
     def prepare(self, job, method, path, body, *, context=None):
         self.service.validate_mutation(job)
@@ -96,6 +149,8 @@ class EngineeringOperations:
                 epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
                 if not row or tuple(row) != (job['state'], job['revision'], job['_execution_lease']) or not epoch or epoch[0] != job['_owner_epoch']:
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The operation owner changed before mutation dispatch.')
+            if state == 'DISPATCHED':
+                require_publication_slot(db, job, record)
             db.execute('INSERT INTO engineering_operations VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,payload=excluded.payload',
                        (record['operation_id'], job['id'], job['revision'], record['state'], canonical(record)))
         self.store.tx(write)

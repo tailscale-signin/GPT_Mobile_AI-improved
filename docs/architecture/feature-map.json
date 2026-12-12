@@ -1358,7 +1358,7 @@
 "gateway/tests/test_gateway_task_context.py":"b273bfcde760aeeb29d37b5af4741700934e5a9e",
 "gateway/tests/test_gateway_typed_acceptance.py":"0e17065c1a36d42f9c751c1513e0e4f859675feb",
 "gateway/tests/test_gateway_v14_code_graph.py":"088baa32bc2e21afadd788de8432986b043c1115",
-"gateway/tests/test_gateway_v14_engineering.py":"e87765702a5a262cbeeeaec78b682dc9ea13c8df",
+"gateway/tests/test_gateway_v14_engineering.py":"34870cd97ad9dacb7d9fd7355e009d863125f2d1",
 "gateway/tests/test_gateway_v14_engineering_memory.py":"6e970358024d9c3ced3a5d3b416a3ca833397a94",
 "gateway/tests/test_gateway_worker_contracts.py":"ac54c043f53e1be261403c424a5bd09355042ae0",
 "gateway/tests/test_gateway_workspace_evidence.py":"225ad6d6eb1abd48cb8019fe12192f1e0c98898f",

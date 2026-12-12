@@ -826,7 +826,10 @@ class DurableEngineeringTests(unittest.TestCase):
     def test_restart_does_not_attribute_remote_commit_to_tree_or_wrong_ref_intent(self):
         for kind in ('tree', 'wrong-ref-sha', 'failed-ref'):
             with self.subTest(kind=kind):
-                created = self.store.create('owner', dict(self.request, request_id='reconcile-' + kind))
+                # An unconfirmed ref dispatch must keep its branch reserved.
+                # Give the independent failure cases separate real targets.
+                branch = 'feature/' + kind
+                created = self.store.create('owner', dict(self.request, request_id='reconcile-' + kind, branch=branch))
                 for _ in range(4):
                     self.service.tick(created['id'])
                 job, _, _ = self.store.claim(created['id'])
@@ -837,7 +840,7 @@ class DurableEngineeringTests(unittest.TestCase):
                 if kind == 'tree':
                     operation = operations.prepare(job, 'POST', '/repos/owner/repo/git/trees', {'tree': []})
                 else:
-                    operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2Fjob',
+                    operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2F' + kind,
                                                    {'sha': 'd' * 40 if kind == 'wrong-ref-sha' else head, 'force': False})
                 operations.dispatch(job, operation)
                 if kind == 'failed-ref':
@@ -1389,7 +1392,8 @@ class DurableEngineeringTests(unittest.TestCase):
         for reconciliation_raises in (False, True):
             with self.subTest(reconciliation_raises=reconciliation_raises):
                 self.backend.step = original_step
-                job = self.store.create('owner', dict(self.request, request_id='lost-write-' + str(reconciliation_raises)))
+                branch = 'feature/lost-raising' if reconciliation_raises else 'feature/lost-empty'
+                job = self.store.create('owner', dict(self.request, branch=branch, request_id='lost-write-' + str(reconciliation_raises)))
                 for _ in range(4):
                     self.service.tick(job['id'])
                 self.assertEqual('COMMIT', self.store.get(job['id'])['state'])
@@ -1400,7 +1404,7 @@ class DurableEngineeringTests(unittest.TestCase):
                     claimed['data']['execution_integrity'] = 'VERIFIED'
                     claimed['data']['blocked_reason'] = {'code': 'ENGINEERING_DURABLE_STORAGE_UNAVAILABLE',
                                                         'recovery_action': 'RESTORE_DURABLE_STORAGE'}
-                    operation = self.service.operations.prepare(claimed, 'PATCH', '/repos/owner/repo/git/refs/heads/feature/job', {'sha': 'a' * 40})
+                    operation = self.service.operations.prepare(claimed, 'PATCH', '/repos/owner/repo/git/refs/heads/' + branch, {'sha': 'a' * 40})
                     self.service.operations.dispatch(claimed, operation)
                     writes.append(operation['operation_id'])
                     error = ValueError('Unparseable private reply after physical dispatch')

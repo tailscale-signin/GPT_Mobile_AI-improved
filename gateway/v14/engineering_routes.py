@@ -702,6 +702,16 @@ def install_engineering_routes(app, service):
             return result if result is not None else JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
         return await execute(run)
 
+    @app.get('/gateway/engineering/jobs/{job_id}/trace')
+    @app.get('/v1/gateway/engineering/jobs/{job_id}/trace')
+    async def execution_trace(job_id: str, request: Request):
+        from v14.engineering_trace import history
+        async def run():
+            result = await thread_call(history, service.store, principal(request), job_id,
+                                       int(request.query_params.get('after', '0')))
+            return result if result is not None else JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
+        return await execute(run)
+
     @app.get('/gateway/engineering/jobs/{job_id}/evidence')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/evidence')
     async def evidence(job_id: str, request: Request):

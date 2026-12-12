@@ -569,6 +569,18 @@
     "authorized-engineering-schedules": {
       "source": "gateway/v14/scheduled_engineering.py",
       "test_suite": "gateway/tests/test_gateway_scheduled_engineering.py"
+    },
+    "execution-trace": {
+      "source": "gateway/v14/engineering_trace.py",
+      "test_suite": "gateway/tests/test_gateway_selected_execution.py"
+    },
+    "workspace-timing": {
+      "source": "gateway/desktop/native/MainWindow.AgentWorkspace.cs",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_http.py"
+    },
+    "repair-focus": {
+      "source": "gateway/v14/engineering_ci_failure.py",
+      "test_suite": "gateway/tests/test_gateway_actionable_ci.py"
     }
   },
   "areas": {
@@ -1607,7 +1619,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "atomic-dispatch"
+            "atomic-dispatch",
+            "trace-request-pages"
           ]
         },
         {
@@ -3795,12 +3808,12 @@
         {
           "id": "X06",
           "criterion": "Identify the earliest actionable failure on the observed attempt.",
-          "component": "ci-diagnosis",
+          "component": "repair-focus",
           "depends_on": [
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-attempt",
             "ci-signal",
@@ -3809,7 +3822,9 @@
             "ci-package-signal",
             "ci-oversized-evidence",
             "ci-source-location",
-            "ci-unittest-identity"
+            "ci-unittest-identity",
+            "ci-failure-chronology",
+            "ci-verified-repair"
           ],
           "implementation_scope": "Bounded CI log diagnosis preserves the first recognized source, infrastructure, package or unittest failure signal. A test identity alone does not establish the underlying cause."
         },
@@ -3869,16 +3884,17 @@
         {
           "id": "X10",
           "criterion": "Derive CI repairs from verified failure evidence.",
-          "component": "recovery",
+          "component": "repair-focus",
           "depends_on": [
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-source-location",
             "ci-source-bounds",
-            "ci-source-quota"
+            "ci-source-quota",
+            "ci-verified-repair"
           ]
         }
       ]
@@ -5078,25 +5094,30 @@
         {
           "id": "AG02",
           "criterion": "Correlate task, model-call and physical-request identities.",
-          "component": "trace",
+          "component": "execution-trace",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-log-retention",
-            "engineering-physical-usage"
+            "engineering-physical-usage",
+            "trace-model-attempts",
+            "trace-request-pages"
           ]
         },
         {
           "id": "AG03",
           "criterion": "Measure planning separately from physical tool latency.",
-          "component": "backend",
+          "component": "execution-trace",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "trace-model-attempts",
+            "trace-request-pages"
+          ]
         },
         {
           "id": "AG04",
@@ -5115,12 +5136,14 @@
         {
           "id": "AG05",
           "criterion": "Measure serialization and checkpoint overhead.",
-          "component": "trace",
+          "component": "execution-trace",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "trace-checkpoint-cas"
+          ]
         },
         {
           "id": "AG06",
@@ -5181,12 +5204,16 @@
         {
           "id": "AG10",
           "criterion": "Display historical performance and reliability measurements.",
-          "component": "dashboard",
+          "component": "workspace-timing",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "trace-model-attempts",
+            "trace-checkpoint-cas",
+            "trace-request-pages"
+          ]
         }
       ]
     },
@@ -5220,8 +5247,13 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "fixture-guard-authorization",
+            "fixture-guard-paths",
+            "fixture-guard-alias",
+            "fixture-guard-lifecycle"
+          ]
         },
         {
           "id": "AH04",
@@ -6101,7 +6133,8 @@
           "status": "PARTIAL",
           "evidence": [
             "terminal-task-secure-removal",
-            "retained-intent-source-retirement"
+            "retained-intent-source-retirement",
+            "trace-checkpoint-cas"
           ],
           "implementation_scope": "The authenticated local-supervisor entry point securely removes only an exact reconciled terminal task and its task, evidence, artifact, catalog and conversation projections, preserves unrelated shared turns, retains only a hash-bound idempotency receipt and truncates the SQLite WAL. Raw media, exported diagnostic archives, external backups, Android-owned records and physical-storage erasure remain outside the implemented deletion boundary."
         }
@@ -21385,6 +21418,151 @@
           "scope": "Actual SQLite deletion retains a source while accepted dependent work needs it, then permits removal after that work stops; external backups and physical media are outside this boundary."
         }
       ]
+    },
+    "ci-failure-chronology": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_actionable_ci.py",
+      "case": "test_first_actionable_observation_honors_offsets_and_excludes_cancelled_steps",
+      "scope": "Observed attempt, timestamp offsets, cancellation, recognized signals and explicit log omissions. No live CI provider.",
+      "sha256": {
+        "gateway/v14/engineering_ci_failure.py": "0825b7644e0a32709fb40621a7e119fa712f5bbb7c7b68fda0dcc49501ec0481",
+        "gateway/tests/test_gateway_actionable_ci.py": "a56ab5e2db87068af2078aec1c9aeead8d8559c2d25bfebaa4ee735d73162b01",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "ci-verified-repair": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_actionable_ci.py",
+      "case": "test_compiler_repair_requires_the_same_job_revision_attempt_and_verified_read",
+      "scope": "Production PR inspection and verified repair location with synthetic compiler logs and a pinned read. Does not qualify a generated patch.",
+      "sha256": {
+        "gateway/v14/engineering_backend.py": "3c4ff519babb24acf6fc5e851cf2a0fc7ecad550b664da8d4caef80b06702f0f",
+        "gateway/v14/engineering_ci_failure.py": "0825b7644e0a32709fb40621a7e119fa712f5bbb7c7b68fda0dcc49501ec0481",
+        "gateway/tests/test_gateway_actionable_ci.py": "a56ab5e2db87068af2078aec1c9aeead8d8559c2d25bfebaa4ee735d73162b01",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "trace-model-attempts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_trace_reopens_logical_planning_calls_and_distinct_physical_attempts",
+      "scope": "Loopback model requests, distinct physical attempts, logical grouping and real SQLite reopen. No Windows rendering or live inference qualification.",
+      "sha256": {
+        "gateway/v14/engineering.py": "653404e539c562b0afb6628210a4ed837f26ee1f6e88586cbc99e3ea72c4384d",
+        "gateway/v14/engineering_trace.py": "6527ff2411a0968c3e468dc9a9f1c67eb6f6e2cc4d6ae9a466c57ae7cb47192e",
+        "gateway/v14/inference_execution.py": "26543f2105d83b1f7c8f8385e489586b8f8d1211a9ee61da6fd0ba796e7863d5",
+        "gateway/tests/test_gateway_selected_execution.py": "c3060372eb7135750a021fa1d7292f0952061a61a0314b741057158915e8ff26",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "trace-checkpoint-cas": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_checkpoint_timing_stays_with_winning_lease_and_is_removed_with_job",
+      "scope": "Checkpoint preparation, serialization and write timings under a lease race, with deletion in host SQLite. Write interval excludes SQLite commit.",
+      "sha256": {
+        "gateway/v14/engineering.py": "653404e539c562b0afb6628210a4ed837f26ee1f6e88586cbc99e3ea72c4384d",
+        "gateway/v14/engineering_trace.py": "6527ff2411a0968c3e468dc9a9f1c67eb6f6e2cc4d6ae9a466c57ae7cb47192e",
+        "gateway/tests/test_gateway_v14_engineering.py": "141ea454b9984e33cbde9f36c4f0c23c52f492a5b325fb79ace99c1524d22296",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "trace-request-pages": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_trace_pages_correlate_only_owned_physical_requests_and_expose_retention_gaps",
+      "scope": "Authenticated trace HTTP route with fixture GitHub observations. Tests ownership, bounded pagination, latency totals and history gaps. No Windows UI test.",
+      "sha256": {
+        "gateway/v14/engineering_trace.py": "6527ff2411a0968c3e468dc9a9f1c67eb6f6e2cc4d6ae9a466c57ae7cb47192e",
+        "gateway/v14/engineering_routes.py": "e30966143da73d00cf08e9234781770093c259a0b82bb95db78da51814405a92",
+        "gateway/v14/evidence.py": "188f4f07f5b5d66150536eb78f00e4a0d9511d8dbaae5146aabeb90b12b938df",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "ccad5da69de64eb19146e2548312e1b2e75510bf41ba48865def3e5d8094c328",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "fixture-guard-authorization": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_fixture_identity_permission_and_account_rechecked_before_write_intent",
+      "scope": "Host conformance runner and durable journal with a stateful test adapter. No real fixture repository writes.",
+      "sha256": {
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "fixture-guard-paths": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_approved_fixture_never_authorizes_changed_route_or_payload",
+      "scope": "Host conformance runner and durable journal with a stateful test adapter. No real fixture repository writes.",
+      "sha256": {
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "fixture-guard-alias": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_alias_of_source_repository_cannot_become_a_fixture",
+      "scope": "Host conformance runner and durable journal with a stateful test adapter. No real fixture repository writes.",
+      "sha256": {
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
+    },
+    "fixture-guard-lifecycle": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_synthetic_resource_lifecycle_survives_restart_and_cleans_all_dependencies",
+      "scope": "Host conformance runner and durable journal with a stateful test adapter. No real fixture repository writes.",
+      "sha256": {
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+      }
     }
   },
   "mandatory_scenarios": [

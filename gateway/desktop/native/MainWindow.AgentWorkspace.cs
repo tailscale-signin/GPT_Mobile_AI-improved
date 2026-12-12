@@ -155,6 +155,24 @@ public partial class MainWindow
             var environment=Ui.Column(Ui.Text(board.Object("environment").Text("status"),17,bold:true),
                 Ui.Text("Readiness checks run before model execution. Test results remain tied to the source and candidate that produced them.",13,"MutedBrush"));
             environment.Children.Add(ActionButton("Qualify environment","environment_qualify",()=>new JsonObject()));
+            var history=board.Object("performance_history");
+            if(history["observations"]?.ToString() is { } count && count!="0")
+            {
+                string TimeTotal(string name,int divisor)
+                {
+                    if(history.Object(name)["total"] is not JsonValue total || !total.TryGetValue<long>(out var value))
+                        return "unmeasured";
+                    return $"{(double)value/divisor:N1} ms";
+                }
+                environment.Children.Add(Ui.Text($"Recent performance · {count} observations",15,bold:true));
+                environment.Children.Add(Ui.Text(
+                    $"Planning {TimeTotal("planner_attempt_us",1000)} · Other inference {TimeTotal("inference_attempt_us",1000)}\n"+
+                    $"GitHub {TimeTotal("github_transport_ms",1)} · {history["github_failures"]} failed of {history["github_requests"]} requests\n"+
+                    $"Checkpoint preparation {TimeTotal("checkpoint_prepare_us",1000)} · Serialization {TimeTotal("checkpoint_serialize_us",1000)} · Writes {TimeTotal("checkpoint_write_us",1000)}\n"+
+                    $"Model attempts · {history["model_failures"]} failed · {history["model_unresolved"]} unresolved · {history["evicted"]} older observations omitted",
+                    12,"MutedBrush"));
+                environment.Children.Add(Ui.Button("Timing samples",()=>ShowDetails("Recent timing totals and sample counts",history)));
+            }
             environment.Children.Add(Ui.Button("Environment evidence",()=>ShowDetails("Environment evidence",board.Object("environment"))));
             foreach(var requirement in board.Array("requirements").OfType<JsonObject>())
                 environment.Children.Add(Ui.Card(Ui.Column(Ui.Text(requirement.Text("id"),15,bold:true),

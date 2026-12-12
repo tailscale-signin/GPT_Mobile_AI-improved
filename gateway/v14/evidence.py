@@ -195,6 +195,9 @@ class EvidenceLedger:
             db.execute('INSERT INTO engineering_evidence VALUES(?,?,?,?,?,?,?,?)',
                        (job['id'], count, receipt_id, observed, kind, encrypted, previous_hash, digest))
             evidence_yield = self._measure_yield(db, job['id'], count, receipt_id, payload)
+            if kind == 'github_api':
+                from v14 import engineering_trace
+                engineering_trace.github(db, job, payload, receipt_id)
             from v14.workspace_evidence import index as index_workspace
             index_workspace(db, job, payload, count, receipt_id)
             return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest,

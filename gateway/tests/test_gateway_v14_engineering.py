@@ -316,6 +316,29 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertNotIn('readiness', saved['data'])
         self.assertEqual(['inspect'], self.backend.calls)
 
+    def test_checkpoint_timing_stays_with_winning_lease_and_is_removed_with_job(self):
+        from v14.engineering_trace import history
+        job_id = self.store.create('owner', self.request)['id']
+        old, old_lease, _ = self.store.claim(job_id)
+        self.time += 300
+        self.store.recover()
+        active, lease, _ = self.store.claim(job_id)
+        self.assertFalse(self.store.complete(old, old_lease, 'READ', {}))
+        self.assertEqual([], history(self.store, 'owner', job_id)['events'])
+        self.assertTrue(self.store.complete(active, lease, 'READ', {'private-value': 'hidden'}))
+        page = history(self.store, 'owner', job_id)
+        row, = page['events']
+        self.assertEqual(('CHECKPOINT', 'PLAN', active['revision']), (row['kind'], row['phase'], row['revision']))
+        for key in ('serialize_us', 'prepare_us', 'write_us'):
+            self.assertGreaterEqual(row[key], 0)
+            self.assertEqual({'count': 1, 'total': row[key]}, page['window']['checkpoint_' + key])
+        self.assertGreater(row['saved_bytes'], 0)
+        self.assertNotIn('hidden', json.dumps(page))
+        self.assertIsNone(page['window']['github_transport_ms']['total'])
+        self.store.tx(lambda db: db.execute('DELETE FROM engineering_jobs WHERE id=?', (job_id,)))
+        self.assertEqual(0, self.store.tx(lambda db: db.execute(
+            'SELECT COUNT(*) FROM engineering_trace WHERE job_id=?', (job_id,)).fetchone()[0]))
+
     def test_phase_timing_separates_eligible_queue_delay_and_measured_execution(self):
         created = self.store.create('owner', self.request)
         self.assertEqual({}, public_job(created)['phase_timings'])

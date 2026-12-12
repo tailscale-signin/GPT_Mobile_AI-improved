@@ -237,12 +237,17 @@ class Suite:
         if self.args.repository.lower() == self.args.fixture_repository.lower():
             raise QualificationError('ISOLATED_FIXTURE_REPOSITORY_REQUIRED', 'A different dedicated private fixture repository is required', 'BLOCKED_PREREQUISITE')
         fixture = self.get(self.fixture, {'full_name': str, 'private': bool, 'default_branch': str, 'permissions': dict})
-        isolated = fixture['full_name'].lower() == self.args.fixture_repository.lower() and fixture['private'] and FIXTURE_TOPIC in fixture.get('topics', [])
+        isolated = (fixture['full_name'].lower() == self.args.fixture_repository.lower() and fixture['private']
+                    and isinstance(fixture.get('topics'), list) and FIXTURE_TOPIC in fixture['topics']
+                    and type(fixture.get('id')) is int and fixture['id'] > 0
+                    and type(source.get('id')) is int and source['id'] > 0 and source['id'] != fixture['id']
+                    and source['full_name'].lower() == self.args.repository.lower())
         self.preflight['fixture'] = {'repository': fixture['full_name'], 'isolated': isolated,
                                      'permissions': fixture['permissions'], 'workflow_write': 'UNKNOWN',
                                      'organization_restrictions': 'UNKNOWN'}
         if not isolated:
             raise QualificationError('ISOLATED_FIXTURE_REPOSITORY_REQUIRED', 'Fixture repository must be private and carry the ' + FIXTURE_TOPIC + ' topic', 'BLOCKED_PREREQUISITE')
+        self.fixture_id = fixture['id']
         self.fixture_base = fixture['default_branch']
         if self.retained_fixture:
             self.fixture_base = self.retained_fixture['context']['fixture_branch']
@@ -258,7 +263,7 @@ class Suite:
             self.preflight['fixture']['current_base_sha'] = self.fixture_sha
             self.fixture_sha = self.retained_fixture['context']['fixture_base_sha']
             self.invalidated = True
-        bound = dict(self.context, fixture_repository=self.args.fixture_repository,
+        bound = dict(self.context, fixture_repository=self.args.fixture_repository, fixture_id=self.fixture_id,
                      fixture_branch=self.fixture_base, fixture_base_sha=self.fixture_sha)
         self.journal = Journal(self.args.journal, bound, self.run_id)
         self.prepare_approval()
@@ -272,6 +277,62 @@ class Suite:
         if self.invalidated:
             raise QualificationError('REVISION_CHANGED', 'Run is invalidated; only owned cleanup is allowed', 'INCONCLUSIVE')
         self.check_source_revision()
+
+    def require_fixture_target(self, method, path, operation, body=None, *, cleanup=False):
+        """Check the approved route and live identity immediately before each write."""
+        plan = self.approval_plan or {}
+        authority = {key: value for key, value in plan.items()
+                     if key not in {'approved', 'approval_source', 'review_command', 'plan_sha256'}}
+        repository = plan.get('repository', '')
+        if (not self.fixture_approved or not self.journal or plan.get('approved') is not True
+                or not repository or repository.lower() == self.args.repository.lower()
+                or self.fixture != '/repos/' + repository
+                or self.journal.context.get('fixture_id') != plan.get('fixture_id')
+                or plan.get('plan_sha256') != digest(authority)
+                or plan.get('source') != self.context or self.mode != plan.get('mode')
+                or not path.startswith(self.fixture + '/') or any(c in path for c in '%?#\\')
+                or any(part in {'.', '..', ''} for part in path[1:].split('/'))):
+            raise QualificationError('FIXTURE_TARGET_CHANGED', 'Write is outside the approved fixture', 'BLOCKED_PREREQUISITE')
+        allowed = plan['cleanup_operations'] if cleanup else plan['operations']
+        # Every dynamic path segment is an owned positive integer. Ownership
+        # itself is established by the corresponding resource probe.
+        def matches(row):
+            if row['method'] != method or not cleanup and row.get('operation') != operation:
+                return False
+            pattern = '/'.join('[1-9][0-9]{0,18}' if re.fullmatch(r'[{][a-z_]+[}]', part)
+                               else re.escape(part) for part in row['path'].split('/'))
+            return re.fullmatch(pattern, path) is not None
+        selected = next((row for row in allowed if matches(row)), None)
+        if selected is None:
+            raise QualificationError('FIXTURE_ROUTE_NOT_APPROVED', 'Operation and route differ from the approved plan', 'BLOCKED_PREREQUISITE')
+        expected = selected.get('parameters')
+        if operation == 'fixture_commit':
+            expected = dict(expected, content=base64.b64encode(self.content.encode()).decode())
+            del expected['content_sha256']
+            if selected['parameters']['content_sha256'] != digest(self.content.encode()):
+                raise QualificationError('FIXTURE_PAYLOAD_CHANGED', 'Commit differs from reviewed fixture bytes', 'BLOCKED_PREREQUISITE')
+        elif operation in {'fixture_tag', 'fixture_release'} or operation.startswith('workflow_dispatch_'):
+            owned_head = self.fixture_head()
+            if not isinstance(owned_head, str) or not SHA.fullmatch(owned_head):
+                raise QualificationError('OWNED_COMMIT_REQUIRED', 'The fixture commit identity is invalid', 'BLOCKED_PREREQUISITE')
+            expected = json.loads(json.dumps(expected).replace('{owned_commit_sha}', owned_head))
+        if digest(body) != digest(expected):
+            raise QualificationError('FIXTURE_PAYLOAD_CHANGED', 'Parameters differ from the approved plan', 'BLOCKED_PREREQUISITE')
+        if operation == 'fixture_comment' and path != self.fixture + '/issues/' + str(self.issue_number()) + '/comments':
+            raise QualificationError('FIXTURE_TARGET_CHANGED', 'Comment requires the owned issue', 'BLOCKED_PREREQUISITE')
+        if operation.startswith('workflow_dispatch_') and path != self.fixture + '/actions/workflows/' + str(self.workflow_id) + '/dispatches':
+            raise QualificationError('FIXTURE_TARGET_CHANGED', 'Dispatch requires the reviewed workflow', 'BLOCKED_PREREQUISITE')
+        account = self.get('/user', {'id': int, 'login': str})
+        fixture = self.get(self.fixture, {'id': int, 'full_name': str, 'private': bool, 'permissions': dict})
+        if (account['id'] != self.context['authentication_identity']['account_id']
+                or fixture['id'] != plan['fixture_id'] or fixture['full_name'].lower() != repository.lower()
+                or fixture['private'] is not True or fixture['permissions'].get('push') is not True
+                or not isinstance(fixture.get('topics'), list) or FIXTURE_TOPIC not in fixture['topics']):
+            raise QualificationError('FIXTURE_AUTHORITY_CHANGED', 'The accepted account and isolated writable repository must still match', 'BLOCKED_PREREQUISITE')
+
+    def cleanup_write(self, method, path, operation, body=None):
+        self.require_fixture_target(method, path, operation, body, cleanup=True)
+        return self.api.call(method, path, body, operation=operation)
 
     def prepare_approval(self):
         """Persist the concrete proposal before honoring an explicit or retained approval."""
@@ -308,7 +369,7 @@ class Suite:
                 {'operation': 'workflow_cancel', 'method': 'POST', 'path': self.fixture + '/actions/runs/{owned_cancel_run_id}/cancel'},
             ]
         plan = {'schema': 'github-fixture-approval.v1', 'run_id': self.run_id, 'mode': self.mode,
-                'source': dict(self.context), 'repository': self.args.fixture_repository,
+                'source': dict(self.context), 'repository': self.args.fixture_repository, 'fixture_id': self.fixture_id,
                 'branch': self.branch, 'disposable': True, 'base_branch': self.fixture_base,
                 'base_sha': self.fixture_sha, 'files': [self.file], 'operations': operations,
                 'reviewed_workflow': {'path': WORKFLOW, 'sha256': digest((ROOT / WORKFLOW).read_bytes())},
@@ -422,7 +483,8 @@ class Suite:
         # Persist a locator after verified absence and BEFORE dispatch. A preexisting
         # collision must never become our cleanup obligation.
         value = self.journal.mutate(name, body, lambda: self.api.call(method, path, body, operation=name), reconcile,
-                                    cleanup=(kind, obligation), settle=settle)
+                                    cleanup=(kind, obligation), settle=settle,
+                                    before_intent=lambda: self.require_fixture_target(method, path, name, body))
         self.resource[name] = value
         return value
 
@@ -694,7 +756,8 @@ class Suite:
         self.write_ready()
         self.journal.mutate('workflow_rerun', {'run_id': owned['id'], 'from_attempt': 1},
                             lambda: self.api.call('POST', path + '/rerun-failed-jobs', operation='workflow_rerun'), reconcile,
-                            settle=lambda: self.settle(reconcile))
+                            settle=lambda: self.settle(reconcile),
+                            before_intent=lambda: self.require_fixture_target('POST', path + '/rerun-failed-jobs', 'workflow_rerun'))
         result = self.poll(owned['id'], 2)
         if result['run']['conclusion'] != 'success' or any(job['conclusion'] != 'success' for job in result['jobs']):
             raise QualificationError('RERUN_FAILED', 'Rerun and every job must finish successfully', 'FAILED')
@@ -711,6 +774,11 @@ class Suite:
     def cancel_run(self, run_id):
         if not self.fixture_approved or not self.journal or not any(row['kind'] == 'run' for row in self.journal.data['resources']):
             raise QualificationError('OWNED_RUN_APPROVAL_REQUIRED', 'Cancellation requires an approved plan and a journal-owned workflow run', 'BLOCKED_PREREQUISITE')
+        owned = [row['resource'] for row in self.journal.data['resources'] if row['kind'] == 'run']
+        if not any(resource.get('workflow_id') == self.workflow_id and
+                   (self.run_probe(resource['mode'])[1] or {}).get('id') == run_id
+                   for resource in owned):
+            raise QualificationError('OWNED_RUN_APPROVAL_REQUIRED', 'Cancellation requires this exact owned run', 'BLOCKED_PREREQUISITE')
         path = self.fixture + '/actions/runs/' + str(run_id)
         def reconcile():
             run = self.get(path, {'status': str, 'head_sha': str})
@@ -721,7 +789,8 @@ class Suite:
             return
         self.journal.mutate('workflow_cancel_' + str(run_id), {'run_id': run_id},
                             lambda: self.api.call('POST', path + '/cancel', operation='workflow_cancel'), reconcile,
-                            settle=lambda: self.settle(reconcile))
+                            settle=lambda: self.settle(reconcile),
+                            before_intent=lambda: self.require_fixture_target('POST', path + '/cancel', 'workflow_cancel', cleanup=True))
 
     def graphql_contract(self):
         owner, repo = self.args.repository.split('/')
@@ -836,14 +905,14 @@ class Suite:
                 family = 'issues' if kind == 'issue' else 'pulls'
                 path = self.fixture + '/' + family + '/' + str(found['number'])
                 if found.get('state') != 'closed':
-                    accepted(self.api.call('PATCH', path, {'state': 'closed'}, operation='cleanup_' + kind))
+                    accepted(self.cleanup_write('PATCH', path, 'cleanup_' + kind, {'state': 'closed'}))
                 if self.get(path).get('state') != 'closed':
                     raise QualificationError('FIXTURE_CLOSE_UNVERIFIED', 'Issue or PR is not verified closed', 'CLEANUP_FAILED')
                 return 'CLOSED_RETAINED'
             path = get_path = self.fixture + ({'label': '/labels/' + quote(self.label, safe=''),
                                                'comment': '/issues/comments/' + str(found['id']),
                                                'release': '/releases/' + str(found['id'])}[kind])
-        response = self.api.call('DELETE', path, operation='cleanup_' + kind)
+        response = self.cleanup_write('DELETE', path, 'cleanup_' + kind)
         accepted(response, (200, 204, 404))
         if self.api.call('GET', get_path, operation='cleanup_verify').status != 404:
             raise QualificationError('CLEANUP_ABSENCE_UNVERIFIED', 'Deleted resource remains visible or inaccessible state is unknown', 'CLEANUP_FAILED')
@@ -880,7 +949,7 @@ class Suite:
             raise QualificationError('CLEANUP_AUTHORIZATION_REQUIRED', 'The fixture plan must authorize this cleanup contract test', 'BLOCKED_PREREQUISITE')
         if not self.journal or not any(row['kind'] == 'label' and row['cleanup_status'] == 'CLEANED' for row in self.journal.data['resources']):
             raise QualificationError('DELETED_FIXTURE_REQUIRED', 'Owned label cleanup must be verified first', 'BLOCKED_PREREQUISITE')
-        response = self.api.call('DELETE', self.fixture + '/labels/' + quote(self.label, safe=''), operation='negative_already_deleted')
+        response = self.cleanup_write('DELETE', self.fixture + '/labels/' + quote(self.label, safe=''), 'negative_already_deleted')
         if response.status != 404:
             raise QualificationError('DELETED_RESOURCE_CONTRACT_FAILED', 'Repeated deletion did not return 404', 'FAILED')
         return {'response_status': 404, 'receipt_id': response.receipt_id}

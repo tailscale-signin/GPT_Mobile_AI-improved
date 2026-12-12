@@ -370,6 +370,32 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertTrue(observed['retryable'])
         self.assertFalse(observed['routeSubstituted'])
 
+    def test_trace_pages_correlate_only_owned_physical_requests_and_expose_retention_gaps(self):
+        job = self.store.create('tailnet:owner', self.request)
+        url = '/v1/gateway/engineering/jobs/' + job['id'] + '/trace'
+        with patch('v14.engineering_trace.WINDOW', 3), patch('v14.engineering_trace.PAGE', 2):
+            for index in range(4):
+                last = self.service.evidence.append(job, 'github_api', {
+                    'source': 'github_api', 'job_id': job['id'], 'revision': job['revision'],
+                    'physical_request_id': 'ghr_' + str(index) * 32, 'transport_and_decode_ms': 10 + index,
+                    'success': index != 1, 'path': 'private-url', 'result': {'body': 'private-result'}})
+            first = self.client.get(url, headers=self.headers).json()
+            self.assertEqual(1, first['omitted_before_page'])
+            self.assertTrue(first['has_more'])
+            self.assertEqual([2, 3], [e['sequence'] for e in first['events']])
+            self.assertEqual(1, first['window']['github_failures'])
+            self.assertEqual({'count': 3, 'total': 36}, first['window']['github_transport_ms'])
+            second = self.client.get(url + '?after=' + str(first['next_cursor']), headers=self.headers).json()
+            self.assertFalse(second['has_more'])
+            self.assertFalse(second['completion_authority'])
+            row, = second['events']
+            self.assertEqual(last['receipt_id'], row['receipt_id'])
+            self.assertEqual('ghr_' + '3' * 32, row['physical_request_id'])
+            self.assertNotIn('private-', str(second))
+        self.assertEqual(404, self.client.get(url, headers={'Tailscale-User-Login': 'other@example.test'}).status_code)
+        self.assertEqual(403, self.client.get(url, headers={'Tailscale-User-Login': 'reader@example.test'}).status_code)
+        self.assertEqual(409, self.client.get(url + '?after=-1', headers=self.headers).status_code)
+
     def test_evidence_pagination_preview_and_account_isolation(self):
         job = self.store.create('tailnet:owner', self.request)
         for index in range(21):

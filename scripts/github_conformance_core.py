@@ -513,7 +513,7 @@ class Journal:
     def flush(self):
         atomic_json(self.path, self.data)
 
-    def mutate(self, operation, payload, send, reconcile, cleanup=None, settle=None):
+    def mutate(self, operation, payload, send, reconcile, cleanup=None, settle=None, *, before_intent=None):
         """reconcile returns (FOUND|ABSENT|UNKNOWN, resource). ABSENT is never retry authority."""
         key = digest({'run_id': self.data['run_id'], 'context': self.context, 'operation': operation})
         payload_digest = digest(payload)
@@ -531,6 +531,8 @@ class Journal:
         disposition, _ = reconcile()
         if disposition != 'ABSENT':
             raise QualificationError('FIXTURE_ABSENCE_UNVERIFIED', 'The run-owned target is not provably absent', 'BLOCKED_PREREQUISITE')
+        if before_intent is not None:
+            before_intent()
         intent = {'idempotency_key': key, 'operation': operation, 'payload_sha256': payload_digest,
                   'state': 'POSSIBLY_APPLIED', 'dispatch_count': 1, 'prepared_at': now()}
         if cleanup:

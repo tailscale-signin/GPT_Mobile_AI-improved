@@ -67,6 +67,7 @@ class BoundModelInvocation:
         self.runtime, self.store = service.store.runtime, service.store
         self.binding, self.route, self.capability = service.validate_execution(job)
         self.current, self.ticket, self.cancellation = None, None, None
+        self.model_call_id = 'call_' + uuid.uuid4().hex
         self.physical_count, self.observed_count = 0, 0
         self.initial_budget = self.compaction = None
         self.graph_retrieval = None
@@ -112,8 +113,9 @@ class BoundModelInvocation:
             'memory_reservation': copy.deepcopy(ticket.memory_reservation)}
 
     def new_receipt(self):
+        self.attempt_started = time.perf_counter_ns()
         rejected_override = os.getenv('GATEWAY_ENGINEERING_REVIEW_MODEL')
-        return {'schema_version': 1, 'attempt_id': 'attempt_' + uuid.uuid4().hex,
+        return {'schema_version': 1, 'attempt_id': 'attempt_' + uuid.uuid4().hex, 'model_call_id': self.model_call_id,
                 'job_id': self.job['id'], 'binding_id': self.binding['binding_id'],
                 'sampling_policy': copy.deepcopy(self.sampling_policy),
                 'graph_retrieval': copy.deepcopy(self.graph_retrieval),
@@ -137,6 +139,8 @@ class BoundModelInvocation:
                 'rejected_configuration': 'SELECTED_PROFILE_OVERRIDE_REJECTED' if rejected_override and rejected_override != self.binding['requested_model_id'] else None}
 
     def persist(self):
+        if self.current['state'] != 'DISPATCHED':
+            self.current.setdefault('attempt_elapsed_us', (time.perf_counter_ns() - self.attempt_started) // 1000)
         self.store.record_model_attempt(self.job, self.current)
         self.job['data']['latest_execution_receipt'] = copy.deepcopy(self.current)
         diagnostic_execution_event(self.runtime, self.job['principal'], 'MODEL_EXECUTION',

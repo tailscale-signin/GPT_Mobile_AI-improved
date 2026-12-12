@@ -1352,6 +1352,11 @@ class GitHubEngineeringBackend:
             mode = job['request'].get('next_action_policy', 'LEGACY')
             decision = next_work(job, self) if mode != 'LEGACY' else None
             evidence = view(data)
+            focus = engineering_ci_failure.verified_repair_focus(job, data.get('files', {}))
+            if focus:
+                evidence['verified_ci_repair'] = focus
+                self.record_evidence(job, {'source': 'ci_repair_location', 'head_sha': data['head_sha'],
+                                           'observation': focus, 'completion_authority': False})
             if decision:
                 # Retain the candidate before model dispatch so interruption cannot erase
                 # which requirements were selected. Dispatch and proof keep separate receipts.
@@ -1708,6 +1713,7 @@ class GitHubEngineeringBackend:
                 try:
                     result['failure_logs'] = self.failure_logs(job, failed_details)
                     result['equivalent_failures'] = engineering_ci_failure.equivalent_failures(result['failure_logs'])
+                    result['first_actionable_failure'] = engineering_ci_failure.repair_focus(result['failure_logs'], result['head_sha'])
                 except requests.HTTPError as error:
                     if not engineering_ci_failure.evidence_unavailable(error):
                         raise

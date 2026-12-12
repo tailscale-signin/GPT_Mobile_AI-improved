@@ -1,4 +1,5 @@
 """Revision- and attempt-scoped evidence for failed GitHub Actions checks."""
+from datetime import datetime, timezone
 import hashlib
 import math
 import re
@@ -51,8 +52,25 @@ def evidence_unavailable(error):
         response.status_code, {key.lower(): value for key, value in response.headers.items()})
 
 
+# Retain only the observed test identity, never Gradle parameter values.
+GRADLE_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])?'
+                          r'(?P<case>[A-Za-z_$][\w.$]{0,240} > [A-Za-z_$][\w$]{0,120})'
+                          r'(?:\[[^\r\n]{0,512}\])? FAILED\s*$')
+ANSI_STYLE = re.compile(r'\x1b\[[0-9;]{0,40}m')
+KOTLIN_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])?e: '
+                          r'(?:file://)?(?P<position>[A-Za-z0-9_.+@/-]{1,512}\.kts?:[1-9]\d{0,8}:[1-9]\d{0,8})'
+                          r':?\s+(?P<message>\S.*)$')
+
+
 def diagnostic_signal(item):
     for line in item.get('excerpt', '').splitlines():
+        line = ANSI_STYLE.sub('', line)
+        gradle = GRADLE_ERROR.match(line)
+        if gradle:
+            return {'category': 'test', 'evidence_line': gradle['case'] + ' FAILED'}
+        kotlin = KOTLIN_ERROR.match(line)
+        if kotlin:
+            line = kotlin['position'] + ': error: ' + kotlin['message']
         test_case = UNITTEST_ERROR.match(line)
         if test_case:
             evidence = test_case.group('signal')
@@ -177,10 +195,14 @@ def attempt_failures(entries, run, head, linked=None, *, require_identity=False)
             if require_identity:
                 raise AttemptMismatch('Job inventory does not match the selected attempt')
             continue
+        if entry.get('id', 0) <= 0 or type(entry.get('run_id')) is not int or type(entry.get('run_attempt', run['run_attempt'])) is not int:
+            if require_identity:
+                raise AttemptMismatch('Job inventory has an invalid attempt or job identifier')
+            continue
         if entry.get('conclusion') not in FAILED or (linked is not None and entry['id'] not in linked):
             continue
         steps = [step for step in entry.get('steps', []) if step.get('conclusion') in FAILED and type(step.get('number')) is int]
-        first = min(steps, key=lambda step: step['number']) if steps else {}
+        first = min(steps, key=lambda step: (step['conclusion'] == 'cancelled', step['number'])) if steps else {}
         candidates.append({'head_sha': head, 'run_id': run['id'], 'attempt': run['run_attempt'],
                            'job_id': entry['id'], 'name': entry['name'], 'conclusion': entry['conclusion'],
                            'step_number': first.get('number'), 'step_name': first.get('name'),
@@ -188,8 +210,72 @@ def attempt_failures(entries, run, head, linked=None, *, require_identity=False)
     return candidates
 
 
+def failure_order(row):
+    # Compare instants, not the lexical order of provider offsets. A missing
+    # completion time cannot establish precedence over a timed observation.
+    try:
+        observed = datetime.fromisoformat(row['failure_time'])
+        if observed.tzinfo is None:
+            raise ValueError
+        observed = observed.astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        observed = datetime.max.replace(tzinfo=timezone.utc)
+    return row.get('conclusion') == 'cancelled', observed, row['job_id']
+
+
+def repair_focus(rows, head):
+    """Select a lead only from the actual observed attempt. No free-form log instructions."""
+    if not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head):
+        return None
+    actions = {'source': 'VERIFY_REPORTED_SOURCE', 'test': 'REPRODUCE_FAILING_TEST',
+               'dependency': 'CHECK_DEPENDENCY_INPUTS', 'infrastructure': 'CHECK_RUNNER_HEALTH'}
+    eligible = [row for row in rows if isinstance(row, dict) and row.get('head_sha') == head
+                and row.get('conclusion') in FAILED - {'cancelled'}
+                and all(type(row.get(field)) is int and row[field] > 0 for field in ('run_id', 'attempt', 'job_id'))]
+    for row in sorted(eligible, key=failure_order):
+        signal = diagnostic_signal(row)
+        category = signal['category']
+        if category not in actions or signal != row.get('diagnosis'):
+            continue
+        focus = {key: row.get(key) for key in ('head_sha', 'run_id', 'attempt', 'job_id', 'step_number')}
+        focus.update(category=category, action=actions[category], scope='OBSERVED_FAILURE_LOGS',
+                     authorizes_mutation=False, requires_ci_recheck=True)
+        if category == 'source':
+            match = RELATIVE_LOCATION.match(signal['evidence_line'])
+            if match and not any(part in {'', '.', '..', '.git'} for part in match['path'].lower().split('/')):
+                focus.update(path=match['path'], line=int(match['line']))
+        return focus
+    return None
+
+
+def verified_repair_focus(job, files):
+    """Cross-check failed check, original job and current verified READ bytes."""
+    data = job['data']
+    ci, receipt = data.get('ci') or {}, data.get('ci_repair_observation') or {}
+    head = data.get('head_sha')
+    if (not receipt or receipt.get('job_id') != job['id'] or receipt.get('failed_head') != head
+            or ci.get('head_sha') != head or ci.get('checks_failed') is not True
+            or type(data.get('pr')) is not int or data['pr'] <= 0 or receipt.get('pr') != data['pr']
+            or ci.get('pr') != data['pr'] or not ci.get('failure_fingerprint')
+            or receipt.get('failure_fingerprint') != ci['failure_fingerprint']):
+        return None
+    focus = repair_focus(ci.get('failure_logs') or [], head)
+    if not focus or focus['category'] != 'source' or 'path' not in focus:
+        return None
+    # Logs may only name a file already selected and verified by normal READ.
+    file = files.get(focus['path']) or {}
+    content = file.get('content')
+    if not isinstance(content, str) or file.get('read_head_sha') != head:
+        return None
+    raw = content.encode('utf-8')
+    blob = hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest()
+    if (blob != file.get('sha') or focus['line'] > raw.count(b'\n') + int(bool(raw) and not raw.endswith(b'\n'))):
+        return None
+    return dict(focus, action='INSPECT_VERIFIED_FAILURE_LOCATION', blob_sha=blob)
+
+
 def diagnose_jobs(candidates, read_log_for_job):
-    candidates.sort(key=lambda item: (item['conclusion'] == 'cancelled', item['failure_time'] or '~', item['job_id']))
+    candidates.sort(key=failure_order)
     selected = candidates[:5]
     for item in selected:
         try:
@@ -296,6 +382,9 @@ def diagnose_attempt(reader, selection):
     # attempt's job inventory establishes how many jobs actually failed.
     candidates = attempt_failures(reader.paged(path + '/jobs', 'jobs'), run, head, require_identity=True)
     selected = diagnose_jobs(candidates, lambda job_id: reader.api(f'{root}/actions/jobs/{job_id}/logs', text=True))
+    report['first_actionable_failure'] = repair_focus(selected, head)
+    report['log_inventory_complete'] = (len(candidates) == len(selected)
+                                        and all(row.get('log_available', True) for row in selected))
     files = {}  # One revision per request; keep only file identities, line counts and failures.
     for row in selected:
         # Expose the bounded diagnostic and step identity, never a raw log tail.

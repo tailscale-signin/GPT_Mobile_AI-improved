@@ -648,6 +648,43 @@ class JournalTests(ConformanceCase):
 
 
 class FixtureTests(ConformanceCase):
+    def test_fixture_identity_permission_and_account_rechecked_before_write_intent(self):
+        suite, api = self.make_suite()
+        for values in ({'id': 9}, {'private': False}, {'topics': []}, {'permissions': {'push': False}}):
+            with self.subTest(change=values), patch.dict(api.metadata, values):
+                self.assert_error('FIXTURE_AUTHORITY_CHANGED', suite.fixture_label)
+        with patch.dict(api.account, {'id': 51}):
+            self.assert_error('FIXTURE_AUTHORITY_CHANGED', suite.fixture_label)
+        self.assertFalse(suite.journal.data['mutations'])
+        self.assertFalse(suite.journal.data['resources'])
+        self.assertFalse(any(row[0] != 'GET' for row in api.calls))
+        suite.fixture_label()
+        with patch.dict(api.metadata, {'id': 9}):
+            self.assert_error('OWNED_CLEANUP_PENDING', suite.cleanup)
+        self.assertTrue(api.labels)
+        suite.cleanup()
+        self.assertFalse(api.labels)
+
+    def test_approved_fixture_never_authorizes_changed_route_or_payload(self):
+        suite, api = self.make_suite()
+        for path, code in [('/repos/owner/source/issues', 'FIXTURE_TARGET_CHANGED'),
+                           (suite.fixture + '/../source/issues', 'FIXTURE_TARGET_CHANGED'),
+                           (suite.fixture + '/issues', 'FIXTURE_ROUTE_NOT_APPROVED'),
+                           (suite.fixture + '/labels', 'FIXTURE_PAYLOAD_CHANGED')]:
+            with self.subTest(path=path):
+                self.assert_error(code, lambda: suite.mutate('fixture_label', {'name': 'other'},
+                    'POST', path, lambda: ('ABSENT', None), 'label', {'name': 'other'}))
+        self.assertFalse(any(row[0] != 'GET' for row in api.calls))
+        self.assertFalse(suite.journal.data['mutations'])
+
+    def test_alias_of_source_repository_cannot_become_a_fixture(self):
+        suite, api = self.make_suite(ready=False)
+        suite.revision_lock()
+        api.metadata['id'] = api.source_metadata['id']
+        self.assert_error('ISOLATED_FIXTURE_REPOSITORY_REQUIRED', suite.permission_preflight)
+        self.assertIsNone(suite.journal)
+
+
     def test_no_created_resources_does_not_pass_cleanup_coverage(self):
         suite, _ = self.make_suite()
         with self.assertRaises(core.QualificationError) as caught:

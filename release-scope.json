@@ -5867,7 +5867,17 @@
     "docs/repairs/evidence/gateway20-third-2026-12-12/host-v3.json",
     "docs/repairs/evidence/gateway20-third-2026-12-12/host-v3.log",
     "docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-regressions.log",
-    "docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-owner-check.log"
+    "docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-owner-check.log",
+    "gateway/tests/test_gateway_actionable_ci.py",
+    "gateway/v14/engineering_trace.py",
+    "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
+    "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.log",
+    "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v1.json",
+    "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v1.log",
+    "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v2.json",
+    "docs/repairs/evidence/gateway20-evidence-yield-2026-12-12/host-v2.log",
+    "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.json",
+    "docs/repairs/evidence/gateway20-profile-worker-launch-6e25ddc0/receipt-v1.log"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

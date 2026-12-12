@@ -293,6 +293,27 @@ class SelectedExecutionTests(unittest.TestCase):
             self.store.save_adaptive_planning(changed, {'binding': 'wrong-owner'})
         self.assertEqual(value, self.store.get(self.job['id'], 'owner')['data']['adaptive_planning'])
 
+    def test_trace_reopens_logical_planning_calls_and_distinct_physical_attempts(self):
+        from v14.engineering_trace import history
+        self.empty_once = True
+        self.backend.model(self.job, 'planner', {'query': 'private-fixture'})
+        self.backend.model(self.job, 'coding agent', {})
+        self.assertEqual(3, len(self.calls))
+        self.store.complete(self.job, self.job['_execution_lease'], 'READ', {})
+        store, _, _ = self.service_for(self.runtime_for('boot-two'))
+        page = history(store, 'owner', self.job['id'])
+        rows = [row for row in page['events'] if row.get('outcome') == 'COMPLETED']
+        self.assertEqual(3, len({row['attempt_id'] for row in rows}))
+        self.assertEqual(2, len({row['model_call_id'] for row in rows}))
+        self.assertEqual(self.job['request']['request_id'], page['request_id'])
+        self.assertEqual(self.job['id'], page['job_id'])
+        self.assertEqual(2, page['window']['planner_attempt_us']['count'])
+        self.assertEqual(1, page['window']['inference_attempt_us']['count'])
+        self.assertEqual(0, page['window']['model_unresolved'])
+        self.assertTrue(all(row['attempt_elapsed_us'] >= 0 for row in rows))
+        self.assertNotIn('private-fixture', json.dumps(page))
+        self.assertNotIn(self.endpoint, json.dumps(page))
+
     def test_job_usage_matches_physical_bytes_and_reported_counts_after_restart(self):
         self.backend.model(self.job, 'planner', {'query': 'ação ☂'})
         received = self.calls[0]

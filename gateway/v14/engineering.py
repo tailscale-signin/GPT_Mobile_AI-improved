@@ -1180,9 +1180,11 @@ class EngineeringStore:
         if phase in {'COMPLETED', 'CANCELLED', 'FAILED'}:
             job['finished_at'] = self.now()
         artifacts = EngineeringArtifacts(self)
+        preparing = time.perf_counter_ns()
         phase_result = artifacts.checkpoint(job, output, 'phase-result')
         checkpoint = {key: value for key, value in job.items() if not key.startswith('_')}
         checkpoint['data'] = artifacts.checkpoint(job, job['data'], 'checkpoint')
+        prepare_us = (time.perf_counter_ns() - preparing) // 1000
         def save(db):
             nonlocal phase
             from v14.workspace_commands import WorkspaceCommands
@@ -1252,14 +1254,17 @@ class EngineeringStore:
                     db.execute('RELEASE final_report_artifact')
                 job['data']['final_report'] = checkpoint['data']['final_report'] = report
                 phase_result['terminal_receipt'] = report['terminal_receipt']
+            serializing = time.perf_counter_ns()
             payload, _ = canonical_json(checkpoint, maximum_bytes=4 * 1024 * 1024)
             output_json, _ = canonical_json(phase_result, maximum_bytes=2 * 1024 * 1024)
+            serialize_us = (time.perf_counter_ns() - serializing) // 1000
             # Keep every meaningful update, without thousands of identical CI
             # polls filling Android history during a multi-day job.
             unchanged = False
             if job['state'] == phase == 'CI':
                 previous = db.execute('SELECT output_json FROM engineering_receipts WHERE job_id=? AND status=? ORDER BY revision DESC LIMIT 1', (job['id'], 'CONFIRMED')).fetchone()
                 unchanged = previous is not None and previous[0] == output_json
+            writing = time.perf_counter_ns()
             changed = db.execute('UPDATE engineering_jobs SET state=?,revision=revision+1,next_at=?,lease=NULL,data=? WHERE id=? AND revision=? AND lease=?',
                                  (phase, self.now() + delay, payload, job['id'], job['revision'], lease))
             if changed.rowcount != 1:
@@ -1278,6 +1283,11 @@ class EngineeringStore:
                 self.event(db, job, phase, job['revision'] + 1, self.now())
             db.execute("UPDATE engineering_receipts SET status='CONFIRMED',output_json=? WHERE job_id=? AND revision=?", (output_json, job['id'], job['revision']))
             engineering_pause.checkpoint(db, dict(job, state=phase, revision=job['revision'] + 1), self.now())
+            # Includes the CAS and dependent journal writes, excludes SQLite COMMIT.
+            from v14 import engineering_trace
+            engineering_trace.checkpoint(db, job, prepare_us=prepare_us, serialize_us=serialize_us,
+                write_us=(time.perf_counter_ns() - writing) // 1000,
+                saved_bytes=len(payload.encode()) + len(output_json.encode()))
             return True
         committed = self.tx(save)
         if committed and job['data'].get('terminal_session') and phase in {'COMPLETED', 'CANCELLED', 'FAILED'}:
@@ -1355,6 +1365,9 @@ class EngineeringStore:
             db.execute('INSERT INTO engineering_model_attempts VALUES(?,?,?,?,?,?,?,?) '
                        'ON CONFLICT(id) DO UPDATE SET state=excluded.state,dispatched=MAX(dispatched,excluded.dispatched),reserved_tokens=excluded.reserved_tokens,payload=excluded.payload',
                        (record['attempt_id'], job['id'], record['binding_id'], job['revision'], record['state'], int(record.get('dispatched') is True), record.get('reserved_tokens', 0), raw))
+            if not old or old[4] != record['state']:
+                from v14 import engineering_trace
+                engineering_trace.model(db, job, record)
         self.tx(save)
 
     def save_specialists(self, job, value):

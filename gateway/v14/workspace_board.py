@@ -139,6 +139,8 @@ def snapshot(service, principal, job_id):
     from v14.workspace_progress_view import acceptance_progress, ci_progress, bound_board
     result['acceptance_progress'] = acceptance_progress(service, job)
     result['ci_progress'] = ci_progress(job)
+    from v14.engineering_trace import history
+    result['performance_history'] = history(service.store, principal, job_id, summary_only=True)
     result['tool_profile'] = result.get('tool_profile') or {}
     commands = getattr(service, 'workspace_commands', None)
     if commands is not None:

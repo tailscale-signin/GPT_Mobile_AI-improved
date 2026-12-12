@@ -5493,7 +5493,8 @@
     "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/receipt.json",
     "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/verified-summary.json",
     "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/runner.py",
-    "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/logs.json"
+    "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/logs.json",
+    "docs/repairs/evidence/intelligence-provider-observability-2026-12-11/junit-output.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

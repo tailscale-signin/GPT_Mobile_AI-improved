@@ -8,7 +8,7 @@
   "starting_head": "9a047fbd45bf6e516af057b07d77a41a2622bd26",
   "working_branch": "work/intelligence-28-2026-12-11",
   "intent": "Implement all28 audited intelligence design actions, preserve concurrent branch changes, publish draft, qualify current candidate, merge only after green required checks, qualify main, and verify signed publication.",
-  "state": "HOST_VALIDATED_GIT_DATA_DRAFT_DELIVERY_PENDING",
+  "state": "DRAFT_DELIVERED_CI_REPAIR_IN_PROGRESS",
   "benchmark_sha256": "9efb54304e36e81d6291e08305c4ae9635f7e89feef7e7c79db75423dd6ba759",
   "benchmark_source_revision": "651f7601dbc73634e5b4eff7dbd0ae9730949539",
   "requirements": [
@@ -986,5 +986,26 @@
   "implementation_report": "docs/repairs/intelligence-design-28-2026-12-11.md",
   "environment_admission_receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/environment-admission.json",
   "full_generation_gate_observation": "docs/repairs/evidence/intelligence-design-28-2026-12-11/generation-release-gate.log",
-  "hosted_qualification_review": "docs/repairs/intelligence-design-28-hosted-qualification.md"
+  "hosted_qualification_review": "docs/repairs/intelligence-design-28-hosted-qualification.md",
+  "delivery": {
+    "verified_remote_head": "382136d1baee88ac7d4fb383467376b9d5798000",
+    "verified_remote_tree": "ed3fdb79c2c22304c1ea022adf1e13b8d328d908",
+    "local_source_head": "86f6a74a2cb75202ba7b3ace02d107e8ff14670b",
+    "method": "Connected Git Data API, exact tree comparison and non-forced expected-head update",
+    "preserved_remote_parent": "0eb4939096039dac84acb9b5fe03d5b7286ec5cc",
+    "pr_status": "OPEN_DRAFT",
+    "merge_verified": false,
+    "publication_verified": false
+  },
+  "ci_repairs": [
+    {
+      "observed_head": "382136d1baee88ac7d4fb383467376b9d5798000",
+      "workflow_run": 48930457000,
+      "job": 150491182500,
+      "failure": "Earlier provider-observability JUnit readable log contains a trailing empty line, rejected by git diff --check against main base.",
+      "remedy": "Preserve exact original text and SHA256 in junit-output.json; remove only trailing empty lines from readable junit.log. Original execution receipt and test outcomes remain unchanged.",
+      "source_code_changed": false,
+      "hosted_recheck": "PENDING_NEW_DELIVERY"
+    }
+  ]
 }

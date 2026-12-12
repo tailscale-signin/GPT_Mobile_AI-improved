@@ -470,7 +470,7 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             scripts = root / "scripts"
             scripts.mkdir()
             source = Path(__file__).resolve().parents[1]
-            for name in ("verify_published_release.py", "release_evidence.py"):
+            for name in ("verify_published_release.py", "release_evidence.py", "release_journal.py"):
                 shutil.copy2(source / name, scripts / name)
             binary = root / "bin"
             binary.mkdir()
@@ -490,6 +490,11 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             result = subprocess.run(["bash", "-c", script], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=30)
             state = json.loads((root / "state.json").read_text())
+            transitions = [json.loads(record.read_text()) for record in sorted(reports.glob("release-transition-*.json"))]
+            self.assertEqual(["PREPARED", "CREATE_INTENT"], [row["stage"] for row in transitions[:2]])
+            if result.returncode == 0:
+                self.assertEqual(["UPLOAD_VERIFIED", "PUBLISH_INTENT", "PUBLISHED_VERIFIED"],
+                                 [row["stage"] for row in transitions[2:]])
             publication = reports / "release-publication.json"
             receipt = json.loads(publication.read_text()) if publication.exists() else None
             return result, state, receipt

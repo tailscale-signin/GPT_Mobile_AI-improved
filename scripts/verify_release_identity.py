@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from bundle_signer import verify_bundle_signer
 from release_identity import release_application_id, release_build_tools_version
 from release_evidence import artifact_inventory, certificate_sha, exact_check_evidence, verify_apk_signer
 
@@ -43,6 +44,7 @@ if not bundletool:
 bundles = list(artifacts.glob("*.aab"))
 if len(bundles) != 1:
     raise SystemExit("Expected exactly one signed bundle")
+bundle_proof = verify_bundle_signer(bundles[0], signer)
 for xpath, expected in [
     ("/manifest/@package", expected_id),
     ("/manifest/@android:versionCode", expected_code),
@@ -61,6 +63,8 @@ provenance = dict(schemaVersion=2, commit=sha, tag=tag, applicationId=expected_i
                   minSdk=int(expected_min_sdk), targetSdk=int(expected_target_sdk),
                   sourceTree=subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
                   workflowRun=os.environ.get("GITHUB_RUN_ID"), workflowAttempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
-                  signingCertificateSha256=signer, assets=artifact_inventory(apks + bundles),
+                  signingCertificateSha256=signer, bundleSignature=bundle_proof, assets=artifact_inventory(apks + bundles),
                   exactCommitChecks=checks, installationQualification="NOT_MEASURED")
+if not any(row["name"] == bundles[0].name and row["sha256"] == bundle_proof["sha256"] for row in provenance["assets"]):
+    raise SystemExit("The bundle changed after its signature was verified")
 (artifacts / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")

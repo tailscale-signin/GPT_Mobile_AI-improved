@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -240,6 +241,11 @@ def main():
         result = verify_uploaded_release(current, provenance, current_sha, assets, published=args.published)
         if expected_notes:
             result["releaseNotesSha256"] = expected_notes
+        result["draft"] = current["draft"]
+        if attempt := os.environ.get("PUBLICATION_ATTEMPT"):
+            if not re.fullmatch(r"[0-9a-f]{32}", attempt):
+                raise ValueError("Invalid release attempt identifier")
+            result["publicationAttempt"] = attempt
         result["assetIds"] = {name: row["id"] for name, row in remote.items()}
         result["assetSourceVerified"] = bool(attested) and len(attested) == len(assets)
         result["assetAttestations"] = attested

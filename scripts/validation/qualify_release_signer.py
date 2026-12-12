@@ -31,6 +31,7 @@ def qualify(sdk, bundletool):
     code = re.search(r'versionCode = (\d+)', build)[1]
     sha = run(['git', 'rev-parse', 'HEAD'], text=True).strip()
     inputs = ['scripts/validation/qualify_release_signer.py', 'scripts/verify_release_identity.py',
+              'scripts/bundle_signer.py', 'scripts/VerifyBundleSigner.java',
               'scripts/release_identity.py', 'scripts/release_evidence.py', 'app/build.gradle.kts']
     if run(['git', 'status', '--porcelain', '--', *inputs]):
         raise ValueError('Commit the tested release verifier and qualification inputs first')

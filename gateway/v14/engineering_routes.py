@@ -453,6 +453,20 @@ def install_engineering_routes(app, service):
             return await thread_call(service.preflight_submission, principal(request), await body(request))
         return await execute(run)
 
+    @app.post('/gateway/engineering/route-preview')
+    @app.post('/v1/gateway/engineering/route-preview')
+    async def route_preview(request: Request):
+        async def run():
+            from benchmarks.engineering_rollout import decide
+            principal(request)
+            payload = await body(request)
+            if set(payload) != {'policy', 'request'}:
+                raise ValueError('Specify a routing policy and a new engineering request')
+            validate_request(payload['request'])
+            return await thread_call(decide, service.store.runtime.gateway_benchmarks.qualifications,
+                                     request.state.principal, payload['policy'], payload['request'])
+        return await execute(run)
+
     @app.post('/gateway/engineering/jobs')
     @app.post('/v1/gateway/engineering/jobs')
     async def create(request: Request):
@@ -480,6 +494,8 @@ def install_engineering_routes(app, service):
         async def run():
             owner = principal(request)
             payload = await body(request)
+            routed = 'route_receipt' in payload
+            receipt = payload.pop('route_receipt', None)
             validate_request(payload)
             readiness = await thread_call(service.readiness)
             if readiness['saved_results']:
@@ -489,6 +505,12 @@ def install_engineering_routes(app, service):
                     raise CommandIdentityConflict('Request identity was reused') from error
                 if existing:
                     return JSONResponse(public_job(existing), status_code=200)
+            if routed:
+                # Reconciliation of a previously accepted request above must
+                # never depend on a later model comparison or re-route that job.
+                from benchmarks.engineering_rollout import require_selected
+                await thread_call(require_selected, service.store.runtime.gateway_benchmarks.qualifications,
+                                  request.state.principal, receipt, payload)
             if not readiness['ready']:
                 outcome = {'admission_state': 'unknown', 'dispatch_state': 'unknown', 'command_outcome_unknown': True}
                 if readiness['saved_results']:
@@ -515,6 +537,16 @@ def install_engineering_routes(app, service):
                 raise
             service.wake.set()
             return JSONResponse(public_job(job), status_code=202)
+        return await execute(run)
+
+    @app.get('/gateway/engineering/history')
+    @app.get('/v1/gateway/engineering/history')
+    async def history(request: Request, query: str = '', repository: str = '', state: str = '',
+                      limit: int = 25, cursor: str | None = None):
+        async def run():
+            from v14.engineering_history import search
+            return await thread_call(search, service, principal(request), query=query, repository=repository,
+                                     job_state=state, limit=limit, cursor=cursor)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs')

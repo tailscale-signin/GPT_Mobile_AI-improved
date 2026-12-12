@@ -29,6 +29,9 @@ def replay(document):
         suites.setdefault(path, set()).add(receipt['case'])
 
     tests = unittest.TestSuite()
+    # Direct script execution starts with scripts/ on sys.path. The
+    # authentication fixtures also import their repository-root package.
+    sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(ROOT / 'gateway'))
     for path, cases in sorted(suites.items()):
         # Legacy suites import sibling fixtures by their module names.

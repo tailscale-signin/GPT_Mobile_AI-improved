@@ -7,8 +7,8 @@ from v14 import VERSION
 REQUIRED = {"v14/progress_wire.py", "gateway.py", "gateway_v14.py", "gateway_v13.py", "gateway_v13_runtime.py", "gateway_v13_transport.py", "gateway_security.py", "gateway_multisearch.py", "requirements.txt", "v14/__init__.py", "v14/config.py", "v14/identity.py", "v14/account_connection.py", "v14/package.py", "v14/research.py", "v14/jobs.py", "v14/memory.py", "v14/tools.py", "v14/browser.py", "v14/browser-bootstrap.js"}
 REQUIRED.update({'v14/journal.py', 'v14/service.py', 'v14/mcp.py', 'v14/health.py', 'v14/contracts.py', 'v14/actions.py', 'v14/catalog.py', 'v14/results.py', 'v14/operations.py', 'v14/github.py', 'v14/batch.py', 'v14/engineering.py', 'v14/engineering_backend.py', 'v14/engineering_routes.py'})
 REQUIRED.update({'v14/evidence.py', 'v14/engineering_diagnostics.py', 'v14/acceptance_dependencies.py'})
-REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py'})
-REQUIRED.add('v14/engineering_ownership.py')
+REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py', 'v14/code_graph/jvm_origin.py'})
+REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
 REQUIRED.update({'v14/engineering_memory.py', 'v14/engineering_crypto.py'})
 REQUIRED.add('v14/engineering_secret_scan.py')
 REQUIRED.update({'v14/task_context.py', 'v14/workspace_lsp.py', 'v14/workspace_process.py', 'v14/workspace_terminal.py'})
@@ -19,8 +19,7 @@ REQUIRED.update({'v14/conversation_metadata.py', 'benchmarks/__init__.py', 'benc
 REQUIRED.update({'benchmarks/github_intelligence.py', 'benchmarks/github_intelligence_targets.py', 'benchmarks/product_cli.py',
                  'benchmarks/product_trials.py', 'benchmarks/preview_study.py', 'benchmarks/target_review.py', 'grade_external_reference.py'})
 REQUIRED.update({'benchmarks/context_experiment.py', 'benchmarks/context_fixture.py', 'benchmarks/context_semantic.py'})
-REQUIRED.add('benchmarks/continuity_authority_qualification.py')
-REQUIRED.update({'benchmarks/engineering_gate.py', 'local_repository.py'})
+REQUIRED.update({'benchmarks/continuity_authority_qualification.py', 'benchmarks/engineering_rollout.py', 'benchmarks/engineering_gate.py', 'local_repository.py'})
 REQUIRED.update({'benchmarks/architecture_corpus.py', 'benchmarks/architecture-corpus-v1.json',
                  'benchmarks/architecture_quality.py'})
 REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'benchmarks/campaign_synthetic.py',

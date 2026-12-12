@@ -56,7 +56,7 @@ def canonical(value):
 def validate_request(value):
     common = {'operation', 'source_owner', 'source_repo', 'source_ref', 'expected_actor_id', 'source_commit_sha'}
     importing = isinstance(value, dict) and value.get('operation') == 'import_repository'
-    allowed = common | ({'destination_owner', 'destination_repo', 'owner_type', 'visibility', 'copy_mode'} if importing else set())
+    allowed = common | ({'destination_owner', 'destination_repo', 'owner_type', 'visibility', 'copy_mode'} if importing else {'clone_mode', 'sparse_directories'})
     if not isinstance(value, dict) or set(value) - allowed or value.get('operation') not in {'clone_repository', 'import_repository'}:
         raise RepositoryLifecycleError('REPOSITORY_REQUEST_INVALID', 'Choose an explicit supported repository operation.', 400)
     result = dict(value)
@@ -75,6 +75,23 @@ def validate_request(value):
         raise RepositoryLifecycleError('REPOSITORY_ACTOR_REQUIRED', 'Verify the GitHub account before this operation.', 400)
     if 'source_commit_sha' in result and (not isinstance(result['source_commit_sha'], str) or not SHA.fullmatch(result['source_commit_sha'])):
         raise RepositoryLifecycleError('REPOSITORY_COMMIT_INVALID', 'Use an exact source commit SHA.', 400)
+    if result.get('clone_mode') == 'full':
+        del result['clone_mode']
+    if 'clone_mode' in result or 'sparse_directories' in result:
+        if result.get('clone_mode') != 'blobless' or 'source_commit_sha' not in result:
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_INVALID', 'Select blobless mode and pin the source commit.', 400)
+        if 'sparse_directories' in result:
+            directories = result['sparse_directories']
+            if (not isinstance(directories, list) or not 1 <= len(directories) <= 32
+                    or not all(isinstance(path, str) and 1 <= len(path) <= 240 and all(
+                        re.fullmatch(r'[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}', part)
+                        and not part.endswith('.') and part.lower() != '.git' for part in path.split('/'))
+                               for path in directories)):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_INVALID', 'Choose one to 32 literal repository directories.', 400)
+            folded = [path.lower() for path in directories]
+            if len(set(folded)) != len(folded) or any(a.startswith(b + '/') for a in folded for b in folded):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_INVALID', 'Use distinct non-overlapping directories.', 400)
+            result['sparse_directories'] = sorted(directories)
     if importing:
         if result.get('owner_type') not in {'user', 'organization'} or result.get('visibility') not in {'private', 'public'} or result.get('copy_mode') != 'history':
             raise RepositoryLifecycleError('REPOSITORY_DESTINATION_REQUIRED', 'Choose the destination owner type, visibility and history copy mode.', 400)
@@ -270,6 +287,7 @@ class RepositoryLifecycle:
         available = getattr(self.backend, 'available', None)
         configured = bool(self.root and self.git and self.git.available() and self.store.runtime.GATEWAY_DURABLE_JOBS and callable(available) and available())
         return {'schema': SCHEMA, 'enabled': configured, 'operations': ['clone_repository', 'import_repository'] if configured else [],
+                'clone_modes': ['full', 'blobless'] if configured else [], 'sparse_cone_limit': 32 if configured else 0,
                 'copy_modes': ['history'] if configured else [], 'requires_expected_actor_id': True,
                 'remote_authorization_verified': False, 'max_source_size_kib': MAX_SOURCE_SIZE_KIB, 'max_refs': MAX_REFS,
                 'max_workspace_bytes': MAX_WORKSPACE_BYTES, 'min_free_bytes': MIN_FREE_BYTES}
@@ -436,7 +454,7 @@ class RepositoryLifecycle:
         names = {'schema', 'operation_id', 'request_digest', 'operation', 'status', 'phase', 'source_repository', 'source_commit_sha',
                  'source_tree_sha', 'destination_tree_sha', 'destination_repository', 'repository_id', 'visibility',
                  'copy_mode', 'history_preserved', 'ref_count', 'refs_sha256', 'workspace_id', 'checked_out_sha',
-                 'remote_url', 'remote_state_verified', 'observed_at_ms', 'error_code', 'message', 'lfs_objects'}
+                 'clone_mode', 'sparse_directories', 'initial_deferred_objects', 'remote_url', 'remote_state_verified', 'observed_at_ms', 'error_code', 'message', 'lfs_objects'}
         return {name: value for name, value in row.items() if name in names and value is not None}
 
     def _authorize(self, owner):
@@ -638,6 +656,8 @@ class RepositoryLifecycle:
         self._save(row, source_repository_id=source['id'], source_commit_sha=sha, source_tree_sha=tree, source_default_branch=source.get('default_branch'), phase='SOURCE_VERIFIED')
         target = workspace / ('mirror.git' if row['operation'] == 'import_repository' else 'checkout')
         args = ['clone', '--mirror' if row['operation'] == 'import_repository' else '--no-checkout', '--no-recurse-submodules', '--', self._url(row['source_repository']), str(target)]
+        if row['request'].get('clone_mode') == 'blobless':
+            args.insert(1, '--filter=blob:none')
         self._git(row, args, workspace, token)
         ref = row['request']['source_ref']
         if row['operation'] == 'clone_repository' and not SHA.fullmatch(ref) and not ref.startswith('refs/tags/'):
@@ -657,6 +677,50 @@ class RepositoryLifecycle:
         if resolved != sha or actual_tree != tree:
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_CHANGED', 'The source changed between GitHub inspection and Git fetch. No destination was created.')
         return target
+
+    def _partial_checkout(self, row, checkout, token):
+        sha = row['source_commit_sha']
+        directories = row['request'].get('sparse_directories', [])
+        # Cloning can succeed with a warning when the server ignores filtering.
+        # Require real deferred objects before materializing anything.
+        listing = self._git(row, ['rev-list', '--objects', '--missing=print', '--no-object-names', sha],
+                            checkout, token).decode('ascii').splitlines()
+        missing = sum(item.startswith('?') and bool(SHA.fullmatch(item[1:])) for item in listing)
+        if not missing:
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_UNVERIFIED', 'The source did not demonstrate blob filtering.')
+        if directories:
+            entries = self._git(row, ['ls-tree', '-d', '--name-only', '-z', sha, '--', *directories], checkout, token)
+            if sorted(entries.rstrip(b'\0').split(b'\0')) != [path.encode() for path in directories]:
+                raise RepositoryLifecycleError('REPOSITORY_CONE_MISSING', 'Every directory must exist as a tree in the selected commit.')
+            self._git(row, ['sparse-checkout', 'set', '--cone', '--no-sparse-index', '--stdin'],
+                      checkout, token, input_bytes=('\n'.join(directories) + '\n').encode())
+        self._git(row, ['checkout', '--detach', sha, '--'], checkout, token)
+        self._save(row, clone_mode='blobless', sparse_directories=directories, initial_deferred_objects=missing)
+
+    def _verify_partial(self, row, checkout, token):
+        def read(*args):
+            return self._git(row, ['--no-lazy-fetch', *args], checkout, token)
+        directories = row['request'].get('sparse_directories', [])
+        if (row.get('clone_mode') != 'blobless' or row.get('sparse_directories') != directories
+                or not row.get('initial_deferred_objects')
+                or read('config', '--bool', 'remote.origin.promisor').strip() != b'true'
+                or read('config', 'remote.origin.partialclonefilter').strip() != b'blob:none'):
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_UNVERIFIED', 'The saved partial clone settings changed.')
+        if directories:
+            if (read('config', '--bool', 'core.sparseCheckoutCone').strip() != b'true'
+                    or sorted(read('sparse-checkout', 'list').decode().splitlines()) != directories):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_CHANGED', 'The saved sparse directory selection changed.')
+        # Cone mode includes the root and the files immediately inside every
+        # ancestor. Inspect the actual skip-worktree bits as well as the config.
+        cones = [path.encode() + b'/' for path in directories]
+        for entry in read('ls-files', '-t', '-z').split(b'\0'):
+            if not entry:
+                continue
+            flag, _, name = entry.partition(b' ')
+            parent = name.rpartition(b'/')[0]
+            wanted = not cones or not parent or any(name.startswith(cone) or cone.startswith(parent + b'/') for cone in cones)
+            if flag != (b'H' if wanted else b'S'):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_CHANGED', 'The checkout index no longer matches the requested directories.')
 
     def _lfs(self, row, checkout, token):
         if row.get('source_refs'):
@@ -696,6 +760,8 @@ class RepositoryLifecycle:
                 pointers[oid] = size
                 by_blob[sha] = {'oid': oid, 'size': size}
         if pointers:
+            if row.get('clone_mode') == 'blobless':
+                raise RepositoryLifecycleError('REPOSITORY_PARTIAL_LFS', 'Use a full clone to verify and materialize Git LFS assets.')
             if sum(pointers.values()) > MAX_WORKSPACE_BYTES:
                 raise RepositoryLifecycleError('REPOSITORY_DISK_LIMIT', 'The source LFS objects exceed this host workspace budget. No destination was created.')
             try:
@@ -736,7 +802,11 @@ class RepositoryLifecycle:
         remote = self._git(row, ['remote', 'get-url', 'origin'], checkout, token).decode().strip()
         if actual != row['source_commit_sha'] or remote != self._url(row['source_repository']):
             raise RepositoryLifecycleError('REPOSITORY_CLONE_UNVERIFIED', 'The saved checkout does not match the approved source.')
-        changes = self._git(row, ['diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--'], checkout, token)
+        partial = row['request'].get('clone_mode') == 'blobless'
+        if partial:
+            self._verify_partial(row, checkout, token)
+        options = ['--no-lazy-fetch'] if partial else []
+        changes = self._git(row, [*options, 'diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--'], checkout, token)
         if changes:
             tree = self._git(row, ['ls-tree', '-r', '-z', 'HEAD'], checkout, token)
             entries = {}
@@ -843,12 +913,15 @@ class RepositoryLifecycle:
                 checkout = self._source(row, token, workspace)
                 if row['operation'] == 'import_repository':
                     self._snapshot_refs(row, checkout, token)
+                if row['request'].get('clone_mode') == 'blobless':
+                    self._partial_checkout(row, checkout, token)
                 lfs = self._lfs(row, checkout, token)
                 self._save(row, lfs_objects=lfs)
                 if row['operation'] == 'import_repository':
                     self._import(row, checkout, token)
                 else:
-                    self._git(row, ['checkout', '--detach', row['source_commit_sha'], '--'], checkout, token)
+                    if row.get('clone_mode') != 'blobless':
+                        self._git(row, ['checkout', '--detach', row['source_commit_sha'], '--'], checkout, token)
                     if lfs:
                         self._git(row, ['lfs', 'checkout'], checkout, token, lfs_url=self._url(row['source_repository']))
                     actual, remote = self._verify_clone(row, token)

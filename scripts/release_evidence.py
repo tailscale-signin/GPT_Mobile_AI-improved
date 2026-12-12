@@ -20,9 +20,8 @@ def certificate_sha(value: str) -> str:
     return normalized
 
 
-def verify_apk_signer(apksigner, apk, expected):
+def observed_apk_signer(apksigner, apk):
     verified = subprocess.check_output([str(apksigner), "verify", "--print-certs", str(apk)], text=True, timeout=120)
-    expected = certificate_sha(expected)
     identities = []
     for line in verified.splitlines():
         label, separator, digest = line.partition(" certificate SHA-256 digest: ")
@@ -33,7 +32,13 @@ def verify_apk_signer(apksigner, apk, expected):
         if not re.fullmatch(r"(?:V[0-9]+(?:\.[0-9]+)* )?Signer(?: #1)?:?", label):
             raise ValueError("Unrecognized or additional APK signer")
         identities.append(certificate_sha(digest))
-    if set(identities) != {expected}:
+    if len(set(identities)) != 1:
+        raise ValueError("Expected a single verified APK signing identity")
+    return identities[0]
+
+
+def verify_apk_signer(apksigner, apk, expected):
+    if observed_apk_signer(apksigner, apk) != certificate_sha(expected):
         raise ValueError("The packaged APK has a different signing identity")
 
 

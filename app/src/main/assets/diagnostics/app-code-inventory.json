@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ea7ce32bdc4d421a0a1224e763317797c6a42abdecbc41c236fa66984d350a57",
-  "file_count": 3813,
-  "indexed_line_count": 675297,
+  "source_digest": "6dc406c789d3d5b36f5fcaea354c823597741d3b6823a4af2a37a26ebae433be",
+  "file_count": 3814,
+  "indexed_line_count": 675440,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -168,8 +168,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 350,
-      "indexed_line_count": 129378
+      "file_count": 351,
+      "indexed_line_count": 129521
     },
     {
       "id": "authentication_service",
@@ -23957,6 +23957,13 @@
       "indexed_lines": 252
     },
     {
+      "path": "gateway/benchmarks/engineering_gate.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "434874c7d7beaa6cfa814f781e3e561e7b04e58a302037dd6a94960bec952398",
+      "indexed_lines": 108
+    },
+    {
       "path": "gateway/benchmarks/engineering_qualification.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -23988,8 +23995,8 @@
       "path": "gateway/benchmarks/github_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "027a04e75ee45ebb3b9a3f2288ad4d8347e73660d0a8ed2d2ac91a6fe8b9de89",
-      "indexed_lines": 361
+      "sha256": "70859da016f259ca8bda67ee7df6a2261503c3821c72ce07a00bcb87286d2614",
+      "indexed_lines": 370
     },
     {
       "path": "gateway/benchmarks/github_intelligence_targets.py",
@@ -24968,8 +24975,8 @@
       "path": "gateway/qualify_engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e1b8fe1d0ed5965c57098a8f18464dc2aeb29e01b7c8dbfca4415e9aa50aaac7",
-      "indexed_lines": 76
+      "sha256": "19b710175b2974d5eade4811838c3048c77937f0aec30cabb44c58f96f1735d3",
+      "indexed_lines": 101
     },
     {
       "path": "gateway/setup_voice_cuda.py",
@@ -25906,8 +25913,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6818384f143aa0e21c4ee18772147c65565c2060faceb7757a2857fd11b190c7",
-      "indexed_lines": 152
+      "sha256": "1c19d369de680af3f66f2d60a4ab1c102cb63993b894ca582ab1a65526af1ea6",
+      "indexed_lines": 153
     },
     {
       "path": "gateway/v14/prefix_cache.py",

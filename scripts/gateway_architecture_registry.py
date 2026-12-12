@@ -27,7 +27,7 @@ def registry(document):
             cases = [evidence[case] for case in row['evidence']]
             sources = {owner['source'], *(path for case in cases for path in case['sha256'])}
             tests = {owner['test_suite'], *(case['test'] for case in cases)}
-            result[key] = {'criterion': row['criterion'], 'component': row['component'], 'source': owner['source'],
+            result[key] = {'subsystem': area.get('area', key[:-2]), 'criterion': row['criterion'], 'component': row['component'], 'source': owner['source'],
                            'depends_on': sorted(row['depends_on']), 'status': row['status'],
                            'evidence_ids': sorted(row['evidence']), 'paths': sorted(sources | tests),
                            'tests': sorted(tests)}
@@ -40,6 +40,43 @@ def registry(document):
     except CycleError as error:
         raise ValueError(f'Cyclic requirement prerequisites: {error.args[1]}') from error
     return result
+
+
+def ownership(rows, boundaries=None):
+    """Index the explicit primary components separately from shared sources of evidence."""
+    areas, sources, symbols, mutations = {}, defaultdict(list), {}, {}
+    for key, row in sorted(rows.items()):
+        group = key[:-2]
+        owner = row['component']
+        source = row['source']
+        if not group or not key[-2:].isdigit() or not owner or not source:
+            raise ValueError('Missing engineering requirement owner')
+        area = areas.setdefault(group, {'name': row['subsystem'], 'owners': {}})
+        component = area['owners'].setdefault(owner, {'source': source, 'requirements': []})
+        if component['source'] != source or area['name'] != row['subsystem']:
+            raise ValueError('Inconsistent subsystem or component ownership')
+        component['requirements'].append(key)
+        sources[source].append(key)
+    for owner in (boundaries or {}).get('owners', []):
+        symbol, path = owner['symbol'], owner['path']
+        if symbol in symbols or not symbol or not path or not owner['authority']:
+            raise ValueError('Ambiguous canonical state owner')
+        symbols[symbol] = {'path': path, 'authority': owner['authority'], 'requirements': sources.get(path, [])}
+        for mutation in owner['exclusive_mutations']:
+            if not mutation or mutation in mutations:
+                raise ValueError('Ambiguous exclusive mutation owner')
+            mutations[mutation] = symbol
+    return {'schema': 'gateway.architecture-ownership.v1', 'subsystems': areas,
+            'requirements_by_primary_source': dict(sorted(sources.items())),
+            'state_owners': symbols, 'exclusive_mutations': mutations}
+
+
+def owner_changes(before, after):
+    """Attach explicit handoffs even if both owners depend on the same files."""
+    def primary(rows, key):
+        return {field: rows[key][field] for field in ('component', 'source')} if key in rows else None
+    return [{'requirement': key, 'before': primary(before, key), 'after': primary(after, key)}
+            for key in sorted(before.keys() | after.keys()) if primary(before, key) != primary(after, key)]
 
 
 def impact(before, after, changed_paths):
@@ -63,7 +100,7 @@ def impact(before, after, changed_paths):
             affected.add(child)
             pending.append(child)
     suites = {test for key in affected if key in after for test in after[key]['tests']}
-    return {'direct_requirements': sorted(direct), 'dependent_requirements': sorted(affected - direct),
+    return {'owner_changes': owner_changes(before, after), 'direct_requirements': sorted(direct), 'dependent_requirements': sorted(affected - direct),
             'retired_requirements': sorted(affected - after.keys()), 'candidate_test_paths': sorted(suites),
             'changed_mapped_paths': sorted(mapped), 'unmapped_paths': sorted(changed - mapped - {LEDGER})}
 
@@ -132,6 +169,8 @@ def report(root, base, *, staged=False):
         def read_source(path):
             value = subprocess.run(['git', 'cat-file', 'blob', target + ':' + path], cwd=root, capture_output=True)
             return value.stdout if value.returncode == 0 else None
+        policy = read_source('docs/architecture/authority-boundaries.json')
+        result['ownership'] = ownership(current, json.loads(policy) if policy is not None else None)
         result['evidence_freshness'] = evidence_freshness(document, read_source)
     if base is not None:
         base = exact_commit(base, root)

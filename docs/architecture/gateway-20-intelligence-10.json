@@ -633,6 +633,14 @@
     "parallel-command-validation": {
       "source": "gateway/v14/engineering_validation.py",
       "test_suite": "gateway/tests/test_gateway_v14_validation.py"
+    },
+    "measured-engineering": {
+      "source": "gateway/benchmarks/engineering_gate.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_gate.py"
+    },
+    "architecture-authority": {
+      "source": "scripts/gateway_architecture_registry.py",
+      "test_suite": "scripts/tests/test_gateway_architecture_registry.py"
     }
   },
   "areas": {
@@ -3033,12 +3041,16 @@
         {
           "id": "Q03",
           "criterion": "Qualify models using measured engineering outcomes.",
-          "component": "qualification",
+          "component": "measured-engineering",
           "depends_on": [
             "B01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "measured-policy-coding",
+            "measured-policy-cohorts",
+            "measured-policy-exit"
+          ]
         },
         {
           "id": "Q04",
@@ -5472,13 +5484,15 @@
         {
           "id": "AH06",
           "criterion": "Benchmark coding and repair quality.",
-          "component": "qualification",
+          "component": "measured-engineering",
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "engineering-benchmark-patch"
+            "engineering-benchmark-patch",
+            "measured-policy-coding",
+            "measured-policy-regression"
           ]
         },
         {
@@ -6361,12 +6375,14 @@
         {
           "id": "AN02",
           "criterion": "Identify the authoritative owner of each subsystem.",
-          "component": "governance",
+          "component": "architecture-authority",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "subsystem-owner-transfers"
+          ]
         },
         {
           "id": "AN03",
@@ -6391,7 +6407,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "staged-gateway-dependency-inventory",
-            "historical-gateway-dependency-impact"
+            "historical-gateway-dependency-impact",
+            "subsystem-owner-transfers"
           ]
         },
         {
@@ -6417,22 +6434,28 @@
         {
           "id": "AN07",
           "criterion": "Compare new policies with verified baseline outcomes.",
-          "component": "qualification",
+          "component": "measured-engineering",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "measured-policy-cohorts",
+            "measured-policy-regression"
+          ]
         },
         {
           "id": "AN08",
           "criterion": "Detect regressions and control rollout of policy changes.",
-          "component": "qualification",
+          "component": "measured-engineering",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "measured-policy-regression",
+            "measured-policy-exit"
+          ]
         },
         {
           "id": "AN09",
@@ -9010,13 +9033,13 @@
       "case": "test_staged_tree_selects_receipt_sources_and_ignores_unstaged_changes",
       "scope": "Real Git index and commit comparisons resolve a changed evidence source to its owner and downstream requirements, ignoring unstaged ledger edits.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
-        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/gateway_architecture_registry.py": "314976be51a7394ae0b87c21229a809941ec28728fb307159ce8927bc8d5d109",
+        "scripts/tests/test_gateway_architecture_registry.py": "127c8b7e9da7f9f63616ec52948c54f39d3c1fed22144629cfc0bb625785ff88",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
-        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
+        "path": "docs/repairs/evidence/gateway20-policy-refresh-2026-12-12/group-1.json",
+        "sha256": "218640fb8ecc62d920216f18b58244e2a0f03c16b0dd8b0a9b3c35b222038aae"
       }
     },
     "historical-gateway-dependency-impact": {
@@ -9025,13 +9048,13 @@
       "case": "test_transitive_dependents_survive_a_changed_edge_and_retired_source",
       "scope": "A retired source and dependency edge still select downstream candidate suites. Unmapped changes remain explicit.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
-        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/gateway_architecture_registry.py": "314976be51a7394ae0b87c21229a809941ec28728fb307159ce8927bc8d5d109",
+        "scripts/tests/test_gateway_architecture_registry.py": "127c8b7e9da7f9f63616ec52948c54f39d3c1fed22144629cfc0bb625785ff88",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
-        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
+        "path": "docs/repairs/evidence/gateway20-policy-refresh-2026-12-12/group-1.json",
+        "sha256": "218640fb8ecc62d920216f18b58244e2a0f03c16b0dd8b0a9b3c35b222038aae"
       }
     },
     "invalid-gateway-dependency-rejected": {
@@ -9040,13 +9063,13 @@
       "case": "test_unknown_dependency_cannot_disappear_from_the_registry",
       "scope": "The production architecture registry refuses a requirement whose prerequisite is absent instead of emitting an incomplete impact report.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
-        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/gateway_architecture_registry.py": "314976be51a7394ae0b87c21229a809941ec28728fb307159ce8927bc8d5d109",
+        "scripts/tests/test_gateway_architecture_registry.py": "127c8b7e9da7f9f63616ec52948c54f39d3c1fed22144629cfc0bb625785ff88",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
-        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
+        "path": "docs/repairs/evidence/gateway20-policy-refresh-2026-12-12/group-1.json",
+        "sha256": "218640fb8ecc62d920216f18b58244e2a0f03c16b0dd8b0a9b3c35b222038aae"
       }
     },
     "cyclic-gateway-dependency-rejected": {
@@ -9055,13 +9078,13 @@
       "case": "test_dependency_cycle_cannot_be_exported_as_valid_impact_data",
       "scope": "The production architecture registry detects a prerequisite cycle and rejects it before exporting candidate impact data.",
       "sha256": {
-        "scripts/gateway_architecture_registry.py": "7395d09676cacbe020cc05df53a9656f0466fc086b4771b216fdc865c6122e50",
-        "scripts/tests/test_gateway_architecture_registry.py": "780d1ceebc155216e8e212d4f08eef680cf03d7f2b9fcc8491a87dc0d3627b49",
+        "scripts/gateway_architecture_registry.py": "314976be51a7394ae0b87c21229a809941ec28728fb307159ce8927bc8d5d109",
+        "scripts/tests/test_gateway_architecture_registry.py": "127c8b7e9da7f9f63616ec52948c54f39d3c1fed22144629cfc0bb625785ff88",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
-        "sha256": "e3890165175400621e0bb4c9446bae214913fff8be8e801165d27fe1ed4dd00a"
+        "path": "docs/repairs/evidence/gateway20-policy-refresh-2026-12-12/group-1.json",
+        "sha256": "218640fb8ecc62d920216f18b58244e2a0f03c16b0dd8b0a9b3c35b222038aae"
       }
     },
     "schedule-cancellation-history": {
@@ -14700,12 +14723,12 @@
       "sha256": {
         "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
-        "gateway/manifest-v14.json": "21ace5bceb12554acb7843170419d2dc19f661589796fe2c75f17403b674daa7",
+        "gateway/manifest-v14.json": "b76df4b54a417e8034c4e7c48feade25c1314587451ea381451ec128f275125d",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-branch-refresh-2026-12-12/group-0.json",
-        "sha256": "a8ffb8b31928a4117318d705fced804c71ceef1f86f7de4fa80bad0db9c32cf4"
+        "path": "docs/repairs/evidence/gateway20-policy-refresh-2026-12-12/group-0.json",
+        "sha256": "869fcd3f1bd442f1b414618e476e7da8d8697f1f301e27a5d5d10aefc908df24"
       }
     },
     "desktop-setup-account-quota": {
@@ -23220,6 +23243,110 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-branch-revision-2026-12-12/host.json",
         "sha256": "b83d7d1121452853629f50cc6637f5c50e05a775465cb2b3a46fc669cf267105"
+      }
+    },
+    "measured-policy-coding": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_gate.py",
+      "case": "test_model_uses_frozen_measured_coding_and_repair_cases",
+      "scope": "Offline gate over controlled production-shaped captures, including job-specific test and terminal evidence. No model outcome, deployment authorization or live GitHub qualification is claimed.",
+      "sha256": {
+        "gateway/benchmarks/engineering_gate.py": "434874c7d7beaa6cfa814f781e3e561e7b04e58a302037dd6a94960bec952398",
+        "gateway/benchmarks/github_intelligence.py": "70859da016f259ca8bda67ee7df6a2261503c3821c72ce07a00bcb87286d2614",
+        "gateway/benchmarks/qualification_capture.py": "6a1ba80f11c3b100df5beb33b3096cae81cc10f341e194de543972a078d7b21d",
+        "gateway/benchmarks/engineering_qualification.py": "f52a9fe1150043ebf058c4f22dd2d018eb4a45ad3193ed06403c08d2234cf7a0",
+        "gateway/qualify_engineering.py": "19b710175b2974d5eade4811838c3048c77937f0aec30cabb44c58f96f1735d3",
+        "gateway/v14/adaptive_sampling.py": "6ccfee85ae6afb69b15053a7e2b3dbe10391bc1535fa962ff9c73c217a550058",
+        "gateway/tests/test_gateway_github_intelligence.py": "53238a12079d0e77b67078bd41c85811e95dad72757ba21225e1b163931b4b00",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "gateway/tests/test_gateway_engineering_gate.py": "7114e3eeb97c6b0cecf7a956010d67fae59db66824f3108367361337fa8b39fa",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-policy-evaluation-2026-12-12/host.json",
+        "sha256": "0e22d2f6209a2fd2542bfdacb9253c414f4015b26e4d4a87c150027b29778d6b"
+      }
+    },
+    "measured-policy-cohorts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_gate.py",
+      "case": "test_each_arm_requires_complete_independent_captures_and_one_frozen_policy",
+      "scope": "Offline gate over controlled production-shaped captures, including job-specific test and terminal evidence. No model outcome, deployment authorization or live GitHub qualification is claimed.",
+      "sha256": {
+        "gateway/benchmarks/engineering_gate.py": "434874c7d7beaa6cfa814f781e3e561e7b04e58a302037dd6a94960bec952398",
+        "gateway/benchmarks/github_intelligence.py": "70859da016f259ca8bda67ee7df6a2261503c3821c72ce07a00bcb87286d2614",
+        "gateway/benchmarks/qualification_capture.py": "6a1ba80f11c3b100df5beb33b3096cae81cc10f341e194de543972a078d7b21d",
+        "gateway/benchmarks/engineering_qualification.py": "f52a9fe1150043ebf058c4f22dd2d018eb4a45ad3193ed06403c08d2234cf7a0",
+        "gateway/qualify_engineering.py": "19b710175b2974d5eade4811838c3048c77937f0aec30cabb44c58f96f1735d3",
+        "gateway/v14/adaptive_sampling.py": "6ccfee85ae6afb69b15053a7e2b3dbe10391bc1535fa962ff9c73c217a550058",
+        "gateway/tests/test_gateway_github_intelligence.py": "53238a12079d0e77b67078bd41c85811e95dad72757ba21225e1b163931b4b00",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "gateway/tests/test_gateway_engineering_gate.py": "7114e3eeb97c6b0cecf7a956010d67fae59db66824f3108367361337fa8b39fa",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-policy-evaluation-2026-12-12/host.json",
+        "sha256": "0e22d2f6209a2fd2542bfdacb9253c414f4015b26e4d4a87c150027b29778d6b"
+      }
+    },
+    "measured-policy-regression": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_gate.py",
+      "case": "test_net_improvement_cannot_hide_a_case_regression_or_more_repairs",
+      "scope": "Offline gate over controlled production-shaped captures, including job-specific test and terminal evidence. No model outcome, deployment authorization or live GitHub qualification is claimed.",
+      "sha256": {
+        "gateway/benchmarks/engineering_gate.py": "434874c7d7beaa6cfa814f781e3e561e7b04e58a302037dd6a94960bec952398",
+        "gateway/benchmarks/github_intelligence.py": "70859da016f259ca8bda67ee7df6a2261503c3821c72ce07a00bcb87286d2614",
+        "gateway/benchmarks/qualification_capture.py": "6a1ba80f11c3b100df5beb33b3096cae81cc10f341e194de543972a078d7b21d",
+        "gateway/benchmarks/engineering_qualification.py": "f52a9fe1150043ebf058c4f22dd2d018eb4a45ad3193ed06403c08d2234cf7a0",
+        "gateway/qualify_engineering.py": "19b710175b2974d5eade4811838c3048c77937f0aec30cabb44c58f96f1735d3",
+        "gateway/v14/adaptive_sampling.py": "6ccfee85ae6afb69b15053a7e2b3dbe10391bc1535fa962ff9c73c217a550058",
+        "gateway/tests/test_gateway_github_intelligence.py": "53238a12079d0e77b67078bd41c85811e95dad72757ba21225e1b163931b4b00",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "gateway/tests/test_gateway_engineering_gate.py": "7114e3eeb97c6b0cecf7a956010d67fae59db66824f3108367361337fa8b39fa",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-policy-evaluation-2026-12-12/host.json",
+        "sha256": "0e22d2f6209a2fd2542bfdacb9253c414f4015b26e4d4a87c150027b29778d6b"
+      }
+    },
+    "measured-policy-exit": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_gate.py",
+      "case": "test_cli_holds_on_regression_without_clobbering_input",
+      "scope": "Offline gate over controlled production-shaped captures, including job-specific test and terminal evidence. No model outcome, deployment authorization or live GitHub qualification is claimed.",
+      "sha256": {
+        "gateway/benchmarks/engineering_gate.py": "434874c7d7beaa6cfa814f781e3e561e7b04e58a302037dd6a94960bec952398",
+        "gateway/benchmarks/github_intelligence.py": "70859da016f259ca8bda67ee7df6a2261503c3821c72ce07a00bcb87286d2614",
+        "gateway/benchmarks/qualification_capture.py": "6a1ba80f11c3b100df5beb33b3096cae81cc10f341e194de543972a078d7b21d",
+        "gateway/benchmarks/engineering_qualification.py": "f52a9fe1150043ebf058c4f22dd2d018eb4a45ad3193ed06403c08d2234cf7a0",
+        "gateway/qualify_engineering.py": "19b710175b2974d5eade4811838c3048c77937f0aec30cabb44c58f96f1735d3",
+        "gateway/v14/adaptive_sampling.py": "6ccfee85ae6afb69b15053a7e2b3dbe10391bc1535fa962ff9c73c217a550058",
+        "gateway/tests/test_gateway_github_intelligence.py": "53238a12079d0e77b67078bd41c85811e95dad72757ba21225e1b163931b4b00",
+        "gateway/tests/test_gateway_v14_engineering.py": "2cac32f47730985b32d9b0a504ab942682790e556e9cdb9f74470d6a2a84ea39",
+        "gateway/tests/test_gateway_engineering_gate.py": "7114e3eeb97c6b0cecf7a956010d67fae59db66824f3108367361337fa8b39fa",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-policy-evaluation-2026-12-12/host.json",
+        "sha256": "0e22d2f6209a2fd2542bfdacb9253c414f4015b26e4d4a87c150027b29778d6b"
+      }
+    },
+    "subsystem-owner-transfers": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_architecture_registry.py",
+      "case": "test_owner_transfers_keep_shared_receipts_separate_and_reject_duplicate_authority",
+      "scope": "Staged and historical file authority relationships, explicit transfers and ambiguity rejection. No organizational or human ownership is inferred.",
+      "sha256": {
+        "scripts/gateway_architecture_registry.py": "314976be51a7394ae0b87c21229a809941ec28728fb307159ce8927bc8d5d109",
+        "scripts/check_architecture_owners.py": "ad8a5826f000b7d0e046ed1e229a96736920bf86c1cd6d4e7dd8d2dad8b2ac9d",
+        "scripts/tests/test_gateway_architecture_registry.py": "127c8b7e9da7f9f63616ec52948c54f39d3c1fed22144629cfc0bb625785ff88",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-policy-evaluation-2026-12-12/host.json",
+        "sha256": "0e22d2f6209a2fd2542bfdacb9253c414f4015b26e4d4a87c150027b29778d6b"
       }
     }
   },

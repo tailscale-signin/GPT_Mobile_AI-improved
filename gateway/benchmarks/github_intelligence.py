@@ -8,8 +8,8 @@ from v14.batch import digest as workspace_digest
 from v14.engineering_defaults import effective_execution_budget
 
 VERSION = 'gateway.github-intelligence.v1'
-CASE_CONTRACT_SCHEMA = 'gateway.github-intelligence-case.v4'
-SUPPORTED_CASE_SCHEMAS = {CASE_CONTRACT_SCHEMA, 'gateway.github-intelligence-case.v3'}
+CASE_CONTRACT_SCHEMA = 'gateway.github-intelligence-case.v5'
+SUPPORTED_CASE_SCHEMAS = {CASE_CONTRACT_SCHEMA, 'gateway.github-intelligence-case.v4', 'gateway.github-intelligence-case.v3'}
 EVIDENCE_POLICY = 'gateway.github-intelligence-evidence.v1'
 EVIDENCE_QUALITY = {'RECEIPT_BACKED', 'SOURCE_BACKED', 'TEST_BACKED', 'OBSERVED_FAILURE', 'TERMINAL_RECEIPT_BACKED'}
 CONVERSATION_CONTEXT_SCHEMA = 'gateway.engineering-conversation-context.v1'
@@ -183,9 +183,9 @@ def case_observations(job, scenario, signal, completed):
                   and isinstance(tool_policy, list) and all(isinstance(s, str) for s in tool_policy)
                   and re.fullmatch(r'[0-9a-f]{64}', str(policy)) and
                   re.search(r'(?:@|^)sha256:[0-9a-f]{64}$', str(environment)))
-    settings = ('task_scope', 'context_variant', 'memory_mode', 'sampling_policy', 'execution_mode',
+    settings = ('task_scope', 'context_variant', 'memory_mode', 'execution_mode',
                 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'repair_attempts', 'duration_hours')
-    contract = digest({'schema': CASE_CONTRACT_SCHEMA, 'repository': request['repository'], 'source': request['source_sha'],
+    fixed = digest({'schema': CASE_CONTRACT_SCHEMA, 'repository': request['repository'], 'source': request['source_sha'],
                        'scenario': scenario, 'objective': request['objective'], 'criteria': criteria,
                        'policy': policy, 'environment': environment, 'initial_base_sha': initial_base,
                        'github_actor': actor, 'permissions': permissions, 'privacy_scope': binding['privacy_scope'],
@@ -200,6 +200,15 @@ def case_observations(job, scenario, signal, completed):
                        'user_instructions': {'schema': USER_INSTRUCTIONS_SCHEMA,
                                              'sha256': digest(data.get('user_instructions', []))},
                        'settings': {k: request.get(k) for k in settings}}) if comparable else None
+    # Preserve the ordinary comparison lock on every input. A separate
+    # policy comparison may vary only the validated sampling configuration.
+    from v14.adaptive_sampling import validate_policy
+    sampling = request.get('sampling_policy')
+    if sampling is not None:
+        sampling = validate_policy(sampling)
+    contract = digest([CASE_CONTRACT_SCHEMA, fixed, sampling]) if fixed else None
+    identity = {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract,
+                'fixedInputsSha256': fixed, 'samplingPolicy': sampling}
     measures = {}
     quality = {}
 
@@ -210,7 +219,7 @@ def case_observations(job, scenario, signal, completed):
     terminal = job['state'] in {'COMPLETED', 'FAILED', 'CANCELLED'}
     blocked = job['state'] == 'NEEDS_INPUT' and scenario in RUBRIC['evidence_accuracy'][1] and signal
     if not (terminal or blocked):
-        return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures,
+        return {**identity, 'measures': measures,
                 'evidencePolicy': EVIDENCE_POLICY, 'evidenceQuality': quality}
 
     head = data.get('head_sha')
@@ -274,7 +283,7 @@ def case_observations(job, scenario, signal, completed):
             actionable = receipt.get('next_action') not in (None, '', 'none')
             specific = bool(report.get('blocked_steps') or (report.get('post_merge') or {}).get('status') == 'FAILED')
             observe('response_quality', int(accurate and actionable and specific), 'RECEIPT_BACKED')
-    return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures,
+    return {**identity, 'measures': measures,
                 'evidencePolicy': EVIDENCE_POLICY, 'evidenceQuality': quality}
 
 

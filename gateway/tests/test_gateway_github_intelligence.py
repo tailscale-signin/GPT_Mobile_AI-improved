@@ -43,7 +43,7 @@ def verified_fixture(job, requirement):
 
 def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 'MODEL_IDENTITY', 'CONTEXT_BUDGET'), initial_base='a' * 40,
            conversation_context=..., conversation_id=None, memory_mode='SESSION_ONLY', user_instructions=..., mutate_job=None,
-           mutate_success=None):
+           mutate_success=None, sampling_policy=None):
     base, head = 'a' * 40, 'b' * 40
     route = dict(model=model, profile_uid=model, profile_revision='1', binding_id=model, endpoint_identity='endpoint',
                  base_sha=base, settings_digest='c' * 64)
@@ -66,6 +66,8 @@ def report(model='model-a', permissions='9' * 64, tool_policy=('SELECTED_ONLY', 
                                 branch='benchmark/' + model + '/' + case + '/head',
                                 repository='org/repo', objective=case, source_sha=base, acceptance=[requirement],
                                 execution_binding_id='bind_' + digest([model, case])[:32]))
+        if sampling_policy is not None:
+            job['request']['sampling_policy'] = deepcopy(sampling_policy)
         if conversation_context is not ...:
             job['conversation_context'] = deepcopy(conversation_context)
         if conversation_id is not None:

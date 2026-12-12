@@ -120,6 +120,23 @@ def strict_grade_consistent(sample):
     return sample.get("outcome") != "PASSED" or grade
 
 
+def readiness_probe_pass_consistent(sample):
+    """A passing canary cannot carry a contradictory grade or truncation flag."""
+    return (sample.get("outcome") == "PASSED" and strict_grade_consistent(sample)
+            and (sample.get("answerTruncated") is None or sample.get("answerTruncated") is False))
+
+
+def readiness_sample_matches(check_sample, probe_sample):
+    """Bind the exact typed receipt: Python equality aliases booleans and numbers."""
+    if not isinstance(check_sample, dict) or not isinstance(probe_sample, dict):
+        return False
+    try:
+        return (json.dumps(check_sample, sort_keys=True, separators=(",", ":"), allow_nan=False)
+                == json.dumps(probe_sample, sort_keys=True, separators=(",", ":"), allow_nan=False))
+    except (TypeError, ValueError):
+        return False
+
+
 def qualified_speed_evidence(sample):
     """Recheck the retained streaming measurement, not just its eligibility flag."""
     first, last, chunks, units = (sample.get(key) for key in
@@ -148,7 +165,7 @@ def single_workload_readiness_evidence(probes, passed, checks, check_id, probe_i
     if len(matching) != 1 or matching[0] not in passed:
         return False
     check = next(check for check in checks if check["id"] == check_id)
-    return check.get("sample") == matching[0]["sample"]
+    return readiness_sample_matches(check.get("sample"), matching[0]["sample"])
 
 
 def earlier_visible_usage_consistent(sample, allowance):
@@ -320,7 +337,7 @@ def visible_readiness_terminal_evidence(run, probes, passed, checks):
                 or (not probe["passed"] and sample.get("outcome") not in ("PARTIAL", "ERROR", "FAILED"))):
             return False
     check = next(check for check in checks if check["id"] == "workload:visible-answer")
-    return (check.get("sample") == stages[-1]["sample"]
+    return (readiness_sample_matches(check.get("sample"), stages[-1]["sample"])
             and visible_budget_evidence(run, stages))
 
 
@@ -400,8 +417,7 @@ def readiness_terminal_evidence(run):
         sample = probe.get("sample")
         if (probe.get("state") != "TERMINAL" or not isinstance(sample, dict)
                 or not isinstance(probe.get("id"), str) or not probe["id"].strip()
-                or sample.get("testId") != probe["id"] or sample.get("outcome") != "PASSED"
-                or sample.get("answerTruncated") is True
+                or sample.get("testId") != probe["id"] or not readiness_probe_pass_consistent(sample)
                 or not terminal_dispatch_evidence(sample) or not execution_identity_bound(sample)):
             return False
         passed.append(probe)
@@ -856,6 +872,20 @@ def sample_qualification_projection(sample):
     return projection
 
 
+def readiness_sample_projection(sample):
+    """Retain the qualification inputs of both the check and probe receipts."""
+    if not isinstance(sample, dict):
+        return sample
+    evidence = sample_qualification_projection(sample)
+    for field in ("attemptId", "logicalRequestId", "physicalRequestIds", "invocationIds"):
+        evidence[field] = sample.get(field)
+    settings = sample.get("adapterRequestSettings")
+    evidence["schemaWire"] = {field: settings.get(field) for field in
+                              ("responseSchemaDigest", "responseFormatMode", "responseSchemaContract",
+                               "responseFormatDigest")} if isinstance(settings, dict) else settings
+    return evidence
+
+
 def observed_qualification_digest(run):
     readiness = run.get("readiness") or {}
     # Bind the actual readiness qualification inputs, not just the resulting
@@ -864,8 +894,10 @@ def observed_qualification_digest(run):
                         "scopedBlockedCheckIds", "startedAt", "finishedAt", "requiredCheckIds", "schemaModes",
                         "outputBudgetPolicy", "outputBudgets", "workloadQualificationPolicy")
     evidence = {field: readiness.get(field) for field in readiness_fields}
-    evidence["checks"] = [{field: check.get(field) for field in ("id", "status")}
-                          if isinstance(check, dict) else check for check in readiness.get("checks") or []]
+    evidence["checks"] = [
+        {"id": check.get("id"), "status": check.get("status"),
+         "sample": readiness_sample_projection(check.get("sample"))}
+        if isinstance(check, dict) else check for check in readiness.get("checks") or []]
     evidence["probes"] = []
     for probe in readiness.get("probes") or []:
         if not isinstance(probe, dict):
@@ -873,14 +905,7 @@ def observed_qualification_digest(run):
             continue
         entry = {field: probe.get(field) for field in
                  ("id", "state", "passed", "schemaDigest", "structuredOutputMode", "compatibilityKey")}
-        sample = probe.get("sample")
-        if isinstance(sample, dict):
-            entry["sample"] = sample_qualification_projection(sample)
-            entry["answerTruncated"] = sample.get("answerTruncated")
-            settings = sample.get("adapterRequestSettings")
-            entry["schemaWire"] = {field: settings.get(field) for field in
-                                   ("responseSchemaDigest", "responseFormatMode", "responseSchemaContract",
-                                    "responseFormatDigest")} if isinstance(settings, dict) else settings
+        entry["sample"] = readiness_sample_projection(probe.get("sample"))
         evidence["probes"].append(entry)
     projection = {
         "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
@@ -1079,6 +1104,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

@@ -703,6 +703,57 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[1]["runs"][0]["readiness"] = {"ready": True}
         self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_readiness_rejects_contradictory_passing_probe_grades_and_truncation(self):
+        for index in range(4):
+            for field, value in (
+                    ("validation", {"gradePassed": False}), ("validation", {"gradePassed": 1}),
+                    ("validation", []), ("answerTruncated", 0), ("answerTruncated", "false"),
+                    ("answerTruncated", True)):
+                with self.subTest(index=index, field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    run["readiness"]["probes"][index]["sample"][field] = value
+                    # Keep the bound check and probe in agreement; the grade or
+                    # flag itself must disqualify readiness, not a stale check.
+                    run["readiness"]["checks"][index]["sample"][field] = value
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for value in (None, False):
+            reports = copy.deepcopy(self.three)
+            readiness = reports[1]["runs"][0]["readiness"]
+            readiness["probes"][0]["sample"].update(answerTruncated=value, validation={"gradePassed": True})
+            readiness["checks"][0]["sample"].update(answerTruncated=value, validation={"gradePassed": True})
+            self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_readiness_requires_type_exact_check_receipts_and_binds_check_observations(self):
+        for index in range(4):
+            with self.subTest(index=index):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                original = qualification.observed_qualification_digest(run)
+                readiness = run["readiness"]
+                check = readiness["checks"][index]
+                check["sample"] = copy.deepcopy(check["sample"])
+                check["sample"]["terminalReceived"] = 1
+                # Python dict equality alone incorrectly treats 1 as True.
+                self.assertEqual(check["sample"], readiness["probes"][index]["sample"])
+                self.assertFalse(qualification.readiness_terminal_evidence(run))
+                self.assertNotEqual(original, qualification.observed_qualification_digest(run))
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                self.assertEqual("retained-readiness-receipts-v2", result["readinessReceiptEvidencePolicy"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        # Export-local storage references are still excluded from the digest.
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        original = qualification.observed_qualification_digest(run)
+        check = run["readiness"]["checks"][0]
+        check["sample"] = dict(check["sample"], storageRef="another-local-ref")
+        self.assertEqual(original, qualification.observed_qualification_digest(run))
+        check["sample"]["attemptId"] = "foreign-check-attempt"
+        self.assertNotEqual(original, qualification.observed_qualification_digest(run))
+
     def test_initialization_requires_unique_text_canary_and_remote_check_sample(self):
         for defect in ("missing-check-sample", "stale-check", "duplicate-pass",
                        "duplicate-failed", "duplicate-running", "local-duplicate"):

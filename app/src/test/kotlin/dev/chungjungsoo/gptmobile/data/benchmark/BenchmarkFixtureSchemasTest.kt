@@ -120,6 +120,43 @@ class BenchmarkFixtureSchemasTest {
         assertEquals(0, opened)
     }
 
+    @Test fun malformedEnumAlternativesAndWrongTypeKeywordsAreRejectedBeforeCanariesOrDispatch() = runTest {
+        fun withStatus(fieldSchema: String) = BenchmarkFixtureSchemas.basicJson.replace(
+            "\"status\":{\"type\":\"string\"}",
+            "\"status\":$fieldSchema"
+        )
+        val invalid = listOf(
+            """{"type":"string","enum":["ready",7]}""",
+            """{"type":"string","enum":["ready",null]}""",
+            """{"type":"string","enum":["ready","ready"]}""",
+            """{"type":"string","enum":["ready",{"nested":true}]}""",
+            """{"type":"string","items":{"type":"integer"}}""",
+            """{"type":"string","description":false}""",
+            """{"type":"string","required":[]}"""
+        )
+        var opened = 0
+        val runner = BenchmarkRunner({ _, _ ->
+            opened++
+            error("Malformed alternatives must never reach a provider")
+        })
+        for (fieldSchema in invalid) {
+            val schema = withStatus(fieldSchema)
+            val test = basic().copy(responseSchemaJson = schema)
+            assertNotNull(schema, benchmarkFixtureSchemaIssue(test))
+            assertNotNull(schema, benchmarkManifestIssue(listOf(test)))
+            assertTrue(schema, runCatching { benchmarkSchemaCanary(schema, 0) }.isFailure)
+            val sample = runner.run(test, supportsTools = true)
+            assertEquals("FIXTURE_INVALID", sample.failureCategory)
+            assertEquals(false, sample.requestDispatched)
+        }
+        assertEquals(0, opened)
+        val valid = withStatus("""{"type":["string","null"],"enum":["ready",null,"waiting"]}""")
+        assertNull(benchmarkFixtureSchemaIssue(basic().copy(responseSchemaJson = valid)))
+        for (index in 0..2) {
+            assertTrue(benchmarkJsonMatchesSchema(benchmarkSchemaCanary(valid, index), valid))
+        }
+    }
+
     @Test fun invalidManifestFailsBeforeTheReadinessOrCaseCallbackCanDispatch() = runTest {
         var callbacks = 0
         val old = benchmarkSuiteForVersion(14, BenchmarkMode.STANDARD)

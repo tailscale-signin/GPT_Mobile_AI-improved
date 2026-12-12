@@ -59,9 +59,29 @@ private fun ownedFixtureSchemaIssue(schema: JsonObject, depth: Int): String? {
         }
         else -> null
     }
-    val permitted = setOf("type", "properties", "required", "additionalProperties", "items", "description", "title", "enum")
-    if (schema.keys.any { it !in permitted }) return "Response schema uses an unsupported fixture keyword"
-    if (schema["enum"]?.let { it !is JsonArray || it.isEmpty() } == true) return "Response schema has an invalid enumeration"
+    val permitted = setOf("type", "description", "title", "enum") + when (type) {
+        "object" -> setOf("properties", "required", "additionalProperties")
+        "array" -> setOf("items")
+        else -> emptySet()
+    }
+    if (schema.keys.any { it !in permitted }) return "Response schema uses an unsupported fixture keyword for its declared type"
+    if (listOf("description", "title").any { key -> key in schema && (schema[key] as? JsonPrimitive)?.isString != true }) {
+        return "Response schema has an invalid text annotation"
+    }
+    if ("enum" in schema) {
+        val values = schema["enum"] as? JsonArray ?: return "Response schema has an invalid enumeration"
+        if (values.isEmpty() || values.distinct().size != values.size || type !in setOf("string", "integer", "number", "boolean", "null")) {
+            return "Response schema has an invalid scalar enumeration"
+        }
+        // Every alternative can become a readiness canary, not just the scored expected value.
+        val allowedTypes = when (val declared = schema["type"]) {
+            is JsonArray -> declared.filterIsInstance<JsonPrimitive>().map { it.content }.toSet()
+            else -> setOf(type)
+        }
+        if (values.any { value -> allowedTypes.none { enumType -> matchesOwnedEnumType(value, enumType) } }) {
+            return "Response schema enumeration contains a value outside its declared type"
+        }
+    }
     when (type) {
         "object" -> {
             val properties = schema["properties"] as? JsonObject ?: return "Object response schema is missing properties"
@@ -84,10 +104,23 @@ private fun ownedFixtureSchemaIssue(schema: JsonObject, depth: Int): String? {
     return null
 }
 
+private fun matchesOwnedEnumType(value: JsonElement, type: String?): Boolean {
+    if (value == JsonNull) return type == "null"
+    val primitive = value as? JsonPrimitive ?: return false
+    if (primitive.isString) return type == "string"
+    return when (type) {
+        "boolean" -> primitive.content in setOf("true", "false")
+        "integer" -> primitive.content.toLongOrNull() != null
+        "number" -> primitive.content.toDoubleOrNull()?.isFinite() == true
+        else -> false
+    }
+}
+
 /** Construct a qualification value exclusively from the public schema, independently of scored cases. */
 internal fun benchmarkSchemaCanary(schema: String, index: Int): String {
     require(schema.length <= 65_536 && index in 0..2)
     val root = Json.parseToJsonElement(schema) as JsonObject
+    require(ownedFixtureSchemaIssue(root, 0) == null) { "Invalid owned response schema" }
     fun example(node: JsonObject, depth: Int): JsonElement {
         require(depth <= 16)
         (node["enum"] as? JsonArray)?.let { return it[index % it.size] }

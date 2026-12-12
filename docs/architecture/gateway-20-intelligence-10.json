@@ -2049,9 +2049,11 @@
             "profile-check-request-receipt-fences",
             "synchronous-graph-request-receipts",
             "synchronous-graph-request-lease-fence",
-            "public-provider-request-receipts"
+            "public-provider-request-receipts",
+            "desktop-request-physical-receipts",
+            "desktop-request-replay-fence"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Copilot task requests use their real durable task identity and encrypted owner-scoped physical-request receipts, including uncertain submissions. Authenticated background graph indexing journals authenticated GitHub API reads, both artifact transports, anonymous public API reads, archive downloads, raw-source reads and each pre-header automatic connection retry under the real durable graph-index job and active lease. Synchronous authenticated and anonymous-public graph indexing bind physical requests to the validated caller-supplied synchronous request UUID, exact principal, repository, branch and commit. The production source-worker pool captures the admitted observer before dispatch and rebinds only that observer inside each bounded worker, so raw-source reads cannot escape accounting or leak an owner to unrelated callers. Public GitHub, GitLab and Bitbucket source/tree reads require a fresh caller UUID per page, bind the exact principal/provider/repository/commit/action/selector to an encrypted owner, retain every physical provider attempt, reject consumed or changed identities before dispatch and never invent an engineering job. Each physical completion is fenced by the exact encrypted admission lease; an expired observer, its replacement and legacy unfinished records cannot complete one another's request, and the internal lease identity is omitted from public pages. Encrypted bounded paging survives restart and lease recovery without inventing an engineering job or granting completion authority. Profile-check run and status reads use their real paired owner and stable request identity, persist encrypted start/finish timing at the authenticated dispatch boundary and never invent an engineering job ID. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed. Windows desktop connection checks use the actual installation owner and a fresh caller UUID, encrypt bounded per-physical GitHub timings, share durable account pacing for authenticated identities and durable anonymous pacing for public reads, reject UUID replay before dispatch and never invent an engineering job. Catalog-only probes have no durable request owner and remain outside this claim. Other non-job API reads remain outside complete accounting.",
           "request_timing_receipt": {
             "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
             "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
@@ -6505,14 +6507,15 @@
       "scope": "A snapshot loads its two private fragments with a single streaming join and independent root and fragment-batch key access.",
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/code_graph/service.py": "823553db0961e64ae44571c290afad4b0e9114e3866a6c17ecefeda1985d6a2c",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/code_graph/service.py": "438cc3da4687b0541e8b5c362e08af851f384e841f5263379c13a30d0ad592c9",
         "gateway/v14/code_graph/engine.py": "e2c973998629252e8dc529377ecbad60df723dbaffe19b3a4954a8c111a15a6f",
-        "gateway/v14/code_graph/fragments.py": "bb9efd8d1e2b8def13eb74fccf91c62bd5fd1bc46bc4f3ef441ee7e364eec2cc"
+        "gateway/v14/code_graph/fragments.py": "bb9efd8d1e2b8def13eb74fccf91c62bd5fd1bc46bc4f3ef441ee7e364eec2cc",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "graph-2048": {
@@ -8461,11 +8464,12 @@
       "sha256": {
         "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
         "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "schedule-history-upgrade": {
@@ -8476,11 +8480,12 @@
       "sha256": {
         "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
         "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "schedule-history-retention": {
@@ -8491,11 +8496,12 @@
       "sha256": {
         "gateway/v14/operator_schedule.py": "eab6f5650866c60028623a83fd5da6cb59ee484196635c90b8bd4766fa1c6d09",
         "gateway/tests/test_gateway_schedule_recovery.py": "589e819206dcab504d027f65630a51de91258ea8bb0e63d6820ceb8dda0ecaeb",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "paused-task-checkpoint": {
@@ -10205,11 +10211,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-account-throttle": {
@@ -10221,11 +10228,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-request-receipts": {
@@ -10237,11 +10245,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-request-admission": {
@@ -10253,11 +10262,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-queued-admission": {
@@ -10269,11 +10279,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-unknown-post": {
@@ -10285,11 +10296,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-unknown-patch": {
@@ -10301,11 +10313,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-key-loss": {
@@ -10317,11 +10330,12 @@
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
         "gateway/v14/github_api_governor.py": "e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "task-progress-preplan": {
@@ -10396,11 +10410,12 @@
       "sha256": {
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "lifecycle-owner-takeover": {
@@ -10411,11 +10426,12 @@
       "sha256": {
         "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "task-derived-edges-resume": {
@@ -10521,14 +10537,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-38934fd791ab2292": {
@@ -10539,14 +10556,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-1ddfb77196078b87": {
@@ -10557,14 +10575,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-77d2becc8e256043": {
@@ -10575,14 +10594,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-4e82936290575265": {
@@ -10593,14 +10613,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-9ec24d48dc61134f": {
@@ -10611,14 +10632,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-c2c33437fc7676e1": {
@@ -10629,14 +10651,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-a395034236cc74ce": {
@@ -10647,14 +10670,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-169cc14d562364cf": {
@@ -10665,14 +10689,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-aab9a1f6909a975f": {
@@ -10683,14 +10708,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-3db32e8345414e0e": {
@@ -10701,14 +10727,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-39f97727436ebc84": {
@@ -10719,14 +10746,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-b006d1ed0b5e079f": {
@@ -10737,14 +10765,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-847e7b8fd172925f": {
@@ -10755,14 +10784,15 @@
       "sha256": {
         "gateway/tests/test_gateway_engineering_ownership.py": "591ef45b180a343aa95abdfae81ab42650a1505a041ffae23236d20fbfb1ed6a",
         "gateway/v14/engineering_ownership.py": "92acf2fa44aaf639eb4320682b5ef548296e58e54ab7de784dc118935e9e4104",
-        "gateway/v14/engineering.py": "20d55d15f255901e35713a237a883f0d30a619cb5f7bb5394ff6f01ef1085f6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_routes.py": "b55efac8149375564c42a910dc8f4e972f2bf65147ef082e17515428fe3176b6",
-        "gateway/v14/engineering_backup.py": "aaefdf71948b98bc5d61e47b0a1a014cb4a7971a55b5c684a24d810517f1dc36"
+        "gateway/v14/engineering.py": "2584c38a049485910d4c12eeaabbc308fe6c4f3d0e9795cfe2ad13c1e89d17bc",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_routes.py": "933f6cb220ae36317759de17583eb024683c07a20d5714934bd96fb1581ef75c",
+        "gateway/v14/engineering_backup.py": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "completion-44ae01d32a4f63ca": {
@@ -13839,11 +13869,12 @@
       "sha256": {
         "gateway/desktop/manager.py": "df6604195fc00a968104ab3def6c9958663a2033c9609a00b3bd0e3d57c6cf67",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
-        "gateway/manifest-v14.json": "0d7a38ecdb5034dd0a0edccaf24d91cb84d6a35b78b66814206d03d386cb2891"
+        "gateway/manifest-v14.json": "f5dfc6ea23beabbc322800e7c2830edd3ba0f2541eca1991e8b1752bbee487e1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-update-settings-2026-12-12/targeted-v1.json",
-        "sha256": "f84a352ea881021df73c99d65a90b75fab65944c3f1866f7f12dae46a5940f22"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "desktop-setup-account-quota": {
@@ -13853,11 +13884,44 @@
       "scope": "The production Windows GitHub connection-check entry point observes rate metadata in the shared durable job journal, binds only a verified /user numeric identity, and prevents a rotated credential for the same account from dispatching a repository read after the first credential consumed the retained core allowance.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_onboarding.py": "e38f98869aeef1a3d924a11a87a6f1e38beb338e0abef614b03e56b33820e176",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482"
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
+      }
+    },
+    "desktop-request-physical-receipts": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_credential_suspension_desktop.py",
+      "case": "test_connection_probe_retains_encrypted_installation_owned_physical_receipts",
+      "scope": "The production Windows desktop connection-check entry point binds a caller UUID to the actual Gateway installation, encrypts the repository and physical-request inventory at rest, and retains start/finish timing for both anonymous GitHub reads. GitHub HTTP responses and Windows UI dispatch are fixtures; no live provider, native Windows runtime or mandatory scenario is qualified.",
+      "sha256": {
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
+      }
+    },
+    "desktop-request-replay-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_credential_suspension_desktop.py",
+      "case": "test_connection_probe_rejects_consumed_request_identity_before_dispatch",
+      "scope": "A completed desktop request UUID cannot be reused: the encrypted installation-owned admission rejects the replay before any GitHub dispatch. HTTP and Windows UI remain fixtures and no engineering job identity is invented.",
+      "sha256": {
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "stateless-token-061914b5440bd24d": {
@@ -13868,11 +13932,12 @@
       "sha256": {
         "gateway/tests/test_gateway_desktop.py": "801304e3fd1152b5fa945a5c4d9067f5a499aa14f31fbbbfded378effd42268a",
         "gateway/desktop/github_credentials.py": "1552765cf176341f2acd32b64c67498f67891e9394491ce1f56b0a2fe732fe83",
-        "gateway/desktop/native/MainWindow.Tools.cs": "fa41ecdb357d605bcdb3a2d73fb43b8d8e1a030208cd2ece438b0b259c779e91"
+        "gateway/desktop/native/MainWindow.Tools.cs": "ce45299d961e5fdf0ce8c79c2ec79b7c0885a6040282f50ba7bb9acd936d77e9",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/suspension-boundary-rerun.json",
-        "sha256": "ed1e6f946be56c539a9cfc1f502898cc4fe83ed3860eacd20ffd0c30275183a0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "stateless-token-eab91d06cb3867e1": {
@@ -15066,14 +15131,15 @@
       "case": "test_receipt_only_missing_key_blocks_another_subsystem_without_losing_receipts",
       "scope": "Production encrypted graph request persistence and memory creation preserve the original shared key boundary when only graph receipts remain. Missing-key creation is rejected; restoring the original key recovers unchanged ciphertext. The fixture explicitly removes the completed job row; no production graph pruning behavior or comprehensive credential vault qualification is claimed.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "88620f9c124a81bbd05d752ff9ebd9069d178d159b894369c07eabd22d26098f",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "af05c31d2b5db2d0ebcf6dd13967d70fa0b35167a5c8d2591268e24f82f86eaa",
         "gateway/v14/code_graph/index_jobs.py": "97b4c6cd1490c64ca06cd79b114493c07e124dc09b8afa5b744df6cbae063d6d",
-        "gateway/v14/engineering_crypto.py": "99b88518efc1f284b2fe66b71d01755052cfcf78889aebc9253fcbb299c6fb19",
-        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72"
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/v14/engineering_memory.py": "5c7b52c63b775f5bb52849b6e6ab222eeb38620305859fdd598283ed3a87bb72",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-graph-integration-validation.json",
-        "sha256": "bfb47a0d35379fb7c8442a450ca8d0922ba96c0dafee56c85345500b026364f0"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "anonymous-graph-request-retries": {
@@ -15324,25 +15390,26 @@
       "case": "test_already_queued_mcp_call_checks_new_host_decision",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_already_queued_mcp_call_checks_new_host_decision. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15355,25 +15422,26 @@
       "case": "test_connection_identity_uses_selected_owner_and_credential_config",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_connection_identity_uses_selected_owner_and_credential_config. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15386,25 +15454,26 @@
       "case": "test_immutable_result_wait_cannot_return_private_result_after_suspension",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_immutable_result_wait_cannot_return_private_result_after_suspension. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15417,25 +15486,26 @@
       "case": "test_mcp_checks_after_startup_and_before_legacy_or_modern_handshake",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_mcp_checks_after_startup_and_before_legacy_or_modern_handshake. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15448,25 +15518,26 @@
       "case": "test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15479,25 +15550,26 @@
       "case": "test_retained_action_and_immutable_cache_are_not_read_while_suspended",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_retained_action_and_immutable_cache_are_not_read_while_suspended. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15510,25 +15582,26 @@
       "case": "test_spawn_and_existing_session_denied_but_unrelated_mcp_keeps_working",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_spawn_and_existing_session_denied_but_unrelated_mcp_keeps_working. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15541,25 +15614,26 @@
       "case": "test_suspended_mcp_can_send_cancellation_and_protocol_replies",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_suspended_mcp_can_send_cancellation_and_protocol_replies. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15572,25 +15646,26 @@
       "case": "test_suspension_while_reading_action_receipt_cannot_return_private_result",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_suspension_while_reading_action_receipt_cannot_return_private_result. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15603,25 +15678,26 @@
       "case": "test_unknown_mcp_mutation_is_not_repeated_after_suspension_resume",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is MCPCredentialSuspensionTests.test_unknown_mcp_mutation_is_not_repeated_after_suspension_resume. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15634,25 +15710,26 @@
       "case": "test_actor_observation_wait_cannot_dispatch_after_suspension",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_actor_observation_wait_cannot_dispatch_after_suspension. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15665,25 +15742,26 @@
       "case": "test_api_captured_token_is_rejected_after_rate_admission",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_api_captured_token_is_rejected_after_rate_admission. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15696,25 +15774,26 @@
       "case": "test_artifact_observation_and_queue_cannot_dispatch_captured_token",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_artifact_observation_and_queue_cannot_dispatch_captured_token. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15727,25 +15806,26 @@
       "case": "test_both_source_fetch_owners_check_after_mirror_queue",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_both_source_fetch_owners_check_after_mirror_queue. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15758,25 +15838,26 @@
       "case": "test_completed_native_api_receipt_checks_suspension_after_loading",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_completed_native_api_receipt_checks_suspension_after_loading. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15789,25 +15870,26 @@
       "case": "test_current_engineering_job_pauses_and_host_resume_does_not_auto_resume_it",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_current_engineering_job_pauses_and_host_resume_does_not_auto_resume_it. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15820,25 +15902,26 @@
       "case": "test_graph_physical_observer_wait_cannot_dispatch_after_suspension",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_graph_physical_observer_wait_cannot_dispatch_after_suspension. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15851,25 +15934,26 @@
       "case": "test_mutation_fence_wait_cannot_dispatch_captured_token",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_mutation_fence_wait_cannot_dispatch_captured_token. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15882,25 +15966,26 @@
       "case": "test_private_signed_downloads_recheck_after_the_second_observation_wait",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_private_signed_downloads_recheck_after_the_second_observation_wait. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15913,25 +15998,26 @@
       "case": "test_resolution_reopen_and_resume_preserve_existing_token_precedence",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_resolution_reopen_and_resume_preserve_existing_token_precedence. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15944,25 +16030,26 @@
       "case": "test_safe_git_rechecks_after_preparation_before_injecting_credentials",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_safe_git_rechecks_after_preparation_before_injecting_credentials. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -15975,25 +16062,26 @@
       "case": "test_unavailable_policy_cannot_resolve_or_fall_back",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is NativeCredentialSuspensionTests.test_unavailable_policy_cannot_resolve_or_fall_back. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16006,25 +16094,26 @@
       "case": "test_copilot_captured_credential_is_blocked_after_queue_admission",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is RetainedJobSuspensionTests.test_copilot_captured_credential_is_blocked_after_queue_admission. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16037,25 +16126,26 @@
       "case": "test_copilot_lost_post_stays_fenced_across_suspension_restart_and_resume",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is RetainedJobSuspensionTests.test_copilot_lost_post_stays_fenced_across_suspension_restart_and_resume. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16068,25 +16158,26 @@
       "case": "test_copilot_request_receipt_marks_blocked_after_durable_admission",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is RetainedJobSuspensionTests.test_copilot_request_receipt_marks_blocked_after_durable_admission. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16099,25 +16190,26 @@
       "case": "test_repository_receipt_blocks_after_journal_wait_and_queue_wait",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is RetainedJobSuspensionTests.test_repository_receipt_blocks_after_journal_wait_and_queue_wait. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
         "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
-        "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
         "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
         "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
         "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
         "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
-        "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+        "gateway/v14/tools.py": "58299bfbaadab3dfb37bf1cb2e3864f54eee5a5257a622dadc4d48b25611a770",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16130,18 +16222,19 @@
       "case": "test_account_key_and_retained_grant_deny_before_token_read_then_resume_unchanged",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_account_key_and_retained_grant_deny_before_token_read_then_resume_unchanged. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16154,18 +16247,19 @@
       "case": "test_active_token_removal_preserves_explicit_environment_and_mcp_fallback",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_active_token_removal_preserves_explicit_environment_and_mcp_fallback. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16178,18 +16272,19 @@
       "case": "test_configured_connection_denies_before_windows_environment_and_mcp_resolution",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_configured_connection_denies_before_windows_environment_and_mcp_resolution. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16202,18 +16297,19 @@
       "case": "test_connection_probe_rechecks_suspension_after_each_governor_admission",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_connection_probe_rechecks_suspension_after_each_governor_admission. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16226,18 +16322,19 @@
       "case": "test_existing_mirror_fetch_uses_managed_guard_before_authenticated_popen",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_existing_mirror_fetch_uses_managed_guard_before_authenticated_popen. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16250,18 +16347,19 @@
       "case": "test_native_adapter_retires_actual_rejections_without_resuming_or_mixing_settings",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_native_adapter_retires_actual_rejections_without_resuming_or_mixing_settings. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16274,18 +16372,19 @@
       "case": "test_native_adapter_submits_boolean_suspend_and_resume_to_actual_host_control",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_native_adapter_submits_boolean_suspend_and_resume_to_actual_host_control. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16298,18 +16397,19 @@
       "case": "test_repository_setup_rechecks_root_authority_before_authenticated_clone_popen",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_repository_setup_rechecks_root_authority_before_authenticated_clone_popen. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16322,18 +16422,19 @@
       "case": "test_suspended_workspace_connect_and_test_do_not_read_save_or_dispatch_credentials",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_suspended_workspace_connect_and_test_do_not_read_save_or_dispatch_credentials. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -16346,18 +16447,19 @@
       "case": "test_suspended_workspace_status_and_removal_do_not_resolve_a_fallback",
       "scope": "Managed-host GitHub credential-use admission through the existing durable ControlStore. Production Python owners run with explicit HTTP, process/pipe or IPC fixture boundaries. The recorded case is DesktopCredentialSuspensionTests.test_suspended_workspace_status_and_removal_do_not_resolve_a_fallback. Native WPF, Windows credential-manager execution, live GitHub/provider revocation and Android-direct suspension are outside this scope.",
       "sha256": {
-        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+        "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "6117851efbabb7a31885e4f0efacaaa73538e07e1d575f5d8cbc2fa1756e4b3f",
         "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
         "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
-        "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+        "gateway/desktop/github_setup.py": "be0269698290df9c82be48adecd3e5fa6ecfdc85d88ed0bfc2b906d6f08350e1",
         "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
         "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
-        "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
-        "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"
+        "gateway/desktop/workspace_actions.py": "4c0df8a1c3665b3c5c307449669d0d0894447e5ace7ccfc4af1f0621046370e5",
+        "gateway/v14/github_credential_use.py": "bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-completion-2026-12-11/gateway-suspension-validation.json",
-        "sha256": "3172bf61b144d18663dfec2a9d09dc05dd63a08d5e4a48e5c567e47c843c628c"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -17940,18 +18042,19 @@
       "case": "test_synchronous_public_index_retains_owner_bound_api_archive_and_source_receipts",
       "scope": "The production synchronous authenticated and anonymous-public graph entry points bind observed GitHub API, archive and raw-source reads to the caller-supplied validated sync_index_request_id, principal, repository, branch and immutable commit. The admitted observer is explicitly propagated into bounded source workers. Encrypted start and finish receipts are bounded, paged only after exact durable batch confirmation, survive restart, reject changed or expired owners and grant no completion authority. Unrelated non-job adapters remain outside this case.",
       "sha256": {
-        "gateway/v14/code_graph/sync_receipts.py": "b4f069f17d5ca41d2fa7341ce6e885190f2ea7d653237e33267f80e74dfec2da",
-        "gateway/v14/code_graph/service.py": "f83ea3e13fa41a0facf49794c49adf6b158896e379eca418723d854192e17da6",
+        "gateway/v14/code_graph/sync_receipts.py": "c16fd3e650631aca01532b2dc3aa33664bc755612e55b5cd51e3a26be0130940",
+        "gateway/v14/code_graph/service.py": "438cc3da4687b0541e8b5c362e08af851f384e841f5263379c13a30d0ad592c9",
         "gateway/v14/code_graph/public_github.py": "5b9f7275282036e959d1e0ae609c6def7b2d6b905eba013cf3dd54c6f85bdd1e",
-        "gateway/v14/engineering_backend.py": "1c8a5cf1b269d30baff5aab2686eadb6e23d86bc5c86ccde5fc4ab7724165371",
-        "gateway/v14/engineering_crypto.py": "ed9e919bdcbf9cc088c2f3dd562f1ec74f0023f6b00289fee45c701ff00477c5",
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7e68fd4b64380d327029a53f46fb7c5f8b682a924d075cc758a61c4cd3fd00dc",
+        "gateway/v14/engineering_backend.py": "9385730bce50185390bb569ea259b5305bfb5a561ccb6d42e82bfb6883af3227",
+        "gateway/v14/engineering_crypto.py": "67737d91b81c3be305fcc3d2b651e7809bccad17874e2156f56f4f5888e3f9ab",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "af05c31d2b5db2d0ebcf6dd13967d70fa0b35167a5c8d2591268e24f82f86eaa",
         "gateway/tests/test_gateway_v14_code_graph.py": "8e082e413546f6fde1ed12361da071e5ab766638b2c87e16b153ab9651449fdb",
-        "gateway/tests/test_gateway_public_tree.py": "0fc40233c3f8db9023d687acfe5c159c6deeda6174df7c52c94161bea9e9c3cf"
+        "gateway/tests/test_gateway_public_tree.py": "1b6d1650fc7007a1ff64f76a9e2928a32c9db4ca49faef92f3ae9993675e4d24",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/architecture/qualification/gateway-20-sync-graph-723257fb.json",
-        "sha256": "d12b05a70212c9ac311c35f3642dff876a2b8e91daf91ac21a3bc1f3f6e2d1b3"
+        "path": "docs/repairs/evidence/gateway20-desktop-request-receipts-2026-12-12/receipt-v3.json",
+        "sha256": "566dd0511747c77466e6cb912adc5c41fcaa1570a0c1617ee02febb26cb82967"
       }
     },
     "synchronous-graph-request-lease-fence": {

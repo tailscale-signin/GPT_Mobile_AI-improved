@@ -745,6 +745,28 @@ def inspect_run(run, targets):
     return checks
 
 
+def retained_objects(value):
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def receipt_list_valid(value):
+    return value is None or isinstance(value, list) and all(isinstance(row, dict) for row in value)
+
+
+def execution_receipt_shape_valid(sample):
+    """Malformed optional collections cannot establish independent execution."""
+    for field in ("physicalRequestIds", "invocationIds"):
+        values = sample.get(field)
+        if values is not None and (not isinstance(values, list) or
+                                   any(not isinstance(value, str) or not value.strip() for value in values)):
+            return False
+    for field in ("runtimeExecutions", "rounds"):
+        if not receipt_list_valid(sample.get(field)):
+            return False
+    return all(receipt_list_valid(row.get(field)) for row in retained_objects(sample.get("rounds"))
+               for field in ("providerTimingObservations", "reasoningControls", "cacheObservations"))
+
+
 def sample_execution_identities(sample):
     """Join raw execution IDs and their hash projections without assuming a serving route."""
     named = set()
@@ -755,7 +777,7 @@ def sample_execution_identities(sample):
 
     physical = sample.get("physicalRequestIds")
     physical = list(physical) if isinstance(physical, list) else []
-    physical.extend(r.get("physicalAttemptId") for r in sample.get("runtimeExecutions") or []
+    physical.extend(r.get("physicalAttemptId") for r in retained_objects(sample.get("runtimeExecutions"))
                     if r.get("nativeEntered") is True)
     for raw_kind, hash_kind, values in (
             ("physical", "physicalAttemptIdHash", physical),
@@ -768,8 +790,8 @@ def sample_execution_identities(sample):
                 add(hash_kind, hashlib.sha256(value.encode()).hexdigest())
     for key in ("attemptId", "logicalRequestId"):
         add(key, sample.get(key))
-    for row in sample.get("rounds") or []:
-        for receipt in (row.get("providerTimingObservations") or []) + (row.get("reasoningControls") or []):
+    for row in retained_objects(sample.get("rounds")):
+        for receipt in retained_objects(row.get("providerTimingObservations")) + retained_objects(row.get("reasoningControls")):
             for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"):
                 add(key, receipt.get(key))
         # Cache observations carry the same invocation hash namespace as
@@ -1010,7 +1032,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
                 checks["terminalEvidence"] = None
             probes = [probe["sample"] for probe in (run.get("readiness") or {}).get("probes", [])
                       if probe.get("sample")]
-            if any(missing_execution_identity(sample) for sample in [*run.get("samples", []), *probes]):
+            if any(missing_execution_identity(sample) or not execution_receipt_shape_valid(sample)
+               for sample in [*run.get("samples", []), *probes]):
                 checks["independentExecution"] = None
             settings = run.get("matchedProfileKey")
             fixture = run.get("fixtureManifestHash")
@@ -1055,7 +1078,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "unitEvidencePolicy": "retained-semantic-observation-v2",
             "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
-            "executionOwnershipPolicy": "retained-execution-identities-v2",
+            "executionOwnershipPolicy": "retained-execution-identities-v3",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,
@@ -1071,23 +1094,26 @@ def matrix_sample_evidence(run):
     probes = [p["sample"] for p in (run.get("readiness") or {}).get("probes", []) if p.get("sample")]
     for index, sample in enumerate([*run.get("samples", []), *probes]):
         identity = (run["profileUid"], run["id"], index)
-        physical = set(sample.get("physicalRequestIds") or [])
-        rounds = sample.get("rounds") or []
-        receipts = [r for r in sample.get("runtimeExecutions", []) if r.get("nativeEntered") is True]
-        physical.update(r.get("physicalAttemptId") for r in receipts)
+        rounds = retained_objects(sample.get("rounds"))
+        receipts = [r for r in retained_objects(sample.get("runtimeExecutions")) if r.get("nativeEntered") is True]
         named = sample_execution_identities(sample)
+        if not execution_receipt_shape_valid(sample):
+            complete = False
         for key in named:
             if key[1] and owners.setdefault(key, identity) != identity:
                 complete = False
         if index >= len(run.get("samples", [])) or sample.get("warmup"):
             continue
-        if not any(physical) or not terminal_dispatch_evidence(sample):
+        if not any(kind == "physical" for kind, _ in named) or not terminal_dispatch_evidence(sample):
             complete = False
         if local is True:
             if not receipts:
                 complete = False
             for receipt in receipts:
-                load = receipt.get("engineLoad") or {}
+                load = receipt.get("engineLoad")
+                if not isinstance(load, dict):
+                    complete = False
+                    continue
                 subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
                 if (all(isinstance(value, str) and value.strip() for value in subject)
                         and receipt.get("nativeReturned") is True
@@ -1102,7 +1128,12 @@ def matrix_sample_evidence(run):
                 complete = False
                 continue
             models = {value for values in model_values for value in values if value.strip()}
-            fields = ((sample.get("settingsReceipt") or {}).get("observed") or {}).get("fields") or {}
+            settings = sample.get("settingsReceipt")
+            observed = settings.get("observed") if isinstance(settings, dict) else None
+            fields = observed.get("fields") if isinstance(observed, dict) else None
+            if not isinstance(fields, dict):
+                complete = False
+                continue
             route_values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
                             if fields.get(key) is not None]
             if any(not isinstance(value, str) for value in route_values):

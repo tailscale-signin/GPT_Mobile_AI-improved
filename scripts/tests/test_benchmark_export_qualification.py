@@ -480,6 +480,44 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertFalse(result["hasConsistentObservedSubject"])
         self.assertEqual("MET", qualification.qualify(reports, self.sha, self.apk, "local")["benchmarkTargetStatus"])
 
+    def test_malformed_execution_collections_withhold_qualification_and_keep_known_aliases(self):
+        for field in ("rounds", "runtimeExecutions", "physicalRequestIds", "invocationIds"):
+            for value in ({}, "", False, 0, [None], ["id", None]):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    changed[2]["runs"][0]["samples"][0][field] = value
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIn("independentExecution", result["runs"][changed[2]["runs"][0]["id"]]["checks"])
+        for field in ("providerTimingObservations", "reasoningControls", "cacheObservations"):
+            for value in ({}, "", False, 0, [None]):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    changed[2]["runs"][0]["samples"][0]["rounds"][0][field] = value
+                    result = self.qualify(changed)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        sample = {"rounds": [None, {"providerTimingObservations": [None, {"invocationIdHash": "shared"}]}]}
+        self.assertFalse(qualification.execution_receipt_shape_valid(sample))
+        self.assertIn(("invocationIdHash", "shared"), qualification.sample_execution_identities(sample))
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_malformed_nested_subject_receipts_withhold_qualification(self):
+        for value in (True, [], "invalid", 0):
+            for field in ("settingsReceipt", "observed", "fields"):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    sample = changed[2]["runs"][0]["samples"][0]
+                    if field == "settingsReceipt":
+                        sample[field] = value
+                    elif field == "observed":
+                        sample["settingsReceipt"][field] = value
+                    else:
+                        sample["settingsReceipt"]["observed"][field] = value
+                    self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+            reports = self.matrix_exports()[3:]
+            reports[2]["runs"][0]["samples"][0]["runtimeExecutions"][0]["engineLoad"] = value
+            self.assertEqual("INCOMPLETE", qualification.qualify(reports, self.sha, self.apk, "local")["benchmarkTargetStatus"])
+
     def test_single_profile_rejects_conflicting_completed_subject(self):
         changed = copy.deepcopy(self.three[1])
         for sample in changed["runs"][0]["samples"]:

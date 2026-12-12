@@ -1,0 +1,205 @@
+"""Durable physical GitHub receipts for caller-owned synchronous graph indexing."""
+from contextlib import contextmanager
+import json
+import time
+import uuid
+
+from v14.engineering_crypto import EngineeringCipher
+
+
+MAX_OWNERS = 1024
+MAX_RECEIPTS = 4096
+OWNER_LEASE_SECONDS = 300
+
+
+def owner_identity(principal, request):
+    return {
+        'principal': principal,
+        'repository': request['repository'].lower(),
+        'branch': request['branch'],
+        'commit_sha': request['commit_sha'],
+        'sync_index_request_id': request['sync_index_request_id'],
+    }
+
+
+class SynchronousGraphRequestObserver:
+    """Physical-request observer backed by a real caller-supplied request UUID."""
+    def __init__(self, receipts, identity):
+        self.receipts, self.identity = receipts, identity
+
+    def started(self, request_id, **details):
+        self.receipts.started(self.identity, request_id, details)
+
+    def finished(self, request_id, **details):
+        self.receipts.finished(self.identity, request_id, details)
+
+    @contextmanager
+    def context(self, role, path):
+        request_id = 'ghr_' + uuid.uuid4().hex
+        self.started(request_id, method='GET', path=path, request_role=role,
+                     preparation_ms=0, queue_wait_ms=0, dispatch_preparation_ms=0)
+        receipt, success, failed, started = {'status': None}, False, False, time.monotonic()
+        try:
+            yield receipt
+            success = True
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            try:
+                self.finished(request_id, status=receipt.get('status'), success=success,
+                              response_headers_ms=None,
+                              transport_and_decode_ms=max(0, int((time.monotonic() - started) * 1000)))
+            except Exception:
+                if not failed:
+                    raise
+
+
+class SynchronousGraphReceipts:
+    def __init__(self, store, *, now=time.time):
+        self.store, self.now = store, now
+        self.owner = uuid.uuid4().hex
+
+    @staticmethod
+    def schema(db):
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_sync_request_owners ('
+                   'request_id TEXT PRIMARY KEY, owner TEXT, lease_until REAL NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_sync_request_receipts ('
+                   'physical_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, started TEXT NOT NULL, finished TEXT)')
+
+    def _transaction(self, operation):
+        def transact(db):
+            self.schema(db)
+            return operation(db)
+        return self.store.tx(transact)
+
+    @staticmethod
+    def _read_owner(db, request_id):
+        row = db.execute('SELECT owner,lease_until,payload FROM code_graph_sync_request_owners WHERE request_id=?',
+                         (request_id,)).fetchone()
+        if not row:
+            return None
+        return row[0], row[1], json.loads(EngineeringCipher.decrypt(
+            db, 'graph-sync-owner:' + request_id, row[2]))
+
+    def begin(self, principal, request):
+        identity = owner_identity(principal, request)
+        request_id = identity['sync_index_request_id']
+
+        def save(db):
+            current = self._read_owner(db, request_id)
+            if current and current[2] != identity:
+                raise PermissionError('Synchronous graph request identity changed')
+            if current and current[0] and current[1] > self.now():
+                raise PermissionError('Synchronous graph request is already active')
+            if not current:
+                count = db.execute('SELECT COUNT(*) FROM code_graph_sync_request_owners').fetchone()[0]
+                if count >= MAX_OWNERS:
+                    retired = db.execute('SELECT request_id FROM code_graph_sync_request_owners '
+                                         'WHERE owner IS NULL OR lease_until<=? ORDER BY updated LIMIT 1',
+                                         (self.now(),)).fetchone()
+                    if not retired:
+                        raise ValueError('Synchronous graph request owner capacity reached')
+                    db.execute('DELETE FROM code_graph_sync_request_receipts WHERE request_id=?', retired)
+                    db.execute('DELETE FROM code_graph_sync_request_owners WHERE request_id=?', retired)
+            payload = EngineeringCipher.encrypt(
+                db, 'graph-sync-owner:' + request_id,
+                json.dumps(identity, sort_keys=True, separators=(',', ':')))
+            db.execute('INSERT OR REPLACE INTO code_graph_sync_request_owners VALUES(?,?,?,?,?)',
+                       (request_id, self.owner, self.now() + OWNER_LEASE_SECONDS, self.now(), payload))
+        self._transaction(save)
+        return SynchronousGraphRequestObserver(self, identity)
+
+    def end(self, identity):
+        request_id = identity['sync_index_request_id']
+
+        def save(db):
+            current = self._read_owner(db, request_id)
+            if not current or current[2] != identity or current[0] != self.owner:
+                raise PermissionError('Synchronous graph request owner changed before completion')
+            db.execute('UPDATE code_graph_sync_request_owners SET owner=NULL,lease_until=0,updated=? '
+                       'WHERE request_id=?', (self.now(), request_id))
+        self._transaction(save)
+
+    def started(self, identity, physical_id, details):
+        request_id = identity['sync_index_request_id']
+
+        def save(db):
+            current = self._read_owner(db, request_id)
+            if (not current or current[0] != self.owner or current[1] <= self.now()
+                    or current[2] != identity):
+                raise PermissionError('Synchronous graph request owner changed before dispatch')
+            db.execute('UPDATE code_graph_sync_request_owners SET lease_until=?,updated=? WHERE request_id=?',
+                       (self.now() + OWNER_LEASE_SECONDS, self.now(), request_id))
+            count = db.execute('SELECT COUNT(*) FROM code_graph_sync_request_receipts WHERE request_id=?',
+                               (request_id,)).fetchone()[0]
+            if count >= MAX_RECEIPTS:
+                raise ValueError('Synchronous graph request receipt capacity reached')
+            value = {
+                'physical_request_id': physical_id,
+                'sync_index_request_id': request_id,
+                'request_role': details.get('request_role', 'GRAPH_API'),
+                'method': details['method'], 'path': details['path'],
+                'preparation_ms': details.get('preparation_ms', 0),
+                'queue_wait_ms': details.get('queue_wait_ms', 0),
+                'dispatch_preparation_ms': details.get('dispatch_preparation_ms', 0),
+                'observed_at_ms': int(self.now() * 1000), 'completion_authority': False,
+            }
+            existing = db.execute('SELECT 1 FROM code_graph_sync_request_receipts LIMIT 1').fetchone()
+            encoded = EngineeringCipher.records(db, create=existing is None).encrypt(
+                'graph-sync-request:' + physical_id + ':started',
+                json.dumps(value, sort_keys=True, separators=(',', ':')))
+            db.execute('INSERT INTO code_graph_sync_request_receipts VALUES(?,?,?,NULL)',
+                       (physical_id, request_id, encoded))
+        self._transaction(save)
+
+    def finished(self, identity, physical_id, details):
+        request_id = identity['sync_index_request_id']
+        value = {
+            'physical_request_id': physical_id, 'sync_index_request_id': request_id,
+            'status': details.get('status'), 'success': details.get('success') is True,
+            'response_headers_ms': details.get('response_headers_ms'),
+            'transport_and_decode_ms': details.get('transport_and_decode_ms', 0),
+            'observed_at_ms': int(self.now() * 1000), 'completion_authority': False,
+        }
+
+        def save(db):
+            current = self._read_owner(db, request_id)
+            if not current or current[0] != self.owner or current[2] != identity:
+                raise PermissionError('Synchronous graph request owner changed before receipt completion')
+            encoded = EngineeringCipher.records(db).encrypt(
+                'graph-sync-request:' + physical_id + ':finished',
+                json.dumps(value, sort_keys=True, separators=(',', ':')))
+            changed = db.execute('UPDATE code_graph_sync_request_receipts SET finished=? '
+                                 'WHERE physical_id=? AND request_id=? AND finished IS NULL',
+                                 (encoded, physical_id, request_id)).rowcount
+            if changed != 1:
+                raise ValueError('Synchronous graph request receipt could not be retained')
+        self._transaction(save)
+
+    def page(self, identity, after, limit):
+        request_id = identity['sync_index_request_id']
+
+        def read(db):
+            current = self._read_owner(db, request_id)
+            if not current or current[2] != identity:
+                raise PermissionError('Synchronous graph request identity changed')
+            rows = db.execute('SELECT rowid,physical_id,started,finished '
+                              'FROM code_graph_sync_request_receipts WHERE request_id=? AND rowid>? '
+                              'ORDER BY rowid LIMIT ?', (request_id, after, limit + 1)).fetchall()
+            cipher = EngineeringCipher.records(db) if rows else None
+            receipts = []
+            for sequence, physical_id, started, finished in rows[:limit]:
+                admission = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':started', started))
+                result = json.loads(cipher.decrypt('graph-sync-request:' + physical_id + ':finished', finished)) if finished else None
+                if (admission.get('physical_request_id') != physical_id
+                        or admission.get('sync_index_request_id') != request_id
+                        or result is not None and (result.get('physical_request_id') != physical_id
+                                                   or result.get('sync_index_request_id') != request_id)):
+                    raise ValueError('Synchronous graph request receipt identity changed')
+                receipts.append({'sequence': sequence, 'started': admission, 'finished': result,
+                                 'completion_authority': False})
+            return {'schema': 'github.graph-sync-requests.v1', 'sync_index_request_id': request_id,
+                    'requests': receipts, 'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
+                    'has_more': len(rows) > limit, 'completion_authority': False}
+        return self._transaction(read)

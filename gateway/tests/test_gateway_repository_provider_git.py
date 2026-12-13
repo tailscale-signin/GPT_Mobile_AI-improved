@@ -28,7 +28,8 @@ class ProviderGitTests(unittest.TestCase):
         self.remote = Path(self.temp.name) / 'remote.git'
         self.git(['init', '--quiet', str(self.source_root)])
         (self.source_root / 'src').mkdir()
-        (self.source_root / 'src' / 'main.py').write_text('print("before")\n')
+        # Expected Git blob identities describe exact bytes on every host.
+        (self.source_root / 'src' / 'main.py').write_bytes(b'print("before")\n')
         self.git(['-C', str(self.source_root), 'add', '.'])
         self.git(['-C', str(self.source_root), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@localhost',
                   'commit', '--quiet', '-m', 'fixture parent'])

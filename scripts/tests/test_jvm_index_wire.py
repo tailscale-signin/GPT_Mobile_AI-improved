@@ -1,6 +1,9 @@
 """Lossless compact artifacts, bounded decoding, and dependency-free host reads."""
 from copy import deepcopy
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,9 +12,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_jvm_call_index import write_index
+from build_jvm_call_index import diagnostic_path, main, write_index
 from v14.code_graph.jvm_impact import CompilerEvidence, Index, Unavailable
-from v14.code_graph.jvm_index_wire import decode_index, encode_index
+from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
+from v14.code_graph import jvm_index_wire
 
 
 def fixture(owner='example/Api', count=1):
@@ -35,6 +39,139 @@ def snapshot(data):
 
 
 class CompactIndexTest(unittest.TestCase):
+    def test_each_table_bound_reports_its_exact_count_without_inspecting_rows(self):
+        names = ('symbol_owners', 'symbol_signatures', 'symbols', 'methods', 'invocations', 'classes')
+        limits = dict(MAX_CLASSES=1, MAX_PARENTS=0, MAX_SYMBOLS=1, MAX_METHODS=1, MAX_INVOCATIONS=1)
+        for name in names:
+            with self.subTest(table=name), patch.multiple(jvm_index_wire, **limits):
+                data = dict(schema=3, **{key: [] for key in names})
+                data[name] = [None, None]
+                with self.assertRaises(IndexBoundsError) as rejected:
+                    decode_index(data)
+                error = rejected.exception
+                self.assertEqual('COMPACT_TABLES', error.phase)
+                self.assertEqual([name], error.failing_tables)
+                self.assertEqual({'count': 2, 'bound': 1, 'status': 'EXCEEDED'}, error.tables[name])
+                self.assertIn(f'{name} count=2 bound=1', str(error))
+                self.assertTrue(str(error).startswith('Invalid compact JVM bounds'))
+
+    def test_simultaneous_bounds_and_malformed_containers_have_bounded_metadata(self):
+        names = ('symbol_owners', 'symbol_signatures', 'symbols', 'methods', 'invocations', 'classes')
+        limits = dict(MAX_CLASSES=1, MAX_PARENTS=0, MAX_SYMBOLS=1, MAX_METHODS=1, MAX_INVOCATIONS=1)
+        with patch.multiple(jvm_index_wire, **limits):
+            with self.assertRaises(IndexBoundsError) as rejected:
+                encode_index(dict(schema=3, **{key: [None, None] for key in names}))
+        self.assertEqual(list(names), rejected.exception.failing_tables)
+        self.assertTrue(all(row['count'] == 2 and row['bound'] == 1 for row in rejected.exception.tables.values()))
+        self.assertLess(len(str(rejected.exception)), 512)
+        for value in (None, True, {}, 'private-symbol-do-not-log' * 10000):
+            with self.subTest(kind=type(value).__name__):
+                data = dict(schema=3, **{key: [] for key in names})
+                data['symbols'] = value
+                with self.assertRaises(IndexBoundsError) as malformed:
+                    decode_index(data)
+                self.assertEqual(['symbols'], malformed.exception.failing_tables)
+                self.assertIsNone(malformed.exception.tables['symbols']['count'])
+                self.assertEqual('NOT_LIST', malformed.exception.tables['symbols']['status'])
+                self.assertNotIn('private-symbol', str(malformed.exception))
+
+    def test_source_row_preflight_precedes_symbol_map_allocation(self):
+        for table, maximum in (('methods', 'MAX_METHODS'), ('invocations', 'MAX_INVOCATIONS'), ('classes', 'MAX_CLASSES')):
+            with self.subTest(table=table), patch.object(jvm_index_wire, maximum, 0), \
+                    patch.object(jvm_index_wire, 'method_key', side_effect=AssertionError('No symbol expansion is admitted')) as parse:
+                data = fixture()
+                with self.assertRaises(IndexBoundsError) as rejected:
+                    encode_index(data)
+                self.assertEqual('SOURCE_ROWS', rejected.exception.phase)
+                self.assertEqual(len(data[table]), rejected.exception.tables[table]['count'])
+                self.assertIn(table, rejected.exception.failing_tables)
+                for derived in ('symbol_owners', 'symbol_signatures', 'symbols'):
+                    self.assertIsNone(rejected.exception.tables[derived]['count'])
+                    self.assertEqual('NOT_BUILT', rejected.exception.tables[derived]['status'])
+                parse.assert_not_called()
+
+    def test_bound_report_preserves_complete_index_and_replaces_revision_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'jvm-call-index.json'
+            data = fixture()
+            write_index(data, target)
+            before = target.read_bytes()
+            for revision, run_id, attempt in (('a', '1234', '2'), ('d', '5678', '3')):
+                current = dict(data, commit_sha=revision * 40, analyzed_sha=revision * 40, run_id=run_id, run_attempt=attempt)
+                with patch.object(jvm_index_wire, 'MAX_METHODS', 1), self.assertRaises(IndexBoundsError):
+                    write_index(current, target)
+                raw = diagnostic_path(target).read_bytes()
+                report = json.loads(raw)
+                self.assertEqual('REJECTED', report['status'])
+                self.assertEqual('BOUND', report['binding_status'])
+                self.assertEqual({key: current[key] for key in ('commit_sha', 'analyzed_sha', 'tree_sha', 'run_id', 'run_attempt')}, report['identity'])
+                self.assertEqual(['methods'], report['failing_tables'])
+                self.assertEqual({'count': 2, 'bound': 1, 'status': 'EXCEEDED'}, report['tables']['methods'])
+                self.assertLessEqual(len(raw), 4096)
+                self.assertNotIn(b'example/Api', raw)
+                self.assertNotIn(b'src/main', raw)
+                self.assertEqual(before, target.read_bytes())
+                self.assertEqual({target, diagnostic_path(target)}, set(target.parent.iterdir()))
+            write_index(data, target)
+            self.assertFalse(diagnostic_path(target).exists())
+            self.assertEqual(before, target.read_bytes())
+
+    def test_report_omits_unvalidated_source_and_run_fields(self):
+        data = fixture()
+        data.update(commit_sha='private-value' * 10000, analyzed_sha=True, tree_sha='../tree', run_id='1234\nsecret', run_attempt=2)
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'jvm-call-index.json'
+            with patch.object(jvm_index_wire, 'MAX_METHODS', 1), self.assertRaises(IndexBoundsError):
+                write_index(data, target)
+            raw = diagnostic_path(target).read_bytes()
+            report = json.loads(raw)
+            self.assertEqual('INCOMPLETE', report['binding_status'])
+            self.assertTrue(all(value is None for value in report['identity'].values()))
+            self.assertNotIn(b'private-value', raw)
+            self.assertNotIn(b'secret', raw)
+            self.assertLessEqual(len(raw), 4096)
+            self.assertFalse(target.exists())
+
+    def test_new_extraction_failure_removes_stale_report_without_emitting_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'jvm-call-index.json'
+            write_index(fixture(), target)
+            before = target.read_bytes()
+            diagnostic_path(target).write_text('previous-run')
+            environment = Path(temporary) / 'github-output'
+            environment.write_text('previous-output\n')
+            args = ['build_jvm_call_index.py', '--classes', temporary, '--asm', str(Path(temporary) / 'asm.jar'), '--output', str(target)]
+            stream = io.StringIO()
+            with patch.object(sys, 'argv', args), patch.dict(os.environ, GITHUB_OUTPUT=str(environment)), \
+                    patch('build_jvm_call_index.create', side_effect=ValueError('extraction failed')), redirect_stdout(stream):
+                with self.assertRaisesRegex(ValueError, 'extraction failed'):
+                    main()
+            self.assertFalse(diagnostic_path(target).exists())
+            self.assertEqual(before, target.read_bytes())
+            self.assertEqual('', stream.getvalue())
+            self.assertEqual('previous-output\n', environment.read_text())
+
+    def test_diagnostic_io_failure_keeps_original_rejection_and_cannot_publish_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'jvm-call-index.json'
+            write_index(fixture(), target)
+            before = target.read_bytes()
+            environment = Path(temporary) / 'github-output'
+            environment.write_text('previous-output\n')
+            args = ['build_jvm_call_index.py', '--classes', temporary, '--asm', str(Path(temporary) / 'asm.jar'), '--output', str(target)]
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with patch.object(sys, 'argv', args), patch.dict(os.environ, GITHUB_OUTPUT=str(environment)), \
+                    patch('build_jvm_call_index.create', return_value=fixture()), patch.object(jvm_index_wire, 'MAX_METHODS', 1), \
+                    patch('build_jvm_call_index.write_bounds_diagnostic', side_effect=OSError('private disk path')), \
+                    redirect_stdout(stdout), redirect_stderr(stderr):
+                with self.assertRaisesRegex(IndexBoundsError, 'methods count=2 bound=1'):
+                    main()
+            self.assertEqual(before, target.read_bytes())
+            self.assertFalse(diagnostic_path(target).exists())
+            self.assertEqual('', stdout.getvalue())
+            self.assertEqual('Could not retain JVM index bounds diagnostic.\n', stderr.getvalue())
+            self.assertEqual('previous-output\n', environment.read_text())
+
     def test_long_repeated_targets_fit_the_same_cap_without_omitting_edges(self):
         data = fixture('example/' + 'GeneratedNestedOwner' * 40, count=4000)
         original = json.dumps(data, separators=(',', ':')).encode()

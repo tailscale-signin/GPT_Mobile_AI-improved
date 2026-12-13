@@ -14,6 +14,34 @@ MAX_SYMBOLS = MAX_METHODS + MAX_INVOCATIONS
 TABLES = {'symbol_owners', 'symbol_signatures', 'symbols'}
 
 
+class IndexBoundsError(ValueError):
+    """Bounded counts only: symbol and source text never enter diagnostics."""
+
+    def __init__(self, phase, tables):
+        self.phase, self.tables = phase, tables
+        self.failing_tables = [name for name, row in tables.items() if row['status'] in {'EXCEEDED', 'NOT_LIST'}]
+        failures = '; '.join(f"{name} count={tables[name]['count']} bound={tables[name]['bound']}"
+                             for name in self.failing_tables)
+        super().__init__('Invalid compact JVM bounds: ' + failures)
+
+
+def _table_bounds(data, phase):
+    limits = {'symbol_owners': MAX_CLASSES + MAX_PARENTS, 'symbol_signatures': MAX_SYMBOLS,
+              'symbols': MAX_SYMBOLS, 'methods': MAX_METHODS,
+              'invocations': MAX_INVOCATIONS, 'classes': MAX_CLASSES}
+    tables = {}
+    for name, maximum in limits.items():
+        if phase == 'SOURCE_ROWS' and name in TABLES:
+            tables[name] = {'count': None, 'bound': maximum, 'status': 'NOT_BUILT'}
+            continue
+        value = data.get(name)
+        count = len(value) if isinstance(value, list) else None
+        tables[name] = {'count': count, 'bound': maximum,
+                        'status': 'NOT_LIST' if count is None else 'EXCEEDED' if count > maximum else 'WITHIN_BOUND'}
+    if any(row['status'] in {'EXCEEDED', 'NOT_LIST'} for row in tables.values()):
+        raise IndexBoundsError(phase, tables)
+
+
 def encode_index(data):
     if type(data.get('schema')) is not int or data['schema'] not in {1, 2, 3}:
         raise ValueError('Invalid JVM wire schema')
@@ -26,6 +54,9 @@ def encode_index(data):
         return data
     if TABLES.intersection(data):
         raise ValueError('Conflicting JVM wire identities')
+    # These row counts are invariant under lossless packing. Refuse them before
+    # allocating unique-key maps; derived table counts remain explicitly unknown.
+    _table_bounds(data, 'SOURCE_ROWS')
     keys = {row[0] for row in data['methods']}
     keys.update(row[1] for row in data['invocations'])
     parts = {key: method_key(key) for key in keys}
@@ -53,15 +84,9 @@ def encode_index(data):
 
 def _compact_tables(data):
     """Share consumer admission with the producer before atomic publication."""
+    _table_bounds(data, 'COMPACT_TABLES')
     owners, signatures, symbols = (data.get(key) for key in ('symbol_owners', 'symbol_signatures', 'symbols'))
     methods, invocations, classes = (data.get(key) for key in ('methods', 'invocations', 'classes'))
-    if (not isinstance(owners, list) or len(owners) > MAX_CLASSES + MAX_PARENTS
-            or not isinstance(signatures, list) or len(signatures) > MAX_SYMBOLS
-            or not isinstance(symbols, list) or len(symbols) > MAX_SYMBOLS
-            or not isinstance(methods, list) or len(methods) > MAX_METHODS
-            or not isinstance(invocations, list) or len(invocations) > MAX_INVOCATIONS
-            or not isinstance(classes, list) or len(classes) > MAX_CLASSES):
-        raise ValueError('Invalid compact JVM bounds')
     if (any(not type_name(name) for name in owners) or len(set(owners)) != len(owners)
             or any(not isinstance(name, str) for name in signatures)):
         raise ValueError('Invalid compact JVM identity')

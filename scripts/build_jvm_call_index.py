@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
 from v14.code_graph.jvm_index_limits import JSON_LIMIT
-from v14.code_graph.jvm_index_wire import decode_index, encode_index
+from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
 
 
 def git(repo, *args):
@@ -317,16 +317,51 @@ def add_runtime_coverage(index, report, started_at, repo):
     return index
 
 
+def diagnostic_path(output):
+    return output.with_name(output.stem + '-diagnostic.json')
+
+
+def write_bounds_diagnostic(index, output, error):
+    """Retain only fixed table counts and validated build identities, never symbols."""
+    identity = {}
+    for name in ('commit_sha', 'analyzed_sha', 'tree_sha', 'run_id', 'run_attempt'):
+        value = index.get(name)
+        pattern = r'[0-9a-f]{40}' if name.endswith('_sha') else r'[1-9][0-9]{0,19}'
+        identity[name] = value if isinstance(value, str) and re.fullmatch(pattern, value) else None
+    report = {'schema': 1, 'status': 'REJECTED', 'reason': 'JVM_INDEX_BOUNDS',
+              'binding_status': 'BOUND' if all(identity.values()) else 'INCOMPLETE',
+              'identity': identity, 'phase': error.phase, 'tables': error.tables,
+              'failing_tables': error.failing_tables}
+    raw = (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode('utf-8')
+    if len(raw) > 4096:
+        raise ValueError('JVM index diagnostic exceeds its metadata bound')
+    target = diagnostic_path(output)
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+        candidate = Path(staging) / target.name
+        candidate.write_bytes(raw)
+        candidate.replace(target)
+
+
 def write_index(index, output):
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as staging:
-        candidate = Path(staging) / output.name
-        with candidate.open('w', encoding='utf-8') as stream:
-            json.dump(encode_index(index), stream, separators=(',', ':'))
-        size = candidate.stat().st_size
-        if size > JSON_LIMIT:
-            raise ValueError(f'Compiled JVM call index uses {size} bytes and exceeds the {JSON_LIMIT}-byte Gateway limit')
-        candidate.replace(output)
+    diagnostic_path(output).unlink(missing_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+            candidate = Path(staging) / output.name
+            with candidate.open('w', encoding='utf-8') as stream:
+                json.dump(encode_index(index), stream, separators=(',', ':'))
+            size = candidate.stat().st_size
+            if size > JSON_LIMIT:
+                raise ValueError(f'Compiled JVM call index uses {size} bytes and exceeds the {JSON_LIMIT}-byte Gateway limit')
+            candidate.replace(output)
+    except IndexBoundsError as error:
+        try:
+            write_bounds_diagnostic(index, output, error)
+        except OSError:
+            # The original bounded error remains visible even if the disk cannot
+            # retain its separate diagnostic. Publication still fails closed.
+            print('Could not retain JVM index bounds diagnostic.', file=sys.stderr)
+        raise
     return size
 
 
@@ -341,6 +376,9 @@ def main():
     parser.add_argument('--started-at-file', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    # A new invocation can fail during extraction before reaching write_index.
+    # Its validation upload must not retain a previous revision/run's diagnosis.
+    diagnostic_path(args.output).unlink(missing_ok=True)
     if args.coverage:
         if not args.started_at_file or args.output.stat().st_size > JSON_LIMIT:
             parser.error('Coverage requires an existing bounded index and --started-at-file')

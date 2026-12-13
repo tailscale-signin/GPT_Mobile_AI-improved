@@ -768,6 +768,7 @@ jobs:
           name: pr-validation-logs
           path: |
             ci-diagnostics.json
+            app/build/reports/jvm-call-index-diagnostic.json
             unit-ksp.log
             unit-kapt.log
             unit-kapt-memory.log

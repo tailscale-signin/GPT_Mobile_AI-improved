@@ -152,6 +152,34 @@ class ResearchRunLedgerTest {
         assertEquals(Long.MAX_VALUE, ledger.snapshot().logical)
     }
 
+    @Test fun overflowingPhysicalByteAndTimeChargesPersistTheHardStopAtEveryEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            for (userLimits in listOf(ResearchUserLimits(), ResearchUserLimits(10, 1024, 1000))) {
+                for (dimension in listOf("request", "download", "time")) {
+                    val writes = mutableListOf<ResearchRunLedger.State>()
+                    val ledger = ResearchRunLedger("overflow", userLimits, writes::add)
+                    ledger.bindIntelligenceEffort(effort)
+                    assertTrue(ledger.charge(physical = 1, downloaded = 1, activeMillis = 1))
+                    val original = ledger.snapshot()
+                    val admitted = when (dimension) {
+                        "request" -> ledger.charge(physical = Long.MAX_VALUE)
+                        "download" -> ledger.charge(downloaded = Long.MAX_VALUE)
+                        else -> ledger.charge(activeMillis = Long.MAX_VALUE)
+                    }
+                    assertFalse(admitted)
+                    val prefix = if (userLimits.maxRequests == null) "safety" else "user"
+                    val reason = "${prefix}_${dimension}_limit"
+                    assertEquals(original.copy(limitReason = reason), ledger.snapshot())
+                    assertEquals(reason, writes.last().limitReason)
+                    val restarted = ResearchRunLedger("overflow", userLimits)
+                    restarted.restore(writes.last())
+                    assertEquals(effort, restarted.snapshot().intelligenceEffort)
+                    assertFalse(restarted.charge(physical = 1))
+                }
+            }
+        }
+    }
+
     @Test fun failedReservationWritePreventsDispatch() {
         val ledger = ResearchRunLedger("policy", ResearchUserLimits()) { error("disk full") }
         assertTrue(runCatching { ledger.charge(physical = 1) }.isFailure)

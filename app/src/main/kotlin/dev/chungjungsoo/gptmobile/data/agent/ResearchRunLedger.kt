@@ -70,21 +70,15 @@ class ResearchRunLedger(
     fun charge(logical: Long = 0, physical: Long = 0, downloaded: Long = 0, activeMillis: Long = 0, acquisitionLane: AcquisitionLane? = null, reservationId: String? = null): Boolean {
         require(listOf(logical, physical, downloaded, activeMillis).all { it >= 0 })
         if (state.limitReason != null) return false
-        val next = state.copy(
-            logical = Math.addExact(state.logical, logical),
-            physical = Math.addExact(state.physical, physical),
-            downloaded = Math.addExact(state.downloaded, downloaded),
-            activeMillis = Math.addExact(state.activeMillis, activeMillis),
-            acquisitionUsed = if (acquisitionLane == null) state.acquisitionUsed else state.acquisitionUsed + (acquisitionLane.name to Math.addExact(state.acquisitionUsed[acquisitionLane.name] ?: 0, physical)),
-            acquisitionReservations = if (reservationId == null || acquisitionLane == null) state.acquisitionReservations else state.acquisitionReservations + (reservationId to (acquisitionLane.name to physical))
-        )
+        val nextLogical = Math.addExact(state.logical, logical)
+        // Compare remaining allowance before addition so an overflowing charge still durably stops.
         val reason = when {
-            limits.maxRequests?.let { next.physical > it } == true -> "user_request_limit"
-            limits.maxDownloadedBytes?.let { next.downloaded > it } == true -> "user_download_limit"
-            limits.maxActiveMillis?.let { next.activeMillis > it } == true -> "user_time_limit"
-            next.physical > SAFETY_REQUESTS -> "safety_request_limit"
-            next.downloaded > SAFETY_BYTES -> "safety_download_limit"
-            next.activeMillis > SAFETY_MILLIS -> "safety_time_limit"
+            limits.maxRequests?.let { physical > it - state.physical } == true -> "user_request_limit"
+            limits.maxDownloadedBytes?.let { downloaded > it - state.downloaded } == true -> "user_download_limit"
+            limits.maxActiveMillis?.let { activeMillis > it - state.activeMillis } == true -> "user_time_limit"
+            physical > SAFETY_REQUESTS - state.physical -> "safety_request_limit"
+            downloaded > SAFETY_BYTES - state.downloaded -> "safety_download_limit"
+            activeMillis > SAFETY_MILLIS - state.activeMillis -> "safety_time_limit"
             else -> null
         }
         if (reason != null) {
@@ -95,6 +89,14 @@ class ResearchRunLedger(
             state = stopped
             return false
         }
+        val next = state.copy(
+            logical = nextLogical,
+            physical = Math.addExact(state.physical, physical),
+            downloaded = Math.addExact(state.downloaded, downloaded),
+            activeMillis = Math.addExact(state.activeMillis, activeMillis),
+            acquisitionUsed = if (acquisitionLane == null) state.acquisitionUsed else state.acquisitionUsed + (acquisitionLane.name to Math.addExact(state.acquisitionUsed[acquisitionLane.name] ?: 0, physical)),
+            acquisitionReservations = if (reservationId == null || acquisitionLane == null) state.acquisitionReservations else state.acquisitionReservations + (reservationId to (acquisitionLane.name to physical))
+        )
         // Persist the reservation before dispatch; a crash cannot refund dispatched work.
         if (next.logical > durable.logical || next.physical > durable.physical || next.downloaded > durable.downloaded || next.activeMillis > durable.activeMillis) {
             val reservation = next.copy(

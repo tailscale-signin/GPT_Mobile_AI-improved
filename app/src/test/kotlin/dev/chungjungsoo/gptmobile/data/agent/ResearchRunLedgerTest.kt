@@ -299,4 +299,24 @@ class ResearchRunLedgerTest {
             }
         }
     }
+
+    @Test fun settlingOutstandingAcquisitionCannotEraseDurableHardStop() {
+        for (limits in listOf(ResearchUserLimits(maxRequests = 2), ResearchUserLimits())) {
+            val writes = mutableListOf<ResearchRunLedger.State>()
+            val ledger = ResearchRunLedger("settled-stop", limits, writes::add)
+            val cap = limits.maxRequests ?: ResearchRunLedger.SAFETY_REQUESTS
+            assertTrue(ledger.reserveAcquisition("read", ResearchRunLedger.AcquisitionLane.READ, 1))
+            assertTrue(ledger.charge(physical = cap - 1))
+            assertFalse(ledger.charge(physical = 1))
+            val reason = ledger.snapshot().limitReason
+            assertEquals(if (limits.maxRequests == null) "safety_request_limit" else "user_request_limit", reason)
+            ledger.settleAcquisition("read", 0)
+            assertEquals(cap - 1, writes.last().physical)
+            assertEquals(reason, writes.last().limitReason)
+            val restarted = ResearchRunLedger("settled-stop", limits)
+            restarted.restore(writes.last())
+            assertFalse(restarted.charge(physical = 1))
+            assertEquals(cap - 1, restarted.snapshot().physical)
+        }
+    }
 }

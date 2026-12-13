@@ -89,7 +89,9 @@ class ResearchRunLedger(
         }
         if (reason != null) {
             val stopped = state.copy(limitReason = reason)
-            persist(durable.copy(limitReason = reason))
+            val stoppedReservation = durable.copy(limitReason = reason)
+            persist(stoppedReservation)
+            durable = stoppedReservation
             state = stopped
             return false
         }

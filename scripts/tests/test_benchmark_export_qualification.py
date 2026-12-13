@@ -651,6 +651,31 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertFalse(result["hasConsistentObservedSubject"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_every_remote_round_requires_consistent_observed_model(self):
+        for invalid in ({}, {"reportedModelIds": None}, {"reportedModelIds": []},
+                        {"reportedModelIds": [" "]}, {"reportedModelIds": ["test-model", " "]},
+                        {"reportedModelIds": ["other-model"]}, {"reportedModelIds": [True]},
+                        {"reportedModelIds": "test-model"}, {"reportedModelIds": {}},
+                        {"reportedModelIds": ["test-model", 1]}):
+            for before in (False, True):
+                with self.subTest(invalid=invalid, before=before):
+                    reports = copy.deepcopy(self.three)
+                    sample = reports[2]["runs"][0]["samples"][0]
+                    sample["rounds"].insert(0 if before else 1, invalid)
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["i"]["checks"]["observedSubject"])
+        reports = copy.deepcopy(self.three)
+        sample = reports[2]["runs"][0]["samples"][0]
+        sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
+        result = self.qualify(reports)
+        self.assertEqual("MET", result["benchmarkTargetStatus"])
+        self.assertEqual("retained-round-model-observation-v1", result["observedSubjectEvidencePolicy"])
+        changed = copy.deepcopy(reports[2])
+        changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
     def test_single_local_profile_rejects_malformed_observed_subject(self):
         reports = self.matrix_exports()[3:]
         for field, value in (("artifactDigest", True), ("artifactDigest", " "),

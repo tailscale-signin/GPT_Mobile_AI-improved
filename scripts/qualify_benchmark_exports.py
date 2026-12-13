@@ -1164,7 +1164,7 @@ def sample_qualification_projection(sample):
     projection = {field: sample.get(field) for field in fields}
     usage_fields = ("outputTokens", "outputTokenConfidence", "reasoningTokens", "reasoningTokenConfidence",
                     "round", "terminalReceived", "finishReason", "estimatedOutput",
-                    "providerTimingTruncated", "reasoningControlsTruncated")
+                    "providerTimingTruncated", "reasoningControlsTruncated", "reportedModelIds")
     rounds = sample.get("rounds")
     if rounds is None:
         rounds = []
@@ -1490,6 +1490,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
+            "observedSubjectEvidencePolicy": "retained-round-model-observation-v1",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1498,6 +1499,20 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "incompleteRepeatCohorts": repeat_exclusions,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
+
+
+def observed_round_model(rounds):
+    """Every retained remote generation round must report the same serving model."""
+    if not rounds:
+        return None
+    models = set()
+    for row in rounds:
+        values = row.get("reportedModelIds")
+        if (not isinstance(values, list) or not values
+                or any(not isinstance(value, str) or not value.strip() for value in values)):
+            return None
+        models.update(values)
+    return next(iter(models)) if len(models) == 1 else None
 
 
 def matrix_sample_evidence(run):
@@ -1536,12 +1551,10 @@ def matrix_sample_evidence(run):
                 else:
                     complete = False
         else:
-            model_values = [row["reportedModelIds"] for row in rounds if row.get("reportedModelIds") is not None]
-            if any(not isinstance(values, list) or any(not isinstance(value, str) for value in values)
-                   for values in model_values):
+            model = observed_round_model(rounds)
+            if model is None:
                 complete = False
                 continue
-            models = {value for values in model_values for value in values if value.strip()}
             settings = sample.get("settingsReceipt")
             observed = settings.get("observed") if isinstance(settings, dict) else None
             fields = observed.get("fields") if isinstance(observed, dict) else None
@@ -1554,8 +1567,8 @@ def matrix_sample_evidence(run):
                 complete = False
                 continue
             routes = {value for value in route_values if value.strip()}
-            if len(models) == len(routes) == 1:
-                subjects.add(("remote", next(iter(models)), hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
+            if len(routes) == 1:
+                subjects.add(("remote", model, hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
             else:
                 complete = False
     return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners

@@ -90,7 +90,7 @@ def approved_mcp_config():
     # Preserve the config file and Angruvadal data for rollback. PC memory has
     # no authority handshake yet, so exclude known memory servers in v14.
     root = os.getenv('GATEWAY_DESKTOP_ROOT')
-    if (root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1' and sys.platform == 'win32'
+    if (root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1'
             and runtime.MCP_CONFIG_PATH.resolve() == (Path(root) / 'data' / 'mcp.json').resolve()):
         from desktop.addons import _open
         document, _, protected = _open(runtime.MCP_CONFIG_PATH)

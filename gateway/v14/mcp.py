@@ -6,7 +6,8 @@ import time
 import uuid
 from v14.mcp_protocol import MODERN_VERSION, modern_params, discovery, failure_category
 from v14.signed_mcp_manifest import guard_dispatch
-from v14.github_credential_use import require_mcp_github_credential_use
+from v14.github_credential_use import (credential_snapshot, is_github_connection,
+    require_current_snapshot, require_mcp_github_credential_use)
 from v14.agent_process import validate_worker_environment
 
 LEGACY_VERSIONS = frozenset({'2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'})
@@ -76,6 +77,11 @@ def install_mcp_resilience(runtime):
             self.queued_bytes = 0
             self.last_outcome = None
             self.last_failure = None
+            self._github_admission = None
+
+        def _check_admission(self):
+            if self._github_admission is not None:
+                require_current_snapshot(self._github_admission)
 
         def _spawn(self):
             guard_dispatch(runtime, self.server_name, self.cfg, 'tools/list', None)
@@ -100,6 +106,7 @@ def install_mcp_resilience(runtime):
                         method = payload.get('method')
                         guard_dispatch(runtime, self.server_name, self.cfg,
                             method if method in {'tools/list', 'tools/call'} else 'tools/list', payload.get('params'))
+                        self._check_admission()
                     except PermissionError:
                         if self.last_outcome and self.last_outcome['requestId'] == payload.get('id'):
                             self.last_outcome.update(dispatchState='NOT_DISPATCHED', outcome='NOT_DISPATCHED')
@@ -239,6 +246,14 @@ def install_mcp_resilience(runtime):
         def call(self, method, params=None, inactivity_timeout=60, absolute_timeout=180,
                  progress_callback=None, cancel_event=None):
             end = time.monotonic() + max(0.01, min(float(absolute_timeout), 900))
+            # The call lock can span both suspension and a subsequent resume.
+            # Record a denial only under the lock, without changing the active call.
+            admission, denial = None, None
+            if is_github_connection(self.server_name, self.cfg):
+                try:
+                    admission = credential_snapshot()
+                except PermissionError as error:
+                    denial = error
             acquired = False
             while time.monotonic() < end:
                 if cancel_event is not None and cancel_event.is_set():
@@ -250,7 +265,11 @@ def install_mcp_resilience(runtime):
                 raise TimeoutError('MCP queue deadline exceeded before dispatch')
             request_id, timer, entered = None, None, False
             self.last_outcome = None
+            self._github_admission = admission
             try:
+                if denial is not None:
+                    raise denial
+                self._check_admission()
                 if getattr(runtime, 'gateway_draining', False):
                     raise InterruptedError('Gateway is draining; MCP dispatch stopped')
                 require_mcp_github_credential_use(self.server_name, self.cfg)
@@ -285,6 +304,7 @@ def install_mcp_resilience(runtime):
                 if token:
                     arguments['_meta'] = dict(arguments.get('_meta') or {}, progressToken=token)
                 require_mcp_github_credential_use(self.server_name, self.cfg)
+                self._check_admission()
                 self.calls += 1
                 self.last_outcome = {'method': method, 'requestId': request_id, 'dispatchState': 'DISPATCHING', 'outcome': 'UNKNOWN_OUTCOME'}
                 runtime.increment_mcp_metric('rpc_calls')
@@ -296,6 +316,8 @@ def install_mcp_resilience(runtime):
                 # never turn this into permission to replay the original call.
                 try:
                     guard_dispatch(runtime, self.server_name, self.cfg, method, params)
+                    require_mcp_github_credential_use(self.server_name, self.cfg)
+                    self._check_admission()
                 except PermissionError:
                     self.last_outcome.update(dispatchState='RESPONDED', outcome='WITHHELD_AUTHORITY_CHANGED')
                     raise
@@ -334,6 +356,7 @@ def install_mcp_resilience(runtime):
                     timer.cancel()
                     timer.join()
                 self.deadline = None
+                self._github_admission = None
                 self.call_lock.release()
 
         def close(self, terminate=True):

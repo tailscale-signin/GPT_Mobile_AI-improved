@@ -34,6 +34,8 @@ SUITES = (
     'test_gateway_managed_credentials.py',
     'test_gateway_dispatch_authority.py',
     'test_gateway_github_surface.py',
+    'test_gateway_github_children.py',
+    'test_gateway_github_catalog.py',
 )
 WORKFLOW = '.github/workflows/gateway-stability.yml'
 

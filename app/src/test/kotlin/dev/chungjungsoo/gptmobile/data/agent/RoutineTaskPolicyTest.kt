@@ -212,6 +212,7 @@ class RoutineTaskPolicyTest {
             assertEquals(task, listOf("a", "e"), CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
         }
     }
+
     @Test fun indirectOperationalFollowUpsRetainNormalPreparation() {
         val selected = listOf("a", "b", "c", "d")
         for (task in listOf(

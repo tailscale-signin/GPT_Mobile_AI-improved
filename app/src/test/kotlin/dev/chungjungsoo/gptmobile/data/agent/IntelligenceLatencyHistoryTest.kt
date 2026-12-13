@@ -685,6 +685,39 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun canceledAdmissionWaitingForHistoryMonitorCannotEvictExistingCohort() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumCohorts = 1)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val original = requireNotNull(history.forecast(history.begin("A")))
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val worker = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val canceled = synchronized(history) {
+            val job = async(kotlinx.coroutines.Dispatchers.Default) {
+                history.beginLocalExecution(true, { true }) {
+                    worker.set(Thread.currentThread())
+                    entered.countDown()
+                    "B"
+                }
+            }
+            org.junit.Assert.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+            while (worker.get().state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            org.junit.Assert.assertEquals(Thread.State.BLOCKED, worker.get().state)
+            job.cancel()
+            job
+        }
+        org.junit.Assert.assertTrue(runCatching { canceled.await() }.exceptionOrNull() is kotlin.coroutines.cancellation.CancellationException)
+        assertEquals(expected, original.currentEstimate())
+        assertEquals(expected, history.estimate("A"))
+        assertNull(history.estimate("B"))
+        val admitted = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        assertEquals(expected, history.forecast(admitted)?.currentEstimate())
+    }
+
+    @Test
     fun nonCooperativeCanceledPrivacyReadCannotRetainForecast() = kotlinx.coroutines.runBlocking {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         repeat(3) { history.record("A", 6000L) }

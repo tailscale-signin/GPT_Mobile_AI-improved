@@ -113,7 +113,7 @@ internal class IntelligenceLatencyHistory(
             if (!permitted) return null
             val key = cohortKey()
             context.ensureActive()
-            key?.let(::beginWithFrozenForecast)
+            key?.let { beginWithFrozenForecast(it, context) }
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -123,8 +123,10 @@ internal class IntelligenceLatencyHistory(
 
     /** Freeze the first forecast decision atomically at actual local execution admission. */
     @Synchronized
-    private fun beginWithFrozenForecast(key: String): Admission =
-        begin(key).also { forecast(it) }
+    private fun beginWithFrozenForecast(key: String, context: kotlin.coroutines.CoroutineContext): Admission {
+        context.ensureActive()
+        return begin(key).also { forecast(it) }
+    }
 
     /** Immediate observation; executions spanning time must retain their original admission. */
     @Synchronized

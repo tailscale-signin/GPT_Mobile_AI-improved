@@ -159,6 +159,14 @@ class ResearchRunLedger(
         require(durable.limitReason == null || saved.limitReason == durable.limitReason) {
             "Research restore cannot reopen a stopped execution"
         }
+        // Delegated operations and logical charges are not refundable on restore.
+        require(saved.logical >= durable.logical) { "Research restore cannot refund logical work" }
+        require(durable.delegationLimits.all { (dimension, limit) ->
+            saved.delegationLimits[dimension]?.let { it <= limit } == true
+        }) { "Research restore cannot expand delegation limits" }
+        require(durable.delegationReservations.all { (dimension, ids) ->
+            saved.delegationReservations[dimension].orEmpty().containsAll(ids)
+        }) { "Research restore cannot refund delegated work" }
         // Rehydrating an existing owner must never refund its accepted optional work.
         if (state.intelligenceEffortBound) {
             require(saved.intelligenceEffortBound && saved.intelligenceEffort == state.intelligenceEffort) {

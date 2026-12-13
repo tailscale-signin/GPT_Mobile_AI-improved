@@ -319,4 +319,39 @@ class ResearchRunLedgerTest {
             assertEquals(cap - 1, restarted.snapshot().physical)
         }
     }
+
+    @Test fun repeatedRestoreCannotRefundDelegatedOrLogicalWorkAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits()
+            val ledger = ResearchRunLedger("delegation-$effort", limits)
+            ledger.bindIntelligenceEffort(effort)
+            val stale = ledger.snapshot()
+            assertTrue(ledger.charge(logical = 1))
+            assertTrue(ledger.reserveDelegation("model_invocations", "first", 3))
+            val retained = ledger.snapshot()
+            val invalidStates = listOf(
+                stale,
+                retained.copy(logical = 0),
+                retained.copy(delegationLimits = mapOf("model_invocations" to 4)),
+                retained.copy(delegationReservations = emptyMap()),
+                retained.copy(delegationReservations = mapOf("model_invocations" to setOf("other")))
+            )
+            for (invalid in invalidStates) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(retained, ledger.snapshot())
+            }
+            val newer = retained.copy(
+                logical = 2,
+                delegationLimits = mapOf("model_invocations" to 2),
+                delegationReservations = mapOf("model_invocations" to setOf("first", "second"))
+            )
+            ledger.restore(newer)
+            assertEquals(newer, ledger.snapshot())
+            assertFalse(ledger.reserveDelegation("model_invocations", "third", 48))
+            val restarted = ResearchRunLedger("delegation-$effort", limits)
+            restarted.restore(newer)
+            assertEquals(newer, restarted.snapshot())
+            assertFalse(restarted.reserveDelegation("model_invocations", "third", 48))
+        }
+    }
 }

@@ -498,22 +498,41 @@ class MediaPipeAndroidRunnerTest(unittest.TestCase):
         command = textwrap.dedent(step.split("        run: |\n", 1)[1].split("      - name:", 1)[0])
         git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        mapping_bytes = b"dev.example.NativeSmoke -> a:\n    void run() -> a\n"
         for event in ("pull_request", "workflow_dispatch"):
-            with self.subTest(event=event), tempfile.TemporaryDirectory() as directory:
-                build = Path(directory, "app/build")
-                root = build / "outputs/apk"
-                for name in ("nativeSmoke/app-x86_64.apk", "nativeSmoke/app-arm64-v8a.apk", "androidTest/nativeSmoke/instrumentation.apk"):
-                    source = root / name
-                    source.parent.mkdir(parents=True, exist_ok=True)
-                    source.write_bytes(name.encode())
-                subprocess.run(["bash", "-eu", "-c", command], cwd=directory, check=True,
-                               env={**os.environ, "GIT_DIR": git_dir, "GITHUB_EVENT_NAME": event})
-                smoke.verify_apks(build / "native-smoke-apks", revision)
-                arm = build / "native-smoke-apks-arm64"
-                if event == "workflow_dispatch":
-                    smoke.verify_apks(arm, revision, "arm64-v8a")
-                else:
-                    self.assertFalse(arm.exists())
+            for mapping_present in (True, False):
+                with self.subTest(event=event, mapping_present=mapping_present), tempfile.TemporaryDirectory() as directory:
+                    build = Path(directory, "app/build")
+                    root = build / "outputs/apk"
+                    for name in ("nativeSmoke/app-x86_64.apk", "nativeSmoke/app-arm64-v8a.apk", "androidTest/nativeSmoke/instrumentation.apk"):
+                        source = root / name
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        source.write_bytes(name.encode())
+                    # The minified build supplies one mapping for both ABI packages.
+                    mapping = build / "outputs/mapping/nativeSmoke/mapping.txt"
+                    if mapping_present:
+                        mapping.parent.mkdir(parents=True, exist_ok=True)
+                        mapping.write_bytes(mapping_bytes)
+                    result = subprocess.run(["bash", "-eu", "-c", command], cwd=directory,
+                                            env={**os.environ, "GIT_DIR": git_dir, "GITHUB_EVENT_NAME": event},
+                                            text=True, capture_output=True)
+                    if not mapping_present:
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn("Missing nativeSmoke R8 mapping", result.stderr)
+                        self.assertFalse(any(build.glob("native-smoke-apks*/manifest.json")))
+                        continue
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    outputs = {"x86_64": build / "native-smoke-apks"}
+                    arm = build / "native-smoke-apks-arm64"
+                    if event == "workflow_dispatch":
+                        outputs["arm64-v8a"] = arm
+                    else:
+                        self.assertFalse(arm.exists())
+                    for abi, output in outputs.items():
+                        manifest = smoke.verify_apks(output, revision, abi)
+                        self.assertEqual(mapping_bytes, (output / "mapping.txt").read_bytes())
+                        self.assertEqual({"bytes": len(mapping_bytes), "sha256": hashlib.sha256(mapping_bytes).hexdigest()},
+                                         manifest["mapping"])
 
     def test_workflow_sets_runner_paths_before_the_speech_artifact_download(self):
         workflow = (ROOT / ".github/workflows/native-memory-smoke.yml").read_text()

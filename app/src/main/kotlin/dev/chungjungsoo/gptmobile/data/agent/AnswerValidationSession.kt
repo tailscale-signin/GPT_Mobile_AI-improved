@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Completion is gated; an optional fenced replacement preserves streaming drafts and revisions. */
 internal class AnswerValidationSession(
@@ -73,9 +75,9 @@ internal class AnswerValidationSession(
             var candidateLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null
             var mixedLineage = false
             try {
-                active.streamRound(if (attempt == 0) tools else emptyList(), if (attempt == 0) exchanges else emptyList()).catch { error ->
+                flow { emitAll(active.streamRound(if (attempt == 0) tools else emptyList(), if (attempt == 0) exchanges else emptyList())) }.catch { error ->
                     if (error is CancellationException) throw error
-                    emit(ProviderEvent.Failed("ANSWER_PROVIDER_FAILED: ${error.message.orEmpty()}. The draft is retained."))
+                    emit(failure ?: validationFailure("PROVIDER_INVOCATION_FAILED", "The answer provider could not finish its response. The draft is retained.", "response_stream", candidateLineage?.takeUnless { mixedLineage }?.invocationId))
                 }.collect { event ->
                     when (event) {
                         is ProviderEvent.TextDelta -> {
@@ -96,7 +98,7 @@ internal class AnswerValidationSession(
                         is ProviderEvent.Failed -> failure = event
                         is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
                             toolRound = true
-                            if (attempt == 0) emit(event) else failure = ProviderEvent.Failed("ANSWER_REWRITE_REQUESTED_TOOLS: No tool action was repeated.")
+                            if (attempt == 0) emit(event) else failure = validationFailure("ANSWER_REWRITE_REQUESTED_TOOLS", "The answer rewrite requested tools despite its text-only contract. No tool action was repeated.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
                         }
                         is ProviderEvent.Usage -> {
                             if (event.advisoryRole == null) finish = event.finishReason ?: finish
@@ -106,7 +108,7 @@ internal class AnswerValidationSession(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(text.toString().ifBlank { retained }, false) }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0) text.toString().ifBlank { retained } else retained, false) }
                 throw cancelled
             }
             if (toolRound && attempt == 0) {
@@ -123,11 +125,13 @@ internal class AnswerValidationSession(
             }
             val candidate = text.toString()
             val lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
-            if (candidate.isNotBlank()) {
+            val defects = AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract)
+            // A replacement remains private until both its terminal receipt and
+            // answer checks succeed. Any rejected rewrite preserves the original.
+            if (candidate.isNotBlank() && (attempt == 0 || failure == null && completed && defects.isEmpty())) {
                 retained = candidate
                 retainedLineage = lineage
             }
-            val defects = AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract)
             if (failure == null && completed && defects.isEmpty()) {
                 save(candidate, true)
                 if (attempt > 0 || !streamInitialDraft) publish(candidate, lineage)
@@ -138,7 +142,13 @@ internal class AnswerValidationSession(
             if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null) {
                 save(retained, false)
                 if (attempt > 0 || !streamInitialDraft) publish(retained, retainedLineage)
-                emit(failure ?: ProviderEvent.Failed("ANSWER_REQUEST_UNSATISFIED: ${defects.ifEmpty { listOf("GENERATION_INCOMPLETE") }.joinToString()}. The draft is retained; completion was not validated."))
+                emit(
+                    failure ?: validationFailure(
+                        "ANSWER_REQUEST_UNSATISFIED",
+                        "The answer did not satisfy ${defects.ifEmpty { listOf("GENERATION_INCOMPLETE") }.joinToString()}. The draft is retained; completion was not validated.",
+                        invocationId = lineage.invocationId
+                    )
+                )
                 return@flow
             }
             save(candidate, false)
@@ -149,11 +159,26 @@ internal class AnswerValidationSession(
                 throw cancelled
             } catch (error: Exception) {
                 if (!streamInitialDraft) publish(candidate, lineage)
-                emit(ProviderEvent.Failed("ANSWER_REWRITE_UNAVAILABLE: ${error.message.orEmpty()}. The draft is retained."))
+                emit(validationFailure("ANSWER_REWRITE_UNAVAILABLE", "The answer rewrite could not be prepared. The original draft is retained.", invocationId = lineage.invocationId))
                 return@flow
             }
         }
     }
+
+    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null) = ProviderEvent.Failed(
+        message,
+        errorCode = code,
+        taskOutcome = "PARTIAL",
+        invocationId = invocationId,
+        failureDetails = buildJsonObject {
+            put("failed_stage", stage)
+            // A thrown session boundary exception does not prove an upstream
+            // provider response or a dispatched request.
+            put("failure_origin", if (stage == "answer_review") "APPLICATION" else "UNKNOWN")
+            put("retryable", false)
+            put("logical_continuation_allowed", false)
+        }
+    )
 }
 
 /** Append-only review is deliberately unavailable for constrained output contracts. */

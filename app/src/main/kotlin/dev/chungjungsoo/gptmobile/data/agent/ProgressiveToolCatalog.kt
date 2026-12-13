@@ -787,6 +787,15 @@ class ProgressiveToolCatalog(
     /** Normalize bounded local discovery aliases, unused nulls and exact currently advertised names. */
     @Synchronized
     internal fun canonicalArguments(arguments: JsonObject): JsonObject {
+        if ("inventory_version" in arguments && "names" in arguments) {
+            ToolCatalogInventorySelection.recover(
+                arguments,
+                listedInventoryVersion,
+                inventoryVersion(candidates.values.sortedBy { it.name }),
+                listedInventory,
+                candidates.filterValues { it.modelVisible }.keys
+            )?.let { return it }
+        }
         if (arguments.keys.any { it !in setOf("query", "names", "action", "repository_hint", "catalog_only") }) return arguments
         val normalized = arguments.filterNot { (key, value) -> key in setOf("query", "names") && value == JsonNull }.toMutableMap()
         // A provider may mistake the names selector for a discovery action.
@@ -1051,6 +1060,20 @@ class ProgressiveToolCatalog(
         dispatched = false
     )
 
+    private fun inventoryVersion(inventory: List<AgentToolDefinition>): String = fingerprint(
+        JsonArray(
+            inventory.map { tool ->
+                buildJsonObject {
+                    put("name", tool.name)
+                    put("semantic_schema_fingerprint", ToolContractFingerprint.definition(tool))
+                    put("invocation_contract_version", tool.contractVersion.toString())
+                    put("dependencies", JsonArray(tool.dependsOn.sorted().map(::JsonPrimitive)))
+                    put("workflow_links", workflowLinks(tool))
+                }
+            }
+        ).toString()
+    )
+
     private fun workflowLinks(tool: AgentToolDefinition): JsonArray = JsonArray(
         tool.workflowLinks.sortedWith(compareBy({ it.action }, { it.sourceTool }, { it.sourceAction }, { it.purpose })).map { link ->
             buildJsonObject {
@@ -1152,19 +1175,7 @@ class ProgressiveToolCatalog(
             val cursor = if (cursorValue == null) 0 else (cursorValue as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()
             if (cursor == null) return@synchronized AgentToolResult(callId, ToolResultContent.Text("inventory_cursor must be the exact integer returned in continuation_call."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
             if (cursor < 0) return@synchronized invalidInventoryCursor(callId)
-            val version = fingerprint(
-                JsonArray(
-                    inventory.map { tool ->
-                        buildJsonObject {
-                            put("name", tool.name)
-                            put("semantic_schema_fingerprint", ToolContractFingerprint.definition(tool))
-                            put("invocation_contract_version", tool.contractVersion.toString())
-                            put("dependencies", JsonArray(tool.dependsOn.sorted().map(::JsonPrimitive)))
-                            put("workflow_links", workflowLinks(tool))
-                        }
-                    }
-                ).toString()
-            )
+            val version = inventoryVersion(inventory)
             val expectedVersion = (arguments["inventory_version"] as? JsonPrimitive)?.content
             if ((cursor > 0 && expectedVersion == null) || (expectedVersion != null && expectedVersion != version)) {
                 val offerRestart = !inventoryRestartIssued

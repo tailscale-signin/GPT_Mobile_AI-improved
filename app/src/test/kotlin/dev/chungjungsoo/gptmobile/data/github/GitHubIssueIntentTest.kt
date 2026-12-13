@@ -15,6 +15,43 @@ import org.junit.Test
 
 class GitHubIssueIntentTest {
     @Test
+    fun explicitActionPolicySurvivesLatestBranchPlacementInstructions() {
+        val directive = "Examine all issues, fix them all, and then start closing them. " +
+            "As long as there was action taken, it should be considered resolved."
+        for (placement in listOf(
+            "Base it off the latest PR branch if available. All new changes and implementations need to be on the latest branch if available.",
+            "Base the work on the latest pull request branch. All fixes must be on the latest branch.",
+            "All new changes must be on the latest PR branch if available."
+        )) {
+            val request = "$directive $placement"
+            assertEquals(request, GitHubIssueIntent.ClosurePolicy.ACTION_TAKEN, GitHubIssueIntent.closurePolicy(request))
+            assertEquals(request, GitHubIssueIntent.WorkKind.REPAIR_AND_CLOSE, GitHubIssueIntent.kind(request))
+            assertFalse(GitHubIssueIntent.issueOnlyObligation(request, "owner/repo"))
+        }
+    }
+
+    @Test
+    fun branchPlacementCannotRemoveAdditionalClosureRestrictionsOrAdoptQuotedPolicy() {
+        val directive = "Fix all issues and close them after action is taken."
+        val placement = "Base it off the latest PR branch if available."
+        for (request in listOf(
+            "$directive Close them only after tests pass. $placement",
+            "$directive $placement Close them only after tests pass.",
+            "$directive Base it off the latest PR branch only after tests pass.",
+            "$directive All fixes must be on the latest branch and fully tested before closure.",
+            "$directive Example: \"$placement\"",
+            "Fix all issues. Example: \"$directive\" $placement"
+        )) {
+            assertEquals(request, GitHubIssueIntent.ClosurePolicy.VERIFIED_REPAIR, GitHubIssueIntent.closurePolicy(request))
+        }
+        assertEquals(
+            GitHubIssueIntent.ClosurePolicy.KEEP_OPEN,
+            GitHubIssueIntent.closurePolicy("$directive Keep them open. $placement")
+        )
+        assertNull(GitHubIssueIntent.closurePolicy("Review this excerpt:\n> $directive\n> $placement"))
+    }
+
+    @Test
     fun bulkRepairAndExplicitClosureKeepTheirDifferentObligations() {
         for (request in listOf("Fix every open issue", "Please resolve all reported issues", "Review all issues and fix them all", "Close all issues after fixing them")) {
             assertEquals(request, GitHubIssueIntent.WorkKind.REPAIR_AND_CLOSE, GitHubIssueIntent.kind(request))

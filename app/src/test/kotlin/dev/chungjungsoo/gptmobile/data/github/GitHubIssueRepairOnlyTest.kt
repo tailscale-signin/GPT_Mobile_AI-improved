@@ -27,6 +27,20 @@ class GitHubIssueRepairOnlyTest {
     private val actionTask = "Fix all issues and close them after action is taken."
 
     @Test
+    fun actionPolicyKeepsBranchPlacementInTheRestoredTaskIdentity() {
+        val accepted = "$actionTask Base it off the latest PR branch if available. " +
+            "All new changes and implementations need to be on the latest branch if available."
+        val cohort = requireNotNull(GitHubIssueRemediation.freeze(accepted, binding, repository, observations()))
+        val restored = Json.parseToJsonElement(cohort.toString()).jsonObject
+        assertEquals(JsonPrimitive("ACTION_TAKEN"), restored["closure_policy"])
+        assertEquals(JsonPrimitive(GitHubEvidenceBook.digest(accepted)), restored["request_digest"])
+        assertTrue(GitHubIssueRemediation.valid(restored, accepted, binding, repository))
+        assertFalse(GitHubIssueRemediation.valid(restored, actionTask, binding, repository))
+        assertFalse(GitHubIssueRemediation.valid(restored, accepted.replace("latest branch", "main branch"), binding, repository))
+        assertFalse(GitHubIssueRemediation.valid(restored, "$accepted Keep them open.", binding, repository))
+    }
+
+    @Test
     fun actionDispositionRetainsTestsAndRuntimeWorkAfterGuardedReadback() {
         val receipts = observations().apply {
             put("commit", changeArguments(getValue("commit"), "message", JsonPrimitive("Repair owner/repo#1 and #2")))

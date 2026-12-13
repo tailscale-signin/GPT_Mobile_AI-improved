@@ -2324,9 +2324,10 @@ class IssueReportSubmissionTest {
         val locations = listOf("errorCode", "originalFailureCode", "events", "provider_failure_code", "causal_failure_code", "voice_chat_failure_code", "tool_error_code")
         var retainedFixtures = 0
         val legacyRateCodes = setOf("GITHUB_PRIMARY_RATE_LIMITED", "GITHUB_SECONDARY_RATE_LIMITED")
-        for (code in recoveryCodes + listOf("TOOL_PROTOCOL_INVALID_FRAME", "GITHUB_PROFILE_LOCKED", "GITHUB_COOLDOWN_ACTIVE") + legacyRateCodes) {
+        for (code in recoveryCodes + listOf("TOOL_PROTOCOL_INVALID_FRAME", "GITHUB_PROFILE_LOCKED", "GITHUB_COOLDOWN_ACTIVE") + legacyRateCodes + IssueReportCodes.answerValidationCauses) {
             val feature = when (code) {
                 in IssueReportCodes.typedAcceptanceCodes -> IssueReportCodes.TYPED_ACCEPTANCE_FEATURE
+                in IssueReportCodes.answerValidationCauses -> IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE
                 "GITHUB_COOLDOWN_ACTIVE", in legacyRateCodes -> "GH_COOLDOWN_V1"
                 "GITHUB_PROFILE_LOCKED" -> "PROFILE_SELECTION_EVIDENCE_V1"
                 "TOOL_PROTOCOL_INVALID_FRAME" -> "COMPLETION_EVIDENCE_V1"
@@ -2398,7 +2399,7 @@ class IssueReportSubmissionTest {
                 retainedFixtures++
             }
         }
-        assertEquals(86, retainedFixtures)
+        assertEquals(104, retainedFixtures)
     }
 
     @Test fun legacyGitHubRateCodesKeepTheirExistingHostedCompatibility() {

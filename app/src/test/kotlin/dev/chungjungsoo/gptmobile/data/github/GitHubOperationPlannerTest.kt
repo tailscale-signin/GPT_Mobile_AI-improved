@@ -12,7 +12,9 @@ class GitHubOperationPlannerTest {
     @Test fun actionTakenPolicyChangesOnlyTheExplicitClosureDependency() {
         for (request in listOf(
             "Fix all issues and close them after action is taken.",
-            "Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved."
+            "Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved.",
+            "Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved. " +
+                "Base it off the latest PR branch if available. All new changes and implementations need to be on the latest branch if available."
         )) {
             val steps = GitHubOperationPlanner.plan(request).filterIsInstance<JsonObject>()
             assertTrue(steps.any { it["id"] == JsonPrimitive("issue_fix_verification") })

@@ -1,0 +1,20 @@
+JUnit version 4.13.2
+.E.................E.
+Time: 0.959
+There were 2 failures:
+1) explicitActionPolicySurvivesLatestBranchPlacementInstructions(dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntentTest)
+java.lang.AssertionError: Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved. Base it off the latest PR branch if available. All new changes and implementations need to be on the latest branch if available. expected:<ACTION_TAKEN> but was:<VERIFIED_REPAIR>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntentTest.explicitActionPolicySurvivesLatestBranchPlacementInstructions(GitHubIssueIntentTest.kt:27)
+2) actionTakenPolicyChangesOnlyTheExplicitClosureDependency(dev.chungjungsoo.gptmobile.data.github.GitHubOperationPlannerTest)
+java.lang.AssertionError: expected:<"issue_action"> but was:<"issue_fix_verification">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubOperationPlannerTest.actionTakenPolicyChangesOnlyTheExplicitClosureDependency(GitHubOperationPlannerTest.kt:22)
+
+FAILURES!!!
+Tests run: 19,  Failures: 2

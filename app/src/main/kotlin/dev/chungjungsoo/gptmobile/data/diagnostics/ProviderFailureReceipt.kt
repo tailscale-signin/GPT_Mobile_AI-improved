@@ -116,6 +116,7 @@ data class ProviderFailureReceipt(
         // Provider error strings are untrusted content, even when they look like an enum.
         private val ERROR_CODES = setOf(
             "PROVIDER_PAYLOAD_ERROR",
+            "ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS",
             "MODEL_PREPARATION_INCOMPLETE", "MODEL_PREPARATION_REJECTED", "MODEL_PREPARATION_STORAGE_UNAVAILABLE", "MODEL_PREPARATION_CONNECTION_FAILED",
             "UNCLASSIFIED_PROVIDER_FAILURE", "BUDGET_RESTRICTED", "HTTP_ERROR", "TRANSPORT_ERROR", "OUTPUT_LIMIT", "CONTEXT_CAPACITY_EXCEEDED",
             "LOCAL_SERVICE_UNREACHABLE", "GATEWAY_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "RUN_DEADLINE_REACHED",
@@ -237,6 +238,7 @@ data class ProviderFailureReceipt(
             return ProviderFailureReceipt(
                 stage, profile.compatibleType.name, researchHash(profile.uid), researchHash(profile.model),
                 when {
+                    code in IssueReportCodes.answerValidationCauses -> ProviderResponseFormat.TEXT
                     stage in setOf(ProviderFailureStage.REVIEW_COMPATIBILITY, ProviderFailureStage.ANSWER_REVIEW) && !role.endsWith("repair") -> ProviderResponseFormat.GITHUB_REVIEW_V1
                     stage == ProviderFailureStage.CLAIM_VERIFICATION -> ProviderResponseFormat.CLAIM_JSON
                     else -> ProviderResponseFormat.TEXT
@@ -269,7 +271,7 @@ data class ProviderFailureReceipt(
                     githubRateResponse -> FailureDomain.TOOL_EXECUTION
                     classified.isUserInputRequired || classified.isEngineeringSetup || code == "ENGINEERING_STATE_OR_INPUT_CHANGED" || code.startsWith("MODEL_PREPARATION_") -> FailureDomain.APPLICATION_VERIFICATION
                     code == "WAITING_FOR_APPROVAL" || failedStage == "approval" -> FailureDomain.APPROVAL
-                    code in setOf("WORKSPACE_EVIDENCE_CONFLICT", "GITHUB_TASK_INCOMPLETE", "GITHUB_TASK_IDENTITY_CHANGED", "GITHUB_VERIFICATION_INTERNAL_ERROR") || failedStage == "acceptance_verification" -> FailureDomain.APPLICATION_VERIFICATION
+                    code in setOf("WORKSPACE_EVIDENCE_CONFLICT", "GITHUB_TASK_INCOMPLETE", "GITHUB_TASK_IDENTITY_CHANGED", "GITHUB_VERIFICATION_INTERNAL_ERROR", "ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS") || failedStage == "acceptance_verification" -> FailureDomain.APPLICATION_VERIFICATION
                     code in dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.CODES -> FailureDomain.APPLICATION_VERIFICATION
                     code in setOf("RECONCILIATION_REQUIRED", "TOOL_OUTCOME_UNKNOWN", "INVALID_ARGUMENTS", "TOOL_PROTOCOL_INVALID_FRAME", "TOOL_UNAVAILABLE", "GITHUB_OPERATION_BLOCKED") -> FailureDomain.TOOL_EXECUTION
                     invocationId != null || status != null || code in dev.chungjungsoo.gptmobile.data.context.RequestCapacityException.CODES || code in setOf("TRANSPORT_ERROR", "OUTPUT_LIMIT", "INCOMPLETE_PROVIDER_STREAM", "PROVIDER_INVOCATION_FAILED") -> FailureDomain.PROVIDER

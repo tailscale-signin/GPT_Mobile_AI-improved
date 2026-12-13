@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 13 open-issue repairs on draft PR #2651
+
+- Preserve the original answer until a private rewrite completes and satisfies its output contract. Retain typed answer failures, original causal evidence, and per-call authorization-denial receipts without inventing dispatch or retry authority.
+- Negotiate the separate `ANSWER_VALIDATION_CAUSES_V1` reporter capability before submitting approved payloads with new answer-failure codes. The receiver changes must be deployed before those reports can be sent; established reports retain their compatibility.
+- Recover exact catalog selections bound to the current issued inventory, offer guarded live page-one issue-inventory proposals for missing continuations, and separate URL-reader retry policy from actual response-body evidence.
+- Keep explicit action-based issue resolution alongside latest-branch placement instructions, preserving the full accepted request and any additional closure restrictions.
+
+The [66-issue action record](docs/repairs/open-issues-2026-12-13.md) distinguishes new repairs, verified existing behavior, intentional guards, and unavailable historical causes. Action-based issue closure does not establish release, full Android/device, or live-provider qualification. Existing scoped limitations and publication gates remain authoritative.
+
 ## December 13 Instant–PRO release-scope reconciliation
 
 - Explicitly reconcile the 78 existing files from the December 12 authorized Instant–PRO effective-execution implementation: accepted policy and checkpoint lineage, reasoning permission and applied controls, evidence acquisition, profile routing, benchmark observations, focused tests and scoped validation receipts. Every added path is exact and unchanged from the reviewed implementation revision ff05f217; this scope correction does not qualify its behavior.

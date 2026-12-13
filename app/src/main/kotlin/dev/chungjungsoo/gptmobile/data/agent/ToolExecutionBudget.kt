@@ -210,9 +210,6 @@ class ToolExecutionBudget(
             if (!replayableRead) unknownOutcomes[signature]?.let { original -> return { withBudgetState(ToolReconciliationEvidence.blocked(callId, original)) } }
             invalidatedAuthority.get()?.let { prior -> return { withBudgetState(ToolFailureMetadata.authorityBlocked(callId, definition.name, prior)) } }
             if ((failures[signature]?.get() ?: 0) >= 2) return { withBudgetState(ToolResultEnvelope.error(callId, "REPEATED_FAILURE", "An unchanged call failed twice. Stop repeating it; use retained evidence or correct the request.")) }
-            terminalToolFailures[tool.definition.name]?.let { code ->
-                return { withBudgetState(ToolResultEnvelope.error(callId, code, "This tool's permission or authentication failed earlier in this turn. Review its grants or credentials before starting a new turn; changing arguments will not retry it.")) }
-            }
             val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
             val contractRound = currentCoroutineContext()[ToolContractRound]
             val contractWire = currentCoroutineContext()[ToolContractInvocation]?.evidence(callId, definition.name)
@@ -227,6 +224,23 @@ class ToolExecutionBudget(
                 ToolContractIdentity.presentation(contractRound, contractWire),
                 contractWire
             )
+            fun permissionRejected(code: String, message: String) = withBudgetState(
+                contractIdentity.attach(
+                    ToolResultEnvelope.error(callId, code, message).copy(
+                        executionReceipt = buildJsonObject {
+                            put("failed_stage", "tool_precheck")
+                            put("failure_origin", "APPLICATION")
+                            put("recovery_action", "REVIEW_AUTHORIZATION")
+                            put("dispatched", false)
+                            put("retryable", false)
+                            put("requires_reconciliation", false)
+                        }
+                    )
+                )
+            )
+            terminalToolFailures[tool.definition.name]?.let { code ->
+                return { permissionRejected(code, "This tool's permission or authentication failed earlier in this turn. Review its grants or credentials before starting a new turn; changing arguments will not retry it.") }
+            }
             fun sourceOutputPreflight(): AgentToolResult? {
                 if (tool.definition.capabilities.none { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }) return null
                 val available = remainingOutputBytes()
@@ -352,7 +366,7 @@ class ToolExecutionBudget(
             }
             if (!authorized) {
                 terminalToolFailures[tool.definition.name] = "AUTH_REQUIRED"
-                return { bounded(ToolResultEnvelope.error(callId, "AUTH_REQUIRED", "Tool permission was denied or revoked. Review this tool's grants before retrying.")) }
+                return { permissionRejected("AUTH_REQUIRED", "Tool permission was denied or revoked. Review this tool's grants before retrying.") }
             }
             val acquired = try {
                 alreadyBudgeted || tryAcquireCall(enforceResearchLimit = executionContext != null, callLimit = callCeiling)

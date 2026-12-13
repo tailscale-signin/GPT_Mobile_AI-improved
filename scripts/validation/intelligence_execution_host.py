@@ -55,7 +55,7 @@ def main() -> int:
         if not jar.is_file() or sha(jar) not in pins.get(jar.name, set()):
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-    tests = ['IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest']
+    tests = ['IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest']
     owners = ['agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
               'agent/IntelligenceTurnExecution.kt', 'agent/AgentContracts.kt',
               'context/ProfileReasoningPreference.kt', 'agent/AnswerValidationSession.kt',

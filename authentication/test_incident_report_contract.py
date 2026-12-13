@@ -12,6 +12,33 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_answer_validation_causes_retain_closed_application_failure_identity(self):
+        codes = ("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")
+        for code in codes:
+            for area, field in (("PROVIDER", "provider_failure_code"), ("INCIDENT", "causal_failure_code"), ("VOICE", "voice_chat_failure_code")):
+                with self.subTest(code=code, area=area):
+                    capture = self.capture(area, {field: code, "incident_phase": "answer_review", "causal_failure_code": code})
+                    if area == "PROVIDER":
+                        capture["values"].update({"provider_failure_stage": "ANSWER_REVIEW", "provider_failure_domain": "APPLICATION_VERIFICATION"})
+                        capture["unavailableFields"] = sorted((CORE_FIELDS[area] | capsule.CORE) - capture["values"].keys())
+                    self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+                    report = self.report(capture)
+                    report.update(feature="chat", errorCode=code, events=[f"-001ms E chat {code}"])
+                    report["context"].update(source="CHAT_FAILURE", stage="answer_review", originalFailureCode=code)
+                    report["context"]["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - report["context"].keys())
+                    approved = json.dumps(report, separators=(",", ":"))
+                    _, issue = issue_from_report(report)
+                    self.assertIn(code, issue["title"])
+                    self.assertIn(f"| {field} | `{code}` |", issue["body"])
+                    self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                    self.assertNotIn("dispatched", report["context"])
+                    self.assertNotIn("remoteAcceptance", report["context"])
+                    for invalid in (code.lower(), code + "_PRIVATE_TOKEN", "private provider exception", None):
+                        with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                            rejected = copy.deepcopy(capture)
+                            rejected["values"][field] = invalid
+                            validate_diagnostics(rejected)
+
     def test_acceptance_proof_labels_match_the_closed_native_contract(self):
         source = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt').read_text(encoding='utf-8')
         self.assertIn('const val ACCEPTANCE_PROOF_FEATURE = "' + capsule.ACCEPTANCE_PROOF_FEATURE + '"', source)

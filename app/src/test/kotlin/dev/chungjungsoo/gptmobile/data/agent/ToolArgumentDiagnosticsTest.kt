@@ -21,6 +21,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolArgumentDiagnosticsTest {
+    @Test fun missingIssueContinuationOffersValidatedFreshInventoryWithoutDiscardingFilters() {
+        val schema = GitHubOperationTool.definition("github_issue").inputSchema
+        val arguments = Json.parseToJsonElement("""{"action":"list","owner":"selected-owner","repo":"selected-repository","state":"open","sort":"updated","direction":"asc","per_page":50,"page":4}""") as JsonObject
+        val rejected = ToolArgumentValidator.rejection("missing-after", "github_issue__selected", arguments, schema, listOf("Use the exact issued after cursor"))
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+        val correction = body.getValue("correction_call") as JsonObject
+        assertEquals(JsonPrimitive("github_issue__selected"), correction["tool"])
+        val proposal = correction.getValue("arguments") as JsonObject
+        assertEquals(JsonObject(arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true))), proposal)
+        assertTrue(ToolArgumentValidator.errors(proposal, schema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_issue", proposal).isEmpty())
+        for (unsafe in listOf(
+            JsonObject(arguments + ("after" to JsonPrimitive("issued"))),
+            JsonObject(arguments + ("view_cursor" to JsonPrimitive("issued:page"))),
+            JsonObject(arguments + ("per_page" to JsonPrimitive(101))),
+            JsonObject(arguments + ("state" to JsonPrimitive("unknown"))),
+            JsonObject(arguments + ("query" to JsonPrimitive("unrecognized filter")))
+        )) {
+            val failure = ToolArgumentValidator.rejection("unsafe", "github_issue__selected", unsafe, schema, listOf("Invalid continuation"))
+            assertNull(((failure.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+            assertFalse(failure.dispatched)
+        }
+    }
+
     private val searchSchema = buildJsonObject {
         put("type", "object")
         put(

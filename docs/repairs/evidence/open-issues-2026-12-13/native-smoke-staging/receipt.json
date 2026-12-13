@@ -1,0 +1,38 @@
+{
+  "schema": "mediapipe-staging-fixture-check.v1",
+  "source_revision": "9956ca022b39bee65d8a3db45fbe37f2751522d3",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "scripts.tests.test_mediapipe_android_smoke",
+    "-v"
+  ],
+  "exit": 0,
+  "elapsed_seconds": 9.86,
+  "source_sha256": {
+    "scripts/tests/test_mediapipe_android_smoke.py": "d2eb4bf90cd2d21506ba2af97fcf8c23c575889f02a70e12ad86786b71b7ef85",
+    ".github/workflows/native-memory-smoke.yml": "c0d34b6141fbfe2c42cdda51251ba34aa74b803a725593483bbfc246a188a8bd",
+    "scripts/check_mediapipe_android_smoke.py": "d18ac182c3b244a0ee4bcb938b78a39b6dfd1c99f3cbebd3dc1aa021a9d1cef6"
+  },
+  "baseline": {
+    "log": "baseline.log",
+    "exit": 1,
+    "tests_run": 1,
+    "errors": 2,
+    "cause": "Missing nativeSmoke R8 mapping"
+  },
+  "scope": "Executed actual workflow staging shell on controlled APK and R8 mapping byte fixtures; no Android build, emulator, JNI or hardware performance claim.",
+  "implementation_commit": "d962af55cec13136b4add1a28c4bcc58685a007e",
+  "result": {
+    "tests_run": 21,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "staging_cases": {
+      "pull_request": "mapping supplied and missing-mapping rejection passed",
+      "workflow_dispatch": "mapping supplied, same mapping for both ABIs, and missing-mapping rejection passed"
+    },
+    "diff_check": "passed"
+  }
+}

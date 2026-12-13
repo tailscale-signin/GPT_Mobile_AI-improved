@@ -102,7 +102,7 @@ sealed interface ProviderEvent {
     data class TextDelta(val text: String,val lineage:dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage=dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()): ProviderEvent
     data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent
     data class ToolResult(val call: ToolCall, val result: AgentToolResult): ProviderEvent
-    data class Failed(val message: String, val errorCode: String? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null): ProviderEvent
+    data class Failed(val message: String, val errorCode: String? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null, val invocationId: String? = null): ProviderEvent
     data class Notice(val message: String, val persistent: Boolean = false): ProviderEvent
     data class Usage(val inputTokens: Int? = null, val outputTokens: Int? = null, val reasoningTokens: Int? = null, val cumulative: Boolean = true, val inputSource: String = "provider_reported", val outputSource: String = "provider_reported", val phase: ProviderUsagePhase = ProviderUsagePhase.FINAL, val finishReason: String? = null, val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null): ProviderEvent
     data object RequestConfigured: ProviderEvent

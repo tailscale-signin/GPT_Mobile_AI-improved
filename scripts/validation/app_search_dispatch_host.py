@@ -146,7 +146,8 @@ for path in (context / "sources").glob("*.kt"):
         shutil.copyfile(path, source / path.name)
 
 for name in [
-    "repository/AppAssistedSearch", "agent/tool/AdaptiveWebSearch", "agent/ToolExecutionBudget",
+    "repository/AppAssistedSearch", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/ToolExecutionBudget",
+    "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
     "agent/ToolBudgetPolicy", "agent/ToolObservationRetention", "agent/ToolResultEnvelope",
     "agent/ToolResultProjection", "agent/ToolContractIdentity", "agent/ToolContractFingerprint",
     "agent/CompiledToolContract", "agent/ToolArgumentNormalization", "agent/GitHubInvocationReceipt",
@@ -206,6 +207,10 @@ path = base + "research/ResearchEvidence.kt"
 sliced(path, header("research") + "import java.security.MessageDigest\n" + line(read(path), "fun researchHash("))
 path = base + "audit/AppAuditSourceInventory.kt"
 sliced(path, header("audit") + "internal object AppAuditSourceInventory {\n" + line(read(path), "const val VALIDATOR_SOURCE_DIGEST") + "\n}\n")
+path = base + "context/ReasoningPolicy.kt"
+sliced(path, header("context") + "import kotlinx.serialization.Serializable\n" + between(read(path), "@Serializable\nenum class ReasoningMode", "@Serializable\nenum class ReasoningTemplateControl"))
+path = base + "agent/tool/LocalResearchWorkflow.kt"
+sliced(path, header("agent.tool") + block(read(path), "internal fun looksLikeConsentOrScriptShell("))
 
 port("MessageBoundary.kt", "database.entity", """
 data class MessageV2(val content: String, val platformType: String? = null, val attachments: List<String> = emptyList())
@@ -233,7 +238,6 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 object AppLogRecorder { fun record(tag: String, message: String, level: String = "I") {} }
-class SearchEffortReceipt(effort: IntelligenceEffort, allowed: Boolean, dispatches: Int, pages: Int, usedSearches: Int, usedPages: Int, hits: Int, avoided: Int, cache: Boolean)
 object IssueReportCodes {
     fun known(code: String?): String? { check(code in setOf(null, "TOOL_BUDGET_EXHAUSTED")); return code }
     fun toolResult(code: String?): String? { check(code in setOf("RESULT_BYTE_PREFLIGHT", "BUDGET_EXHAUSTED")); return "TOOL_BUDGET_EXHAUSTED" }
@@ -382,7 +386,7 @@ class CancellationRecord(val origin: CancellationOrigin)
 class DelegationCancellationContext(val record: CancellationRecord, val rootWorkId: String, val generationId: String): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<DelegationCancellationContext> }
 """, "No delegation cancellation context is installed.")
 
-methods = ["overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence", "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission", "dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets"]
+methods = ["overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence", "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission", "dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets", "deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance"]
 if args.negative_control:
     methods = ["initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission"]
 runner = """import org.junit.runner.JUnitCore

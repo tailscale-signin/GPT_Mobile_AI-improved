@@ -291,7 +291,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 sample["validation"] = receipt
                 original = copy.deepcopy(sample)
                 result = self.qualify(reports)
-                self.assertEqual("retained-strict-grade-consistency-v1", result["strictOutcomeEvidencePolicy"])
+                self.assertEqual("retained-strict-grade-consistency-v2", result["strictOutcomeEvidencePolicy"])
                 self.assertIsNone(result["runs"]["i"]["checks"]["strictOutcomeEvidence"])
                 self.assertIsNone(result["runs"]["i"]["checks"]["strictSuccess"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])

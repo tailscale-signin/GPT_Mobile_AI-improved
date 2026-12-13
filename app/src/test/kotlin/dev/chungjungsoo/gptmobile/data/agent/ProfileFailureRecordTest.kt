@@ -6,6 +6,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun answerValidationFailureSurvivesStorageWithoutGrantingRetryOrBorrowingProviderText() {
+        for (code in listOf("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")) {
+            val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"answer_review","failure_origin":"APPLICATION","retryable":false,"logical_continuation_allowed":false}""") as kotlinx.serialization.json.JsonObject
+            val failure = ProfileFailureRecord.fromProvider("Review failed; quoted HTTP 429 and timeout text is not provider evidence.", code, details)
+            val saved = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), failure))
+            assertEquals(code, saved.category)
+            assertEquals("answer_review", saved.phase)
+            assertFalse(saved.retryAllowed)
+            assertEquals(false, saved.requestReplayAllowed)
+            assertEquals(null, saved.retryAfterMillis)
+            assertEquals(code, dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes.known(code))
+            val legacy = ProfileFailureRecord.classify(code)
+            assertEquals(code, legacy.category)
+            assertFalse(legacy.retryAllowed)
+        }
+    }
+
     @Test fun missingConversationRequiresSourceCorrectionWithoutAutomaticReplay() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"planning","attempt_dispatch_state":"NOT_DISPATCHED","retryable":false,"request_replay_allowed":false,"recovery_action":"RESTORE_REQUESTED_CONVERSATION"}""") as kotlinx.serialization.json.JsonObject
         val observed = ProfileFailureRecord.fromProvider("The requested conversation is absent from the prepared input.", "CONTEXT_SUBJECT_INCOMPLETE", details)

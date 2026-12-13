@@ -628,6 +628,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("VOICE_FALLBACK_CAUSES_V1")
         additions.append("STAGED_DISPATCH_EVIDENCE_V1")
         additions.append("APPLICATION_FAILURE_CAUSES_V1")
+        additions.append("ANSWER_VALIDATION_CAUSES_V1")
         additions.append("GATEWAY_TYPED_ACCEPTANCE_V1")
         additions.append("ACCEPTANCE_SCOPE_EVIDENCE_V2")
         additions.extend(["TOOL_REPEAT_PRIOR_CAUSE_V2", "LOCAL_MODEL_SELECTION_V1"])
@@ -1676,15 +1677,17 @@ class IssueReportHttpTest(unittest.TestCase):
         self.assertIn("ISSUE_RECOVERY_CODES_V1", features)
         self.assertIn("COMPLETION_EVIDENCE_V1", features)
         self.assertIn("GATEWAY_TYPED_ACCEPTANCE_V1", self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
+        self.assertIn("ANSWER_VALIDATION_CAUSES_V1", self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
+        answer_codes = ("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")
         codes = ("TOOL_BUDGET_EXHAUSTED", "VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED",
                  "VALIDATION_CHECK_UNSUPPORTED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED",
                  "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED",
                  "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED", "VALIDATION_REVISION_UNAVAILABLE",
-                 "VALIDATION_RUNTIME_UNAVAILABLE", "ENGINEERING_REPOSITORY_ACCESS_REQUIRED", "TOOL_PROTOCOL_INVALID_FRAME")
+                 "VALIDATION_RUNTIME_UNAVAILABLE", "ENGINEERING_REPOSITORY_ACCESS_REQUIRED", "TOOL_PROTOCOL_INVALID_FRAME") + answer_codes
         for code in codes:
             contexts = [self.context(schemaVersion=4, originalFailureCode=code)]
             fields = [("INCIDENT", "causal_failure_code"), ("VOICE", "voice_chat_failure_code")]
-            if code == "TOOL_PROTOCOL_INVALID_FRAME":
+            if code == "TOOL_PROTOCOL_INVALID_FRAME" or code in answer_codes:
                 fields.append(("PROVIDER", "provider_failure_code"))
             for area, field in fields:
                 capture = self.diagnostics(area, {field: code})

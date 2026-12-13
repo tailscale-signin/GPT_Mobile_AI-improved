@@ -58,7 +58,8 @@
         "gateway/tests/test_gateway_jvm_origin.py",
         "scripts/tests/test_jvm_provenance.py",
         "scripts/tests/test_jvm_index_wire.py",
-        "gateway/tests/test_gateway_v14_code_graph.py"
+        "gateway/tests/test_gateway_v14_code_graph.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedPathResolverTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -67,10 +68,7 @@
         "docs/architecture/repository-guide.md",
         "docs/architecture/github-out-of-box-intelligence.md",
         "docs/architecture/feature-map-history.json",
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/gateway20-2026-12-11.md",
-        "docs/repairs/gateway20-compiler-hierarchy-2026-12-12.md",
-        "docs/repairs/gateway20-jvm-origin-runtime-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Bind source ranges to selected repo/commit/blob.",
@@ -961,14 +959,7 @@
       ],
       "documents": [
         "docs/engineering/github-agent-context-workers-2026-11-22.md",
-        "docs/repairs/gateway20-2026-12-11.md",
-        "docs/repairs/gateway20-workspace-progress-2026-12-12.md",
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/gateway20-native-git-operations-2026-12-12.md",
-        "docs/repairs/gateway20-test-dependency-updates-2026-12-12.md",
-        "docs/repairs/gateway20-native-workspace-retention-2026-12-12.md",
-        "docs/repairs/gateway20-integrated-implementation-2026-12-12.md",
-        "docs/repairs/gateway20-android-conditional-artifacts-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1031,7 +1022,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -1406,7 +1396,6 @@
       ],
       "documents": [
         "docs/architecture/github-capability-conformance.md",
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -3144,7 +3133,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWork.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgressViewModel.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgressViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogInventorySelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssuePageRestart.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt",
@@ -3167,14 +3158,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkPersistenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressLoaderTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressLoaderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogInventorySelectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssuePageRestartTest.kt"
       ],
       "documents": [
-        "docs/repairs/gateway20-facade-resolution-2026-12-11.md",
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/gateway20-context-decision-resolution-2026-12-12.md",
-        "docs/repairs/gateway20-frozen-remaining-work-2026-12-12.md",
-        "docs/repairs/github-status-progress-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [],
       "invariants": [
@@ -3193,7 +3182,8 @@
         "Resolve an explicit connection alias only within that suffix. Ambiguous current tool names require exact selection and cannot trigger repeated cold acquisition or imply equivalent account authority.",
         "Typed routine questions may observe exact accepted context or an existing applicable grant, with freshness checks before delivery. They create no user answer, approval or execution; actual dispatch retains its own authorization.",
         "Exact whole-turn fix-everything continuations freeze the full accepted criterion cohort. Current source/authority-qualified proof can reopen items; bounded previews never shrink durable membership, and pending approvals or unknown writes retain their fences.",
-        "Status keeps source-bound history, evidence, CI and publication separate."
+        "Status keeps source-bound history, evidence, CI and publication separate.",
+        "Echoed inventory versions qualify only exact names already listed in the same current inventory and force local-only inspection. Missing issue-page cursors may offer a separately validated live page-one proposal; rejected traversal coverage remains incomplete."
       ],
       "routing": {
         "role": "user_control",
@@ -3382,7 +3372,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/gateway20-2026-12-11.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -3470,7 +3459,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -3812,7 +3800,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/gateway20-passive-index-sync-2026-12-11.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Keep the previous verified snapshot until all compressed pages and the complete target generation validate under current authority.",
@@ -4439,11 +4427,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
-        "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
-        "docs/repairs/gateway20-android-observer-lifecycle-2026-12-12.md",
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/gateway20-evidence-inspection-owner-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "A heartbeat is local receipt liveness, not useful progress or completion. Bounded supported event replay falls back to the same coordinated saved-result read and cannot replay mutations or shorten Retry-After.",
@@ -4686,7 +4670,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -4996,8 +4979,6 @@
       ],
       "documents": [
         "gateway/README.md",
-        "docs/repairs/gateway20-durable-state-2026-12-11.md",
-        "docs/repairs/gateway20-offline-task-graph-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5045,7 +5026,7 @@
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Scan exact reconstructed and retained candidate bytes, filenames and commit prose before any GitHub upload; prior review or validation cannot waive a detected credential.",
@@ -5096,7 +5077,7 @@
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/repairs/gateway20-github-surface-2026-12-11.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Named read operations bind account, job, repository, source, credential and query. Revalidate current access before delivering retained private data.",
@@ -5144,7 +5125,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt"
       ],
       "documents": [
-        "docs/repairs/gateway20-intent-issues-2026-12-11.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -5152,7 +5133,8 @@
       "invariants": [
         "Reported priorities, dependencies, failure signatures and source links are bounded unverified observations, never proof of repair or mutation authority.",
         "A saved repair-only work kind retains the accepted keep-open restriction. Broader or incompatible legacy cohorts cannot be restored as equivalent authority.",
-        "Planner hints and issue inventory do not establish task completion. Diagnosis, published changes and exact-revision tests retain independent verification."
+        "Planner hints and issue inventory do not establish task completion. Diagnosis, published changes and exact-revision tests retain independent verification.",
+        "Complete trailing branch-placement instructions preserve an explicit action-based closure policy while remaining part of the accepted task digest. Additional closure conditions, quoted policy and keep-open restrictions cannot be discarded."
       ],
       "routing": {
         "role": "evidence",
@@ -5188,7 +5170,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOrganizationDiscoveryIntegrationTest.kt"
       ],
       "documents": [
-        "docs/repairs/gateway20-github-surface-2026-12-11.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -5297,8 +5279,6 @@
         "python3 -m unittest discover -s authentication -t ."
       ],
       "documents": [
-        "docs/repairs/stateless-installation-tokens-2026-12-12.md",
-        "docs/repairs/gateway20-credential-boundaries-2026-12-11.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5355,7 +5335,7 @@
         "python3 scripts/validation/issue_management_host.py --help"
       ],
       "documents": [
-        "docs/repairs/gateway20-ak02-management-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Four named management writes require persistent task scope, exact approval, current credential authority and immutable repository/object identity before dispatch.",
@@ -5414,7 +5394,6 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/gateway20-credential-suspension-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5448,22 +5427,30 @@
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationFailureTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/open-issues-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Native failure categories retain their actual source and dispatch state; a foreign or contradictory receipt cannot establish a search cooldown.",
-        "Configuration recovery and backoff guidance do not grant replay, restore provider credit or waive tool contracts."
+        "Configuration recovery and backoff guidance do not grant replay, restore provider credit or waive tool contracts.",
+        "Reader retryability does not establish response-body receipt. Timed-out transmission remains unknown and preflight rejection remains undispatched.",
+        "A private answer replacement must complete and pass its output contract before replacing the original. Owned answer causes remain typed application-verification TEXT failures and require ANSWER_VALIDATION_CAUSES_V1 only when new codes appear in approved reports."
       ],
       "routing": {
         "role": "evidence",
@@ -5497,7 +5484,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt"
       ],
       "documents": [
-        "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -5543,7 +5530,6 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/gateway20-engineering-pause-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5584,7 +5570,6 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5625,7 +5610,6 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/gateway20-retained-task-intent-2026-12-12.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -5666,7 +5650,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/adaptive-intelligence-effort-2026-12-09.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Active controls require the accepted single-profile STANDARD owner, supported route, live authority and revision CAS.",

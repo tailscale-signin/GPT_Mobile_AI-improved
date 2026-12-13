@@ -67,6 +67,9 @@ internal object ToolArgumentValidator {
             "github_context" ->
                 "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
                     "For a fresh page use per_page=1..100. Do not copy an action from a different request. "
+            "github_issue" ->
+                "For issue inventory continuations, copy the exact continuation_call including its after cursor, filters and page size. " +
+                    "A correction to page=1 with verify_live=true starts a new inventory; retain earlier partial results without claiming complete coverage. "
             "github_search" ->
                 "Use action=search, search_repository or search_code with query. Do not send per_page: " +
                     "github_search does not accept it. max_new_blobs must be 1..100 (omit for the default); it is not a remote page size. " +
@@ -486,6 +489,15 @@ internal object ToolArgumentValidator {
         val operation = toolName.githubOperationFamily()
         if (operation == "github_pr") {
             reviewInventoryCorrection(toolName, arguments, schema)?.let { return it }
+        }
+        if (operation == "github_issue") {
+            GitHubIssuePageRestart.proposal(arguments)?.let { proposal ->
+                return proposal.takeIf {
+                    errors(it, schema).isEmpty() &&
+                        GitHubOperationArguments.errors(operation, it).isEmpty() &&
+                        dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(toolName, it)
+                }
+            }
         }
         if (operation == "github_issue" &&
             arguments["action"] == JsonPrimitive("get") &&

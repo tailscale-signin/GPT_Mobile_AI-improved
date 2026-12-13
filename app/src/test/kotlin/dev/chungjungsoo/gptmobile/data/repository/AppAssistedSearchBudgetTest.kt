@@ -34,6 +34,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance() = runBlocking {
+        var authorizationChecks = 0
+        var dispatches = 0
+        val engine = object : AgentTool {
+            override val definition = AgentToolDefinition("web_search", "Search", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("must not dispatch"), false)
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2))
+        val bound = budget.bind(engine, authorize = { _, _ ->
+            authorizationChecks++
+            false
+        })
+        val result = bound.execute("denied-search", buildJsonObject {})
+        assertEquals("AUTH_REQUIRED", result.errorCode)
+        assertFalse(result.dispatched)
+        assertEquals(0, budget.usedCalls())
+        assertEquals(0, dispatches)
+        assertEquals(JsonPrimitive("tool_precheck"), result.executionReceipt?.get("failed_stage"))
+        assertEquals(JsonPrimitive("REVIEW_AUTHORIZATION"), result.executionReceipt?.get("recovery_action"))
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+        val contract = (result.executionReceipt?.get("tool_contract_chain") as kotlinx.serialization.json.JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(false), contract["dispatched"])
+        assertEquals(JsonPrimitive("FAILED"), contract["outcome"])
+        val repeated = bound.execute("another-search", buildJsonObject {})
+        assertEquals("AUTH_REQUIRED", repeated.errorCode)
+        assertFalse(repeated.dispatched)
+        assertEquals(JsonPrimitive("tool_precheck"), repeated.executionReceipt?.get("failed_stage"))
+        assertEquals(JsonPrimitive("REVIEW_AUTHORIZATION"), repeated.executionReceipt?.get("recovery_action"))
+        val repeatedContract = (repeated.executionReceipt?.get("tool_contract_chain") as kotlinx.serialization.json.JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(false), repeatedContract["dispatched"])
+        assertEquals(JsonPrimitive("FAILED"), repeatedContract["outcome"])
+        assertEquals(1, authorizationChecks)
+        assertEquals(0, budget.usedCalls())
+    }
+
     @Test fun overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence() = runBlocking {
         val question = "Is Orion Example dead?"
         val calls = java.util.concurrent.atomic.AtomicInteger()

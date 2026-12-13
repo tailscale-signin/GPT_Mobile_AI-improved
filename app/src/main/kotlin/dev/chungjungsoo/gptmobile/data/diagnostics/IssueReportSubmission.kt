@@ -135,6 +135,7 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.GITHUB_VALIDATION_CONTEXT_FEATURE,
             IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
             IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
+            IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,
             RepositoryOperationReportContract.TASK_SOURCE_FEATURE,
             IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE,
@@ -239,6 +240,7 @@ internal class IssueReportSubmission(
                 ) {
                     add(IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE)
                 }
+                if (codes.any { it in IssueReportCodes.answerValidationCauses }) add(IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE)
                 // READ_DEADLINE already belongs to the top-level, context and event contract.
                 // Its new tool diagnostic projection still negotiates through requiredServiceFeatures().
                 if (codes.any { it != "READ_DEADLINE" && it in RepositoryOperationReportContract.errorCodes }) add(RepositoryOperationReportContract.FEATURE)

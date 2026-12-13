@@ -1,0 +1,71 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class ReadUrlFailureReceiptTest {
+    @Test fun deferredCapacityAndConnectivityNeverInventAResponseBody() {
+        for (code in listOf("JAVA_HEAP_PRESSURE", "DNS_RECOVERY")) {
+            val receipt = readUrlFailureReceipt("deferred", false, false, code)
+            assertEquals(JsonPrimitive("PRECHECK_REJECTED"), receipt["state"])
+            assertEquals(JsonPrimitive("PRECHECK"), receipt["phase"])
+            assertEquals(JsonPrimitive(false), receipt["requestSent"])
+            assertEquals(JsonPrimitive(false), receipt["bodyReceived"])
+            assertEquals(JsonPrimitive(true), receipt["retryable"])
+            assertFalse(receipt.containsKey("httpStatus"))
+        }
+    }
+
+    @Test fun timedOutReadRetainsUnknownTransmissionAndPermitsBoundedRecovery() {
+        val receipt = readUrlFailureReceipt("timeout", true, null, "TIMEOUT")
+        assertEquals(JsonPrimitive("timeout"), receipt["callId"])
+        assertEquals(JsonPrimitive("read_url"), receipt["provider"])
+        assertEquals(JsonPrimitive("RETRIEVAL"), receipt["phase"])
+        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), receipt["state"])
+        assertEquals(JsonNull, receipt["requestSent"])
+        assertEquals(JsonPrimitive(false), receipt["bodyReceived"])
+        assertEquals(JsonPrimitive(true), receipt["retryable"])
+        assertFalse(receipt.containsKey("httpStatus"))
+    }
+
+    @Test fun networkPrechecksKeepTheirRetryPolicyWithoutClaimingDispatch() {
+        for (code in listOf("DNS_FAILED", "CONNECTION_FAILED")) {
+            val receipt = readUrlFailureReceipt("network", false, false, code)
+            assertEquals(JsonPrimitive("PRECHECK_REJECTED"), receipt["state"])
+            assertEquals(JsonPrimitive(false), receipt["requestSent"])
+            assertEquals(JsonPrimitive(false), receipt["bodyReceived"])
+            assertEquals(JsonPrimitive(true), receipt["retryable"])
+        }
+    }
+
+    @Test fun observedHttpFailureRetainsStatusWithoutInventingBodyOrRetryingMissingSources() {
+        for ((status, code) in listOf(404 to "SOURCE_UNAVAILABLE", 503 to "SOURCE_SERVER_ERROR")) {
+            val receipt = readUrlFailureReceipt("http", true, true, code, status)
+            assertEquals(JsonPrimitive("FAILED"), receipt["state"])
+            assertEquals(JsonPrimitive(status), receipt["httpStatus"])
+            assertEquals(JsonPrimitive(true), receipt["requestSent"])
+            assertEquals(JsonPrimitive(false), receipt["bodyReceived"])
+            assertEquals(JsonPrimitive(status == 503), receipt["retryable"])
+        }
+    }
+
+    @Test fun invalidArgumentsRemainNonretryable() {
+        val receipt = readUrlFailureReceipt("invalid", false, false, "INVALID_ARGUMENTS")
+        assertEquals(JsonPrimitive(false), receipt["bodyReceived"])
+        assertEquals(JsonPrimitive(false), receipt["retryable"])
+        assertEquals(JsonPrimitive("PRECHECK_REJECTED"), receipt["state"])
+    }
+
+    @Test fun explicitBodyObservationsRemainDistinctFromReaderFailurePolicy() {
+        for (code in listOf(null, "PARSE_FAILED")) {
+            val receipt = searchOperationReceipt("observed", "provider", "PARSING", true, true, code, 200)
+            assertEquals(JsonPrimitive(true), receipt["bodyReceived"])
+            assertEquals(JsonPrimitive(true), receipt["requestSent"])
+            assertEquals(JsonPrimitive(if (code == null) "COMPLETED" else "FAILED"), receipt["state"])
+            assertEquals(JsonPrimitive(200), receipt["httpStatus"])
+        }
+    }
+}

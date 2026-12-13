@@ -26,6 +26,10 @@ internal object GitHubIssueIntent {
         """(?i)^(?:(?:examine|review) all (?:open )?issues[,.;] (?:please )?)?(?:please )?(?:fix|repair) (?:all (?:open )?issues|them all),? (?:and )?(?:then )?(?:close|start closing) (?:them|all issues)""" +
             """(?: (?:once|after|when) (?:an? )?action (?:is|has been|was) taken|[.;] as long as (?:there was action taken|action (?:is|was|has been) taken),? (?:it|the issue) should be considered resolved)[.!]?$"""
     )
+    private val branchPlacement = Regex(
+        """(?i)(?:base (?:it|the work|all changes) (?:on|off) the latest (?:pr|pull request) branch|""" +
+            """all (?:new )?(?:changes(?: and implementations)?|fixes|implementations) (?:need to|must|should) be on the latest (?:(?:pr|pull request) )?branch)(?: if available)?[.!]?"""
+    )
 
     fun closurePolicy(task: String): ClosurePolicy? = when (kind(task)) {
         null -> null
@@ -33,7 +37,13 @@ internal object GitHubIssueIntent {
         WorkKind.CLOSURE_ONLY -> ClosurePolicy.CLOSE_ONLY
         WorkKind.REPAIR_AND_CLOSE -> {
             val accepted = GitHubTaskContinuity.request(task).trim().replace(Regex("\\s+"), " ")
-            if (actionTaken.matches(accepted)) ClosurePolicy.ACTION_TAKEN else ClosurePolicy.VERIFIED_REPAIR
+            // Recognized placement sentences do not change the explicit issue
+            // policy. Keep every other clause, including extra closure conditions,
+            // in the whole-directive match. The accepted request and its branch
+            // requirements remain unchanged in the task binding and planner.
+            val policyRequest = accepted.split(Regex("(?<=[.!?]) "))
+                .dropLastWhile(branchPlacement::matches).joinToString(" ")
+            if (actionTaken.matches(policyRequest)) ClosurePolicy.ACTION_TAKEN else ClosurePolicy.VERIFIED_REPAIR
         }
     }
 

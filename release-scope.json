@@ -6988,7 +6988,19 @@
     "scripts/validation/github_graph_schedule_host.py",
     "scripts/validation/github_self_test_dependencies_host.py",
     "scripts/validation/intelligence_recovery_host.py",
-    "scripts/validation/qualify_conversation_effort_restore.py"
+    "scripts/validation/qualify_conversation_effort_restore.py",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/canonical-host.json",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/canonical-host.log",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/final-validation.json",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/positive/compile.log",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/positive/receipt.json",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/positive/tests.log",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/qualify.py",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/retention.json",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/without-owner-guards/compile.log",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/without-owner-guards/receipt.json",
+    "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/latency-owner/without-owner-guards/tests.log",
+    "docs/repairs/evidence/adaptive-effort-restore-2026-12-12/feature-settings-projection.kt.txt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

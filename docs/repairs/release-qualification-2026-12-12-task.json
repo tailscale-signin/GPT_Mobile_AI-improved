@@ -4,11 +4,11 @@
   "base_branch": "main",
   "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "working_branch": "feature/windows-native-benchmark-kit",
-  "local_branch": "adaptive-qualification-merged-20261213",
+  "local_branch": "adaptive-qualification-final-20261213",
   "pull_request": 2651,
   "initial_head": "5e75b3f74368722941472de0f176931098d7a0b9",
   "intent": "Continue the remaining Gateway 20 / Intelligence Engine 10 qualification and publication work, repair observed CI defects without weakening acceptance gates, preserve concurrent work, and require current source-bound verification before publication.",
-  "status": "adaptive_followthrough_preparing_integrated_validation",
+  "status": "repairs_validated_awaiting_hosted_qualification",
   "findings": [
     "Historical PR Validation failed when the JVM call index reached 284650296 bytes against its 134217728-byte limit.",
     "Historical repository contract tests imported requests before that dependency was installed.",
@@ -192,11 +192,27 @@
         "passed": 32,
         "jacoco_prerequisite_skipped": 1
       },
-      "population_rule": "Overlapping focused suites and historical runs are not additive unique coverage."
+      "population_rule": "Overlapping focused suites and historical runs are not additive unique coverage.",
+      "merged_latency_owner": {
+        "passed": 29,
+        "removed_guard_expected_failures": 1,
+        "other_tests_passing_in_negative_control": 28,
+        "full_android_qualified": false
+      }
     },
     "integrated_canonical_host": {
-      "status": "pending",
-      "receipt": "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/canonical-host.json"
+      "status": "passed",
+      "receipt": "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/canonical-host.json",
+      "source_commit": "2cafcf22a3ca8d8975a893c4b7c47cea8f99581b",
+      "staged_input_tree": "05cd226df39d6429902bb8ef9b53540b328d2172",
+      "elapsed_seconds": 164.888,
+      "source_inputs": 7862,
+      "source_mismatches": [],
+      "run": 1565,
+      "passed": 1558,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0
     },
     "observed_predecessor_android": {
       "source_head": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
@@ -221,6 +237,14 @@
     "additional_preserved_commits": [
       "f76179071e1c468f6c098ea27acc5ed11283cfb0",
       "63595b7ff4e9294dadd70be9a7bee2afaf8b98ba"
-    ]
+    ],
+    "prepared_source_commit": "2cafcf22a3ca8d8975a893c4b7c47cea8f99581b",
+    "final_validation_receipt": "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/final-validation.json",
+    "kotlin_format": {
+      "files": 73,
+      "passed": true,
+      "source_mismatches": []
+    },
+    "final_source_input_reconciliation": "All 7,861 non-scope inputs identical to the passed canonical run; scope metadata adds one exact unchanged compiler-input text artifact. Final strict staged scope passes."
   }
 }

@@ -97,6 +97,7 @@ See [the JVM diagnostic report](jvm-index-bound-diagnostics-2026-12-13.md).
 | Lean publication review | 4 passed in a fresh environment without pip | Covers the observed pre-install import boundary |
 | Publication/phone modules | 12 passed | Scoped module population |
 | Runtime diagnostic context | 5 passed | Actual durable journal and exported event behavior |
+| Concurrent timing owner isolation | 29 passed; removing only the new guards fails 1 of the same tests | Actual History/Effort/tests and exact extracted status declaration; no Android/provider timing qualification |
 | JVM producer/wire regressions | 33 run: 32 passed, 1 real JaCoCo prerequisite skipped | Actual compiled small fixtures; no full application index measurement |
 
 These populations overlap. They must not be added as unique coverage or used to
@@ -106,9 +107,12 @@ tests. Their committed source is not passing execution evidence.
 
 The final integrated canonical-host receipt is retained in
 [`evidence/release-qualification-2026-12-12/adaptive-followthrough`](evidence/release-qualification-2026-12-12/adaptive-followthrough/).
-Its result, exact source manifest, staged tree, dependency identities and
-exclusions are authoritative for that execution; historical counts remain in the
-task checkpoint separately.
+The combined canonical run executed 1,565 cases: 1,558 passed, seven were skipped,
+and none failed or errored. It completed in 164.888 seconds with 7,862 recorded
+inputs and no source changes during execution. Its exact source manifest, staged
+tree, dependency identities and exclusions are retained; historical counts remain
+in the task checkpoint separately. These are host checks, not a full Android or
+current-head hosted qualification.
 
 ## Concurrent integration and remaining gates
 

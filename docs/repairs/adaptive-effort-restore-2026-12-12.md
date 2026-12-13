@@ -55,7 +55,10 @@ Evidence is retained in
 [`evidence/adaptive-effort-restore-2026-12-12`](evidence/adaptive-effort-restore-2026-12-12):
 passing and baseline receipts/logs, exact source SHA-256 values, dependency
 SHA-256 values and publisher-checksum verification, and the explicitly scoped
-feature-settings projection. All recorded inputs remained unchanged during each
+feature-settings projection, retained verbatim as
+`feature-settings-projection.kt.txt`. This is a captured compiler input, not an
+application source file; its unchanged SHA-256 matches both execution receipts.
+All recorded inputs remained unchanged during each
 run. Kotlin formatting and whitespace checks pass for the changed sources.
 
 Reproduce the passing check with verified dependencies:

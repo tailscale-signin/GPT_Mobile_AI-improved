@@ -2353,3 +2353,40 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 reports = copy.deepcopy(self.three)
                 reports[2]["runs"][0].update(change)
                 self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_completed_run_disposition_cannot_coerce_invalid_values(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, values in (
+            ("canceled", (True, 0, 0.0, None, "", [], {}, "false")),
+            ("resumedFromCheckpoint", (True, 0, 0.0, None, "", [], {}, "false")),
+            ("stoppedReason", ("", " ", False, 0, [], {}, "stopped")),
+        ):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    reports[2]["runs"][0][field] = value
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["i"]["checks"]["evidence"])
+        for value in ("", " ", False, 0, 0.0, [], {}):
+            with self.subTest(retest=value):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0]["targetedRetestOfRunId"] = value
+                with self.assertRaisesRegex(ValueError, "Malformed targeted retest"):
+                    self.qualify(reports)
+        reports = copy.deepcopy(self.three)
+        reports[2]["runs"][0].update(canceled=False, resumedFromCheckpoint=False,
+                                      stoppedReason=None, targetedRetestOfRunId=None)
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_release_target_percent_must_be_typed_integer(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, minimum in (("strictSuccess", 95), ("engineeringStrict", 100),
+                               ("firstPassTools", 95), ("qualifiedSpeed", 100)):
+            for value in (float(minimum), str(minimum), True, None, [], {}):
+                with self.subTest(field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    reports[2]["perRunMetrics"][0]["acceptanceTargets"][field]["minimumPercent"] = value
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"]["i"]["checks"][field])

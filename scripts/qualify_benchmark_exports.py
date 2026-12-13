@@ -66,7 +66,7 @@ def ratio_met(row, minimum):
     if type(count) is not int or type(denominator) is not int or not 0 <= count <= denominator or denominator < 1:
         return None
     computed = 100 * count >= minimum * denominator
-    if row.get("minimumPercent") != minimum or row.get("met") is not computed:
+    if type(row.get("minimumPercent")) is not int or row["minimumPercent"] != minimum or row.get("met") is not computed:
         return None
     return computed
 
@@ -982,6 +982,14 @@ def case_identity_valid(row, field):
     return isinstance(identity, str) and bool(identity.strip())
 
 
+def completed_run_disposition_valid(run):
+    """Mirror the typed app's completed, uninterrupted full-run disposition."""
+    return (run.get("canceled", False) is False
+            and run.get("resumedFromCheckpoint", False) is False
+            and run.get("stoppedReason") is None
+            and run.get("targetedRetestOfRunId") is None)
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -1009,7 +1017,7 @@ def inspect_run(run, targets):
              and targets.get("commit") == run["appCommit"]
              and targets.get("installedApkSetSha256") == run["installedApkSetSha256"]
              and targets.get("evidenceBound") is True and run.get("finished") is True
-             and not any(run.get(k) for k in ("canceled", "stoppedReason", "resumedFromCheckpoint", "targetedRetestOfRunId"))
+             and completed_run_disposition_valid(run)
              and run.get("setupMode") == "FULL_QUALIFICATION" and bool(measured)
              and len(set(fixture_ids)) == len(fixture_ids) == len(samples) == len(by_id)
              and set(fixture_ids) == set(by_id) and all(isinstance(i, str) and i for i in fixture_ids)
@@ -1391,7 +1399,10 @@ def target_run_selected(run, revision, apk, profile, suite_version):
         return False
     if type(run.get('finished')) is not bool:
         raise ValueError('Malformed completion flag in targeted benchmark run')
-    if not run['finished'] or run.get('targetedRetestOfRunId') or run.get('setupMode') == 'QUICK_RETEST':
+    retest = run.get('targetedRetestOfRunId')
+    if retest is not None and not case_identity_valid(run, 'targetedRetestOfRunId'):
+        raise ValueError('Malformed targeted retest identity in benchmark run')
+    if not run['finished'] or retest is not None or run.get('setupMode') == 'QUICK_RETEST':
         return False
     if not case_identity_valid(run, 'id'):
         raise ValueError('Malformed completed benchmark run identity')
@@ -1487,7 +1498,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
-            "runScopeEvidencePolicy": "typed-release-run-scope-v1",
+            "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "observedSubjectEvidencePolicy": "retained-round-model-observation-v1",

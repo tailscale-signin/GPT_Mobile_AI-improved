@@ -78,7 +78,9 @@ jobs:
         build-mode: ${{ matrix.build-mode }}
         dependency-caching: true
         threads: 2
-        ram: 4096
+        # The 4 GiB query budget left only 1420 MiB of Java heap on the
+        # observed 16 GB runner; keep query coverage and raise the budget.
+        ram: 8192
 
     - if: matrix.build-mode == 'manual'
       name: Generate KSP sources for CodeQL

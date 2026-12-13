@@ -457,12 +457,19 @@ class NativeGitWorkspaceTests(unittest.TestCase):
                 act(self.backend, self.job, dict(action, operation_id='child'))
 
     def test_nonportable_source_paths_fail_before_checkout(self):
-        self.git('checkout', '--quiet', 'feature')
-        (self.source / 'stream:alternate').write_text('not portable\n')
-        self.git('add', '.')
-        self.git('commit', '--quiet', '-m', 'unsafe Windows path')
+        # On NTFS a colon names an alternate data stream, not a tracked
+        # filename. Construct the malicious tree through Git plumbing so the
+        # fixture contains the same unsafe path on every host.
+        parent = self.git('rev-parse', 'feature')
+        blob = self.git('rev-parse', parent + ':a.txt')
+        entries = self.git('ls-tree', parent) + '\n' + f'100644 blob {blob}\tstream:alternate\n'
+        tree = subprocess.run(['git', 'mktree'], cwd=self.source, input=entries.encode(),
+                              check=True, capture_output=True).stdout.decode().strip()
+        commit = self.git('commit-tree', tree, '-p', parent, '-m', 'unsafe Windows path')
+        self.git('update-ref', 'refs/heads/feature', commit, parent)
         self.refresh_feature()
-        with self.assertRaises(ValueError):
+        self.assertEqual(blob, self.tree(self.head)['stream:alternate']['sha'])
+        with self.assertRaisesRegex(ValueError, 'portable source paths'):
             self.start()
         self.assertFalse((self.checkout() / 'stream:alternate').exists())
 

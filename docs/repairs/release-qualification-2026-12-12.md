@@ -196,6 +196,57 @@ must not be added to them as unique coverage. Host logs contain intentional
 rejection, retry and synthetic CI-output fixtures; those messages do not claim
 actual Android instrumentation, provider execution or publication.
 
+### Concurrent Android integration and recovered source
+
+After the retained run above, the PR advanced to
+`124313d34166f34986b551b5c84bfe904957978f`. Its new private
+`restoreGitHubTaskExecutionPolicy` stage was merged with the four metadata
+stages. Both groups retain their exact source bytes. The merged caller is
+SHA-256 `ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a`.
+Review confirms the same load/read order and immutable execution-allowance and
+authorization inputs across suspension.
+
+The new helper's name initially escaped the existing DEX stage matcher. It is
+now included, along with its generated continuation and access bridge. A real
+packaged-DEX fixture accepts each shape at 16,382 code units and rejects it at
+the unchanged exclusive limit of 16,383. All 30 combined scanner tests pass;
+removing the new guarded name causes all six expected subtest failures.
+
+The merged metadata harness passes five cases. A separate compiled harness
+passes ten resumed-policy cases covering exact arguments and order, new and
+resumed work, denied execution, report/status requests, missing context/store,
+changes across suspension, load failure, cancellation and admission failure.
+Removing the execution-allowance predicate compiles but fails exactly one of
+the ten cases. Actual report-only parsing and conversation steering are retained;
+book/store operations are explicit recording ports. These observations do not
+establish complete Android coroutine, storage or live authorization behavior.
+Kotlin formatting passes against the merged source.
+
+A workspace restart occurred before publication. All original validated files
+were recovered from prepared GitHub commit
+`95aa95ef651d15cf863079572af3cb8de697bef1`, whose tree exactly matches the original
+local tree `a96161f77b10338b57ae464499a82b3436735b35`. The
+[source recovery record](evidence/release-qualification-2026-12-12/concurrent-android/source-recovery.json)
+retains the original and prepared component identities. No branch ref was moved
+during recovery. The retained 270-case Gateway run still matches all 615 recorded
+source inputs after this Android integration; it is not represented as a new run.
+
+The [concurrent-source evidence](evidence/release-qualification-2026-12-12/concurrent-android/)
+retains both negative controls, exact source identities, publisher-verified compiler
+dependencies, and a separate fresh canonical host receipt. The old canonical
+receipt remains a historical record of its own source. Full Android admission
+was checked again on the replacement host and returned `UNKNOWN`: cgroup
+headroom was unavailable, with observed available RAM below the fixed
+9,395,240,960-byte requirement. No full Android compilation or retry was started.
+
+The fresh canonical run completed with exit code zero: **1,550 tests run,
+1,543 passed, seven conditional skips, zero failures/errors**, in 189.963 seconds.
+Its 7,156 production, test, configuration and navigation inputs remained unchanged
+during execution. The compact receipt identifies the original complete input map
+by its content hash and records every changed input explicitly. The compiler
+fixtures used recovered, publisher-verified real javac/Kotlin dependencies.
+These counts overlap the focused suites and are not additive.
+
 ### Publication scope
 
 The existing scoped publication request is Android `0.9.66.19` (build `153`)

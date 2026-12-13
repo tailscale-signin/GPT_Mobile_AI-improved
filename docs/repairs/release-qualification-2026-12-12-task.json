@@ -21,7 +21,7 @@
     "historical_scenarios_passed": 11,
     "unqualified_scenarios": 7,
     "current_candidate_scenarios": "pending",
-    "current_head_hosted_checks": "in_progress",
+    "current_head_hosted_checks": "pending final branch submission",
     "adaptive_intelligence_acceptance": "All fifteen full acceptance items and shared signed-publication holds remain open."
   },
   "publication": {
@@ -50,7 +50,16 @@
     "android_metadata": {
       "compiled_helpers_passed": 5,
       "existing_dex_scanner_tests_passed": 29,
-      "full_android_and_packaged_dex": "pending hosted verification"
+      "full_android_and_packaged_dex": "pending hosted verification",
+      "merged_source": {
+        "metadata_passed": 5,
+        "policy_passed": 10,
+        "dex_scanner_passed": 30,
+        "policy_negative_expected_failures": 1,
+        "scanner_negative_expected_subtest_failures": 6,
+        "ktlint_exit": 0,
+        "complete_android_or_packaged_dex_qualified": false
+      }
     },
     "jvm": "25 of 26 compiler tests passed with 1 JaCoCo prerequisite skip; final 8 wire and 50 Gateway cases pass; overlapping populations",
     "continuity": "12 of 12 packaged HTTP assertions pass against pinned initial runtime and fixture GitHub/model; no live scenario promotion",
@@ -78,20 +87,44 @@
       "passed": 269,
       "skipped": 1,
       "failures": 0,
-      "errors": 0
+      "errors": 0,
+      "final_source_reconciliation": {
+        "inputs": 615,
+        "source_mismatches": [],
+        "new_execution": false
+      }
     },
     "source_mismatches": [],
     "release_scope": "Strict staged scoped-release verification passed; final commit must match the reviewed tree.",
-    "remaining_execution": "Hosted current-candidate required workflows, full Android/packaged DEX/index measurement, native Windows, physical-device, live GitHub/provider and existing shared qualification holds."
+    "remaining_execution": "Hosted current-candidate required workflows, full Android/packaged DEX/index measurement, native Windows, physical-device, live GitHub/provider and existing shared qualification holds.",
+    "android_memory_admission": {
+      "status": "UNKNOWN",
+      "required_bytes": 9395240960,
+      "verified_cgroup_headroom": false,
+      "compilation_started": false
+    },
+    "canonical_host_after_concurrent_android": {
+      "run": 1550,
+      "passed": 1543,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0,
+      "elapsed_seconds": 189.963,
+      "source_inputs": 7156,
+      "source_mismatches": [],
+      "receipt": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/canonical-host.json"
+    }
   },
   "reconciliation": {
-    "remote_head": "c3abd997e6cff1d1a396a48128e818d4b725e5f5",
+    "remote_head": "124313d34166f34986b551b5c84bfe904957978f",
     "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
     "preserved_remote_commits": [
       "52ec427b9",
       "08ece0c96",
-      "c3abd997e"
+      "c3abd997e",
+      "124313d34"
     ],
-    "method": "Merge without force push; no overlapping repaired source paths."
+    "method": "Merge without force push; preserve both Android helper groups byte-for-byte and validate the combined caller. Prepared GitHub objects preserve the original complete validated tree after host restart.",
+    "merged_caller_sha256": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a"
   }
 }

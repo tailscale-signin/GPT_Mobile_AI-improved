@@ -1,0 +1,29 @@
+{
+  "scope": "Exact merged private resumed-policy helper; production reportOnly parser and dependencies, full ConversationSteering, and actual conversation-context constructor. Evidence book, decision persistence, MessageV2/AgentToolDefinition use explicit recording boundary ports.",
+  "source_sha256": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a",
+  "original_policy_sha256": "915731ed29582ffd744a5a5292f9970c0d2c6212cba73b4c0f00c7f510e198db",
+  "compiled_policy_sha256": "644673f7936fda58832a942b164aa14c0308f7da7951d19daae3e74380b79bb2",
+  "report_only_members_sha256": "cf633cc143ae90f5cc7101622c0777b4234f2545e701f0eef04fb97e1fa7d12c",
+  "production_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/ConversationSteering.kt": "489949d659e6b43fb174df5ee4129a81291b7e8d36c9789cafbde3a2a2a95d9e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/MessageV2.kt": "4e9a4d96d456a83a058eb1f5d5d653c47a45fd26159296f03881fce31bea1b04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisions.kt": "c0b3cb6602566fa13088fc675a76bbb437228e02d523ae8229aba0aea4b2796b"
+  },
+  "compile_exit": 0,
+  "test_exit": 1,
+  "negative_control": "removed executionAllowed predicate",
+  "negative_control_rejected": true,
+  "full_android_qualified": false,
+  "apk_dex_measured": false,
+  "exclusions": [
+    "Full prepareGitHubTaskEvidence coroutine and caller admission",
+    "Actual evidence book algorithms/mutex/persistence",
+    "Actual decision repository load/storage",
+    "Live credentials, GitHub authorization, Android/Room, APK DEX and device behavior"
+  ],
+  "output": "JUnit version 4.13.2\n.......E...\nTime: 0.102\nThere was 1 failure:\n1) disallowedResumeRetainsReadOnlyPolicyWithoutExecutionAdmission(dev.chungjungsoo.gptmobile.data.repository.RestoredExecutionPolicyTest)\njava.lang.AssertionError: expected:<[load, waits, time, remaining, policy]> but was:<[load, waits, time, remaining, admit, policy]>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.repository.RestoredExecutionPolicyTest$disallowedResumeRetainsReadOnlyPolicyWithoutExecutionAdmission$1.invokeSuspend(RestoredExecutionPolicyTest.kt:44)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)\n\tat kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)\n\tat kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)\n\tat kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)\n\tat kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)\n\tat dev.chungjungsoo.gptmobile.data.repository.RestoredExecutionPolicyTest.disallowedResumeRetainsReadOnlyPolicyWithoutExecutionAdmission(RestoredExecutionPolicyTest.kt:41)\n\nFAILURES!!!\nTests run: 10,  Failures: 1\n\n"
+}

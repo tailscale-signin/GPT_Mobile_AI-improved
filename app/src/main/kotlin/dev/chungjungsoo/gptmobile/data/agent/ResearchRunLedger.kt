@@ -159,7 +159,8 @@ class ResearchRunLedger(
         }
         if (durable.acquisitionConfigured) {
             require(
-                saved.acquisitionConfigured && saved.readingReservation == durable.readingReservation &&
+                saved.acquisitionConfigured &&
+                    saved.readingReservation == durable.readingReservation &&
                     saved.metadataReservation == durable.metadataReservation
             ) { "Research restore cannot replace configured acquisition protection" }
         }

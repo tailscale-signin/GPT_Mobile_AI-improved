@@ -148,9 +148,13 @@ class BenchmarkPublicWorkflowPlanTest {
         fun page(id: String, body: String, cursor: String? = null): AgentToolExchange {
             val row = event(id, "list", body)
             val call = row.calls.single()
-            return if (cursor == null) row else row.copy(
-                calls = listOf(call.copy(arguments = JsonObject(call.arguments + ("cursor" to JsonPrimitive(cursor)))))
-            )
+            return if (cursor == null) {
+                row
+            } else {
+                row.copy(
+                    calls = listOf(call.copy(arguments = JsonObject(call.arguments + ("cursor" to JsonPrimitive(cursor)))))
+                )
+            }
         }
         val first = page("first", "Page 1: 2 records, total=4; hasNextPage=true; continuation_call.cursor=next")
         val final = page("final", "Page 2: 2 records, total=4; hasNextPage=false", "next")

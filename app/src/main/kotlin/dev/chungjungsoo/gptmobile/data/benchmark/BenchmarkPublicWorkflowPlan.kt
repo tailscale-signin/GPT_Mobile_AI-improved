@@ -126,9 +126,12 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                 }
                 val hasNext = fields["hasNextPage"]
                 if (measuredPages && totalRecords != null) {
-                    if ((hasNext == "true" && coveredRecords == totalRecords) ||
+                    if (
+                        (hasNext == "true" && coveredRecords == totalRecords) ||
                         (hasNext == "false" && coveredRecords != totalRecords)
-                    ) return null
+                    ) {
+                        return null
+                    }
                 }
                 when (hasNext) {
                     "true" -> {

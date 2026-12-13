@@ -84,6 +84,7 @@ class GitHubTool(
     private val copilotOrchestrationOwner: String = "ANDROID_DIRECT",
     private val copilotRouteIdentity: String = "",
     private val copilotRoutingValid: suspend () -> Boolean = { true },
+    private val publicationAdmission: (suspend (String, String) -> (suspend (Int) -> Unit))? = null,
     private val workspaceQuery: (suspend (JsonObject) -> JsonObject)? = null
 ) : AgentTool {
 
@@ -700,6 +701,12 @@ class GitHubTool(
                 val discovery = operationBlocks.read(operationBlockScope, discoveryKey)?.get("revision") ?: JsonNull
                 val blocked = if (blockable) operationBlocks.read(operationBlockScope, key)?.takeIf { it["discovery_revision"] == discovery } else null
                 if (blocked != null) return@withContext accounting.finish(AgentToolResult(callId, ToolResultContent.Json(blocked), true, errorCode = "GITHUB_OPERATION_BLOCKED", dispatched = false), true)
+                publicationAdmission?.let { acquire ->
+                    val owner = (identity["owner"] as? JsonPrimitive)?.content.orEmpty()
+                    val repo = (identity["repo"] as? JsonPrimitive)?.content.orEmpty()
+                    val target = if (owner.isNotBlank() && repo.isNotBlank()) "$owner/$repo" else null
+                    accounting.publicationFence = dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFence(apiOrigins.hostIdentity, target, acquire)
+                }
                 val observed = accounting.finish(executeTracked(callId, arguments), action in MUTATING_ACTIONS)
                 val resource = buildJsonObject {
                     if (action in dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.actions) {
@@ -2652,8 +2659,8 @@ class GitHubTool(
                 }
             }
             scheduler.recordRequest()
-            dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.dispatched()
             val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true, url.removePrefix(BASE_URL))
+            dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.dispatched()
             httpClient.githubRequest(url) {
                 this.method = method
                 contentType(ContentType.Application.Json)

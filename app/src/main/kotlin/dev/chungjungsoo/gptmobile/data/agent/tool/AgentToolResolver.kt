@@ -2052,6 +2052,14 @@ class AgentToolResolver @Inject constructor(
             credentialProvider = credentialProvider,
             featureSettings = features,
             copilotSettings = { settingRepository.getFeatureSettings() },
+            publicationAdmission = if (!copilotGatewayUid.isNullOrBlank()) {
+                { scope, attempt ->
+                    checkNotNull(repositoryTransfers) { "The configured engineering Gateway is unavailable." }
+                        .acquirePublication(profileUid, copilotGatewayUid, scope, attempt)
+                }
+            } else {
+                null
+            },
             copilotOrchestrationOwner = copilotOwner.name,
             copilotRouteIdentity = if (copilotOwner == dev.chungjungsoo.gptmobile.data.github.GitHubCopilotExecutionOwner.GATEWAY) copilotGatewayUid.orEmpty() else actualConnection?.connectionUid.orEmpty(),
             copilotRoutingValid = copilotRoutingValid,

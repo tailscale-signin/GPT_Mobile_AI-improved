@@ -23,6 +23,8 @@ internal class GitHubDispatchAccounting(
     private val maxReadRequests: Int? = null,
     val requireReadInventory: Boolean = false
 ) : AbstractCoroutineContextElement(Key) {
+    internal var publicationFence: GitHubPublicationFence? = null
+
     init {
         require(maxReadRequests == null || maxReadRequests in 1..128)
     }
@@ -31,7 +33,24 @@ internal class GitHubDispatchAccounting(
             val context = currentCoroutineContext()
             val retry = context[GitHubReadRetry.Scope]
             val allowance = context[GitHubRetryAllowance.OperationScope]
-            context[Key]?.let { return it.start(mutation, path, retry, retryTarget, allowance) }
+            context[Key]?.let { accounting ->
+                val fence = accounting.publicationFence.takeIf { mutation && path != null }
+                val release = try {
+                    fence?.admit(path)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    throw GitHubRequestRejected(0, "Gateway publication not confirmed. Check the selected Gateway and reconcile outstanding writes before retrying.")
+                }
+                return try {
+                    accounting.start(mutation, path, retry, retryTarget, allowance).also { id ->
+                        if (release != null) checkNotNull(fence).bind(id, release)
+                    }
+                } catch (failure: Throwable) {
+                    if (release != null) GitHubPublicationFence.settle(release, 0)
+                    throw failure
+                }
+            }
             if (!mutation && retryTarget != null) {
                 val claim = allowance?.claim(retryTarget)
                 if (retry != null) return UUID.randomUUID().toString().also { retry.started(it, retryTarget, claim) }
@@ -42,9 +61,14 @@ internal class GitHubDispatchAccounting(
             val context = currentCoroutineContext()
             if (!mutation) context[GitHubReadRetry.Scope]?.observed(requestId, status)
             context[Key]?.response(mutation, status, requestId, serverRequestId, expectedAbsence, apiObservation)
+            if (mutation) context[Key]?.publicationFence?.finish(requestId, status)
         }
         suspend fun contract(requestId: String?, assessment: JsonObject) = currentCoroutineContext()[Key]?.recordContract(requestId, assessment)
-        suspend fun locallyRejected(requestId: String?) = currentCoroutineContext()[Key]?.localRejection(requestId)
+        suspend fun locallyRejected(requestId: String?) {
+            val accounting = currentCoroutineContext()[Key] ?: return
+            accounting.localRejection(requestId)
+            accounting.publicationFence?.finish(requestId, 0)
+        }
         suspend fun cached(observedAt: Long?, immutable: Boolean = false) = currentCoroutineContext()[Key]?.cache(observedAt, immutable)
         suspend fun freshness(path: String, reason: GitHubReadFreshness, observedAt: Long? = null) =
             currentCoroutineContext()[Key]?.recordFreshness(path, reason, observedAt)

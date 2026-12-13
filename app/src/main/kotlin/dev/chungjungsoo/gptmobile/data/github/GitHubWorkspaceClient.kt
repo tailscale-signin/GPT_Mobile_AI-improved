@@ -2825,8 +2825,8 @@ class GitHubWorkspaceClient(
                     throw rejected
                 }
                 scheduler.recordRequest()
-                if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
                 val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql", "/graphql:" + GitHubEvidenceBook.digest(query + variables.toString()))
+                if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
                 val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery, credential, "/graphql") {
                     method = HttpMethod.Post
                     header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -3345,8 +3345,8 @@ class GitHubWorkspaceClient(
                     }
                 }
                 scheduler.recordRequest()
-                if (method != HttpMethod.Get) GitHubMutationAttempts.dispatched()
                 var observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
+                if (method != HttpMethod.Get) GitHubMutationAttempts.dispatched()
                 var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get, credential, path) {
                     this.method = method
                     header(HttpHeaders.Accept, "application/vnd.github+json")

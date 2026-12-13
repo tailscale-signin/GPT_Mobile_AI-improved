@@ -311,6 +311,18 @@ def install_engineering_routes(app, service):
                                      after=after, limit=limit)
         return await execute(run)
 
+    @app.post('/gateway/engineering/publication-slot')
+    @app.post('/v1/gateway/engineering/publication-slot')
+    async def publication_slot(request: Request):
+        from v14.engineering_operations import phone_publication
+        async def run():
+            owner = principal(request)
+            if any(len(request.headers.getlist(name)) != 1 for name in MUTATION_IDENTITY_HEADERS):
+                raise ExecutionBindingError('CONTINUITY_IDENTITY_REQUIRED', 'Supply the installation and account identity.', 400)
+            receipt = await thread_call(phone_publication, service.store, owner, await body(request, 1024))
+            return JSONResponse(receipt, headers={'Cache-Control': 'private, no-store'})
+        return await execute(run)
+
     @app.post('/gateway/engineering/repository-operations')
     @app.post('/v1/gateway/engineering/repository-operations')
     async def repository_operation_create(request: Request):

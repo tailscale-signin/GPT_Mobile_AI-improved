@@ -542,6 +542,10 @@ class GatewayEngineeringClient internal constructor(
         return GatewayMirrorPhase.GRAPH_RESPONSE_DECODE.observe { json.parseToJsonElement(response).jsonObject }
     }
 
+    internal suspend fun publicationSlot(config: ProviderRequestConfig, arguments: JsonObject): JsonObject =
+        json.parseToJsonElement(request(config, "publication-slot", arguments.toString())) as? JsonObject
+            ?: error("Invalid Gateway publication receipt.")
+
     internal suspend fun repositoryOperation(config: ProviderRequestConfig, arguments: JsonObject): JsonObject =
         json.parseToJsonElement(request(config, "repository-operations", arguments.toString())) as? JsonObject
             ?: error("The gateway returned an invalid repository operation receipt. Reconcile the original operation before retrying.")

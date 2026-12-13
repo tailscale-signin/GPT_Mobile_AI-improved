@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "e74a144459dfe4147ccb84575a9d79b496f39c75",
+  "sourceCommit": "505519ac105b1165816bb9c1c3246ada5a075752",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -536,7 +536,7 @@
     "tests/test_gateway_workspace_commands.py": "0c37dec24f15a6d0284d49194d5fc216a06bf76e7ea37283aef8857ff86a5605",
     "tests/test_gateway_workspace_discovery.py": "d7b6b4613600f2deac15ed0cb8ee012591a29f99577a11d8a1a37db63b6982f4",
     "tests/test_gateway_workspace_evidence.py": "4868bcdeb5d1d5bb8f89d47b10094971b6159ee3a5ba2fa3941632de2a812f26",
-    "tests/test_gateway_workspace_git.py": "ed5e65b3f592f28c2705e0ec510d52d29e4cf93c2f627c87c7fae4ec1e8499c7",
+    "tests/test_gateway_workspace_git.py": "df3e1125021f1fedbacfbe4b01aea967305016a8a79d8ada36c3d46ca59800a1",
     "tests/test_gateway_workspace_git_authority.py": "31b9bde9f8cb44d7281b72cb7b7f6387fdb73121aad21aee6228d2cd347edc46",
     "tests/test_gateway_workspace_git_cleanup.py": "fc287a9a38a3306d564cf661ae614964528fb7b687e6cd32c13328d5dd2183b4",
     "tests/test_gateway_workspace_git_discovery.py": "5f26fc3b64ffd6ddab0feca210e6b84065817b9ce1d710deb741d2df77a26d0c",

@@ -433,7 +433,7 @@ internal object GitHubTestChecklist {
      * A native, undispatched pagination rejection can offer a fresh page-one
      * observation. This restarts the query without crediting the old traversal.
      */
-    private fun remotePageRestart(receipt: JsonObject): JsonObject? {
+    internal fun remotePageRestart(receipt: JsonObject): JsonObject? {
         if (receipt["trusted"] != JsonPrimitive(true) ||
             receipt["success"] != JsonPrimitive(false) ||
             receipt["dispatched"] != JsonPrimitive(false) ||
@@ -446,22 +446,48 @@ internal object GitHubTestChecklist {
         val name = receipt.text("tool")
         val original = receipt["arguments"] as? JsonObject ?: return null
         val number = (original["page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull ?: return null
-        if (number <= 1 ||
-            setOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").any { it in original } ||
+        if (number !in 2..1000 ||
+            setOf("view_cursor", "index_cursor", "cursor", "next_cursor").any { it in original } ||
             !GitHubPaginationConformance.collection(name, original)
         ) {
             return null
         }
         val body = data(receipt) ?: return null
         if (body["complete"] != JsonPrimitive(false) || body.text("traversal_state") != "INCOMPLETE") return null
+        val expected = JsonObject((original - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        val opaqueIssue = "after" in original
+        if (opaqueIssue) {
+            val token = (original["after"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 4096 }?.content ?: return null
+            val execution = receipt["execution"] as? JsonObject ?: return null
+            // A retained opaque cursor may expire between integration batches.
+            // Only the facade's exact issued-cursor proof can discard that cursor;
+            // neither provider prose nor an arbitrary failed query grants a restart.
+            if (name.githubOperationFamily() != "github_issue" ||
+                original["action"] != JsonPrimitive("list") ||
+                receipt["shared_result"] == JsonPrimitive(true) ||
+                receipt["source_observation_receipt_id"] != null ||
+                receipt.text("call_id").isBlank() ||
+                execution["schema"] != JsonPrimitive("github.pagination-restart.v2") ||
+                execution["call_id"] != receipt["call_id"] ||
+                execution["tool"] != JsonPrimitive(name) ||
+                execution["reason"] != JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED") ||
+                execution["dispatched"] != JsonPrimitive(false) ||
+                execution["source_arguments"] != original ||
+                execution["restart_arguments"] != expected ||
+                execution["issued_cursor_sha256"] != JsonPrimitive(GitHubRepositoryStateStore.digest(token)) ||
+                body["reason"] != JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED") ||
+                body["has_more"] != JsonPrimitive(false)
+            ) {
+                return null
+            }
+        }
         val checkpoint = body.text("schema") == "github.pagination-recovery.v1" &&
             body.text("reason").startsWith("PAGINATION_CHECKPOINT_") &&
             body["has_more"] == JsonPrimitive(false)
         val lastPage = (body["last_remote_page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull
         val terminal = body["pagination_complete"] == JsonPrimitive(false) && lastPage != null && lastPage in 1 until number
-        if (!checkpoint && !terminal) return null
+        if (!checkpoint && !terminal && !opaqueIssue) return null
         val repair = body["correction_call"] as? JsonObject ?: return null
-        val expected = JsonObject(original + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
         return repair.takeIf {
             it.text("tool") == name &&
                 it["arguments"] == expected &&

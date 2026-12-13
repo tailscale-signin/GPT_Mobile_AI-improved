@@ -2612,16 +2612,20 @@
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlDocumentContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt"
       ],
       "commands": [],
       "documents": [],
-      "invariants": [],
+      "invariants": [
+        "Cache denials by exact scheme, hostname and effective port; distinct origins remain independently observable."
+      ],
       "routing": {
         "role": "evidence",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
@@ -3440,7 +3444,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusReceiptCompletionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusActionAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReceiptRetentionTest.kt"
       ],
       "commands": [],
       "documents": [

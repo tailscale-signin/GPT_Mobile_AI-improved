@@ -232,7 +232,7 @@ class GitHubRequestScheduler(
     }
 
     private companion object {
-        val actionScopes = setOf("runs", "run", "jobs", "job", "logs", "artifacts", "checks", "rerun", "cancel_run")
+        val actionScopes = setOf("runs", "run", "jobs", "job", "logs", "get_job_logs", "artifacts", "checks", "rerun", "cancel_run")
     }
 
     fun metrics() = synchronized(lock) {

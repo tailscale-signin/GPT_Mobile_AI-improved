@@ -846,6 +846,35 @@ class ReadUrlToolTest {
     }
 
     @Test
+    fun `denial on www leaves the independent bare hostname available`() = runBlocking {
+        var requests = 0
+        val server = server { exchange ->
+            requests++
+            if (exchange.requestHeaders.getFirst("Host").startsWith("www.")) {
+                exchange.respond(403, "text/plain", "Denied")
+            } else {
+                exchange.respond(200, "text/plain", "Public source remains available.")
+            }
+        }
+        val reader = ReadUrlTool(
+            dns = Dns { listOf(InetAddress.getByName("127.0.0.1")) },
+            allowAddress = { it.isLoopbackAddress }
+        )
+
+        val denied = reader.execute("denied", args(server.url("www.fixture.test", "/private")))
+        val available = reader.withOutputLimit(1000).execute("available", args(server.url("fixture.test", "/public")))
+        val repeated = reader.execute("same-origin", args(server.url("www.fixture.test", "/other")))
+
+        assertTrue(denied.isError && denied.dispatched)
+        assertFalse(available.isError)
+        assertTrue(available.dispatched)
+        assertTrue(available.text().contains("Public source remains available."))
+        assertEquals("SOURCE_ACCESS_BLOCKED", repeated.errorCode)
+        assertFalse(repeated.dispatched)
+        assertEquals(2, requests)
+    }
+
+    @Test
     fun `small output allowance still finds article after large script header`() = runBlocking {
         val server = server { exchange ->
             exchange.respond(200, "text/html", "<script>" + "noise".repeat(40000) + "</script><article>Verified article result: 42 milliseconds.</article>")

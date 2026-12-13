@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+..E..
+Time: 2.844
+There was 1 failure:
+1) expiredIssuedIssueCursorRetainsItsExactFreshQuery(dev.chungjungsoo.gptmobile.data.github.GitHubPaginationRestartTest)
+java.lang.AssertionError: expected:<{"tool":"github_issue__selected","arguments":{"action":"list","owner":"owner","repo":"project","state":"closed","sort":"updated","direction":"asc","page":1,"per_page":10,"verify_live":true}}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubPaginationRestartTest.expiredIssuedIssueCursorRetainsItsExactFreshQuery(GitHubPaginationRestartTest.kt:26)
+
+FAILURES!!!
+Tests run: 4,  Failures: 1

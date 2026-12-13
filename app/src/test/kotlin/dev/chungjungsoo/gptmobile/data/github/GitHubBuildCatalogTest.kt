@@ -28,6 +28,31 @@ class GitHubBuildCatalogTest {
     private val apkDigest = "sha256:${"d".repeat(64)}"
     private val archiveDigest = "sha256:${"e".repeat(64)}"
 
+    @Test fun workflowDnsFailuresDoNotDisableReleaseDiscoveryOnTheSharedScheduler() = runTest {
+        var releaseRequests = 0
+        val scheduler = GitHubRequestScheduler()
+        val http = HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath == "/repos/search/workflow/actions/runs") {
+                    throw java.net.UnknownHostException("api.github.com")
+                }
+                assertEquals("/repos/search/workflow/releases", request.url.encodedPath)
+                releaseRequests++
+                respond("[]")
+            }
+        )
+        try {
+            val catalog = GitHubBuildCatalog("token", http, scheduler)
+            repeat(3) { assertTrue(runCatching { catalog.workflowBuilds("search", "workflow", "main") }.isFailure) }
+            assertTrue(catalog.releases("search", "workflow").builds.isEmpty())
+            assertEquals(1, releaseRequests)
+            assertTrue(scheduler.transportRetryAfterMillis("get_workflow_run") > 0)
+            assertEquals(0L, scheduler.transportRetryAfterMillis("get_release"))
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun `candidate reads branch again without fresh cache hiding a concurrent push`() = runTest {
         var branchReads = 0
         val next = "b".repeat(40)

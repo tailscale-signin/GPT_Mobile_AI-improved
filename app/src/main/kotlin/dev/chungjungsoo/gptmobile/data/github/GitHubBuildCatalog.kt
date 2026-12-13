@@ -195,7 +195,7 @@ class GitHubBuildCatalog(
             return cachedPage()
         }
         try {
-            return scheduler.execute(if (immutable) key else null) {
+            return scheduler.executeForPath(path, key = if (immutable) key else null) {
                 try {
                     rateLimits.requireAvailable("core")
                 } catch (_: IllegalStateException) {

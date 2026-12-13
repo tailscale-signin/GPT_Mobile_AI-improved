@@ -48,7 +48,7 @@ part(base + 'github/GitHubTestChecklist.kt', 'GitHubTestChecklist.kt',
      block(s, 'fun integration(') + '\n' + line(s, 'private fun trusted(') + '\n' +
      between(s, '    internal fun sameCall(', '    /** Retain the exact issued page chain') +
      between(s, '    fun pendingPages(', '    /** UI resume proof') +
-     between(s, '    private fun savedReadRecovery(', '    private fun remotePageRestart(') +
+     between(s, '    private fun savedReadRecovery(', '    internal fun remotePageRestart(') +
      line(s, 'private fun call(') + '\n' +
      block(s, 'private fun data(') + '\n' + line(s, 'private fun JsonObject.text(') + '\n}\n',
      'Exact integration, sameCall/comparison identity, cached pendingPages/calculation, saved-read/remote-gap recovery and directly used data helpers. Continuation scheduling outside ChecklistSchedule, whole suite execution and report rendering excluded.')

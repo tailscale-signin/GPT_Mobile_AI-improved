@@ -56,7 +56,7 @@ internal object GitHubReadRetry {
         }
     }
 
-    class HttpFailure(val status: Int, val retryAfter: String?, requestPath: String? = null) : IOException("GitHub HTTP $status: temporarily unavailable; request failed or recovery was deferred.") {
+    open class HttpFailure(val status: Int, val retryAfter: String?, requestPath: String? = null) : IOException("GitHub HTTP $status: temporarily unavailable; request failed or recovery was deferred.") {
         // Only the originating API path is model-facing. Never retain query
         // parameters, fragments, redirect URLs, authorization headers or bodies.
         val endpoint: String? = safeEndpoint(requestPath)

@@ -2641,7 +2641,8 @@ class GitHubTool(
         require(apiOrigins.acceptsApiUrl(url)) { "GitHub API origin changed." }
         refreshCredential()
         val credential = requestCredential()
-        return scheduler.execute(null, readOnly = false) {
+        val resourcePath = url.removePrefix(BASE_URL)
+        return scheduler.executeForPath(resourcePath, readOnly = false) {
             try {
                 check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                 rateLimits.requireAvailable("core")
@@ -2678,10 +2679,10 @@ class GitHubTool(
         credential.refAvailability.requireAvailable(resourcePath)
         val forceLive = kotlinx.coroutines.currentCoroutineContext()[GitHubDispatchAccounting]?.forceLiveReads == true
         val sharedKey = if (forceLive) null else "$url:$durableIdentity:${dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(credential.token)}"
-        scheduler.execute(sharedKey) {
+        scheduler.executeForPath(resourcePath, key = sharedKey) {
             check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
             credential.refAvailability.requireAvailable(resourcePath)
-            rateLimits.requireAvailable(if (url.contains("/search/")) "search" else "core")
+            rateLimits.requireAvailable(if (resourcePath.startsWith("/search/")) "search" else "core")
             scheduler.recordRequest()
             val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(false, resourcePath)
             httpClient.githubRequest(url) {

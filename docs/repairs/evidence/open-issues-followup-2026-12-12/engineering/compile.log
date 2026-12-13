@@ -1,0 +1,3 @@
+/workspace/scratch/bcfb85f89b28/engineering-final/sources/GitHubEngineeringApi.kt:138:34: warning: unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+                    response.body?.byteStream()?.use { input ->
+                                 ^^

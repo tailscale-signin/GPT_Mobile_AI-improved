@@ -60,7 +60,9 @@ class GitHubChecklistPaginationTest {
         val task = "Test all tools and complete remaining pagination"
         for ((name, request) in listOf(
             "github_pr" to json("""{"action":"list","owner":"owner","repo":"project","state":"closed","page":7,"per_page":10,"sort":"created","direction":"desc"}"""),
-            "github_ci" to json("""{"action":"workflows","owner":"owner","repo":"project","ref":"main","page":7,"per_page":10}""")
+            "github_ci" to json("""{"action":"workflows","owner":"owner","repo":"project","ref":"main","page":7,"per_page":10}"""),
+            "github_context" to json("""{"action":"branches","owner":"owner","repo":"project","page":7,"per_page":10}"""),
+            "github_ci" to json("""{"action":"runs","owner":"owner","repo":"project","ref":"main","page":7,"per_page":10}""")
         )) {
             val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(name)
             val args = JsonObject(request + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
@@ -76,6 +78,22 @@ class GitHubChecklistPaginationTest {
             val wrong = JsonObject(row + ("result" to JsonObject(body + ("correction_call" to altered))))
             assertFalse(nextAfterLiveStatus(task, listOf(tool), mapOf("failed" to wrong), repository = "owner/project")?.arguments == args)
         }
+    }
+
+    @Test fun expiredIssuedIssueCursorGetsOnlyOneIntegrationRestartAcrossRestoration() {
+        val name = "github_issue"
+        val request = json("""{"action":"list","owner":"owner","repo":"project","state":"closed","page":3,"per_page":10,"after":"issue:v1:issued"}""")
+        val args = JsonObject((request - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        val repair = json("""{"tool":"$name","arguments":$args}""")
+        val native = json("""{"schema":"github.pagination-restart.v2","call_id":"expired","tool":"$name","reason":"PAGINATION_CHECKPOINT_EXPIRED","dispatched":false,"source_arguments":$request,"restart_arguments":$args,"issued_cursor_sha256":"${GitHubRepositoryStateStore.digest("issue:v1:issued")}"}""")
+        val body = json("""{"schema":"github.pagination-recovery.v1","reason":"PAGINATION_CHECKPOINT_EXPIRED","complete":false,"has_more":false,"traversal_state":"INCOMPLETE","correction_call":$repair}""")
+        val row = json("""{"trusted":true,"success":false,"dispatched":false,"error_code":"GITHUB_PAGINATION_INCOMPLETE","tool":"$name","call_id":"expired","binding":"task","repository":"owner/project","arguments":$request,"execution":$native,"result":$body}""")
+        val records = linkedMapOf("expired" to row)
+        val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(name)
+        val task = "Test all tools and complete remaining pagination"
+        assertEquals(args, nextAfterLiveStatus(task, listOf(tool), records, repository = "owner/project")?.arguments)
+        records["restart-failed"] = JsonObject(row + mapOf("arguments" to args, "result" to json("{}"), "error_code" to JsonPrimitive("GITHUB_TRANSIENT_NETWORK")))
+        assertFalse(nextAfterLiveStatus(task, listOf(tool), records.toMap(), repository = "owner/project")?.arguments == args)
     }
 
     @Test fun incompletePullFilePageRequiresTheSameObservedBaseAndHead() {

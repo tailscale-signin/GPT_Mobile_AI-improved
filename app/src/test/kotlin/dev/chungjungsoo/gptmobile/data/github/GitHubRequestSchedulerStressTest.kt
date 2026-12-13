@@ -18,6 +18,30 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class GitHubRequestSchedulerStressTest {
+    @Test fun nativeLogReadRetainsItsActionsCooldownAndCoreWritesStayIndependent() = runTest {
+        val scheduler = GitHubRequestScheduler()
+        repeat(3) {
+            assertTrue(
+                runCatching {
+                    scheduler.executeForPath<String>("/repos/search/workflow/actions/jobs/7/logs") {
+                        throw java.net.UnknownHostException("api.github.com")
+                    }
+                }.isFailure
+            )
+        }
+        assertTrue(scheduler.transportRetryAfterMillis("get_job_logs") > 0)
+        assertEquals(0L, scheduler.transportRetryAfterMillis("get_issue"))
+        var actionsWrites = 0
+        val blocked = runCatching {
+            scheduler.executeForPath("/repos/search/workflow/actions/runs/7/rerun", readOnly = false) {
+                actionsWrites++
+            }
+        }.exceptionOrNull()
+        assertTrue(blocked is GitHubRequestCircuit.Open)
+        assertEquals(0, actionsWrites)
+        assertEquals("core-write", scheduler.executeForPath("/repos/search/workflow/issues/17/comments", readOnly = false) { "core-write" })
+    }
+
     @Test fun backgroundReadRetriesWithoutAccountingCountAsOneLogicalFailure() = runTest {
         val scheduler = GitHubRequestScheduler()
         var attempts = 0

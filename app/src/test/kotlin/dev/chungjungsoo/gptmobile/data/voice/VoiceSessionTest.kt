@@ -696,6 +696,44 @@ class VoiceSessionTest {
         assertEquals(1, audio.listeners.size)
     }
 
+    @Test fun unclassifiedUpstreamFailureAfterAudioDenialRetainsPartialAnswerWithoutResending() {
+        audio.streamsReplies = true
+        start()
+        audio.listeners.single().final("Keep this interrupted request")
+        session.streamReply("accepted", "The answer has started, ")
+        val lateCompletion = requireNotNull(audio.done)
+        val lateAudioFailure = requireNotNull(audio.audioError)
+        lateAudioFailure("Android denied audio focus. Tap replay when audio is available.")
+        assertEquals(VoicePhase.THINKING, session.state.phase)
+        assertTrue(session.state.awaitingReply)
+
+        val partialAnswer = "The answer has started, and these additional words arrived after audio stopped."
+        session.streamReply("accepted", partialAnswer)
+        // #3661 has no producer code or causal metadata. Its visible text remains
+        // useful, but neither that text nor the preceding audio error permits a resend.
+        session.reply("accepted", partialAnswer, failed = true)
+        lateCompletion()
+        lateAudioFailure("A retired callback must not replace the chat failure.")
+        session.tick()
+
+        assertEquals(VoicePhase.ERROR, session.state.phase)
+        assertFalse(session.state.awaitingReply)
+        assertTrue(session.state.hasDraft)
+        assertEquals(partialAnswer, session.state.reply)
+        assertEquals("Keep this interrupted request", session.state.transcript)
+        assertTrue(session.state.notice.orEmpty().contains("This turn did not finish"))
+        assertEquals(1, audio.opened)
+        assertEquals(1, audio.listeners.size)
+        assertEquals(listOf("Keep this interrupted request"), prompts)
+
+        session.resume()
+        assertEquals(VoicePhase.REVIEWING, session.state.phase)
+        assertEquals(partialAnswer, session.state.reply)
+        assertEquals(1, audio.listeners.size)
+        assertEquals(1, prompts.size)
+        session.close()
+    }
+
     @Test fun `permission denial exposes app permission repair`() {
         session.permissionDenied()
         assertEquals(VoiceRecoveryAction.MICROPHONE_PERMISSION, session.state.recoveryAction)

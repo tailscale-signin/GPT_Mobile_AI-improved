@@ -241,7 +241,7 @@ class ReadUrlTool(
         val seen = mutableSetOf(current.toASCIIString())
         while (true) {
             if (!dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed(current.toString(), includeDomains, excludeDomains)) throw ReadUrlException("redirect or source outside allowed domain scope", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
-            val authority = current.host.lowercase(Locale.ROOT).removePrefix("www.") + ":" + current.port
+            val authority = readUrlCacheOrigin(current)
             if (authority in deniedHosts) {
                 return observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
             }

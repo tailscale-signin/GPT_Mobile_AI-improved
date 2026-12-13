@@ -1,0 +1,60 @@
+{
+  "head": "49f247c89d2ecfb1af2713e4273ec35b34102ba8",
+  "scopes": [
+    {
+      "scope": "source-and-saved-pages",
+      "checked_bindings": 12,
+      "unchanged_whole_bindings": 12,
+      "changed_bindings": []
+    },
+    {
+      "scope": "voice",
+      "checked_bindings": 71,
+      "unchanged_whole_bindings": 71,
+      "changed_bindings": []
+    },
+    {
+      "scope": "provider-quota",
+      "checked_bindings": 3,
+      "unchanged_whole_bindings": 3,
+      "changed_bindings": []
+    },
+    {
+      "scope": "pagination",
+      "checked_bindings": 15,
+      "unchanged_whole_bindings": 15,
+      "changed_bindings": []
+    },
+    {
+      "scope": "network",
+      "checked_bindings": 12,
+      "unchanged_whole_bindings": 11,
+      "changed_bindings": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+          "receipt_sha256": "287d8604030799dc9dc89969c32fccc5c6eefa83fbd4fadf7ddd8c7185d7dcc2",
+          "current_sha256": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891"
+        }
+      ],
+      "compiled_declarations": {
+        "names": [
+          "GitHubTool.writeGitHubApi",
+          "GitHubTool.getGitHubApi"
+        ],
+        "sha256": "2bf2b8275562ad77efd867b4dc3cd86154a0a1a0d1738137e5a6be32e19923f3",
+        "identical_to_recorded_compilation": true,
+        "concurrent_change": "Only run_attempt added to list_workflow_jobs projection, outside these declarations."
+      }
+    },
+    {
+      "scope": "engineering",
+      "checked_bindings": 18,
+      "unchanged_whole_bindings": 18,
+      "changed_bindings": []
+    }
+  ],
+  "checked_bindings": 131,
+  "unchanged_whole_bindings": 130,
+  "unresolved_mismatches": 0,
+  "later_remote_change": "Further benchmark cutoff work through 49f247c89d2ecfb1af2713e4273ec35b34102ba8 is outside all six focused compiled input sets."
+}

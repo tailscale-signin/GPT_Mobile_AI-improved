@@ -1,0 +1,18 @@
+JUnit version 4.13.2
+.E.E...............
+Time: 1.686
+There were 2 failures:
+1) denialFromAnAliasSchemeOrOtherPortDoesNotSuppressAnIndependentOrigin(dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlOriginTest)
+java.lang.AssertionError: https://example.org/public. Actual: example.org:-1
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failEquals(Assert.java:187)
+	at org.junit.Assert.assertNotEquals(Assert.java:163)
+	at dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlOriginTest.denialFromAnAliasSchemeOrOtherPortDoesNotSuppressAnIndependentOrigin(ReadUrlOriginTest.kt:13)
+2) defaultPortsAndHostCasingCannotEvadeASameOriginDenial(dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlOriginTest)
+org.junit.ComparisonFailure: expected:<example.org:[-1]> but was:<example.org:[443]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlOriginTest.defaultPortsAndHostCasingCannotEvadeASameOriginDenial(ReadUrlOriginTest.kt:20)
+
+FAILURES!!!
+Tests run: 17,  Failures: 2

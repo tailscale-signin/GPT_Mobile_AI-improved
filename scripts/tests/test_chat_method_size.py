@@ -109,6 +109,53 @@ class ChatMethodSizeTest(unittest.TestCase):
         mapping.write_text('# no mappings\n')
         self.assertEqual('ERROR', SIZE.report_all_apk(apk, COMMIT, mapping)['status'])
 
+    def test_mapping_failure_preserves_actual_dex_evidence_and_fails_closed(self):
+        mapping = Path(self.directory.name) / 'mapping.txt'
+        mapping.write_text('dev.example.LargeCoroutine -> a.b:\n')
+        for units in (16382, 16383):
+            apk = self.archive(executable_fixture({'La/b;': {'invokeSuspend': units}}))
+            for limit in ('MAX_R8_MAPPING_BYTES', 'MAX_R8_MAPPING_LINE_BYTES'):
+                with self.subTest(units=units, limit=limit), patch.object(SIZE, limit, 8):
+                    report = SIZE.report_all_apk(apk, COMMIT, mapping)
+                    self.assertEqual('ERROR', report['status'])
+                    self.assertEqual('ERROR', report['r8_mapping_status'])
+                    self.assertEqual('FAIL' if units == 16383 else 'PASS', report['dex_measurement_status'])
+                    self.assertEqual(1, report['method_count'])
+                    self.assertEqual(units, report['largest_methods'][0]['code_units'])
+                    self.assertEqual(int(units == 16383), len(report['oversized_methods']))
+                    self.assertNotIn('r8_mapping_sha256', report)
+
+    def test_mapping_scan_retains_only_requested_classes_and_hashes_exact_bytes(self):
+        mapping = Path(self.directory.name) / 'mapping.txt'
+        payload = (b'# compiler metadata\r\n'
+                   b'original.Unrelated -> a.c:\r\n'
+                   b'original.Target -> a.b:\r\n'
+                   b'    1:2:void invokeSuspend():3:4 -> invokeSuspend\r\n')
+        mapping.write_bytes(payload)
+        classes, digest = SIZE.r8_class_mapping(mapping, {'La/b;'})
+        self.assertEqual({'La/b;': 'original.Target'}, classes)
+        self.assertEqual(hashlib.sha256(payload).hexdigest(), digest)
+        apk = self.archive(executable_fixture({'La/b;': {'invokeSuspend': 16383}}))
+        report = SIZE.report_all_apk(apk, COMMIT, mapping)
+        self.assertEqual('FAIL', report['status'])
+        self.assertEqual('PARSED', report['r8_mapping_status'])
+        self.assertEqual(digest, report['r8_mapping_sha256'])
+        self.assertEqual('original.Target', report['oversized_methods'][0]['original_class'])
+
+    def test_unusable_mapping_keeps_oversized_method_evidence(self):
+        mapping = Path(self.directory.name) / 'mapping.txt'
+        apk = self.archive(executable_fixture({'La/b;': {'invokeSuspend': 16383}}))
+        for payload in (b'# empty', b'\xff', None):
+            with self.subTest(payload=payload):
+                if payload is None:
+                    mapping.unlink()
+                else:
+                    mapping.write_bytes(payload)
+                report = SIZE.report_all_apk(apk, COMMIT, mapping)
+                self.assertEqual('ERROR', report['status'])
+                self.assertEqual('FAIL', report['dex_measurement_status'])
+                self.assertEqual(16383, report['oversized_methods'][0]['code_units'])
+
     def test_all_methods_requires_revision_and_nonempty_executable_inventory(self):
         apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 12}}))
         self.assertEqual(SIZE.report_all_apk(apk)['status'], 'ERROR')

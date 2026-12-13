@@ -51,6 +51,9 @@ MAX_DEX_FILES = 128
 MAX_NAME_BYTES = 65536
 MAX_MEASURED_METHODS = 100000
 MAX_ALL_METHODS = 1000000
+# Mapping is scanned once, not loaded into memory. Bound total I/O and each line independently.
+MAX_R8_MAPPING_BYTES = 1024 * 1024 * 1024
+MAX_R8_MAPPING_LINE_BYTES = 1024 * 1024
 
 
 def sha256(path):
@@ -61,32 +64,43 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def r8_class_mapping(path):
-    """Load original class names from a bounded R8 mapping file."""
-    if path.stat().st_size > 128 * 1024 * 1024:
+def r8_class_mapping(path, wanted):
+    """Scan bounded R8 mapping bytes and retain only reported class identities."""
+    if path.stat().st_size > MAX_R8_MAPPING_BYTES:
         raise ValueError('R8 mapping exceeds the bounded audit size')
     classes = {}
-    with path.open(encoding='utf-8', errors='strict') as source:
-        for raw in source:
-            if raw[:1].isspace() or raw.startswith('#'):
+    digest = hashlib.sha256()
+    total = 0
+    found = False
+    with path.open('rb') as source:
+        while raw := source.readline(MAX_R8_MAPPING_LINE_BYTES + 1):
+            total += len(raw)
+            if total > MAX_R8_MAPPING_BYTES:
+                raise ValueError('R8 mapping exceeds the bounded audit size')
+            if len(raw) > MAX_R8_MAPPING_LINE_BYTES:
+                raise ValueError('R8 mapping line exceeds the bounded audit size')
+            digest.update(raw)
+            line = raw.decode('utf-8', errors='strict')
+            if line[:1].isspace() or line.startswith('#'):
                 continue
-            match = re.fullmatch(r'(.+?) -> ([^:]+):', raw.rstrip('\n'))
-            if match:
-                original, obfuscated = match.groups()
-                classes['L' + obfuscated.replace('.', '/') + ';'] = original
-    if not classes:
+            original, separator, obfuscated = line.rstrip('\r\n').partition(' -> ')
+            if separator and original and obfuscated.endswith(':') and obfuscated[:-1] and ':' not in obfuscated[:-1]:
+                found = True
+                owner = 'L' + obfuscated[:-1].replace('.', '/') + ';'
+                if owner in wanted:
+                    classes[owner] = original
+    if not found:
         raise ValueError('R8 mapping contains no class mappings')
-    return classes
+    return classes, digest.hexdigest()
 
 
 def attribute_r8_classes(rows, mapping_path):
-    if mapping_path is None:
-        return
-    classes = r8_class_mapping(mapping_path)
+    classes, digest = r8_class_mapping(mapping_path, {row['class'] for row in rows})
     for row in rows:
         original = classes.get(row['class'])
         if original is not None:
             row['original_class'] = original
+    return digest
 
 
 def dex_methods(data, dex_name, all_methods=False):
@@ -336,9 +350,6 @@ def report_all_apk(apk, source_commit=None, mapping_path=None):
             raise ValueError('Package exceeds the bounded audit size')
         report['apk_sha256'] = sha256(apk)
         rows, dex_names = inspect_apk(apk, all_methods=True)
-        if mapping_path is not None:
-            report['r8_mapping_sha256'] = sha256(mapping_path)
-            attribute_r8_classes(rows, mapping_path)
         if not rows:
             raise ValueError('No executable methods found')
         for row in rows:
@@ -349,6 +360,16 @@ def report_all_apk(apk, source_commit=None, mapping_path=None):
             'oversized_methods': oversized, 'largest_methods': rows[:25],
             'errors': [], 'status': 'FAIL' if oversized else 'PASS',
         })
+        if mapping_path is not None:
+            # Preserve the actual DEX measurement even if attribution fails.
+            # The outer exception handler still fails the required audit closed.
+            status = report['status']
+            report['dex_measurement_status'] = status
+            report['status'] = 'ERROR'
+            report['r8_mapping_status'] = 'ERROR'
+            report['r8_mapping_sha256'] = attribute_r8_classes(oversized + rows[:25], mapping_path)
+            report['r8_mapping_status'] = 'PARSED'
+            report['status'] = status
     except (OSError, ValueError, IndexError, struct.error, zipfile.BadZipFile, RuntimeError) as error:
         report['errors'] = [str(error)]
     return report

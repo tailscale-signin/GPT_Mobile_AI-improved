@@ -1814,7 +1814,7 @@ class GitHubTool(
             "get_workflow_job" -> dev.chungjungsoo.gptmobile.data.github.githubWorkflowTiming(parsed).toString()
             "list_workflow_jobs" -> projectedArray(
                 "jobs",
-                listOf("id", "run_id", "head_sha", "name", "status", "conclusion", "started_at", "completed_at", "steps", "runner_name", "runner_group_name", "labels", "html_url")
+                listOf("id", "run_id", "run_attempt", "head_sha", "name", "status", "conclusion", "started_at", "completed_at", "steps", "runner_name", "runner_group_name", "labels", "html_url")
             ).toString()
             "list_workflow_artifacts" -> projectedArray(
                 "artifacts",

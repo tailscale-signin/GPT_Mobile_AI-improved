@@ -873,6 +873,10 @@
     "windows-service": {
       "source": "gateway/desktop/windows_service.py",
       "test_suite": "gateway/tests/test_gateway_desktop_windows_service.py"
+    },
+    "package-operator": {
+      "source": "scripts/github_package_admin.py",
+      "test_suite": "gateway/tests/test_gateway_package_admin.py"
     }
   },
   "areas": {
@@ -4836,7 +4840,7 @@
             "K01",
             "L01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-selective-rerun-policy",
             "ci-selected-job-scope",
@@ -4849,9 +4853,10 @@
             "ci-execution-replay",
             "ci-execution-dispatch",
             "ci-execution-selector",
-            "ci-execution-successor"
+            "ci-execution-successor",
+            "ci-affected-job-list"
           ],
-          "implementation_scope": "The Android CI write path verifies job, run, commit, attempt and eligibility before a selected retry and cannot broaden that request. GitHub can also schedule dependents. The acceptance checklist now requires both complete job inventories, an eligible original job and a distinct successful replacement with the same unique name. Trusted live observations must match the task, connection, repository, SHA and exact attempt. The policy and evidence evaluators were exercised on a host JVM. This does not identify every affected workflow automatically or qualify Android/Ktor transport or a live rerun."
+          "implementation_scope": "The workflow job inventory preserves reported child attempts and selects affected job IDs from completed failures and timeouts on the independently observed run. A selected retry revalidates the job, head and attempt and cannot fall back to a broader endpoint. Separate intentional full-run requests remain possible. GitHub can schedule dependent jobs. A verified replacement requires complete inventories and distinct job IDs. Live rerun and Android transport still require qualification."
         },
         {
           "id": "X10",
@@ -6508,7 +6513,18 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "packages-inspection-traverses-versions-without-writes",
+            "packages-explicit-version-delete-and-restore-observe-both-states",
+            "packages-whole-package-restore-needs-prior-exact-delete",
+            "packages-ambiguous-package-loss-never-replays",
+            "packages-lost-version-response-only-permits-reconciliation",
+            "packages-unknown-version-outcome-blocks-further-writes",
+            "packages-stale-or-missing-confirmation-and-changed-actor-stop-dispatch",
+            "packages-denied-access-mismatched-owner-and-public-package-prevent-dispatch",
+            "packages-incomplete-inventory-and-last-version-cannot-authorize-deletion"
+          ],
+          "implementation_scope": "The host API matrix now has additional package lifecycle contracts. Live conformance across the complete Android and Gateway capability catalogs remains outstanding."
         },
         {
           "id": "AH02",
@@ -7048,11 +7064,11 @@
         {
           "id": "AK05",
           "criterion": "Manage packages and package versions when authorized.",
-          "component": "phoneapi",
+          "component": "package-operator",
           "depends_on": [
             "K01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "completion-c44a794a453fc5d3",
             "inspection-b479e7480234",
@@ -7069,9 +7085,18 @@
             "inspection-530991153c6d",
             "inspection-29f09cb0c637",
             "inspection-0f375dfa2236",
-            "inspection-b466ff76fa8f"
+            "inspection-b466ff76fa8f",
+            "packages-inspection-traverses-versions-without-writes",
+            "packages-explicit-version-delete-and-restore-observe-both-states",
+            "packages-whole-package-restore-needs-prior-exact-delete",
+            "packages-ambiguous-package-loss-never-replays",
+            "packages-lost-version-response-only-permits-reconciliation",
+            "packages-unknown-version-outcome-blocks-further-writes",
+            "packages-stale-or-missing-confirmation-and-changed-actor-stop-dispatch",
+            "packages-denied-access-mismatched-owner-and-public-package-prevent-dispatch",
+            "packages-incomplete-inventory-and-last-version-cannot-authorize-deletion"
           ],
-          "implementation_scope": "Repository-bound package and latest-version inspection exists. Authorized package/version management remains partial."
+          "implementation_scope": "A local operator can review and administer private packages and versions linked to an administered private repository. Changes require explicit short-lived terminal approval, a matching target and a durable dispatch record. Tests used controlled API responses. No public or arbitrary unlinked package writes are enabled."
         },
         {
           "id": "AK06",
@@ -7886,8 +7911,8 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inventory.json",
-        "sha256": "4f90af2bce90a187a6a846d9e0b509c7c33b9e7c34598953c2d45c748f190311"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
       }
     },
     "generated-feature-reference-sync": {
@@ -16760,13 +16785,13 @@
       "scope": "The production supervisor creates database-and-settings or settings-only update recovery points, validates their exact file inventory and SHA-256 binding, rejects damaged snapshots, and restores the previous version's settings before rollback. The focused run also exercised the real packaged Gateway maintenance/startup path. Windows Credential Manager, native file-sharing, installation and reboot remain unqualified.",
       "sha256": {
         "gateway/desktop/manager.py": "955becfa81cd9c443b9e5a78af7f5d8d9cea5f3c7e9d66ca7e408790c857a998",
-        "gateway/manifest-v14.json": "7e2f6885fb057b13b86e0769a9641a8fa4195552bca51cd62bfa70985be5e624",
+        "gateway/manifest-v14.json": "77db3574d9bf178e5ddce6bd21021b4920f2d7f6ec6217c6dbbed7170135eb75",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/manifest.json",
-        "sha256": "039a31ae87101f4adb92c9caf3494390d72049c5cef5c38bb80f6f84a1739dd8"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
       }
     },
     "desktop-setup-account-quota": {
@@ -21242,19 +21267,19 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "2427a051910ba8aa03a730b184327dba0594bd0701b0f1c1617b23f0e1dfbfa3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "aabd8012b793089df73c0144d2a98187beda4f984e0853c3b2cbff47b2c46a07",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "1e87a6b370604cfa17e74d8bc5307589a311c6d02a297f1ec2d8b17808e4973b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt": "39f3faecca0eb986554ad49ec30c9c44866660b4236c0620a73b2f25178b2e02",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolContractsTest.kt": "1e1202cc9e90ab78b52c06480fa9a0a2de4f7781298c052ffa911a0aed600312",
-        "scripts/validation/ci_rerun_host.py": "617e05effceafbcb00675130670d6b5591abb4050896d527a5405bbe6c41adca"
+        "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-selected-job-20c3e14/policy.json",
-        "sha256": "4872ecff310848621c260b36e4e33913cad23e4b718d385c5b6b5ab9a3356eb1"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
+        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
       }
     },
     "engineering-context-immediate-predecessor": {
@@ -36756,19 +36781,19 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "2427a051910ba8aa03a730b184327dba0594bd0701b0f1c1617b23f0e1dfbfa3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "aabd8012b793089df73c0144d2a98187beda4f984e0853c3b2cbff47b2c46a07",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "1e87a6b370604cfa17e74d8bc5307589a311c6d02a297f1ec2d8b17808e4973b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt": "39f3faecca0eb986554ad49ec30c9c44866660b4236c0620a73b2f25178b2e02",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolContractsTest.kt": "1e1202cc9e90ab78b52c06480fa9a0a2de4f7781298c052ffa911a0aed600312",
-        "scripts/validation/ci_rerun_host.py": "617e05effceafbcb00675130670d6b5591abb4050896d527a5405bbe6c41adca"
+        "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-selected-job-20c3e14/policy.json",
-        "sha256": "4872ecff310848621c260b36e4e33913cad23e4b718d385c5b6b5ab9a3356eb1"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
+        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
       }
     },
     "ci-selected-job-rejection": {
@@ -36779,19 +36804,19 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "2427a051910ba8aa03a730b184327dba0594bd0701b0f1c1617b23f0e1dfbfa3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "aabd8012b793089df73c0144d2a98187beda4f984e0853c3b2cbff47b2c46a07",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "1e87a6b370604cfa17e74d8bc5307589a311c6d02a297f1ec2d8b17808e4973b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt": "39f3faecca0eb986554ad49ec30c9c44866660b4236c0620a73b2f25178b2e02",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolContractsTest.kt": "1e1202cc9e90ab78b52c06480fa9a0a2de4f7781298c052ffa911a0aed600312",
-        "scripts/validation/ci_rerun_host.py": "617e05effceafbcb00675130670d6b5591abb4050896d527a5405bbe6c41adca"
+        "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-selected-job-20c3e14/policy.json",
-        "sha256": "4872ecff310848621c260b36e4e33913cad23e4b718d385c5b6b5ab9a3356eb1"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
+        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
       }
     },
     "android-release-readback-4f57c0624fb1": {
@@ -42727,6 +42752,195 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/issue_intelligence.json",
         "sha256": "67ccbfa8541840c7ccf8d8cba3a84a52bb5c6ccabaee0500cf495d793cc9b1dc"
+      }
+    },
+    "packages-inspection-traverses-versions-without-writes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_inspection_traverses_versions_without_writes",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-explicit-version-delete-and-restore-observe-both-states": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_explicit_version_delete_and_restore_observe_both_states",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-whole-package-restore-needs-prior-exact-delete": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_whole_package_restore_needs_prior_exact_delete",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-ambiguous-package-loss-never-replays": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_ambiguous_package_loss_never_replays",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-lost-version-response-only-permits-reconciliation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_lost_version_response_only_permits_reconciliation",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-unknown-version-outcome-blocks-further-writes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_unknown_version_outcome_blocks_further_writes",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-stale-or-missing-confirmation-and-changed-actor-stop-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_stale_or_missing_confirmation_and_changed_actor_stop_dispatch",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-denied-access-mismatched-owner-and-public-package-prevent-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_denied_access_mismatched_owner_and_public_package_prevent_dispatch",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "packages-incomplete-inventory-and-last-version-cannot-authorize-deletion": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_package_admin.py",
+      "case": "test_incomplete_inventory_and_last_version_cannot_authorize_deletion",
+      "scope": "Private package management using the production GitHub API client and a controlled requests.Session. No live deletion or restoration.",
+      "sha256": {
+        "gateway/tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
+        "scripts/github_package_admin.py": "8dd5660f6204f236c02812ec04250c92c1789dea0f33f58cfa3954919ddd5f8e",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4",
+        "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
+        "gateway/v14/github_api_governor.py": "f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
+        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+      }
+    },
+    "ci-affected-job-list": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidenceTest.kt",
+      "case": "onlyAffectedJobsFromTheObservedCompletedAttemptAreSuggested",
+      "scope": "Host page eligibility from exact run, revision, attempt and conclusion. The Ktor client is outside the compiled scope.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidenceTest.kt": "437c8ba7e3b25e0fb87ecbb28d2e6e59045777b4fa821843d4173a944ce466a4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "1e87a6b370604cfa17e74d8bc5307589a311c6d02a297f1ec2d8b17808e4973b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowSelector.kt": "190252d476ef49bb3da6c3cc1c8910540c6a232f4810fe5033adb6adf375e9e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt": "39f3faecca0eb986554ad49ec30c9c44866660b4236c0620a73b2f25178b2e02",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolContractsTest.kt": "1e1202cc9e90ab78b52c06480fa9a0a2de4f7781298c052ffa911a0aed600312",
+        "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
+        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
       }
     }
   },

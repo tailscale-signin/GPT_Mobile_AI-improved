@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** Bind CI evidence to the requested resource, accepting either supported ID encoding. */
@@ -106,6 +107,36 @@ internal object GitHubWorkflowEvidence {
                 put("run_id", run.getValue("id"))
                 listOf("head_sha", "head_branch", "workflow_id", "path", "event").forEach { key -> run[key]?.let { put(key, it) } }
                 attempt?.let { put("run_attempt", it) }
+                put("eligible_failed_job_ids_on_page", retryCandidates(run, jobs))
+                put("retry_selection_scope", "Observed page only. Each selected job needs fresh authorization and validation. GitHub may also run dependent jobs.")
+            }
+        )
+    }
+
+    /** Suggestions never authorize dispatch. The write path re-reads both the selected job and its run. */
+    private fun retryCandidates(run: JsonObject, jobs: JsonArray): JsonArray {
+        fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val runId = id(run["id"]) ?: return JsonArray(emptyList())
+        val head = run.field("head_sha") ?: return JsonArray(emptyList())
+        val attempt = (run["run_attempt"] as? JsonPrimitive)?.intOrNull ?: return JsonArray(emptyList())
+        if (GitHubCiRerunPolicy.admit(head, attempt, head, attempt, run.field("status"), run.field("conclusion")) !=
+            GitHubCiRerunPolicy.Decision.DISPATCH_FAILED_JOBS
+        ) {
+            return JsonArray(emptyList())
+        }
+        return JsonArray(
+            jobs.mapNotNull { item ->
+                val row = item as? JsonObject ?: return@mapNotNull null
+                val jobId = id(row["id"]) ?: return@mapNotNull null
+                val job = GitHubCiRerunPolicy.Job(
+                    jobId,
+                    id(row["run_id"]),
+                    row.field("head_sha"),
+                    (row["run_attempt"] as? JsonPrimitive)?.intOrNull,
+                    row.field("status"),
+                    row.field("conclusion")
+                )
+                if (GitHubCiRerunPolicy.eligibleJob(job, jobId, runId, head, attempt)) JsonPrimitive(jobId) else null
             }
         )
     }

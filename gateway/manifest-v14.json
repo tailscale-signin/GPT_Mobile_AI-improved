@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "sourceCommit": "ff61b0007812949e1e1dca94b048dd09f9bbdcde",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -427,6 +427,7 @@
     "tests/test_gateway_native_product_trials.py": "6ec775c3bb3da833d72f0410c1c87f0fa6e7c98781ace3eab7e4986ba5d0738f",
     "tests/test_gateway_network.py": "cf536957a44439b5fbcb8a886f722757d725fb8af949cb2ca4398332becaba03",
     "tests/test_gateway_operator_work.py": "0e3b8b4837beb369ba978d8f991588787a7a2f48b3ecf6c0c04c7cb2161cf941",
+    "tests/test_gateway_package_admin.py": "11fdb745701fb43510b3b36c26cd3efb4ee14d9fd030518b0166439d9bfe75c1",
     "tests/test_gateway_package_runtime.py": "6a44cf00a20852384ed787651dd4e278115c8d0f4ba6bfbe690b509cfcb1254a",
     "tests/test_gateway_pause_process_observation.py": "8476d606fa87a1eae4fb2d20a98159944e3a6935e9338696126669c6e3c603d9",
     "tests/test_gateway_phone_benchmark.py": "4e1c944d0b8c0aa0b68b7b88750a62738f880bbe344a74ed9faf3aea94f204c5",

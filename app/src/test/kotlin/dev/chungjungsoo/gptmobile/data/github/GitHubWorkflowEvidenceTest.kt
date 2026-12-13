@@ -135,4 +135,18 @@ class GitHubWorkflowEvidenceTest {
         assertEquals(kotlinx.serialization.json.JsonPrimitive(false), invalid["latest_global_established"])
         assertEquals(kotlinx.serialization.json.JsonPrimitive(false), GitHubWorkflowEvidence.definitionPageEvidence(rows, 32, 2, 30)["collection_coverage_complete"])
     }
+
+    @Test fun onlyAffectedJobsFromTheObservedCompletedAttemptAreSuggested() {
+        val args = json("""{"run_id":7,"run_attempt":3,"expected_head_sha":"$sha"}""")
+        val run = json("""{"id":7,"head_sha":"$sha","run_attempt":3,"status":"completed","conclusion":"failure"}""")
+        val jobs = listOf("success", "failure", "timed_out", "cancelled", "skipped", "action_required").mapIndexed { index, result ->
+            """{"id":${index + 1},"run_id":7,"head_sha":"$sha","run_attempt":3,"status":"completed","conclusion":"$result"}"""
+        } + """{"id":8,"run_id":7,"head_sha":"$sha","status":"completed","conclusion":"failure"}"""
+        val page = json("""{"jobs":[${jobs.joinToString()}],"page":2,"has_more":true}""")
+        val key = "eligible_failed_job_ids_on_page"
+        assertEquals("[2,3]", GitHubWorkflowEvidence.scopedJobs(page, run, args)[key].toString())
+        for (unavailable in listOf(run.toString().replace("completed", "queued"), run.toString().replace("failure", "success"))) {
+            assertEquals("[]", GitHubWorkflowEvidence.scopedJobs(page, json(unavailable), args)[key].toString())
+        }
+    }
 }

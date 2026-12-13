@@ -1772,6 +1772,36 @@ class ChatViewModel @Inject constructor(
         _chatRoom.value.id.takeIf { it > 0 }?.let(agentRunCoordinator::cancelChat)
     }
 
+    fun requestIntelligenceControl(expected: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunControlSnapshot, action: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction) {
+        val room = _chatRoom.value
+        val owner = expected.owner
+        val run = _agentRunsById.value[owner.runId] ?: return
+        if (room.id != owner.chatId ||
+            room.isTemporary ||
+            room.privacyModeLocked ||
+            run.chatId != owner.chatId ||
+            run.assistantMessageId != owner.assistantMessageId ||
+            run.userMessageId != owner.userMessageId ||
+            run.profileUid != owner.profileUid ||
+            run.ownershipFence != owner.ownershipFence ||
+            run.status != AgentRunStatus.RUNNING
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val accepted = try {
+                agentRunCoordinator.requestIntelligenceControl(expected, action)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (!accepted && _chatRoom.value.id == owner.chatId) {
+                _attachmentNotice.value = "That active-run request is no longer available. The current execution and its saved work were not changed."
+            }
+        }
+    }
+
     fun stopResearchAttempt(rootWorkId: String) {
         val record = researchExecutionState.value[rootWorkId]?.takeIf { it.accepted.chatId == _chatRoom.value.id && !it.attempt.state.terminal } ?: return
         viewModelScope.launch {

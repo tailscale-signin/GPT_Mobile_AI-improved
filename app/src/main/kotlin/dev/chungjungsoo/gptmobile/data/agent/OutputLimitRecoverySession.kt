@@ -24,8 +24,11 @@ internal class OutputLimitRecoverySession(
     private val requestedRepetitionCharacters: Int = 0,
     private val saveProgress: suspend (draft: String, index: Int, outputCap: Int?, reason: String) -> Unit = { _, _, _, _ -> },
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
+    private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
+    private val initialControlSession = active
+    private val controlEligibleAtEntry = initialDraft.isBlank() && combined == null && targetWords == null
     private var continuations = 0
     private var transientRetries = 0
     private var noProgressRetries = 0
@@ -44,8 +47,35 @@ internal class OutputLimitRecoverySession(
 
     private var resumePending = initialDraft.isNotBlank()
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
+    override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
+        if (activeControlOwner && control != null) {
+            check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active finalization requires the original supported no-tools route." }
+            val prefix = answer.toString() + control.separator
+            val remaining = retainedCharacterLimit - prefix.length
+            if (remaining <= 0) {
+                emit(ProviderEvent.Failed("The retained answer already occupies the accepted response buffer.", errorCode = "INTELLIGENCE_REVIEW_CAPACITY"))
+                return@flow
+            }
+            // Reuse production continuation guards with zero further continuations.
+            // The original primary session still owns accounting, authorization and transport.
+            val bounded = OutputLimitRecoverySession(
+                initialControlSession,
+                maxContinuations = 0,
+                recoverTransientFailures = false,
+                continueEmptyOutput = false,
+                effectiveOutputCap = effectiveOutputCap,
+                maxAnswerCharacters = remaining,
+                requestedRepetitionCharacters = requestedRepetitionCharacters,
+                // The outer answer validator owns this revision's checkpoint. A failed
+                // optional review cannot downgrade or overwrite the earlier valid answer.
+                activeControlOwner = false
+            ) { _, _ -> error("An active review cannot open an optional continuation.") }
+            emitAll(bounded.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         if (handlesToolsInternally && !allowInternalToolRecovery) {
             emitAll(guardInternalToolStream(tools, exchanges))
             return@flow

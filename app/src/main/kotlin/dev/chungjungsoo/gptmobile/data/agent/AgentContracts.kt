@@ -254,6 +254,9 @@ interface AgentProviderSession {
     val allowsControlJsonText: Boolean get() = false
     val hasPreparedSearchEvidence: Boolean get() = false
 
+    /** Explicit adapter support; opaque/native and specialized sessions remain unavailable. */
+    val supportsIntelligenceRunControl: Boolean get() = false
+
     /** Set only by the isolated translation route: model text reproduces source data, never tool instructions. */
     val isSourceTranslation: Boolean get() = false
 

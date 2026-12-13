@@ -287,6 +287,14 @@ class AgentRunner(
         }
 
         if (finishedInTime == null) {
+            val activeControl = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunControlScope]?.takeIf { it.owner.runId == diagnosticRunId }
+            if (activeControl?.declineTimedOutReview() == true) {
+                emit(AgentRunEvent.Notice("The additional review reached the original run deadline and was not completed. The earlier validated answer is retained.", persistent = true))
+                // This completes the already-validated original answer only. No request,
+                // renewed allowance or work-checkpoint completion follows the timeout.
+                emit(AgentRunEvent.Provider(ProviderEvent.Completed))
+                return@flow
+            }
             if (limits.githubTask && acceptedRemainingMillis == runTimeoutMillis) {
                 deliverExpiredTask(session, GitHubExecutionLimits.DeadlineCheck.MODEL_LOOP_TIMEOUT)
             } else if (limits.githubTask && exchanges.isNotEmpty()) {
@@ -436,20 +444,182 @@ class AgentRunner(
 
         state.admittedReplayLimit = effectiveReplayTokens
         state.capacityReplans = 0
-        with(state) {
-            while (true) {
-                if (completeFromReceipts(session, exchanges, state)) return
-                if (!prepareNextRound(session, exchanges, state, executionToolCallLimit)) return
-                if (publishIntegrationFinalization(session, state, executionToolCallLimit)) return
-                rounds += 1
-                if (limits.githubTask && limits.maxRounds < Int.MAX_VALUE && loopAllowanceOwner != null) {
-                    checkpoint?.recordLoopRound(loopAllowanceOwner, rounds)
-                }
-                session.observeLoopRound(rounds)
-                prepareToolSelection?.invoke()
-                if (!executeLoopRound(session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit, dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations)) return
-            }
+        val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunControlScope]
+        if (control?.claim(
+                diagnosticRunId,
+                session.supportsIntelligenceRunControl &&
+                    !session.handlesToolsInternally &&
+                    !session.isSourceTranslation &&
+                    limits.combined == null &&
+                    !limits.githubTask &&
+                    !limits.researchAcquisition &&
+                    loopAllowanceOwner == diagnosticRunId
+            ) == true
+        ) {
+            state.intelligenceControl = control
         }
+        try {
+            with(state) {
+                while (true) {
+                    if (!applyIntelligenceBoundary(state, exchanges)) return
+                    if (intelligenceRequest == null && intelligenceControl?.snapshot()?.pending == null && completeFromReceipts(session, exchanges, state)) return
+                    if (!prepareNextRound(session, exchanges, state, executionToolCallLimit)) return
+                    if (intelligenceRequest == null && publishIntegrationFinalization(session, state, executionToolCallLimit)) return
+                    rounds += 1
+                    if (limits.githubTask && limits.maxRounds < Int.MAX_VALUE && loopAllowanceOwner != null) {
+                        checkpoint?.recordLoopRound(loopAllowanceOwner, rounds)
+                    }
+                    session.observeLoopRound(rounds)
+                    if (intelligenceRequest == null) prepareToolSelection?.invoke()
+                    if (!executeLoopRound(session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit, dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations)) return
+                }
+            }
+        } finally {
+            state.intelligenceControl?.retire()
+        }
+    }
+
+    /** Active controls consume the original loop allowance only after settled physical work. */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.applyIntelligenceBoundary(state: LoopState, exchanges: List<AgentToolExchange>, answer: RoundResult? = null): Boolean {
+        val control = state.intelligenceControl ?: return true
+        val unresolved = state.restoredCalls.isNotEmpty() || state.retainedUnknownOutcome || state.unknownOutcomes.isNotEmpty() || state.savedResultRecovery.pendingSavedPageDeliveries(exchanges, state.deliveredResultDigests).isNotEmpty()
+        val decision = control.boundary(
+            completedAnswer = answer?.intelligenceAnswer,
+            answerComplete = answer?.completed == true,
+            unresolvedOperation = unresolved,
+            hasRoundAllowance = state.rounds < limits.maxRounds,
+            deadlineOpen = (remainingTaskMillis?.invoke() ?: Long.MAX_VALUE) > 0
+        )
+        return when (decision) {
+            is IntelligenceRunControlScope.Boundary.Finalize -> {
+                // The next iteration increments/persists the existing round owner and
+                // invokes the same metered provider session. No reserve or clock is reset.
+                state.intelligenceRequest = decision.request
+                if (decision.request.action == IntelligenceRunAction.THINK_DEEPER) state.intelligenceOriginalAnswer = answer
+                state.finalResponseRequested = true
+                state.exposedDefinitions = emptyList()
+                state.executableToolByName = emptyMap()
+                emit(AgentRunEvent.Notice(if (decision.request.action == IntelligenceRunAction.FINISH_NOW) "Finishing from the evidence already collected; unfinished requirements remain open." else "Reviewing the same answer and evidence within this run's remaining allowance.", persistent = true))
+                emit(AgentRunEvent.Provider(ProviderEvent.TextDelta(decision.request.separator, lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = OutputOrigin.APPLICATION_REPORT))))
+                true
+            }
+            is IntelligenceRunControlScope.Boundary.Stop -> {
+                deliverIntelligenceStop(state, decision.reason, unresolved)
+                false
+            }
+            is IntelligenceRunControlScope.Boundary.ReviewRefused -> {
+                if (!control.resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED)) {
+                    deliverIntelligenceStop(state, "The additional review could not retain its outcome. The earlier answer and work checkpoint remain available.")
+                    return false
+                }
+                if (unresolved) {
+                    deliverIntelligenceStop(state, decision.reason, true)
+                    false
+                } else {
+                    emit(AgentRunEvent.Notice(decision.reason, persistent = true))
+                    true
+                }
+            }
+            IntelligenceRunControlScope.Boundary.Complete, IntelligenceRunControlScope.Boundary.Continue -> true
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.deliverIntelligenceStop(state: LoopState, reason: String, unresolved: Boolean = false) {
+        state.intelligenceControl?.let { control ->
+            control.resolveOutcome(if (control.acceptedAction() == IntelligenceRunAction.FINISH_NOW) IntelligenceRunOutcome.FINISHED_PARTIAL else IntelligenceRunOutcome.REVIEW_DECLINED)
+        }
+        state.intelligenceControl?.retire()
+        // The report is application-owned and contains no new claim about tool success.
+        // A visible report also prevents an outer wrapper from minting another model stage.
+        emit(AgentRunEvent.Provider(ProviderEvent.TextDelta("\n\n$reason", lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = OutputOrigin.APPLICATION_REPORT))))
+        emit(
+            AgentRunEvent.Provider(
+                ProviderEvent.Failed(
+                    reason,
+                    errorCode = "INTELLIGENCE_RUN_STOPPED",
+                    taskOutcome = "PARTIAL",
+                    failureDetails = buildJsonObject {
+                        put("failed_stage", "user_finalization")
+                        put("dispatched", false)
+                        put("requires_reconciliation", unresolved)
+                        put("checkpoint_retained", true)
+                        put("acceptance_completed", false)
+                    }
+                )
+            )
+        )
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.finishIntelligenceRound(session: AgentProviderSession, state: LoopState, round: RoundResult, exchanges: MutableList<AgentToolExchange>): Boolean {
+        val request = requireNotNull(state.intelligenceRequest)
+        if (round.failure != null) {
+            if (request.action == IntelligenceRunAction.THINK_DEEPER && declineIntelligenceReview(session, state, exchanges, round.failure, round.errorCode)) return false
+            state.intelligenceControl?.retire()
+            // Optional review does not create a new replayable provider-wait owner.
+            emit(AgentRunEvent.Provider(ProviderEvent.Failed(round.failure, errorCode = round.errorCode, transportComplete = round.failureTransportComplete, taskOutcome = round.taskOutcome ?: "PARTIAL", failureDetails = round.failureDetails, invocationId = round.invocationId)))
+            return false
+        }
+        if (round.calls.isNotEmpty() || !round.completed || !round.textEmitted || round.savedPageDelivery || round.unacknowledgedSavedPages.isNotEmpty()) {
+            if (request.action == IntelligenceRunAction.THINK_DEEPER && declineIntelligenceReview(session, state, exchanges, "The additional review did not produce a complete no-tools answer.", null)) return false
+            deliverIntelligenceStop(state, "The final review could not produce a complete no-tools answer. Earlier output and work receipts remain retained.")
+            return false
+        }
+        if (request.action == IntelligenceRunAction.FINISH_NOW) {
+            deliverIntelligenceStop(state, "Finished the available explanation. Any unfinished task requirements and verification remain open.")
+            return false
+        }
+        if (!applyIntelligenceBoundary(state, exchanges, round)) return false
+        state.intelligenceControl?.retire()
+        // A successful deeper review follows the ordinary session's completion guards.
+        // It cannot execute a returned call, repeat a mutation, or discard an unknown one.
+        if (state.restoredCalls.isNotEmpty() || state.retainedUnknownOutcome || state.unknownOutcomes.isNotEmpty() || state.savedResultRecovery.pendingSavedPageDeliveries(exchanges, state.deliveredResultDigests).isNotEmpty()) {
+            deliverIntelligenceStop(state, "The review is retained, but the original operation still needs reconciliation.", true)
+            return false
+        }
+        if (state.intelligenceControl?.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED) != true) {
+            deliverIntelligenceStop(state, "The reviewed answer is retained, but its revision outcome could not be confirmed.")
+            return false
+        }
+        recoverRoundWithoutCalls(session, round, exchanges, state.consumedCallIds, emptyList(), state.recoveryState, state.emptyAnswerRecoveryAttempted, finalResponseRequested = true)
+        return false
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.declineIntelligenceReview(session: AgentProviderSession, state: LoopState, exchanges: MutableList<AgentToolExchange>, reason: String, errorCode: String?): Boolean {
+        val original = state.intelligenceOriginalAnswer ?: return false
+        if (errorCode in ToolFailureMetadata.authorityStopCodes ||
+            ToolResultEnvelope.isAuthorizationRejection(errorCode) ||
+            state.restoredCalls.isNotEmpty() ||
+            state.retainedUnknownOutcome ||
+            state.unknownOutcomes.isNotEmpty() ||
+            state.savedResultRecovery.pendingSavedPageDeliveries(exchanges, state.deliveredResultDigests).isNotEmpty() ||
+            state.intelligenceControl?.resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED) != true
+        ) {
+            return false
+        }
+        state.intelligenceControl?.retire()
+        emit(AgentRunEvent.Notice("The additional review was not completed: $reason The earlier validated answer is retained.", persistent = true))
+        recoverRoundWithoutCalls(session, original, exchanges, state.consumedCallIds, emptyList(), state.recoveryState, state.emptyAnswerRecoveryAttempted, finalResponseRequested = true)
+        return true
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.prepareIntelligenceRound(session: AgentProviderSession, state: LoopState, exchanges: MutableList<AgentToolExchange>): LoopRoundPreparation {
+        val pendingPages = state.savedResultRecovery.pendingSavedPageDeliveries(exchanges, state.deliveredResultDigests)
+        if (state.restoredCalls.isNotEmpty() || state.retainedUnknownOutcome || state.unknownOutcomes.isNotEmpty() || pendingPages.isNotEmpty()) {
+            deliverIntelligenceStop(state, "Required source reading or an operation outcome remains unresolved. The original work checkpoint is retained; no additional read or tool was started.", state.retainedUnknownOutcome || state.unknownOutcomes.isNotEmpty())
+            return LoopRoundPreparation.Stop
+        }
+        if (state.intelligenceRequest?.action == IntelligenceRunAction.THINK_DEEPER) state.intelligenceControl?.retainCompletedOriginalForReview()
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val physicalBudget = requireNotNull(state.intelligenceRequest).physicalBudget(
+            minOf(remainingTaskMillis?.invoke() ?: Long.MAX_VALUE, context[LocalMemoryWaitScope]?.taskDeadlineMillis?.minus(System.currentTimeMillis()) ?: Long.MAX_VALUE),
+            context[dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget]
+        )
+        val round = collectRound(
+            session, emptyList(), exchanges, 0, false, emptySet(), state.consumedCallIds, state.deliveredResultDigests,
+            false, state.admittedReplayLimit, savedPageReading = state.savedPageReading,
+            intelligenceRequest = state.intelligenceRequest, captureIntelligenceAnswer = true, physicalBudget = physicalBudget
+        )
+        return LoopRoundPreparation.Ready(PreparedLoopRound(round, emptyList(), false, null, null, emptyMap(), 0))
     }
 
     /** Execute one prepared provider/tool round without growing the outer loop coroutine. */
@@ -481,18 +651,22 @@ class AgentRunner(
         initialSchemaTokens: Long,
         completedOperations: MutableSet<String>
     ): Boolean {
-        val preparation = prepareLoopRound(
-            session,
-            toolByName,
-            exchanges,
-            state,
-            ciInvestigation,
-            executionToolCallLimit,
-            dynamicTools,
-            selectDefinitions,
-            initialSchemaTokens,
-            completedOperations
-        )
+        val preparation = if (state.intelligenceRequest != null) {
+            prepareIntelligenceRound(session, state, exchanges)
+        } else {
+            prepareLoopRound(
+                session,
+                toolByName,
+                exchanges,
+                state,
+                ciInvestigation,
+                executionToolCallLimit,
+                dynamicTools,
+                selectDefinitions,
+                initialSchemaTokens,
+                completedOperations
+            )
+        }
         return when (preparation) {
             LoopRoundPreparation.Continue -> true
             LoopRoundPreparation.Stop -> false
@@ -564,7 +738,7 @@ class AgentRunner(
             RoundResult(calls = listOf(automaticRead.call), completed = true, observedCalls = 1)
         } else {
             val fitted = recordFittedGitHubCatalog(executableToolByName.values, roundDefinitions, rounds)
-            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading, resizeSavedPage = { pending, allowance ->
+            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading, intelligenceRequest = intelligenceRequest, captureIntelligenceAnswer = intelligenceControl != null, resizeSavedPage = { pending, allowance ->
                 automaticRecovery?.deliveryRefused(pending, allowance)
                 automaticRecovery?.restoreMissingPage(pending, exchanges, authorizedPageTools, allowance, reopenAvailable = true) != null
             }).also { observed ->
@@ -664,6 +838,7 @@ class AgentRunner(
         val pendingSavedPages = prepared.pendingSavedPages
         val observedLimit = prepared.observedLimit
         observedToolCalls += round.observedCalls
+        if (intelligenceRequest != null) return@with finishIntelligenceRound(session, state, round, exchanges)
         if (round.savedPageDelivery) {
             savedPageReading = requireNotNull(round.savedPageReading)
             return@with true
@@ -706,6 +881,11 @@ class AgentRunner(
         savedResultRecovery.record(calls)
         calls.filter { CatalogMissRecovery.isRecovery(it.callId) }.forEach { catalogRecoveryAttempts.add(it.callId) }
         if (calls.isEmpty()) {
+            if (round.completed && intelligenceControl != null && (round.textEmitted || intelligenceControl?.snapshot()?.pending == IntelligenceRunAction.FINISH_NOW)) {
+                val previousRequest = intelligenceRequest
+                if (!applyIntelligenceBoundary(state, exchanges, round)) return@with false
+                if (previousRequest == null && intelligenceRequest != null) return@with true
+            }
             // A successful delivery round may acknowledge the page without
             // choosing another tool. Resume only an already-admitted automatic
             // continuation; failed rounds never establish delivery proof.
@@ -1161,6 +1341,8 @@ class AgentRunner(
     ): Boolean {
         if (!limits.githubTask ||
             verificationOnlyRequested ||
+            state.intelligenceRequest != null ||
+            state.intelligenceControl?.snapshot()?.pending != null ||
             state.finalResponseReason == GitHubIntegrationFinalization.Reason.USER_STOP ||
             state.restoredCalls.isNotEmpty() ||
             state.retainedUnknownOutcome ||
@@ -1515,6 +1697,9 @@ class AgentRunner(
         val investigation = GitHubInvestigationProgress(acceptedTask)
         val explicitSavedReread = Regex("(?i)\\b(?:re-read|reread|read again|revisit|read.*again)\\b").containsMatchIn(acceptedTask)
         var finalizationToolRepairAttempted = false
+        var intelligenceControl: IntelligenceRunControlScope? = null
+        var intelligenceRequest: IntelligenceRunRequestScope? = null
+        var intelligenceOriginalAnswer: RoundResult? = null
         var restoredCalls = recovery?.pending.orEmpty()
         var restoredDispatched = recovery?.pendingDispatchedIds.orEmpty()
         var restoredRetained = recovery?.pendingRetainedIds.orEmpty()
@@ -2912,7 +3097,8 @@ class AgentRunner(
         val savedPageDelivery: Boolean = false,
         val savedPageReading: JsonObject? = null,
         val unacknowledgedSavedPages: Set<String> = emptySet(),
-        val savedPageSourceAllowance: Int? = null
+        val savedPageSourceAllowance: Int? = null,
+        val intelligenceAnswer: String? = null
     )
 
     private fun recoverableRoundFailure(message: String, hasToolContext: Boolean): Boolean = (
@@ -2947,6 +3133,9 @@ class AgentRunner(
         replayLimit: Int = effectiveReplayTokens,
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
         savedPageReading: JsonObject? = null,
+        intelligenceRequest: IntelligenceRunRequestScope? = null,
+        captureIntelligenceAnswer: Boolean = false,
+        physicalBudget: dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget? = null,
         resizeSavedPage: (Map<String, String?>, Int) -> Boolean = { _, _ -> false }
     ): RoundResult {
         val calls = mutableListOf<ProviderEvent.ToolCall>()
@@ -2968,6 +3157,8 @@ class AgentRunner(
         var evidenceCorrectionEligible = true
         var providerPayloadObserved = false
         val answerCandidate = StringBuilder()
+        val intelligenceAnswer = if (captureIntelligenceAnswer) StringBuilder() else null
+        var intelligenceAnswerOverflow = false
         var toolDefinitionsRejected = false
         val roundInput = ProviderUsageCounter()
         val roundOutput = ProviderUsageCounter()
@@ -3363,7 +3554,7 @@ class AgentRunner(
                         }
                 )
             }
-        }.flowOn(replayDelivery).catch { error ->
+        }.flowOn(replayDelivery + (intelligenceRequest ?: kotlin.coroutines.EmptyCoroutineContext) + (physicalBudget ?: kotlin.coroutines.EmptyCoroutineContext)).catch { error ->
             if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) throw error
             // Local replay preparation has not invoked the provider. Preserve its
             // typed resource pause for the existing durable memory-wait owner;
@@ -3530,6 +3721,14 @@ class AgentRunner(
                 ProviderEvent.Completed -> completed = true
 
                 else -> {
+                    if (event is ProviderEvent.TextDelta && intelligenceAnswer != null && !intelligenceAnswerOverflow) {
+                        if (event.text.length > IntelligenceRunControlScope.MAX_REVIEW_CHARACTERS - intelligenceAnswer.length) {
+                            intelligenceAnswer.clear()
+                            intelligenceAnswerOverflow = true
+                        } else {
+                            intelligenceAnswer.append(event.text)
+                        }
+                    }
                     if (event is ProviderEvent.CombinedAnswer) {
                         // This is the whole delivered body, including finalization
                         // paths that emitted no provisional deltas. Treating it as
@@ -3581,7 +3780,7 @@ class AgentRunner(
             deliveredResultDigests.clear()
             deliveredResultDigests.putAll(retainedDigests)
         }
-        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId ?: usageInvocationIds.singleOrNull().takeUnless { unboundUsageObserved }, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading)
+        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId ?: usageInvocationIds.singleOrNull().takeUnless { unboundUsageObserved }, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading, intelligenceAnswer = intelligenceAnswer?.toString()?.takeUnless { intelligenceAnswerOverflow || !evidenceCorrectionEligible })
     }
 
     private fun toolResultText(result: AgentToolResult): String = when (val content = result.content) {

@@ -1448,6 +1448,17 @@ private fun ChatScreenContent(
                         intelligenceRunProgress(currentRuns, currentStatuses, runningTools)?.let { progress ->
                             IntelligenceRunEstimateLabel(progress, Modifier.padding(horizontal = 16.dp))
                         }
+                        currentRuns.forEach { run ->
+                            run.intelligenceControl?.takeIf { currentStatuses[run.runId] == dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.RUNNING }?.let { control ->
+                                key(control.owner, control.revision) {
+                                    IntelligenceActiveRunControls(
+                                        control,
+                                        enabledPlatformLookup[run.profileUid]?.name.orEmpty(),
+                                        onAction = { action -> chatViewModel.requestIntelligenceControl(control, action) }
+                                    )
+                                }
+                            }
+                        }
                     }
                     val effortOwner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
                         chatRoom.id,

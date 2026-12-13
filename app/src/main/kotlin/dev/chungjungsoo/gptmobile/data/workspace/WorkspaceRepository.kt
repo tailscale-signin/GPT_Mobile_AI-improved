@@ -199,6 +199,53 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
     suspend fun saveProtectedSynthesisCheckpoint(id: String, chatId: Int, runId: String, payload: kotlinx.serialization.json.JsonObject, appendOnly: Boolean = false, engineeringMemory: Boolean = false, expectedDigest: String? = null, expectedRunFence: Long? = null): Boolean =
         saveProtectedCheckpointResult(id, chatId, runId, payload, appendOnly, engineeringMemory, expectedDigest, expectedRunFence).requireSaved()
 
+    /** Active controls retain accepted intent without replacing the task's work checkpoint. */
+    suspend fun saveIntelligenceRunRevision(revision: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRevision, expectedRevision: Int): Boolean {
+        val owner = revision.owner
+        if (expectedRevision !in 0..1 || revision.revision != expectedRevision + 1) return false
+        val id = "intelligence-control:${owner.runId}"
+        val prior = protectedSynthesisCheckpoint(id)
+        if (expectedRevision == 0 &&
+            prior != null ||
+            expectedRevision != 0 &&
+            prior?.get("revision") != kotlinx.serialization.json.JsonPrimitive(expectedRevision)
+        ) {
+            return false
+        }
+        val previous = prior?.let {
+            if (revision.action == dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction.FINISH_NOW && "outcome" !in it) {
+                kotlinx.serialization.json.JsonObject(it + ("outcome" to kotlinx.serialization.json.JsonPrimitive("SUPERSEDED_BY_FINISH")))
+            } else {
+                it
+            }
+        }
+        return writeProtectedSynthesisCheckpoint(
+            id,
+            owner.chatId,
+            owner.runId,
+            revision.receipt(previous),
+            expectedDigest = prior?.let { digest(it.toString()) },
+            expectedFence = owner.ownershipFence,
+            activeIntelligenceOwner = owner,
+            expectedAbsent = expectedRevision == 0
+        ).requireSaved()
+    }
+
+    suspend fun resolveIntelligenceRunRevision(owner: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunIdentity, revision: Int, outcome: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunOutcome): Boolean {
+        val id = "intelligence-control:${owner.runId}"
+        val prior = protectedSynthesisCheckpoint(id) ?: return false
+        if (prior["revision"] != kotlinx.serialization.json.JsonPrimitive(revision) ||
+            prior["ownership_fence"] != kotlinx.serialization.json.JsonPrimitive(owner.ownershipFence) ||
+            "outcome" in prior
+        ) {
+            return false
+        }
+        val expectedAction = if (outcome == dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunOutcome.FINISHED_PARTIAL) "FINISH_NOW" else "THINK_DEEPER"
+        if (prior["action"] != kotlinx.serialization.json.JsonPrimitive(expectedAction)) return false
+        val resolved = kotlinx.serialization.json.JsonObject(prior + ("outcome" to kotlinx.serialization.json.JsonPrimitive(outcome.name)))
+        return writeProtectedSynthesisCheckpoint(id, owner.chatId, owner.runId, resolved, expectedDigest = digest(prior.toString()), expectedFence = owner.ownershipFence, activeIntelligenceOwner = owner).requireSaved()
+    }
+
     internal suspend fun saveProtectedCheckpointResult(id: String, chatId: Int, runId: String, payload: kotlinx.serialization.json.JsonObject, appendOnly: Boolean = false, engineeringMemory: Boolean = false, expectedDigest: String? = null, expectedRunFence: Long? = null): ProtectedCheckpointWriteResult =
         writeProtectedSynthesisCheckpoint(id, chatId, runId, payload, appendOnly, engineeringMemory, expectedDigest, expectedRunFence)
 
@@ -226,7 +273,9 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         engineeringMemory: Boolean = false,
         expectedDigest: String? = null,
         expectedFence: Long? = null,
-        expectedStatus: String? = null
+        expectedStatus: String? = null,
+        activeIntelligenceOwner: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunIdentity? = null,
+        expectedAbsent: Boolean = false
     ): ProtectedCheckpointWriteResult {
         if (chatId <= 0 || database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return ProtectedCheckpointWriteResult.Rejected
         val bytes = payload.toString().encodeToByteArray()
@@ -267,6 +316,7 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             val outcome = database.withMeasuredCheckpointTransaction {
                 if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 val existing = dao.get(id)
+                if (expectedAbsent && existing != null) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 previous = existing?.payload?.let { runCatching { Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }.getOrNull() }
                 // Even an identical payload must not cross conversations or bypass a stale fence.
                 if (existing != null && existing.chatId != chatId) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
@@ -283,6 +333,17 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                         run.ownershipFence != expectedFence ||
                         expectedStatus != null &&
                         run.status != expectedStatus
+                    ) {
+                        return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                    }
+                    if (activeIntelligenceOwner != null &&
+                        (
+                            run.status != dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.RUNNING ||
+                                run.assistantMessageId != activeIntelligenceOwner.assistantMessageId ||
+                                run.userMessageId != activeIntelligenceOwner.userMessageId ||
+                                run.profileUid != activeIntelligenceOwner.profileUid ||
+                                database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.privacyModeLocked != false
+                            )
                     ) {
                         return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                     }

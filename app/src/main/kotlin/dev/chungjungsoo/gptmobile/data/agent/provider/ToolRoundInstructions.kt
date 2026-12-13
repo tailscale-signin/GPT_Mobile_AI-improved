@@ -2,6 +2,14 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.withoutToolStageInstructions
 
+/** Added before the existing serialized request/context admission, never after accounting. */
+internal suspend fun intelligenceToolRoundSystemPrompt(prompt: String?, hasTools: Boolean, constraints: RequestConstraints): String? {
+    val original = toolRoundSystemPrompt(prompt, hasTools, constraints)
+    val request = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope]
+    if (request == null || hasTools || constraints.requestRole !in setOf(null, "primary")) return original
+    return listOfNotNull(original, request.systemInstruction()).joinToString("\n\n")
+}
+
 /** A removed tool schema must not leave historical tool calls as the only instruction. */
 internal fun toolRoundSystemPrompt(prompt: String?, hasTools: Boolean, constraints: RequestConstraints = RequestConstraints()): String? {
     // Combined writers already freeze their complete editorial instructions before dispatch.

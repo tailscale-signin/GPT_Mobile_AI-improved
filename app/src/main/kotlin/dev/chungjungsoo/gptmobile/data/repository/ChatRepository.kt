@@ -188,6 +188,8 @@ interface ChatRepository {
 
     /** Missing/deleted rooms and temporary chats never authorize durable Research storage. */
     suspend fun researchPersistenceAllowed(chatId: Int): Boolean = false
+    suspend fun persistIntelligenceRunRevision(revision: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRevision, expectedRevision: Int): Boolean = false
+    suspend fun resolveIntelligenceRunRevision(owner: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunIdentity, revision: Int, outcome: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunOutcome): Boolean = false
     suspend fun newestAssistantMessageId(chatId: Int): Int? = fetchMessagesV2(chatId)
         .filter { it.platformType != null && it.content.isNotBlank() }
         .maxWithOrNull(compareBy<MessageV2> { it.createdAt }.thenBy { it.combinedSources.isNotEmpty() }.thenBy { it.id })?.id

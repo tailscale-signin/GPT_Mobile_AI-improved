@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -23,6 +24,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InvocationLedgerTest {
+    @Test fun activeReviewReservesItsRetainedPromptAndOutputUnderTheOriginalOwner() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        var reserved: ModelInvocation? = null
+        coEvery { dao.reserve(any(), any(), any()) } answers { reserved = firstArg() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val session = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(ProviderEvent.TextDelta("Reviewed"), ProviderEvent.Completed)
+        }
+        val request = dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope("original-run", 1, dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction.THINK_DEEPER, "Retained answer ".repeat(40))
+        val metered = InvocationLedger(database).wrap(session, "original-run", "original-turn", "OPENAI", "model", "primary", 10, 100, 4096)
+        assertTrue(metered.supportsIntelligenceRunControl)
+        withContext(request) { metered.streamRound(emptyList(), emptyList()).toList() }
+        val record = requireNotNull(reserved)
+        assertEquals("original-run", record.parentRunId)
+        assertEquals("original-turn", record.turnKey)
+        assertEquals(100, record.outputTokens)
+        assertTrue(record.inputTokens > 10)
+        coVerify(exactly = 1) { dao.reserve(any(), 4096, any()) }
+    }
+
+    @Test fun exhaustedActiveReviewBudgetNeverDispatchesOrManufacturesCompleted() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.reserve(any(), any(), any()) } throws TokenAllowanceReached()
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        var dispatched = 0
+        val session = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                dispatched++
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val request = dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope("run", 1, dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction.THINK_DEEPER, "Retained answer")
+        val events = withContext(request) { InvocationLedger(database).wrap(session, "run", "turn", "OPENAI", "model", "primary", 10, 100, 100).streamRound(emptyList(), emptyList()).toList() }
+        assertEquals(0, dispatched)
+        assertEquals("POLICY_BLOCKED", (events.single() as ProviderEvent.Failed).errorCode)
+    }
+
     @Test fun gatewayHttpRejectionKeepsStageScopedDispatchThroughAccountingAndFailureSummary() = runTest {
         val saved = mutableListOf<ModelInvocation>()
         val dao = mockk<InvocationDao>(relaxed = true)

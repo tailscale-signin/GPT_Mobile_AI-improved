@@ -1033,6 +1033,12 @@ class ChatRepositoryImpl(
 
     override suspend fun researchPersistenceAllowed(chatId: Int): Boolean = agentPersistenceDao.getChatRoom(chatId)?.isTemporary == false
 
+    override suspend fun persistIntelligenceRunRevision(revision: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRevision, expectedRevision: Int): Boolean =
+        workspace?.saveIntelligenceRunRevision(revision, expectedRevision) == true
+
+    override suspend fun resolveIntelligenceRunRevision(owner: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunIdentity, revision: Int, outcome: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunOutcome): Boolean =
+        workspace?.resolveIntelligenceRunRevision(owner, revision, outcome) == true
+
     override suspend fun runDelegationBenchmark(
         platform: PlatformV2,
         test: dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkCase,
@@ -7231,7 +7237,9 @@ class ChatRepositoryImpl(
                 preparedAssistEvidence = preparedAssistEvidence,
                 combined = passCombined,
                 taskObjective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted(turnKey, acceptanceRequest, runId, kind)
-            ) ?: guarded
+            ) ?: object : AgentProviderSession by guarded {
+                override val supportsIntelligenceRunControl = false
+            }
             // Some accounting wrappers expose only the base session interface. Reassert this
             // request-scoped text contract at the runner boundary without changing their receipts.
             return if (constraints.sourceTranslation) dev.chungjungsoo.gptmobile.data.agent.SourceTranslationSession(metered) else metered

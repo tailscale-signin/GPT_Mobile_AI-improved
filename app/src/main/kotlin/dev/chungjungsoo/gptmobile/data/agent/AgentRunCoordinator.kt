@@ -109,7 +109,8 @@ data class ActiveAgentRun(
     val intelligenceEstimate: IntelligenceLatencyEstimate? = null,
     val intelligenceEstimateStartedNanos: Long? = null,
     val acceptedIntelligenceEffort: IntelligenceEffort? = null,
-    val intelligenceForecast: IntelligenceLatencyForecast? = null
+    val intelligenceForecast: IntelligenceLatencyForecast? = null,
+    val intelligenceControl: IntelligenceRunControlSnapshot? = null
 )
 
 data class AgentRunNotice(
@@ -138,6 +139,7 @@ class AgentRunCoordinator @Inject constructor(
     private val providerTransfers = ConcurrentHashMap<String, Job>()
     private val checkpointWriteGate = CheckpointWriteGate()
     private val cancellationContexts = ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.delegation.DelegationCancellationContext>()
+    private val intelligenceControls = ConcurrentHashMap<String, IntelligenceRunControlScope>()
     private val combinedRoots = ConcurrentHashMap<String, String>()
     private val researchLifecycles = ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle>()
     private val recoveryLock = Mutex()
@@ -345,6 +347,59 @@ class AgentRunCoordinator @Inject constructor(
         runCatching { dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.providerRecoveryObservation(observation) }
     }
 
+    private suspend fun createIntelligenceControl(request: AgentRunRequest, authority: kotlin.coroutines.CoroutineContext): IntelligenceRunControlScope? {
+        val config = request.chatToolConfig
+        val userId = request.userMessages.lastOrNull()?.id ?: return null
+        if (request.chatId <= 0 ||
+            userId <= 0 ||
+            request.assistantMessage.id <= 0 ||
+            request.researchParticipantUids.singleOrNull() != request.platform.uid ||
+            config?.github != null ||
+            config?.combined != null ||
+            config?.research?.researchToggle == true ||
+            config?.voiceResponsePolicy != null ||
+            request.stage != null ||
+            request.providerWaitClaimId != null ||
+            request.localMemoryResume != null
+        ) {
+            return null
+        }
+        val room = chatRepository.fetchChatRoom(request.chatId) ?: return null
+        if (room.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.STANDARD || room.activePlatform.singleOrNull() != request.platform.uid) return null
+        val owner = IntelligenceRunIdentity(request.runId, request.chatId, userId, request.assistantMessage.id, request.platform.uid, request.assistantMessage.ownershipFence)
+        return IntelligenceRunControlScope(
+            owner,
+            config?.intelligenceEffort,
+            persist = chatRepository::persistIntelligenceRunRevision,
+            resolve = chatRepository::resolveIntelligenceRunRevision,
+            validate = {
+                jobs[owner.runId]?.isActive == true &&
+                    owner.runId !in interruptingRunIds &&
+                    owner.runId !in excludedRunIds &&
+                    chatRepository.researchPersistenceAllowed(owner.chatId) &&
+                    chatRepository.conversationPrivacyLocked(owner.chatId) == false &&
+                    chatRepository.fetchChatRoom(owner.chatId)?.let { current ->
+                        current.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.STANDARD && current.activePlatform.singleOrNull() == owner.profileUid
+                    } == true &&
+                    run {
+                        authority[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                        true
+                    }
+            },
+            changed = { control ->
+                _activeRuns.update { runs ->
+                    runs[owner.runId]?.takeIf { it.assistantMessageId == owner.assistantMessageId }?.let { active ->
+                        runs + (owner.runId to active.copy(intelligenceControl = control))
+                    } ?: runs
+                }
+            }
+        )
+    }
+
+    suspend fun requestIntelligenceControl(expected: IntelligenceRunControlSnapshot, action: IntelligenceRunAction): Boolean = withChatGate(expected.owner.chatId) {
+        intelligenceControls[expected.owner.runId]?.request(expected, action) == true
+    }
+
     private suspend fun startUnlocked(incoming: List<AgentRunRequest>) {
         // Persisted quotas and the device identity must be restored before preflight
         // or a worker may calculate a new scope and bypass a previous cooldown.
@@ -412,16 +467,19 @@ class AgentRunCoordinator @Inject constructor(
                 val acceptedEffort = AcceptedIntelligenceEffortScope(
                     request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort
                 )
-                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + acceptedEffort, start = CoroutineStart.LAZY) {
+                val activeControl = createIntelligenceControl(request, savedAuthority)
+                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + acceptedEffort + (activeControl ?: kotlin.coroutines.EmptyCoroutineContext), start = CoroutineStart.LAZY) {
                     execute(request)
                 }
                 if (jobs.putIfAbsent(request.runId, job) == null) {
                     cancellationContexts[request.runId] = cancellation
+                    activeControl?.let { intelligenceControls[request.runId] = it }
                     request.chatToolConfig?.combined?.let { combinedRoots[request.runId] = it.rootBudgetId }
                     job.invokeOnCompletionCleanup {
                         runCatching {
                             if (!jobs.remove(request.runId, job)) return@runCatching
                             cancellationContexts.remove(request.runId)
+                            intelligenceControls.remove(request.runId)?.retire()
                             combinedRoots.remove(request.runId)
                             researchLifecycles.remove(request.runId)
                             _streamMessages.update { current ->
@@ -565,6 +623,7 @@ class AgentRunCoordinator @Inject constructor(
     private fun locksFor(chatIds: List<Int>): List<Mutex> = chatIds.distinct().sorted().map { chatLocks.computeIfAbsent(it) { Mutex() } }
 
     private fun requestCancellation(runIds: Set<String>, isInterrupted: Boolean) {
+        runIds.forEach { intelligenceControls[it]?.retire() }
         if (runIds.isEmpty()) return
         scope.launch {
             terminalizeAndCancel(runIds, isInterrupted)
@@ -604,6 +663,7 @@ class AgentRunCoordinator @Inject constructor(
         .mapTo(linkedSetOf()) { it.runId }
 
     private suspend fun terminalizeAndCancel(runIds: Set<String>, isInterrupted: Boolean, origin: dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin = dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.USER_WHOLE_RUN) {
+        runIds.forEach { intelligenceControls[it]?.retire() }
         if (runIds.isEmpty()) return
         val gatewayOwned = runIds.filter { !jobs.containsKey(it) && !providerTransfers.containsKey(it) && !deferredStarts.containsKey(it) && gatewayOwnsRequest(it) }.toSet()
         if (gatewayOwned.isNotEmpty()) {

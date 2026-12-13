@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 /** Completion is gated; an optional fenced replacement preserves streaming drafts and revisions. */
@@ -14,12 +15,38 @@ internal class AnswerValidationSession(
     private val save: suspend (String, Boolean) -> Unit = { _, _ -> },
     private val replaceDraft: (suspend (String, String) -> Boolean)? = null,
     private val finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request),
+    private val activeControlOwner: Boolean = true,
+    private val validationPrefix: String = "",
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
     private var visibleDraft = ""
     override val handlesToolsInternally: Boolean get() = initial.handlesToolsInternally
+    override val supportsIntelligenceRunControl: Boolean get() = replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
+        if (activeControlOwner && control != null) {
+            check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active review is unavailable for this answer contract." }
+            val prefix = visibleDraft + control.separator
+            val remaining = (maximumCharacters.takeIf { it > 0 } ?: 1_048_576) - prefix.length
+            if (remaining <= 0) {
+                emit(ProviderEvent.Failed("The retained answer already occupies the accepted validation buffer.", errorCode = "INTELLIGENCE_REVIEW_CAPACITY"))
+                return@flow
+            }
+            val bounded = AnswerValidationSession(
+                initial,
+                request,
+                remaining,
+                save = { draft, satisfied ->
+                    if (satisfied || control.action == IntelligenceRunAction.FINISH_NOW) save(prefix + draft, satisfied && control.action != IntelligenceRunAction.FINISH_NOW)
+                },
+                finalOutputContract = finalOutputContract,
+                activeControlOwner = false,
+                validationPrefix = prefix
+            ) { _, _, _ -> error("An active review cannot open a replacement writer.") }
+            emitAll(bounded.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         // Buffered tool-round prose is not a published revision of the next round.
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
         suspend fun publish(text: String) {
@@ -80,7 +107,7 @@ internal class AnswerValidationSession(
             }
             val candidate = text.toString()
             if (candidate.isNotBlank()) retained = candidate
-            val defects = AnswerCompletionChecks.failures(request, candidate, finish, finalOutputContract)
+            val defects = AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract)
             if (failure == null && completed && defects.isEmpty()) {
                 save(candidate, true)
                 if (attempt > 0 || replaceDraft == null) publish(candidate)
@@ -88,7 +115,7 @@ internal class AnswerValidationSession(
                 return@flow
             }
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
-            if (attempt == 1 || failure != null || !completed || candidate.isBlank()) {
+            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null) {
                 save(retained, false)
                 if (attempt > 0 || replaceDraft == null) publish(retained)
                 emit(failure ?: ProviderEvent.Failed("ANSWER_REQUEST_UNSATISFIED: ${defects.ifEmpty { listOf("GENERATION_INCOMPLETE") }.joinToString()}. The draft is retained; completion was not validated."))
@@ -107,6 +134,20 @@ internal class AnswerValidationSession(
             }
         }
     }
+}
+
+/** Append-only review is deliberately unavailable for constrained output contracts. */
+internal fun unrestrictedIntelligenceProse(request: String, contract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request)): Boolean {
+    if (contract.kind != "FREE_FORM" || Regex("(?i)\\b(?:only|exactly|json|csv|tsv|yaml|xml)\\b").containsMatchIn(request)) return false
+    val policy = CombinedAnswerPolicy.from(request)
+    return policy.requiredFormat == null &&
+        policy.maximumWords == null &&
+        policy.minimumWords == null &&
+        policy.targetWords == null &&
+        policy.requestedItems == null &&
+        !policy.singleExample &&
+        RequestedNumericAnswer.failure(request, "A prose explanation.") == null &&
+        RequestedFiniteAnswer.failure(request, "A prose explanation.") == null
 }
 
 /** Conservative observable defects, not a universal coherence or factual-accuracy classifier. */

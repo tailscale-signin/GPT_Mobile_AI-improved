@@ -205,12 +205,14 @@ class InvocationLedger @Inject constructor(
         onInvocation: (String) -> Unit = {}
     ): AgentProviderSession = object : AgentProviderSession {
         override val handlesToolsInternally = session.handlesToolsInternally
+        override val supportsIntelligenceRunControl = session.supportsIntelligenceRunControl
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
             val researchTrace = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace]
             val objective = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]?.lineage ?: taskObjective
             val features = settings?.getFeatureSettings()
             val spend = features?.spendBudget ?: SpendBudgetSettings()
-            val retainAccounting = researchTrace != null || combined != null || forceAccounting || preparedAssistEvidence.isNotEmpty() || totalLimit != Int.MAX_VALUE || spend.enforced || LocalDiagnosticsPolicy.enabled
+            val intelligenceRequest = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope]?.takeIf { session.supportsIntelligenceRunControl }
+            val retainAccounting = intelligenceRequest != null || researchTrace != null || combined != null || forceAccounting || preparedAssistEvidence.isNotEmpty() || totalLimit != Int.MAX_VALUE || spend.enforced || LocalDiagnosticsPolicy.enabled
             if (!retainAccounting && !LocalDiagnosticsPolicy.enabled) {
                 // Response details are product observations, independent of debug
                 // history and usage accounting. This context has no run journal owner.
@@ -226,7 +228,8 @@ class InvocationLedger @Inject constructor(
             spend.validate()
             val configured = spend.prices[profileUid]?.takeIf { it.model == model && System.currentTimeMillis() - it.checkedAt in 0..30L * 86400000 }
             val price = if (provider == "LITERT_LM") ModelPrice(model, 0, 0, "On-device inference", System.currentTimeMillis()) else configured
-            val estimatedInput = (inputEstimate.toLong() + replay).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val controlTokens = intelligenceRequest?.systemInstruction()?.let(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService::estimate) ?: 0
+            val estimatedInput = (inputEstimate.toLong() + replay + controlTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val reservedCost = price?.takeIf { provider == "LITERT_LM" || outputLimit > 0 }?.cost(estimatedInput, outputLimit)
             val record = ModelInvocation(
                 java.util.UUID.randomUUID().toString(),
@@ -235,7 +238,7 @@ class InvocationLedger @Inject constructor(
                 provider,
                 model,
                 kind,
-                (inputEstimate.toLong() + replay).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                estimatedInput,
                 outputLimit,
                 profileUid = profileUid,
                 durationMs = 0,
@@ -245,7 +248,7 @@ class InvocationLedger @Inject constructor(
             try {
                 if (retainAccounting) dao.reserve(record, totalLimit, spend)
             } catch (error: SpendAllowanceReached) {
-                if (kind in setOf("benchmark", "github-progress-summary", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
+                if (intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
                     emit(ProviderEvent.Failed("${error.message} No model request was sent.", errorCode = "POLICY_BLOCKED"))
                 } else {
                     emit(ProviderEvent.TextDelta("\n\n${error.message} No model request was sent.", dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR)))
@@ -253,7 +256,7 @@ class InvocationLedger @Inject constructor(
                 }
                 return@flow
             } catch (_: TokenAllowanceReached) {
-                if (kind in setOf("benchmark", "github-progress-summary", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
+                if (intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
                     emit(ProviderEvent.Failed("The request reached its configured token allowance before dispatch. No model request was sent.", errorCode = "POLICY_BLOCKED"))
                 } else if (combined != null) {
                     emit(ProviderEvent.Failed("The accepted Combined turn reached its configured total token ceiling before dispatch. Completed evidence is retained."))

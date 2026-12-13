@@ -44,6 +44,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunControlSnapshot
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import kotlin.math.roundToInt
@@ -161,6 +163,28 @@ internal fun IntelligenceEffortControls(
 
 /** Only observed active ownership and retained statuses contribute; no combined ETA is inferred. */
 internal data class IntelligenceRunProgress(val headline: String, val estimateRun: ActiveAgentRun? = null)
+
+/** Only a claimed app-owned execution publishes a control snapshot to this row. */
+@Composable
+internal fun IntelligenceActiveRunControls(control: IntelligenceRunControlSnapshot, profileName: String, onAction: (IntelligenceRunAction) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("active_intelligence_controls")) {
+        val status = when {
+            control.pending == IntelligenceRunAction.FINISH_NOW -> R.string.active_effort_finishing
+            control.pending == IntelligenceRunAction.THINK_DEEPER -> R.string.active_effort_review_queued
+            control.reviewing -> R.string.active_effort_reviewing
+            else -> R.string.active_effort_actions
+        }
+        Text(stringResource(status, profileName), style = MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { onAction(IntelligenceRunAction.FINISH_NOW) }, enabled = control.canFinish, modifier = Modifier.heightIn(min = 48.dp).testTag("active_effort_finish")) {
+                Text(stringResource(R.string.active_effort_finish))
+            }
+            TextButton(onClick = { onAction(IntelligenceRunAction.THINK_DEEPER) }, enabled = control.canThinkDeeper, modifier = Modifier.heightIn(min = 48.dp).testTag("active_effort_deeper")) {
+                Text(stringResource(R.string.active_effort_deeper))
+            }
+        }
+    }
+}
 
 internal fun intelligenceRunProgress(
     runs: List<ActiveAgentRun>,

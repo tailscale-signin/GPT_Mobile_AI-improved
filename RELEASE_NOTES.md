@@ -1,5 +1,11 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 13 Instant–PRO release-scope reconciliation
+
+- Explicitly reconcile the 78 existing files from the December 12 authorized Instant–PRO effective-execution implementation: accepted policy and checkpoint lineage, reasoning permission and applied controls, evidence acquisition, profile routing, benchmark observations, focused tests and scoped validation receipts. Every added path is exact and unchanged from the reviewed implementation revision ff05f217; this scope correction does not qualify its behavior.
+
+The December 12 Instant–PRO effective-execution host receipts describe their recorded source and boundary ports only. The 78-path scope reconciliation is not acceptance or a fresh test run. Full Android integration, matched live-provider quality, physical-device replays, benchmark acceptance, all applicable diagnostic requirements and exact-head signed publication remain unqualified until the corresponding gates actually pass.
+
 ## December 12 Adaptive qualification follow-through
 
 - Add Finish now and Think deeper for an accepted, persisted single-profile

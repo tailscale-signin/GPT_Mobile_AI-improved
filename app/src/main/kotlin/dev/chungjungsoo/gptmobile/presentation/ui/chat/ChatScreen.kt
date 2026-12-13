@@ -1448,17 +1448,7 @@ private fun ChatScreenContent(
                         intelligenceRunProgress(currentRuns, currentStatuses, runningTools)?.let { progress ->
                             IntelligenceRunEstimateLabel(progress, Modifier.padding(horizontal = 16.dp))
                         }
-                        currentRuns.forEach { run ->
-                            run.intelligenceControl?.takeIf { currentStatuses[run.runId] == dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.RUNNING }?.let { control ->
-                                key(control.owner, control.revision) {
-                                    IntelligenceActiveRunControls(
-                                        control,
-                                        enabledPlatformLookup[run.profileUid]?.name.orEmpty(),
-                                        onAction = { action -> chatViewModel.requestIntelligenceControl(control, action) }
-                                    )
-                                }
-                            }
-                        }
+                        ChatActiveIntelligenceControls(currentRuns, currentStatuses, enabledPlatformLookup, chatViewModel)
                     }
                     val effortOwner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
                         chatRoom.id,
@@ -1796,6 +1786,27 @@ private fun ChatScreenContent(
         }
 
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
+    }
+}
+
+/** Keep the active-row iteration outside the large transcript composable's DEX method. */
+@Composable
+private fun ChatActiveIntelligenceControls(
+    currentRuns: List<ActiveAgentRun>,
+    currentStatuses: Map<String, String>,
+    enabledPlatformLookup: Map<String, PlatformV2>,
+    chatViewModel: ChatViewModel
+) {
+    currentRuns.forEach { run ->
+        run.intelligenceControl?.takeIf { currentStatuses[run.runId] == AgentRunStatus.RUNNING }?.let { control ->
+            key(control.owner, control.revision) {
+                IntelligenceActiveRunControls(
+                    control,
+                    enabledPlatformLookup[run.profileUid]?.name.orEmpty(),
+                    onAction = { action -> chatViewModel.requestIntelligenceControl(control, action) }
+                )
+            }
+        }
     }
 }
 

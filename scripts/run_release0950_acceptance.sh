@@ -67,6 +67,10 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
 composer_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-content-instrumentation.txt"
+startup_content_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-transition-instrumentation.txt"
+startup_transition_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationGlassInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/conversation-glass-instrumentation.txt"
 conversation_glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSettingsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/combined-settings-instrumentation.txt"
@@ -205,6 +209,8 @@ if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
 if [ "$conversation_glass_status" -ne 0 ]; then exit "$conversation_glass_status"; fi
 if [ "$composer_status" -ne 0 ]; then exit "$composer_status"; fi
+if [ "$startup_content_status" -ne 0 ]; then exit "$startup_content_status"; fi
+if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status"; fi
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
@@ -375,6 +381,15 @@ for test in ('dialogBlurSwitchActuallyFiltersTheBackground', 'stackedDialogSampl
     check_instrumentation(folder / 'glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest', test)
 for test in ('largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration', 'selectedPdfPageRendersAsABoundedImageForTheVisionComposer', 'previewedImageReturnsToItsOriginalComposer', 'typingFollowUpKeepsStopAndSendIndependent', 'glassComposerKeepsSendStopAndLatestActionsIndependent', 'backgroundRunStartingDoesNotTakeFocusFromADraft'):
     check_instrumentation(folder / 'composer-controls-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest', test)
+for test in (
+    'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
+    'modeSelectionRetainsProfilesAndMultiPickerStaysOpenUntilExplicitDismissal',
+    'unavailableLastProfileRequiresExplicitChoiceAndOffersProfileManagement',
+    'disabledControlsAndUnregisteredModesCannotChangeSelection',
+    'largeTextInNarrowShortRtlWindowKeepsEveryModeReachable',
+):
+    check_instrumentation(folder / 'startup-content-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest', test)
+check_instrumentation(folder / 'startup-transition-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest', 'clippedSourcesAreSkippedAndRtlFlightUsesPhysicalBoundsWithImmediateReducedMotionExit')
 for test in (
     'conversationGlassKeepsRequestedOpacityOverFadedMessages',
     'conversationGlassFiltersDetailInComposerWithoutArrowSurface',

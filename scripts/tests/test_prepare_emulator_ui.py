@@ -730,6 +730,16 @@ if [ "$EMULATOR_TEST_FAILURE" = voice-entry ]; then
     *VoiceEntryInstrumentedTest*) exit 61 ;;
   esac
 fi
+if [ "$EMULATOR_TEST_FAILURE" = startup-content ]; then
+  case "$*" in
+    *ChatStartupContentInstrumentedTest*) exit 62 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = startup-transition ]; then
+  case "$*" in
+    *ChatStartupTransitionInstrumentedTest*) exit 63 ;;
+  esac
+fi
 ''')
         python = binaries / 'python3'
         python.write_text('''#!/bin/sh
@@ -836,6 +846,20 @@ esac
                 invocations = [command for command in commands if 'am instrument' in command and test_class in command]
                 self.assertEqual(1, len(invocations))
                 self.assertNotIn('#', invocations[0], 'The full database class must execute')
+                for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
+                    self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_startup_classes_execute_and_fail_closed_with_retained_evidence(self):
+        for phase, test_class, status in (
+            ('startup-content', 'ChatStartupContentInstrumentedTest', 62),
+            ('startup-transition', 'ChatStartupTransitionInstrumentedTest', 63),
+        ):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
+                result, commands, artifacts = self.run_fixture(directory, phase)
+                self.assertEqual(status, result.returncode, result.stderr)
+                invocations = [command for command in commands if 'am instrument' in command and test_class in command]
+                self.assertEqual(1, len(invocations))
+                self.assertNotIn('#', invocations[0], 'The complete startup class must execute')
                 for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                     self.assertIn('retained emulator evidence', (artifacts / name).read_text())
 

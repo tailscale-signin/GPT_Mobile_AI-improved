@@ -6,7 +6,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "initial_head": "1032fe3983456f371dae016aedbb9b1a58ace6f9",
   "intent": "Implement all 50 adaptive startup chat design requirements using the existing composer, profile authorization and conversation execution owners.",
-  "status": "implemented_host_validated_android_qualification_pending",
+  "status": "implemented_ci_execution_wired_host_validated_android_qualification_pending",
   "validation": {
     "bounded_host_junit": {
       "passed": 27,
@@ -67,5 +67,39 @@
     "branch": "feature/windows-native-benchmark-kit",
     "policy": "Fast-forward only; preserve the current remote parent and reject a stale expected head",
     "android_ci": "To be checked at the resulting commit; not claimed green by this checkpoint"
+  },
+  "continuation": {
+    "parent_commit": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+    "changes": [
+      "Run both startup Compose test classes in automatic API 34/API 36 acceptance",
+      "Require all six startup instrumentation result packets and both process exit statuses",
+      "Select the startup frame benchmark in physical-device validation and require its result",
+      "Flush Compose snapshot apply notifications in both asynchronous draft autosave test fixtures"
+    ],
+    "ci_observed_on_parent": {
+      "Kotlin Lint Check": "success",
+      "GGUF CPU native smoke": "success",
+      "Generate voice acknowledgement bank": "success",
+      "Gateway Windows installer": "success",
+      "Build Android APK": "in_progress",
+      "PR Validation": "pending"
+    },
+    "device_performance": {
+      "workflow": "device-validation.yml",
+      "trigger": "workflow_dispatch",
+      "runner_labels": [
+        "self-hosted",
+        "android-device"
+      ],
+      "baseline": "A new matching reviewed baseline is required for the expanded workload; blank baseline collects an explicitly NOT_QUALIFIED candidate.",
+      "qualification": "not_executed"
+    },
+    "validation": {
+      "status": "passed",
+      "command": "bash scripts/validate-local.sh fast",
+      "script_tests_passed": 1568,
+      "script_tests_skipped": 10,
+      "receipt": "docs/repairs/evidence/chat-startup-2026-12-13/ci-wiring-validation.json"
+    }
   }
 }

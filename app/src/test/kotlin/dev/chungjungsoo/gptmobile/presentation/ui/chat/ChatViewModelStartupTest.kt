@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
@@ -231,6 +232,7 @@ class ChatViewModelStartupTest {
         val composer = model.question
         val text = "Keep every character ".repeat(1_000)
         model.question.edit { append(text) }
+        Snapshot.sendApplyNotifications()
         advanceTimeBy(300)
         runCurrent()
         withTimeout(5_000) { model.chatRoom.first { it.id > 0 } }
@@ -280,6 +282,7 @@ class ChatViewModelStartupTest {
             requested.copy(id = 7)
         }
         model.question.edit { append("Temporary startup draft") }
+        Snapshot.sendApplyNotifications()
         advanceTimeBy(300)
         runCurrent()
         withTimeout(5_000) { allocationStarted.await() }

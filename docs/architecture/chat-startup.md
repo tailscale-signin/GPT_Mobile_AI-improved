@@ -142,6 +142,27 @@ can be measured without a provider or network. It measures rendering only; it
 does not qualify persistence, inference latency, visual quality on a specific
 handset or live GitHub access.
 
+PR Validation's unfiltered `:app:testDebugUnitTest --rerun` step includes the
+startup ViewModel, Room, selection, navigation, workspace and exit-work tests.
+The automatic API 34/API 36 acceptance runner invokes both startup Compose
+classes and requires successful instrumentation packets for all six test cases.
+Missing or skipped packets fail acceptance, as does either class's process exit.
+The two draft autosave fixtures explicitly publish Compose snapshot changes
+before advancing coroutine time, so simulated typing reaches `snapshotFlow`
+without requiring a running composition.
+
+The manual `device-validation.yml` workflow selects the startup frame benchmark
+alongside the existing app benchmarks and ART Baseline Profile generator. It
+requires the startup benchmark's successful result packet. Dispatching on a
+runner labeled `self-hosted, android-device` with `performance_baseline` blank
+collects the expanded workload and uploads `performance-candidate.json` in the
+`physical-device-evidence` artifact, with status `NOT_QUALIFIED`. Review the
+candidate, store an approved comparison baseline under
+`docs/implementation/performance-baselines/`, and dispatch again with that path
+on the same device, build type, animation settings and workload revision.
+Existing baselines for another workload do not qualify these measurements.
+ART Baseline Profiles and reviewed performance comparison baselines are separate.
+
 The local fixed Android compiler memory gate remains in force. No build pass,
 APK, emulator result, 60/120 Hz smoothness or physical-device result is implied
 by these implementation and measurement hooks. See the dated task checkpoint

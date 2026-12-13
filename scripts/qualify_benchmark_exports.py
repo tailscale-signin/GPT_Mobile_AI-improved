@@ -1110,8 +1110,15 @@ def receipt_list_valid(value):
     return value is None or isinstance(value, list) and all(isinstance(row, dict) for row in value)
 
 
+def optional_execution_ids_valid(row, fields):
+    return all(row.get(field) is None or isinstance(row[field], str) and bool(row[field].strip())
+               for field in fields)
+
+
 def execution_receipt_shape_valid(sample):
-    """Malformed optional collections cannot establish independent execution."""
+    """Malformed optional identities or collections cannot establish independent execution."""
+    if not optional_execution_ids_valid(sample, ("attemptId", "logicalRequestId", "providerRequestIdHash")):
+        return False
     for field in ("physicalRequestIds", "invocationIds"):
         values = sample.get(field)
         if values is not None and (not isinstance(values, list) or
@@ -1120,8 +1127,18 @@ def execution_receipt_shape_valid(sample):
     for field in ("runtimeExecutions", "rounds"):
         if not receipt_list_valid(sample.get(field)):
             return False
-    return all(receipt_list_valid(row.get(field)) for row in retained_objects(sample.get("rounds"))
-               for field in ("providerTimingObservations", "reasoningControls", "cacheObservations"))
+    if not all(optional_execution_ids_valid(row, ("physicalAttemptId",))
+               for row in retained_objects(sample.get("runtimeExecutions"))):
+        return False
+    for row in retained_objects(sample.get("rounds")):
+        for field in ("providerTimingObservations", "reasoningControls", "cacheObservations"):
+            if not receipt_list_valid(row.get(field)):
+                return False
+            fields = ("invocationIdHash",) if field == "cacheObservations" else (
+                "requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash")
+            if not all(optional_execution_ids_valid(receipt, fields) for receipt in retained_objects(row.get(field))):
+                return False
+    return True
 
 
 def sample_execution_identities(sample):
@@ -1527,7 +1544,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
-            "executionOwnershipPolicy": "retained-execution-identities-v3",
+            "executionOwnershipPolicy": "retained-execution-identities-v4",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",

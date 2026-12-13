@@ -755,6 +755,43 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIn(("invocationIdHash", "shared"), qualification.sample_execution_identities(sample))
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_malformed_scalar_execution_identities_withhold_independent_qualification(self):
+        invalid = (False, True, 0, 1.0, [], {}, "", " \t")
+        for field in ("attemptId", "logicalRequestId", "providerRequestIdHash"):
+            for value in invalid:
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(self.three)
+                    sample = changed[2]["runs"][0]["samples"][0]
+                    sample[field] = value
+                    result = self.qualify(changed)
+                    self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for group in ("providerTimingObservations", "reasoningControls", "cacheObservations"):
+            fields = ("invocationIdHash",) if group == "cacheObservations" else (
+                "requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash")
+            for field in fields:
+                for value in invalid:
+                    with self.subTest(group=group, field=field, value=value):
+                        changed = copy.deepcopy(self.three)
+                        sample = changed[2]["runs"][0]["samples"][0]
+                        sample["rounds"][0][group] = [{field: value}]
+                        result = self.qualify(changed)
+                        self.assertIsNone(result["runs"]["i"]["checks"]["independentExecution"])
+                        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for value in invalid:
+            self.assertFalse(qualification.execution_receipt_shape_valid(
+                {"runtimeExecutions": [{"physicalAttemptId": value}]}))
+        sample = {"attemptId": "known", "logicalRequestId": None,
+                  "rounds": [{"providerTimingObservations": [
+                      {"requestIdHash": False, "invocationIdHash": "known-invocation"}]}]}
+        self.assertFalse(qualification.execution_receipt_shape_valid(sample))
+        self.assertIn(("invocationIdHash", "known-invocation"),
+                      qualification.sample_execution_identities(sample))
+        self.assertTrue(qualification.execution_receipt_shape_valid(
+            {"attemptId": "known", "logicalRequestId": None, "providerRequestIdHash": "observed"}))
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+
     def test_malformed_nested_subject_receipts_withhold_qualification(self):
         for value in (True, [], "invalid", 0):
             for field in ("settingsReceipt", "observed", "fields"):

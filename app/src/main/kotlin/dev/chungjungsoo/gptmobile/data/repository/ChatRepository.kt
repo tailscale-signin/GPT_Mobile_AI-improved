@@ -238,6 +238,10 @@ interface ChatRepository {
     /** Persist a configured empty conversation before its first request. */
     suspend fun createDraftChat(profileUids: List<String>, conversationMode: String, title: String, primaryProfileUid: String? = null, firstMessage: String? = null, privacyModeLocked: Boolean = false): ChatRoomV2 =
         error("Creating empty chats is not available in this repository implementation")
+
+    /** Startup-only draft configuration. Rejects any room that already contains an accepted message. */
+    suspend fun configureEmptyChat(chatRoom: ChatRoomV2, chatPlatformModels: Map<String, String>): ChatRoomV2 =
+        error("Configuring empty chats is not available in this repository implementation")
     suspend fun saveTranscriptReply(userId: Int, before: MessageV2, after: MessageV2): Boolean
     suspend fun saveChat(chatRoom: ChatRoomV2, messages: List<MessageV2>, chatPlatformModels: Map<String, String>): ChatRoomV2
     suspend fun createEvidenceFreeRetry(sourceChatId: Int, question: String, profile: PlatformV2): ChatRoomV2 = error("Fresh evidence recovery is unavailable")

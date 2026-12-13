@@ -52,6 +52,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private var lastOAuthCallback: String? = null
     private var lastOAuthLaunchUri: String? = null
     private var lastOAuthLaunchTime: Long = 0L
+    private var startupLauncherEntryPending = false
 
     @Volatile
     private var keepSplashOnScreen = true
@@ -62,6 +63,9 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        startupLauncherEntryPending = savedInstanceState == null &&
+            (intent?.action == Intent.ACTION_MAIN || intent?.action == null) &&
+            intent?.data == null
         authTabLauncher = AuthTabIntent.registerActivityResultLauncher(this) { result ->
             dispatchOAuthCallback(result.resultUri?.toString())
         }
@@ -216,7 +220,15 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                             }
                         }
 
-                        else -> {}
+                        MainViewModel.SplashEvent.OpenHome -> {
+                            val openStartup = shouldOpenStartupChat(
+                                startupLauncherEntryPending,
+                                currentDestination?.route,
+                                mainViewModel.pendingNavigation.value.isNotEmpty()
+                            )
+                            startupLauncherEntryPending = false
+                            if (openStartup) navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
+                        }
                     }
                 }
             }

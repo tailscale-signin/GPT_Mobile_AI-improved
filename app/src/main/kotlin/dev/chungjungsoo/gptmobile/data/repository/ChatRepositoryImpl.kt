@@ -10282,6 +10282,9 @@ class ChatRepositoryImpl(
         return room.copy(id = chatRoomV2Dao.addChatRoom(room).toInt())
     }
 
+    override suspend fun configureEmptyChat(chatRoom: ChatRoomV2, chatPlatformModels: Map<String, String>): ChatRoomV2 =
+        agentPersistenceDao.configureEmptyChat(chatRoom, chatPlatformModels)
+
     override suspend fun saveTranscriptReply(userId: Int, before: MessageV2, after: MessageV2): Boolean = agentPersistenceDao.saveTranscriptReply(userId, before, after)
 
     override suspend fun saveChat(chatRoom: ChatRoomV2, messages: List<MessageV2>, chatPlatformModels: Map<String, String>): ChatRoomV2 {

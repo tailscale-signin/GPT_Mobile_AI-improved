@@ -22,6 +22,8 @@ internal fun VoiceOrTextChatScreen(
     onProfileSettings: (String) -> Unit,
     onOpenConversation: (Int, Boolean) -> Unit,
     bottomInteractionContent: (@Composable () -> Unit)?,
+    onManageProfiles: () -> Unit = {},
+    onNewChat: (() -> Unit)? = null,
     presentation: VoiceRoomPresentationViewModel = hiltViewModel()
 ) {
     val rooms by presentation.rooms.collectAsStateWithLifecycle()
@@ -41,6 +43,8 @@ internal fun VoiceOrTextChatScreen(
         )
     } else {
         ChatScreen(
+            onManageProfiles = onManageProfiles,
+            onNewChat = onNewChat,
             chatViewModel = chatViewModel,
             onBackAction = onBackAction,
             onNavigateToLocalModels = onNavigateToLocalModels,

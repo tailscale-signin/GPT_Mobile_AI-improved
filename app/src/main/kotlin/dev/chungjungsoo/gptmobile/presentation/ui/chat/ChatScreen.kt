@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -106,6 +107,7 @@ import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -120,6 +122,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -204,7 +207,9 @@ fun ChatScreen(
     allowResearchPanels: Boolean = true,
     exportRequestedForChatId: Int? = null,
     onExportHandled: () -> Unit = {},
-    bottomInteractionContent: (@Composable () -> Unit)? = null
+    bottomInteractionContent: (@Composable () -> Unit)? = null,
+    onManageProfiles: () -> Unit = {},
+    onNewChat: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
     CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview, LocalConversationSearchTarget provides chatViewModel.searchTarget) {
@@ -224,6 +229,8 @@ fun ChatScreen(
                 exportRequestedForChatId = exportRequestedForChatId,
                 onExportHandled = onExportHandled,
                 bottomInteractionContent = bottomInteractionContent,
+                onManageProfiles = onManageProfiles,
+                onNewChat = onNewChat,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight
             )
@@ -248,9 +255,12 @@ private fun ChatScreenContent(
     exportRequestedForChatId: Int?,
     onExportHandled: () -> Unit,
     bottomInteractionContent: (@Composable () -> Unit)?,
+    onManageProfiles: () -> Unit,
+    onNewChat: (() -> Unit)?,
     viewportWidth: Dp,
     viewportHeight: Dp
 ) {
+    val startup = rememberChatStartupExperience(chatViewModel)
     val voiceControls = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current
     fun submitQuestion() {
         if (voiceControls != null) chatViewModel.askVoiceQuestion() else chatViewModel.askQuestion()
@@ -911,13 +921,23 @@ private fun ChatScreenContent(
 
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) },
-        modifier = Modifier.then(backFade.modifier)
+        modifier = Modifier.then(backFade.modifier).then(startup.rootModifier)
             .diagnosticFrameTiming("Chat")
             .githubCompletionEdgeGlow(completionGlow.value, MaterialTheme.colorScheme.primary),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (showTopBar) {
                 ChatTopBar(
+                    startup = startup.visible,
+                    revealProgress = startup.progress,
+                    profileLabel = startup.profileLabel.takeIf { startup.destination },
+                    profileMode = startup.selection.mode,
+                    profileModifier = startup.toolbarProfileModifier,
+                    onNewChat = onNewChat,
+                    startupWorkspace = chatToolConfig.github.takeIf { startup.destination },
+                    onOpenWorkspace = {
+                        if (chatRoom.id > 0) chatViewModel.leaveConversation { onOpenConversation(chatRoom.id, false) }
+                    },
                     title = chatRoom.title,
                     isTitleCustomized = chatRoom.isTitleCustomized,
                     isMenuItemEnabled = chatRoom.id > 0,
@@ -972,6 +992,7 @@ private fun ChatScreenContent(
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .imePadding()
         ) {
+            ChatStartupBackground(startup)
             LazyColumn(
                 modifier = Modifier
                     .then(transcriptTiming)
@@ -1022,7 +1043,7 @@ private fun ChatScreenContent(
                 state = listState,
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + embeddedHeaderHeight, bottom = composerHeight + 16.dp)
             ) {
-                if (chatToolConfig.github != null && isLoaded && canUseChat && isIdle && groupedMessages.userMessages.isEmpty() && pendingPrompts.isEmpty() && !hasOlderHistory && !hasNewerHistory) {
+                if (!startup.visible && chatToolConfig.github != null && isLoaded && canUseChat && isIdle && groupedMessages.userMessages.isEmpty() && pendingPrompts.isEmpty() && !hasOlderHistory && !hasNewerHistory) {
                     item(key = "github-start") {
                         GitHubChatStarters(chatViewModel.question)
                     }
@@ -1328,6 +1349,14 @@ private fun ChatScreenContent(
                 )
             }
 
+            ChatStartupOverlay(
+                state = startup,
+                model = chatViewModel,
+                onManageProfiles = onManageProfiles,
+                onManageConnections = onReviewEvidenceAccess,
+                modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = composerHeight + 12.dp)
+            )
+
             CombinedChatComposer(
                 visible = true,
                 modifier = Modifier
@@ -1424,11 +1453,14 @@ private fun ChatScreenContent(
                     chatToolConfig.research?.takeIf { showResearchPanels }?.let { selection ->
                         val profileUid = activePlatformUids.firstOrNull().orEmpty()
                         val target = selection.applyTo(featureSettings.delegationFor(profileUid)).deepResearch.maxPages
-                        androidx.compose.material3.AssistChip(
-                            onClick = chatViewModel::openChatModelDialog,
-                            label = { Text("Research · ${selection.depth}% · target $target") },
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                        ChatStartupControlReveal(startup) { enabled ->
+                            androidx.compose.material3.AssistChip(
+                                onClick = chatViewModel::openChatModelDialog,
+                                enabled = enabled,
+                                label = { Text("Research · ${selection.depth}% · target $target") },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
                     }
                     nextMessageProfileUid?.let { uid ->
                         TextButton(onClick = { showProfileManagement = true }) {
@@ -1491,8 +1523,8 @@ private fun ChatScreenContent(
                             featureSettings.githubProfileOverrides[github.mainProfileUid]?.quickWorkflows
                                 ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile.quickWorkflows
                         }.orEmpty(),
-                        chatEnabled = canUseChat,
-                        sendButtonEnabled = selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready },
+                        chatEnabled = if (startup.visible) startup.selection.ready else canUseChat,
+                        sendButtonEnabled = selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } && (!startup.visible || canUseChat && startup.canSubmit),
                         isPreparingSend = sendPreparation.isNotEmpty(),
                         isRunning = !isIdle,
                         queuedPromptCount = queuedPromptCount,
@@ -1582,48 +1614,51 @@ private fun ChatScreenContent(
                         } else {
                             emptyList()
                         }
-                        ChatProfileDock(
-                            profileUids = if (combined) activePlatformUids else chatViewModel.enabledPlatformsInChat,
-                            names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
-                            selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
-                            pausedUids = disabledPlatformUids,
-                            generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
-                            combined = combined,
-                            combinedWaiting = combined && frozenProfiles.any { it.status != CombinedResponseStatus.COMPLETED },
-                            combinedGenerating = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.GENERATING,
-                            onSelect = { uid ->
-                                isHoldingEntryCenter = false
-                                isFollowingBottom = false
-                                isModelTabPositionLocked = true
-                                if (combined) {
-                                    inspectedCombinedTurn = dockKey.takeIf { uid != null }
-                                    inspectedCombinedProfileUid = uid
-                                } else if (uid != null && dockTurn >= 0) {
-                                    val index = chatViewModel.enabledPlatformsInChat.indexOf(uid)
-                                    if (index >= 0) chatViewModel.updateChatPlatformIndex(dockTurn, index)
+                        ChatStartupControlReveal(startup, slide = true) { enabled ->
+                            ChatProfileDock(
+                                enabled = enabled,
+                                profileUids = if (combined) activePlatformUids else chatViewModel.enabledPlatformsInChat,
+                                names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
+                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
+                                pausedUids = disabledPlatformUids,
+                                generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
+                                combined = combined,
+                                combinedWaiting = combined && frozenProfiles.any { it.status != CombinedResponseStatus.COMPLETED },
+                                combinedGenerating = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.GENERATING,
+                                onSelect = { uid ->
+                                    isHoldingEntryCenter = false
+                                    isFollowingBottom = false
+                                    isModelTabPositionLocked = true
+                                    if (combined) {
+                                        inspectedCombinedTurn = dockKey.takeIf { uid != null }
+                                        inspectedCombinedProfileUid = uid
+                                    } else if (uid != null && dockTurn >= 0) {
+                                        val index = chatViewModel.enabledPlatformsInChat.indexOf(uid)
+                                        if (index >= 0) chatViewModel.updateChatPlatformIndex(dockTurn, index)
+                                    }
+                                },
+                                onPause = chatViewModel::togglePlatformDisabled,
+                                failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } + combinedFailures.filter { it.userMessageId == dockMessage?.id }.map { it.profileUid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
+                                responseLabels = frozenProfiles.associate { profile ->
+                                    profile.uid to when {
+                                        profile.message?.content.isNullOrBlank() -> "No response"
+                                        profile.status == CombinedResponseStatus.FAILED -> "Partial answer"
+                                        replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveCombinedSources()?.any { it.platformUid == profile.uid } == true -> "Usable contribution"
+                                        else -> "Response received"
+                                    }
+                                },
+                                combinedLabel = replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveTimeline()?.lastOrNull { it.combinedQuality != null }?.combinedQuality?.let { if (it.complete) "Completion checks passed" else "Partial answer" },
+                                combinedFailed = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.FAILED,
+                                profileColorIdentities = if (combined) {
+                                    ProfileAttributionPalette.forSelection(
+                                        (chatViewModel.enabledPlatformsInChat + frozenProfiles.map { it.uid }).distinct(),
+                                        featureSettings.profileAttributionColors
+                                    )
+                                } else {
+                                    emptyMap()
                                 }
-                            },
-                            onPause = chatViewModel::togglePlatformDisabled,
-                            failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } + combinedFailures.filter { it.userMessageId == dockMessage?.id }.map { it.profileUid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
-                            responseLabels = frozenProfiles.associate { profile ->
-                                profile.uid to when {
-                                    profile.message?.content.isNullOrBlank() -> "No response"
-                                    profile.status == CombinedResponseStatus.FAILED -> "Partial answer"
-                                    replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveCombinedSources()?.any { it.platformUid == profile.uid } == true -> "Usable contribution"
-                                    else -> "Response received"
-                                }
-                            },
-                            combinedLabel = replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveTimeline()?.lastOrNull { it.combinedQuality != null }?.combinedQuality?.let { if (it.complete) "Completion checks passed" else "Partial answer" },
-                            combinedFailed = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.FAILED,
-                            profileColorIdentities = if (combined) {
-                                ProfileAttributionPalette.forSelection(
-                                    (chatViewModel.enabledPlatformsInChat + frozenProfiles.map { it.uid }).distinct(),
-                                    featureSettings.profileAttributionColors
-                                )
-                            } else {
-                                emptyMap()
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -1810,6 +1845,7 @@ private fun ChatScreenContent(
 
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
     }
+    ChatStartupFlight(startup)
 }
 
 /** Keep the active-row iteration outside the large transcript composable's DEX method. */
@@ -2841,6 +2877,14 @@ private fun ChatTopBar(
     onGatewayStatus: () -> Unit = {},
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
+    startup: Boolean = false,
+    revealProgress: Float = 1f,
+    profileLabel: String? = null,
+    profileMode: dev.chungjungsoo.gptmobile.data.model.NewChatType = dev.chungjungsoo.gptmobile.data.model.NewChatType.SINGLE,
+    profileModifier: Modifier = Modifier,
+    onNewChat: (() -> Unit)? = null,
+    startupWorkspace: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
+    onOpenWorkspace: () -> Unit = {},
     progress: @Composable () -> Unit
 ) {
     var isDropDownMenuExpanded by remember { mutableStateOf(false) }
@@ -2848,16 +2892,25 @@ private fun ChatTopBar(
     Column(Modifier.fillMaxWidth()) {
         TopAppBar(
             title = {
-                Text(
-                    text = title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (isTitleCustomized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = isMenuItemEnabled, onClick = onChatTitleItemClick)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                )
+                if (profileLabel != null) {
+                    Box(
+                        profileModifier.clickable(enabled = revealProgress >= 1f, onClick = onChatModelItemClick)
+                            .then(if (revealProgress >= 1f) Modifier.semantics { contentDescription = "AI profile: $profileLabel" } else Modifier.clearAndSetSemantics { })
+                    ) {
+                        ChatStartupProfileToken(profileLabel, profileMode)
+                    }
+                } else {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isTitleCustomized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = isMenuItemEnabled, onClick = onChatTitleItemClick)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
             },
             navigationIcon = {
                 IconButton(
@@ -2866,54 +2919,68 @@ private fun ChatTopBar(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.go_back),
+                        imageVector = if (startup) Icons.Rounded.Menu else Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = if (startup) "Chat history" else stringResource(R.string.go_back),
                         modifier = Modifier.size(21.dp)
                     )
                 }
             },
             actions = {
-                if (gatewayStatus != null) {
-                    IconButton(onClick = onGatewayStatus) {
-                        Icon(Icons.Rounded.Info, "Gateway model status: $gatewayStatus", tint = MaterialTheme.colorScheme.primary)
+                onNewChat?.takeIf { startup }?.let { create ->
+                    IconButton(onClick = create, modifier = Modifier.size(48.dp).testTag("chat_new_conversation")) {
+                        Icon(Icons.Rounded.Add, "New chat", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                IconButton(
-                    onClick = { onExpandedChange(!expanded) },
-                    modifier = Modifier.testTag("chat_header_toggle").semantics {
-                        stateDescription = if (expanded) "Expanded" else "Collapsed"
-                    }
+                Row(
+                    Modifier.graphicsLayer {
+                        alpha = revealProgress
+                        translationY = (1f - revealProgress) * 16.dp.toPx()
+                    }.then(if (revealProgress < 1f) Modifier.clearAndSetSemantics { } else Modifier)
                 ) {
-                    Icon(
-                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        if (expanded) "Collapse chat header" else "Expand chat header",
-                        tint = MaterialTheme.colorScheme.primary
+                    if (gatewayStatus != null) {
+                        IconButton(onClick = onGatewayStatus, enabled = revealProgress >= 1f) {
+                            Icon(Icons.Rounded.Info, "Gateway model status: $gatewayStatus", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    IconButton(
+                        onClick = { onExpandedChange(!expanded) },
+                        enabled = revealProgress >= 1f,
+                        modifier = Modifier.testTag("chat_header_toggle").semantics {
+                            stateDescription = if (expanded) "Expanded" else "Collapsed"
+                        }
+                    ) {
+                        Icon(
+                            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            if (expanded) "Collapse chat header" else "Expand chat header",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(enabled = isModelItemEnabled && revealProgress >= 1f, onClick = onChatModelItemClick) {
+                        Icon(Icons.Rounded.Build, "Conversation settings", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(onClick = { isDropDownMenuExpanded = !isDropDownMenuExpanded }, enabled = revealProgress >= 1f) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    ChatDropdownMenu(
+                        onNewChat = onNewChat,
+                        isDropdownMenuExpanded = isDropDownMenuExpanded,
+                        isMenuItemEnabled = isMenuItemEnabled,
+                        onDismissRequest = { isDropDownMenuExpanded = false },
+                        onChatTitleItemClick = {
+                            onChatTitleItemClick()
+                            isDropDownMenuExpanded = false
+                        },
+                        onExportChatItemClick = onExportChatItemClick,
+                        onDisablePlatformClick = {
+                            onDisablePlatformClick()
+                            isDropDownMenuExpanded = false
+                        },
+                        onOutlineClick = {
+                            onOutlineClick()
+                            isDropDownMenuExpanded = false
+                        }
                     )
                 }
-                IconButton(enabled = isModelItemEnabled, onClick = onChatModelItemClick) {
-                    Icon(Icons.Rounded.Build, "Conversation settings", tint = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = { isDropDownMenuExpanded = !isDropDownMenuExpanded }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.primary)
-                }
-                ChatDropdownMenu(
-                    isDropdownMenuExpanded = isDropDownMenuExpanded,
-                    isMenuItemEnabled = isMenuItemEnabled,
-                    onDismissRequest = { isDropDownMenuExpanded = false },
-                    onChatTitleItemClick = {
-                        onChatTitleItemClick()
-                        isDropDownMenuExpanded = false
-                    },
-                    onExportChatItemClick = onExportChatItemClick,
-                    onDisablePlatformClick = {
-                        onDisablePlatformClick()
-                        isDropDownMenuExpanded = false
-                    },
-                    onOutlineClick = {
-                        onOutlineClick()
-                        isDropDownMenuExpanded = false
-                    }
-                )
             },
             expandedHeight = 48.dp,
             colors = TopAppBarDefaults.topAppBarColors(
@@ -2922,6 +2989,26 @@ private fun ChatTopBar(
             ),
             scrollBehavior = scrollBehavior
         )
+        startupWorkspace?.let { workspace ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .graphicsLayer { alpha = revealProgress }
+                    .then(if (revealProgress < 1f) Modifier.clearAndSetSemantics { } else Modifier),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${workspace.owner}/${workspace.repo} · ${workspace.ref}",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(onClick = onOpenWorkspace, enabled = revealProgress >= 1f, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Workspace")
+                }
+            }
+        }
         if (privacyLocked) {
             Text(
                 "Private policy locked · Yellow marks confirmed local replacements",
@@ -2972,13 +3059,24 @@ fun ChatDropdownMenu(
     onChatTitleItemClick: () -> Unit,
     onExportChatItemClick: () -> Unit,
     onDisablePlatformClick: () -> Unit = {},
-    onOutlineClick: () -> Unit = {}
+    onOutlineClick: () -> Unit = {},
+    onNewChat: (() -> Unit)? = null
 ) {
     DropdownMenu(
         modifier = Modifier.wrapContentSize(),
         expanded = isDropdownMenuExpanded,
         onDismissRequest = onDismissRequest
     ) {
+        onNewChat?.let { create ->
+            DropdownMenuItem(
+                text = { Text("New chat") },
+                leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                onClick = {
+                    onDismissRequest()
+                    create()
+                }
+            )
+        }
         DropdownMenuItem(
             colors = androidx.compose.material3.MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.primary, leadingIconColor = MaterialTheme.colorScheme.primary, trailingIconColor = MaterialTheme.colorScheme.primary, disabledTextColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f), disabledLeadingIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f), disabledTrailingIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
             enabled = isMenuItemEnabled,

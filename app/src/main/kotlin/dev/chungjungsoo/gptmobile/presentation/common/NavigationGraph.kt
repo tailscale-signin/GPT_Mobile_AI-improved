@@ -124,9 +124,15 @@ private fun AppNavHost(
             .background(MaterialTheme.colorScheme.background),
         navController = navController,
         startDestination = Route.CHAT_LIST,
-        enterTransition = { forwardSlideFadeEnter() },
+        enterTransition = {
+            if (targetState.arguments?.getBoolean("startup") == true) androidx.compose.animation.EnterTransition.None else forwardSlideFadeEnter()
+        },
         exitTransition = {
-            if (targetState.destination.route == Route.NEW_CHAT_TYPE) fadeOut(tween(1000), targetAlpha = 1f) else forwardSlideFadeExit()
+            when {
+                targetState.arguments?.getBoolean("startup") == true -> androidx.compose.animation.ExitTransition.None
+                targetState.destination.route == Route.NEW_CHAT_TYPE -> fadeOut(tween(1000), targetAlpha = 1f)
+                else -> forwardSlideFadeExit()
+            }
         },
         popEnterTransition = { backSlideFadeEnter() },
         popExitTransition = { backSlideFadeExit() },
@@ -175,6 +181,7 @@ fun NavGraphBuilder.migrationScreenNavigation(navController: NavHostController) 
             navController.navigate(Route.CHAT_LIST) {
                 popUpTo(Route.MIGRATE_V2) { inclusive = true }
             }
+            navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
         }
     }
 }
@@ -185,6 +192,7 @@ fun NavGraphBuilder.startScreenNavigation(navController: NavHostController) {
             onStartClick = { navController.navigate(Route.SETUP_ROUTE) },
             onRestored = {
                 navController.navigate(Route.CHAT_LIST) { popUpTo(Route.GET_STARTED) { inclusive = true } }
+                navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
             }
         )
     }
@@ -253,6 +261,7 @@ fun NavGraphBuilder.setupNavigation(
                     navController.navigate(route) {
                         popUpTo(Route.GET_STARTED) { inclusive = true }
                     }
+                    if (route == Route.CHAT_LIST) navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
                 },
                 onBackAction = { navController.navigateUp() }
             )
@@ -289,7 +298,7 @@ fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNew
             },
             navigateToNewChat = { origin ->
                 onNewChatOrigin(origin)
-                navController.navigate(Route.NEW_CHAT_FLOW)
+                navController.navigate(Route.STARTUP_CHAT)
             },
             navigateToVoice = { origin ->
                 onNewChatOrigin(origin)
@@ -390,6 +399,10 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
             navArgument("conversationMode") { defaultValue = ConversationMode.STANDARD },
             navArgument("incomingShare") { defaultValue = "" },
             navArgument("approvalTaskId") { defaultValue = "" },
+            navArgument("startup") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
             navArgument("regenerate") {
                 type = NavType.BoolType
                 defaultValue = false
@@ -463,14 +476,26 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 onApprovalPendingChanged = conversation::bindGitHubApprovalPending,
                 onReviewEvidenceAccess = { navController.navigate(Route.TOOL_CONNECTIONS) }
             ) { approvalContent ->
-                dev.chungjungsoo.gptmobile.presentation.ui.chat.AdaptiveConversationLayout(chatId, { id -> conversation.leaveConversation { navController.navigate("chat_room/$id") { popUpTo(Route.CHAT_ROOM) { inclusive = true } } } }) {
+                dev.chungjungsoo.gptmobile.presentation.ui.chat.AdaptiveConversationLayout(activeChat.id.takeIf { id -> id > 0 } ?: chatId, { id -> conversation.leaveConversation { navController.navigate("chat_room/$id") { popUpTo(Route.CHAT_ROOM) { inclusive = true } } } }) {
                     dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceOrTextChatScreen(
+                        onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+                        onNewChat = {
+                            conversation.leaveConversation {
+                                navController.navigate(Route.STARTUP_CHAT) { popUpTo(Route.CHAT_ROOM) { inclusive = true } }
+                            }
+                        },
                         onReviewEvidenceAccess = { navController.navigate(Route.TOOL_CONNECTIONS) },
                         onProfileSettings = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) },
                         chatViewModel = conversation,
                         onBackAction = { navController.navigateUp() },
                         onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
-                        onOpenConversation = { id, regenerate -> navController.navigate("chat_room/$id?regenerate=$regenerate") },
+                        onOpenConversation = { id, regenerate ->
+                            navController.navigate("chat_room/$id?regenerate=$regenerate") {
+                                // Opening this startup chat's saved workspace retires its old
+                                // controller; Back must not revive an owner that already left.
+                                if (conversation.startupDestination && id == activeChat.id) popUpTo(Route.CHAT_ROOM) { inclusive = true }
+                            }
+                        },
                         bottomInteractionContent = approvalContent
                     )
                 }

@@ -1,0 +1,33 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "integration_parent": "6895d9a5aad577f7fbe617a5ac18b53fc0faa632",
+  "script_tests": {
+    "ran": 1574,
+    "passed": 1564,
+    "skipped": 10,
+    "failed": 0,
+    "duration_seconds": 159.258
+  },
+  "checks": [
+    "CI policy",
+    "Architecture ownership",
+    "Intelligence architecture",
+    "Gateway generation",
+    "Architecture index freshness",
+    "Agent metadata freshness",
+    "Repository reference freshness",
+    "Diagnostic schema freshness",
+    "Gateway progress contract freshness",
+    "App audit inventory freshness",
+    "Dependency catalog",
+    "Gateway package integrity",
+    "Secret scanner",
+    "Script unit tests",
+    "Android regex validation",
+    "Android resources",
+    "Whitespace diff check"
+  ],
+  "stdout_sha256": "1c12079fe5effaa16a627cf119eca27f10dacba3c1d7b4970fa2cff30df42a11",
+  "scope": "Repository fast host validation only. Android-looking output from script fixtures does not represent an executed Android build, emulator, instrumentation or device benchmark."
+}

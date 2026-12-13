@@ -49,7 +49,9 @@ internal fun ChatProfileDock(
     combinedLabel: String? = null,
     combinedWaiting: Boolean = false,
     showStatus: Boolean = true,
-    showContainer: Boolean = true
+    showContainer: Boolean = true,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -57,7 +59,7 @@ internal fun ChatProfileDock(
         contentColor = colors.onSurface,
         shape = if (showContainer) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else androidx.compose.ui.graphics.RectangleShape,
         border = if (showContainer) BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)) else null,
-        modifier = Modifier.fillMaxWidth().testTag("chat_profile_dock")
+        modifier = modifier.fillMaxWidth().testTag("chat_profile_dock")
     ) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -115,7 +117,7 @@ internal fun ChatProfileDock(
                             selected = active
                             stateDescription = status
                         }
-                        .combinedClickable(role = Role.Tab, onLongClickLabel = "Pause or resume profile", onClick = { onSelect(uid) }, onLongClick = uid?.takeIf { onPause != null }?.let { { onPause?.invoke(it) } })
+                        .combinedClickable(enabled = enabled, role = Role.Tab, onLongClickLabel = "Pause or resume profile", onClick = { onSelect(uid) }, onLongClick = uid?.takeIf { onPause != null }?.let { { onPause?.invoke(it) } })
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.primary)

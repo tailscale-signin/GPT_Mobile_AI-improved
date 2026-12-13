@@ -1314,6 +1314,37 @@ interface AgentPersistenceDao :
         return PersistAgentTurnResult(chatRoom, userMessage, assistantMessages, runs)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM messages_v2 WHERE chat_id = :chatId)")
+    suspend fun hasAcceptedChatMessages(chatId: Int): Boolean
+
+    /** No transcript replacement: the empty-room check and configuration change share one transaction. */
+    @Transaction
+    suspend fun configureEmptyChat(chatRoom: ChatRoomV2, chatPlatformModels: Map<String, String>): ChatRoomV2 {
+        require(chatRoom.id >= 0)
+        val selected = chatRoom.activePlatform.filter(String::isNotBlank).distinct()
+        val current = if (chatRoom.id == 0) {
+            chatRoom
+        } else {
+            require(!hasAcceptedChatMessages(chatRoom.id)) { "This conversation has started. Its existing messages and settings are kept." }
+            requireNotNull(getChatRoom(chatRoom.id)) { "This draft is no longer available." }
+        }
+        val configured = current.copy(
+            enabledPlatform = selected,
+            activePlatform = selected,
+            conversationMode = dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.normalize(chatRoom.conversationMode),
+            combinedPrimaryUid = chatRoom.combinedPrimaryUid?.takeIf { it in selected && chatRoom.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED },
+            updatedAt = chatRoom.updatedAt
+        )
+        val saved = if (configured.id == 0) {
+            configured.copy(id = insertChatRoom(configured).toInt())
+        } else {
+            updateChatRoom(configured)
+            configured
+        }
+        upsertModels(chatPlatformModels.filterKeys { it in selected }.map { (uid, model) -> ChatPlatformModelV2(chatId = saved.id, platformUid = uid, model = model) })
+        return saved
+    }
+
     @Transaction
     suspend fun saveChatSnapshot(
         chatRoom: ChatRoomV2,

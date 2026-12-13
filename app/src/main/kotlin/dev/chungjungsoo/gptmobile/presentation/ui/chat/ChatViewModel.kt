@@ -51,6 +51,8 @@ import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings
+import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
@@ -397,7 +399,15 @@ class ChatViewModel @Inject constructor(
         val userId: Int? = null
     )
 
-    private val chatRoomId: Int = checkNotNull(savedStateHandle["chatRoomId"])
+    private val routeChatRoomId: Int = checkNotNull(savedStateHandle["chatRoomId"])
+    val startupDestination: Boolean = routeChatRoomId == 0 && savedStateHandle.get<Boolean>("startup") == true
+    private val chatRoomId: Int = if (startupDestination) savedStateHandle.get<Int>("startupChatRoomId")?.takeIf { it > 0 } ?: 0 else routeChatRoomId
+    private val _startupSelection = MutableStateFlow(StartupChatSelection())
+    val startupSelection = _startupSelection.asStateFlow()
+    private val _startupFirstTurnAccepted = MutableStateFlow(startupDestination && chatRoomId > 0 && savedStateHandle.get<Boolean>("startupFirstTurnAccepted") == true)
+    val startupFirstTurnAccepted = _startupFirstTurnAccepted.asStateFlow()
+    private var startupAdmissionRequestId: String? = null
+    private var startupDraftSaveFailure: Pair<String, List<ChatAttachmentDraft>>? = null
     private val enabledPlatformString: String = checkNotNull(savedStateHandle["enabledPlatforms"])
     private val requestedConversationMode = ConversationMode.normalize(savedStateHandle["conversationMode"])
     private val initialPlatformUids = enabledPlatformString.split(',').filter(String::isNotBlank)
@@ -493,7 +503,7 @@ class ChatViewModel @Inject constructor(
 
     private val _chatToolConfig = MutableStateFlow(ChatMcpToolConfig())
     val chatToolConfig = _chatToolConfig.asStateFlow()
-    enum class SendPreparation { ROOM_LOAD, HISTORY_LOAD, MODEL_CHECK, GATEWAY_CHECK, QUEUE_SAVE, TURN_SAVE }
+    enum class SendPreparation { ROOM_LOAD, HISTORY_LOAD, MODEL_CHECK, GATEWAY_CHECK, QUEUE_SAVE, TURN_SAVE, STARTUP_CHECK }
 
     private val _sendPreparation = MutableStateFlow<Set<SendPreparation>>(emptySet())
     val sendPreparation = _sendPreparation.asStateFlow()
@@ -537,29 +547,35 @@ class ChatViewModel @Inject constructor(
 
     fun conversationMessageCounts(chatId: Int) = combine(chatRepository.observeTurnCount(chatId), chatRepository.observeReplyCount(chatId)) { prompts, replies -> prompts to replies }
 
-    val conversationUsage = (invocationLedger?.usageForChat(chatRoomId) ?: flowOf(emptyList())).sample(250)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val conversationUsage = _chatRoom.map { it.id }.distinctUntilChanged()
+        .flatMapLatest { id -> if (id > 0) invocationLedger?.usageForChat(id) ?: flowOf(emptyList()) else flowOf(emptyList()) }.sample(250)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val researchProfileStatistics = combine(
         researchSessions,
         researchExecutionState,
         conversationUsage,
-        researchDatabase?.research()?.jobs()?.map { rows -> rows.filter { it.chatId == chatRoomId } }?.distinctUntilChanged() ?: flowOf(emptyList())
-    ) { sessions, executions, requests, jobs ->
-        val byRoot = sessions.values.filter { it.chatId == chatRoomId }.groupBy { it.turnId }
+        researchDatabase?.research()?.jobs()?.distinctUntilChanged() ?: flowOf(emptyList()),
+        _chatRoom.map { it.id }.distinctUntilChanged()
+    ) { sessions, executions, requests, jobs, currentChatId ->
+        val selectedJobs = jobs.filter { it.chatId == currentChatId }
+        val byRoot = sessions.values.filter { it.chatId == currentChatId }.groupBy { it.turnId }
         val linkedIds = byRoot.values.flatten().flatMap { row -> row.snapshot.modelEvents.flatMap { event -> listOfNotNull(event.invocationId) + event.metrics?.invocationIds.orEmpty() } }.toSet() +
-            jobs.flatMap { job -> runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson).invocationIds }.getOrDefault(emptyList()) }
+            selectedJobs.flatMap { job -> runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson).invocationIds }.getOrDefault(emptyList()) }
         val correlatedRequests = requests + invocationLedger?.linkedStatistics(linkedIds - requests.map { it.id }.toSet()).orEmpty()
-        val acceptedRoots = executions.values.filter { it.accepted.chatId == chatRoomId }.associateBy { it.accepted.rootWorkId }
+        val acceptedRoots = executions.values.filter { it.accepted.chatId == currentChatId }.associateBy { it.accepted.rootWorkId }
         (byRoot.keys + acceptedRoots.keys).associateWith { root ->
             val rows = byRoot[root].orEmpty()
             val accepted = acceptedRoots[root]?.accepted ?: researchSessionStore?.acceptedTask(root)
             val participants = accepted?.participantUids?.toSet() ?: requests.filter { it.turnKey == root }.mapNotNull { it.profileUid }.toSet()
-            dev.chungjungsoo.gptmobile.data.research.researchProfileStatistics(root, participants, rows, correlatedRequests, jobs)
+            dev.chungjungsoo.gptmobile.data.research.researchProfileStatistics(root, participants, rows, correlatedRequests, selectedJobs)
         }
     }.flowOn(Dispatchers.Default).distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val invocationDiagnostics = (invocationLedger?.diagnosticsForChat(chatRoomId) ?: flowOf(emptyList()))
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val invocationDiagnostics = _chatRoom.map { it.id }.distinctUntilChanged()
+        .flatMapLatest { id -> if (id > 0) invocationLedger?.diagnosticsForChat(id) ?: flowOf(emptyList()) else flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val debugMode: StateFlow<Boolean> = settingRepository.observeDebugMode()
@@ -864,6 +880,7 @@ class ChatViewModel @Inject constructor(
     private var composerRestored = false
     private var modelsRestored = false
     private val draftMutex = Mutex()
+    private val startupConfigurationMutex = Mutex()
     private val transcriptEditMutex = Mutex()
 
     init {
@@ -906,6 +923,7 @@ class ChatViewModel @Inject constructor(
                         queue.observe(room.id).collect { entries ->
                             _pendingPrompts.value = entries
                             _queuedPromptCount.value = entries.size
+                            if (entries.isNotEmpty()) markStartupTurnAccepted(room.id)
                         }
                     }
                 }
@@ -922,6 +940,7 @@ class ChatViewModel @Inject constructor(
                     // The Room observer owns the initial transcript and subsequent live updates.
                     combine(_isLoaded, _roomLoadError) { loaded, error -> loaded || error != null }.first { it }
                 }
+                if (startupDestination && _roomLoadError.value == null) restoreStartupSelection()
             }
         }
         observePersistedMessages()
@@ -1045,11 +1064,310 @@ class ChatViewModel @Inject constructor(
             it.copy(
                 userMessages = it.userMessages + listOf(userMessage),
                 assistantMessages = it.assistantMessages + listOf(
-                    enabledPlatformsInChat.map { p -> MessageV2(chatId = chatRoomId, content = "", platformType = p) }
+                    enabledPlatformsInChat.map { p -> MessageV2(chatId = _chatRoom.value.id, content = "", platformType = p) }
                 )
             )
         }
         _indexStates.update { it + listOf(0) }
+    }
+
+    private suspend fun restoreStartupSelection() {
+        val features = settingRepository.getFeatureSettings()
+        val room = _chatRoom.value
+        val persistedMode = when {
+            room.id <= 0 -> null
+            _chatToolConfig.value.github != null -> NewChatType.GITHUB
+            _chatToolConfig.value.research != null -> NewChatType.RESEARCH
+            room.conversationMode == ConversationMode.COMBINED -> NewChatType.COMBINED
+            room.activePlatform.size > 1 -> NewChatType.MULTI_CHAT
+            else -> NewChatType.SINGLE
+        }
+        val restored = StartupChatSelectionPolicy.restore(
+            _platformsInApp.value.filter { it.enabled }.map { it.uid },
+            features.lastChatProfileUids,
+            savedStateHandle.get<String>("startupChatMode") ?: persistedMode?.name,
+            savedStateHandle.get<List<String>>("startupProfileUids") ?: room.activePlatform.takeIf { room.id > 0 }
+        )
+        _startupSelection.value = restored
+        if (!_startupFirstTurnAccepted.value) applyStartupSelection(restored)
+        rememberStartupSelection(restored)
+        refreshStartupNotice(features)
+        loadAvailableChatTools()
+        refreshStartupNetworkRequirement()
+        viewModelScope.launch {
+            combine(settingRepository.observePlatformV2s(), settingRepository.observeFeatureSettings()) { profiles, current -> profiles to current }
+                .collect { (profiles, current) ->
+                    if (_startupFirstTurnAccepted.value) return@collect
+                    _platformsInApp.value = profiles
+                    _enabledPlatformsInApp.value = profiles.filter { it.enabled }
+                    refreshStartupNotice(current)
+                }
+        }
+    }
+
+    private fun startupCanEdit(): Boolean = startupDestination &&
+        !leavingConversation &&
+        _isLoaded.value &&
+        StartupChatSelectionPolicy.canEdit(
+            _startupSelection.value.ready,
+            _startupFirstTurnAccepted.value,
+            _sendPreparation.value.isNotEmpty(),
+            isGenerationBusy(),
+            _startupSelection.value.updating
+        )
+
+    fun chooseStartupMode(mode: NewChatType) {
+        if (!startupCanEdit()) return
+        if (mode !in availableNewChatTypes(featureSettings.value)) {
+            _startupSelection.update { it.copy(notice = "This chat mode is unavailable. Enable its plugin first.") }
+            return
+        }
+        updateStartupSelection(StartupChatSelectionPolicy.chooseMode(_startupSelection.value, mode))
+    }
+
+    fun selectStartupProfile(uid: String) {
+        if (!startupCanEdit() || _platformsInApp.value.none { it.uid == uid && it.enabled }) return
+        val next = StartupChatSelectionPolicy.chooseProfile(_startupSelection.value, uid)
+        updateStartupSelection(next, uid.takeIf { it in next.profileUids })
+    }
+
+    private fun rememberStartupSelection(selection: StartupChatSelection) {
+        savedStateHandle["startupChatMode"] = selection.mode.name
+        savedStateHandle["startupProfileUids"] = selection.profileUids
+    }
+
+    private fun applyStartupSelection(selection: StartupChatSelection) {
+        val selected = selection.profileUids
+        val research = if (selection.mode == NewChatType.RESEARCH) {
+            startupResearchSelection()
+        } else {
+            null
+        }
+        _chatToolConfig.update { config ->
+            config.copy(
+                research = research,
+                github = config.github.takeIf { selection.mode == NewChatType.GITHUB && selected.singleOrNull() == it?.mainProfileUid },
+                combined = null
+            )
+        }
+        _chatRoom.update { room ->
+            room.copy(
+                enabledPlatform = selected,
+                activePlatform = selected,
+                conversationMode = selection.mode.executionMode(selected.size),
+                combinedPrimaryUid = selected.firstOrNull().takeIf { selection.mode.executionMode(selected.size) == ConversationMode.COMBINED }
+            )
+        }
+        applyChatPlatformState(_chatRoom.value)
+        _chatPlatformModels.update { existing ->
+            selected.associateWith { uid -> existing[uid] ?: _platformsInApp.value.firstOrNull { it.uid == uid }?.model.orEmpty() }
+        }
+        savedStateHandle["nextMessageProfileUid"] = null
+        startupAdmissionRequestId = null
+        startupDraftSaveFailure = null
+    }
+
+    private fun startupResearchSelection(): dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection =
+        _chatToolConfig.value.research ?: savedStateHandle.get<String>("startupResearchSelection")?.let { saved ->
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection>(saved) }.getOrNull()
+        } ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(true, 50, dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
+
+    private fun updateStartupSelection(next: StartupChatSelection, lastSelectedUid: String? = null) {
+        val previous = _startupSelection.value
+        val previousRoom = _chatRoom.value
+        val previousModels = _chatPlatformModels.value
+        var configuredRoom: ChatRoomV2? = null
+        var draftConfigured = false
+        var selectionApplied = false
+        _startupSelection.value = previous.copy(updating = true, notice = null)
+        viewModelScope.launch {
+            try {
+                startupConfigurationMutex.withLock {
+                    if (leavingConversation) return@withLock
+                    val nextRoom = previousRoom.copy(
+                        enabledPlatform = next.profileUids,
+                        activePlatform = next.profileUids,
+                        conversationMode = next.mode.executionMode(next.profileUids.size),
+                        combinedPrimaryUid = next.profileUids.firstOrNull().takeIf { next.mode.executionMode(next.profileUids.size) == ConversationMode.COMBINED }
+                    )
+                    if (previousRoom.id > 0) {
+                        configuredRoom = chatRepository.configureEmptyChat(nextRoom, previousModels)
+                        draftConfigured = true
+                    }
+                    val nextResearch = if (next.mode == NewChatType.RESEARCH) {
+                        startupResearchSelection()
+                    } else {
+                        null
+                    }
+                    val keepGitHub = next.mode == NewChatType.GITHUB && next.profileUids.singleOrNull() == _chatToolConfig.value.github?.mainProfileUid
+                    val updatedFeatures = settingRepository.mutateFeatureSettings { current ->
+                        val selected = (listOfNotNull(lastSelectedUid) + next.profileUids).distinct()
+                        current.copy(
+                            lastChatProfileUids = selected.ifEmpty { current.lastChatProfileUids },
+                            conversationGitHub = if (previousRoom.id > 0 && !keepGitHub) current.conversationGitHub - previousRoom.id else current.conversationGitHub,
+                            conversationResearch = if (previousRoom.id > 0) {
+                                nextResearch?.let { current.conversationResearch + (previousRoom.id to it) } ?: (current.conversationResearch - previousRoom.id)
+                            } else {
+                                current.conversationResearch
+                            },
+                            researchChatIds = if (previousRoom.id > 0) {
+                                if (nextResearch != null) current.researchChatIds + previousRoom.id else current.researchChatIds - previousRoom.id
+                            } else {
+                                current.researchChatIds
+                            }
+                        )
+                    }
+                    // Only unaccepted optimistic rows can exist while these controls are editable.
+                    _groupedMessages.value = GroupedMessages()
+                    _indexStates.value = emptyList()
+                    configuredRoom?.let { _chatRoom.value = it }
+                    applyStartupSelection(next)
+                    _startupSelection.value = next.copy(updating = false)
+                    rememberStartupSelection(next)
+                    refreshStartupNotice(updatedFeatures)
+                    loadAvailableChatTools()
+                    selectionApplied = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (draftConfigured) {
+                    try {
+                        chatRepository.configureEmptyChat(previousRoom, previousModels)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A concurrent accepted turn must never be rolled back or erased.
+                    }
+                }
+                _startupSelection.value = previous.copy(notice = "Could not save this selection. Your message and attachments are kept. Try again.")
+            } finally {
+                _startupSelection.update { it.copy(updating = false) }
+            }
+            if (selectionApplied) refreshStartupNetworkRequirement()
+        }
+    }
+
+    private suspend fun refreshStartupNetworkRequirement() {
+        try {
+            updateLocalNetworkRequirement(_platformsInApp.value)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _startupSelection.update { it.copy(notice = "Could not check this profile's local network access. Review the connection before sending.") }
+        }
+    }
+
+    private fun refreshStartupNotice(features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = featureSettings.value) {
+        val selection = _startupSelection.value
+        val profiles = _platformsInApp.value.filter { it.enabled }.associateBy { it.uid }
+        val blocker = StartupChatSelectionPolicy.blocker(selection, profiles.keys, availableNewChatTypes(features).toSet(), _chatToolConfig.value.github != null)
+            ?: if (selection.mode == NewChatType.RESEARCH) {
+                val research = _chatToolConfig.value.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(true, 50, dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
+                selection.profileUids.firstNotNullOfOrNull { uid ->
+                    profiles[uid]?.let { profile -> dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, features, uid, !profile.disableAllTools && !profile.disableRemoteTools) }
+                }
+            } else {
+                null
+            }
+        _startupSelection.update { it.copy(notice = blocker) }
+    }
+
+    /** The picker supplies an observed workspace; live profile, connection and plugin checks still own admission. */
+    fun bindStartupGitHub(context: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext) {
+        if (!startupCanEdit()) return
+        val selection = _startupSelection.value
+        if (selection.mode != NewChatType.GITHUB || selection.profileUids.singleOrNull() != context.mainProfileUid) return
+        _startupSelection.update { it.copy(updating = true) }
+        viewModelScope.launch {
+            try {
+                startupConfigurationMutex.withLock {
+                    if (leavingConversation) return@withLock
+                    val features = settingRepository.getFeatureSettings()
+                    val profile = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == context.mainProfileUid && it.enabled }
+                    require(profile != null) { "The selected AI profile is unavailable." }
+                    require(!settingRepository.providerActivationRequired(profile)) { "Review this AI profile's data policy before continuing." }
+                    validateStartupGitHub(context, features)
+                    var room = _chatRoom.value
+                    if (room.id == 0) {
+                        room = ensureStartupDraft()
+                    }
+                    val roomId = room.id
+                    settingRepository.mutateFeatureSettings { current ->
+                        require(current.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB) && current.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(context.connectionUid))) { "The selected GitHub connection is unavailable." }
+                        current.copy(conversationGitHub = current.conversationGitHub + (roomId to context))
+                    }
+                    _chatToolConfig.update { it.copy(github = context, research = null) }
+                    checkpointComposer()
+                    refreshStartupNotice(features)
+                    updateLocalNetworkRequirement(_platformsInApp.value)
+                    loadAvailableChatTools()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _startupSelection.update { it.copy(notice = failure.message ?: "Could not open this repository. Your draft is kept.") }
+            } finally {
+                _startupSelection.update { it.copy(updating = false) }
+            }
+        }
+    }
+
+    private suspend fun validateStartupGitHub(context: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext, features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings) {
+        require(features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB)) { "Enable GitHub in Plugins & Tools." }
+        require(features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(context.connectionUid))) { "The selected GitHub connection is disabled." }
+        require(toolConnectionRepository.getConnection(context.connectionUid)?.type == ToolConnectionType.GITHUB) { "The selected GitHub account is unavailable. Choose a connection again." }
+        require(context.mainProfileUid == _startupSelection.value.profileUids.singleOrNull()) { "The selected AI profile changed. Choose the repository again." }
+    }
+
+    private fun markStartupTurnAccepted(roomId: Int) {
+        if (!startupDestination || roomId <= 0) return
+        savedStateHandle["startupChatRoomId"] = roomId
+        savedStateHandle["startupFirstTurnAccepted"] = true
+        _startupFirstTurnAccepted.value = true
+    }
+
+    /** Keep arbitrarily sized text and extracted attachment content in encrypted Room, not a saved-state Bundle. */
+    private suspend fun ensureStartupDraft(text: String = question.text.toString(), attachments: List<ChatAttachment> = _selectedAttachments.value.mapNotNull { it.attachment }): ChatRoomV2 {
+        val current = _chatRoom.value
+        if (current.id > 0) return current
+        val encoded = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), attachments)
+        // Commit and ownership handoff are indivisible even when navigation cancels this ViewModel.
+        // The independent exit worker can then save or remove the exact allocated draft.
+        val room = withContext(kotlinx.coroutines.NonCancellable) {
+            chatRepository.configureEmptyChat(
+                current.copy(draftText = text, draftAttachments = encoded, draftUpdatedAt = currentTimeStamp),
+                _chatPlatformModels.value
+            ).also { created ->
+                require(created.id > 0) { "Could not save the new conversation draft." }
+                withContext(Dispatchers.Main.immediate) {
+                    if (leavingConversation) conversationExitWork.bindAllocatedDraft(current.id, created.id)
+                    savedStateHandle["startupChatRoomId"] = created.id
+                    _chatRoom.value = created
+                }
+            }
+        }
+        _combinedConversationIdentity.value = settingRepository.ensureConversationIdentity(room.id, _combinedConversationIdentity.value)
+        withContext(Dispatchers.Main.immediate) { savedStateHandle["combinedConversationIdentity"] = _combinedConversationIdentity.value }
+        persistStartupDraftPreferences(room)
+        return room
+    }
+
+    private suspend fun persistStartupDraftPreferences(room: ChatRoomV2) {
+        val config = _chatToolConfig.value
+        settingRepository.mutateFeatureSettings { currentFeatures ->
+            var next = currentFeatures.copy(
+                conversationResearch = config.research?.let { currentFeatures.conversationResearch + (room.id to it) } ?: currentFeatures.conversationResearch,
+                researchChatIds = if (_startupSelection.value.mode == NewChatType.RESEARCH) currentFeatures.researchChatIds + room.id else currentFeatures.researchChatIds,
+                conversationReasoning = config.reasoning?.let { currentFeatures.conversationReasoning + (room.id to it) } ?: currentFeatures.conversationReasoning,
+                conversationDelegation = config.delegation?.let { currentFeatures.conversationDelegation + (room.id to it) } ?: currentFeatures.conversationDelegation
+            )
+            if (!room.isTemporary) {
+                config.intelligenceEffort?.let { next = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveIntelligenceEffort(next, room.id, _combinedConversationIdentity.value, it) }
+                config.answerDetail?.let { next = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveAnswerDetail(next, room.id, _combinedConversationIdentity.value, it) }
+            }
+            next
+        }
     }
 
     fun askQuestion() = submitComposer(null)
@@ -1147,6 +1465,74 @@ class ChatViewModel @Inject constructor(
 
     private fun submitOrQueueQuestion(questionText: String, attachments: List<ChatAttachmentDraft>, attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(), gatewayAdmissionChecked: Boolean = false, reasoningAdmissionChecked: Boolean = false, combinedPrior: GroupedMessages? = null, pendingGatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null) {
         if (attempt.stopped) return
+        if (startupDestination && !_startupFirstTurnAccepted.value && startupAdmissionRequestId != attempt.requestId) {
+            if (SendPreparation.STARTUP_CHECK in _sendPreparation.value) return
+            val selected = _startupSelection.value
+            if (!selected.ready || selected.updating) {
+                _attachmentNotice.value = "Your chat selection is still loading. Your draft is kept."
+                attempt.finish("STARTUP_SELECTION_PENDING")
+                return
+            }
+            updateSendPreparation(SendPreparation.STARTUP_CHECK, true)
+            viewModelScope.launch {
+                try {
+                    startupConfigurationMutex.withLock {
+                        val liveFeatures = settingRepository.getFeatureSettings()
+                        val liveProfiles = settingRepository.fetchPlatformV2s().filter { it.enabled }.associateBy { it.uid }
+                        val github = _chatToolConfig.value.github
+                        val blocker = StartupChatSelectionPolicy.blocker(selected, liveProfiles.keys, availableNewChatTypes(liveFeatures).toSet(), github != null)
+                        require(blocker == null) { blocker.orEmpty() }
+                        selected.profileUids.forEach { uid ->
+                            val profile = liveProfiles.getValue(uid)
+                            require(!settingRepository.providerActivationRequired(profile)) { "Review ${profile.name}'s data policy in AI profile settings before starting." }
+                            val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
+                            require(unavailable == null) { unavailable?.message.orEmpty() }
+                            if (selected.mode == NewChatType.RESEARCH) {
+                                val research = requireNotNull(_chatToolConfig.value.research)
+                                val reason = dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, liveFeatures, uid, !profile.disableAllTools && !profile.disableRemoteTools)
+                                require(reason == null) { profile.name + ": " + reason }
+                            }
+                        }
+                        if (selected.mode == NewChatType.GITHUB) {
+                            validateStartupGitHub(requireNotNull(github), liveFeatures)
+                            require(liveFeatures.conversationGitHub[_chatRoom.value.id]?.sameWorkspace(github) == true) { "Choose the repository again to restore this chat's workspace." }
+                        } else {
+                            require(liveFeatures.conversationGitHub[_chatRoom.value.id] == null) { "The previous GitHub workspace could not be cleared. Choose this mode again before sending." }
+                        }
+                        if (leavingConversation || _startupSelection.value.mode != selected.mode || _startupSelection.value.profileUids != selected.profileUids || question.text.toString() != questionText || _selectedAttachments.value != attachments) {
+                            attempt.finish("STARTUP_DRAFT_CHANGED")
+                            return@launch
+                        }
+                        if (_chatRoom.value.id <= 0) {
+                            ensureStartupDraft(questionText, attachments.mapNotNull { it.attachment })
+                        } else {
+                            _chatRoom.value = chatRepository.configureEmptyChat(_chatRoom.value, _chatPlatformModels.value)
+                            persistStartupDraftPreferences(_chatRoom.value)
+                        }
+                        _platformsInApp.value = liveProfiles.values.toList()
+                        _enabledPlatformsInApp.value = liveProfiles.values.toList()
+                        // A rejected first persistence can leave a display-only optimistic row.
+                        // A new send still belongs to the retained composer, never to that row.
+                        if (_groupedMessages.value.userMessages.all { it.id <= 0 }) {
+                            _groupedMessages.value = GroupedMessages()
+                            _indexStates.value = emptyList()
+                        }
+                        startupAdmissionRequestId = attempt.requestId
+                        submitOrQueueQuestion(questionText, attachments, attempt, gatewayAdmissionChecked, reasoningAdmissionChecked, combinedPrior, pendingGatewayHandoff)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    val notice = failure.message ?: "Could not check this chat selection. Your draft is kept."
+                    _startupSelection.update { it.copy(notice = notice) }
+                    _attachmentNotice.value = notice
+                    attempt.finish("STARTUP_SELECTION_REJECTED")
+                } finally {
+                    updateSendPreparation(SendPreparation.STARTUP_CHECK, false)
+                }
+            }
+            return
+        }
         if (attachments.isEmpty() && attempt.voiceResponsePolicy?.translationOnly != true && _voiceAdmission.value?.requestId != attempt.requestId && handleActiveTaskControl(questionText)) {
             attempt.finish("TASK_CONTROL_HANDLED")
             return
@@ -1452,6 +1838,7 @@ class ChatViewModel @Inject constructor(
                         }
                         if (transcriptWindow.value.end != null) returnToLatest()
                         attempt.finish("DURABLY_QUEUED")
+                        markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
                         if (question.text.toString() == questionText) question.clearText()
                         _selectedAttachments.update { current -> current.filterNot { it in snapshot } }
@@ -1606,7 +1993,13 @@ class ChatViewModel @Inject constructor(
         if (undo) setPlatformMembership(removed.first, true)
     }
 
-    fun setPlatformMembership(platformUid: String, active: Boolean) = updatePlatformMembership(platformUid, active, offerUndo = false)
+    fun setPlatformMembership(platformUid: String, active: Boolean) {
+        if (startupDestination && !_startupFirstTurnAccepted.value) {
+            if (active != (platformUid in _startupSelection.value.profileUids)) selectStartupProfile(platformUid)
+            return
+        }
+        updatePlatformMembership(platformUid, active, offerUndo = false)
+    }
 
     private fun updatePlatformMembership(platformUid: String, active: Boolean, offerUndo: Boolean) {
         if (_chatToolConfig.value.github != null) return
@@ -2126,7 +2519,12 @@ class ChatViewModel @Inject constructor(
     }
 
     fun setConversationResearch(value: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection) {
+        if (startupDestination && !_startupFirstTurnAccepted.value && !startupCanEdit()) return
         _chatToolConfig.update { it.copy(research = value.normalized()) }
+        if (startupDestination && !_startupFirstTurnAccepted.value) {
+            savedStateHandle["startupResearchSelection"] = kotlinx.serialization.json.Json.encodeToString(value.normalized())
+            refreshStartupNotice()
+        }
         val id = _chatRoom.value.id
         if (!value.researchToggle || value.depth <= 0) {
             researchSessionStore?.sessions?.value?.values?.filter { it.chatId == id && !it.snapshot.complete }?.forEach { researchSessionStore?.stop(it.runId) }
@@ -3760,9 +4158,22 @@ class ChatViewModel @Inject constructor(
             _attachmentNotice.value = "Stop generation before changing privacy."
             return
         }
+        val startupEdit = startupDestination && !_startupFirstTurnAccepted.value
+        if (startupEdit && !startupCanEdit()) {
+            _attachmentNotice.value = "Finish saving this chat selection before changing privacy."
+            return
+        }
+        if (startupEdit) _startupSelection.update { it.copy(updating = true) }
         viewModelScope.launch {
-            _chatRoom.value = chatRepository.updateTemporary(_chatRoom.value, enabled)
-            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.setPrivateSession(diagnosticPrivacyOwner, enabled)
+            try {
+                startupConfigurationMutex.withLock {
+                    if (leavingConversation) return@withLock
+                    _chatRoom.value = chatRepository.updateTemporary(_chatRoom.value, enabled)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.setPrivateSession(diagnosticPrivacyOwner, enabled)
+                }
+            } finally {
+                if (startupEdit) _startupSelection.update { it.copy(updating = false) }
+            }
         }
     }
 
@@ -3817,22 +4228,50 @@ class ChatViewModel @Inject constructor(
         val text = question.text.toString()
         val attachments = _selectedAttachments.value.mapNotNull { it.attachment }
         val saveDraft = composerRestored
-        exitOwnsDiagnosticPrivacy = room.isTemporary
+        exitOwnsDiagnosticPrivacy = startupDestination || room.isTemporary
         conversationExitWork.enqueue(room.id) {
-            if (room.isTemporary) {
+            suspend fun finishExit(authoritativeRoom: ChatRoomV2) {
+                if (authoritativeRoom.isTemporary) {
+                    try {
+                        if (authoritativeRoom.id > 0) {
+                            agentRunCoordinator.cancelChatAndJoin(authoritativeRoom.id, dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.CHAT_DELETED)
+                            chatRepository.deleteChatsV2(listOf(authoritativeRoom))
+                        } else {
+                            _selectedAttachments.value.forEach(::deleteDraftFiles)
+                        }
+                    } finally {
+                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.setPrivateSession(diagnosticPrivacyOwner, false)
+                    }
+                } else if (authoritativeRoom.id > 0 && saveDraft) {
+                    draftMutex.withLock {
+                        val settledText = if (startupDestination) question.text.toString() else text
+                        val settledAttachments = if (startupDestination) _selectedAttachments.value.mapNotNull { it.attachment } else attachments
+                        val encoded = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), settledAttachments)
+                        chatRepository.saveComposerDraft(authoritativeRoom.id, settledText, encoded, System.currentTimeMillis() / 1000)
+                    }
+                }
+                if (authoritativeRoom.isArchived && !authoritativeRoom.isTemporary) chatRepository.setChatArchived(authoritativeRoom.id, true)
+            }
+            if (startupDestination) {
                 try {
-                    agentRunCoordinator.cancelChatAndJoin(room.id, dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.CHAT_DELETED)
-                    chatRepository.deleteChatsV2(listOf(room))
+                    // Startup sends allocate their draft under the same mutex. After navigation
+                    // cancels generation, its finally blocks release any in-flight admission first.
+                    sendPreparation.first { it.isEmpty() }
+                    startupConfigurationMutex.withLock {
+                        var authoritativeRoom = _chatRoom.value
+                        val pendingText = question.text.toString()
+                        val pendingAttachments = _selectedAttachments.value.mapNotNull { it.attachment }
+                        if (authoritativeRoom.id == 0 && !authoritativeRoom.isTemporary && saveDraft && (pendingText.isNotEmpty() || pendingAttachments.isNotEmpty())) {
+                            authoritativeRoom = ensureStartupDraft(pendingText, pendingAttachments)
+                        }
+                        finishExit(authoritativeRoom)
+                    }
                 } finally {
                     dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.setPrivateSession(diagnosticPrivacyOwner, false)
                 }
-            } else if (room.id > 0 && saveDraft) {
-                draftMutex.withLock {
-                    val encoded = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), attachments)
-                    chatRepository.saveComposerDraft(room.id, text, encoded, System.currentTimeMillis() / 1000)
-                }
+            } else {
+                finishExit(room)
             }
-            if (room.isArchived && !room.isTemporary) chatRepository.setChatArchived(room.id, true)
         }
         done()
     }
@@ -4151,7 +4590,9 @@ class ChatViewModel @Inject constructor(
                     },
                     startProvider = start@{ persisted ->
                         acceptedRunIds = persisted.runs.map { it.runId }
+                        markStartupTurnAccepted(persisted.chatRoom.id)
                         if (attempt.stopped) {
+                            if (startupDestination) _chatRoom.value = persisted.chatRoom
                             cancelVoiceRuns(acceptedRunIds.toSet())
                             return@start
                         }
@@ -4166,6 +4607,16 @@ class ChatViewModel @Inject constructor(
                                 persisted.chatRoom.id,
                                 _combinedConversationIdentity.value
                             )
+                        }
+                        if (platforms.size == 1 && dispatchTools.combined == null) {
+                            try {
+                                val usedProfile = platforms.single().value.uid
+                                settingRepository.mutateFeatureSettings { latest -> latest.copy(lastChatProfileUids = listOf(usedProfile)) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // A display preference failure cannot turn an accepted request into a retry.
+                            }
                         }
                         dispatchTools = dispatchTools.copy(combined = dispatchTools.combined?.copy(chatId = persisted.chatRoom.id))
                         val contextMessages = if (dispatchTools.voiceResponsePolicy?.translationOnly == true) {
@@ -4461,7 +4912,7 @@ class ChatViewModel @Inject constructor(
         attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace()
     ) {
         MessageV2(
-            chatId = chatRoomId,
+            chatId = _chatRoom.value.id,
             content = questionText,
             attachments = attachments.mapNotNull { it.attachment },
             platformType = null,
@@ -4628,10 +5079,31 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 androidx.compose.runtime.snapshotFlow { question.text.toString() },
-                _selectedAttachments
-            ) { text, attachments -> text to attachments }
+                _selectedAttachments,
+                _startupSelection.map { it.ready to it.updating }.distinctUntilChanged()
+            ) { text, attachments, _ -> text to attachments }
                 .debounce(250)
                 .collect { (text, attachments) ->
+                    if (startupDestination &&
+                        _chatRoom.value.id == 0 &&
+                        (text.isNotEmpty() || attachments.isNotEmpty()) &&
+                        attachments.none { it.status == ChatAttachmentDraft.Status.Preparing } &&
+                        startupDraftSaveFailure != (text to attachments) &&
+                        !leavingConversation &&
+                        startupCanEdit()
+                    ) {
+                        _startupSelection.update { it.copy(updating = true) }
+                        try {
+                            startupConfigurationMutex.withLock { if (!leavingConversation) draftMutex.withLock { ensureStartupDraft() } }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            startupDraftSaveFailure = text to attachments
+                            _startupSelection.update { it.copy(notice = "Could not save this draft. Keep this screen open and try editing again.") }
+                        } finally {
+                            _startupSelection.update { it.copy(updating = false) }
+                        }
+                    }
                     val id = _chatRoom.value.id
                     if (!leavingConversation && composerRestored && id > 0 && attachments.none { it.status == ChatAttachmentDraft.Status.Preparing }) {
                         val encoded = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), attachments.mapNotNull { it.attachment })
@@ -4851,6 +5323,7 @@ class ChatViewModel @Inject constructor(
                 .collect { (chatId, result) ->
                     val (page, groupedMessages, count) = result
                     if (chatId <= 0 || chatId != _chatRoom.value.id || page != transcriptWindow.value) return@collect
+                    if (count > 0) markStartupTurnAccepted(chatId)
                     olderHistoryAvailable.value = count > groupedMessages.userMessages.size
                     newerHistoryAvailable.value = page.end != null
                     val previousUsers = _groupedMessages.value.userMessages

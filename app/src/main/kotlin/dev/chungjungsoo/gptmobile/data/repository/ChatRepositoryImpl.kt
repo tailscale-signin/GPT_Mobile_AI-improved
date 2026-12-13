@@ -6289,17 +6289,40 @@ class ChatRepositoryImpl(
                 val definitions = evidenceTools.filter { tool -> tool.nativeGitHub }.map { tool -> tool.tool.definition }
                 it.retainTaskContract(if (reuse) previousTask else githubEffectiveTask, sourceMessageId ?: user.id, definitions, callLimit, executionCallLimit, acceptedHeadSha = taskScope.observedCommitSha)
                 githubEffectiveTask = it.effectiveIntegrationTask(githubEffectiveTask)
-                if (githubContext != null && gitHubDecisions != null) {
-                    gitHubDecisions.load()
-                    it.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)
-                }
-                if (reuse) it.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null)
-                if (reuse) it.retainRemainingWork(originalUserRequest, user.id, definitions, executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null)
-                if (reuse && !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) it.admitGrantedExecution(user.id)
-                it.retainPolicy(dispatchAuthority.revision, definitions)
+                restoreGitHubTaskExecutionPolicy(
+                    it,
+                    githubContext,
+                    user,
+                    originalUserRequest,
+                    definitions,
+                    reuse,
+                    executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null,
+                    authorizationRevision = dispatchAuthority.revision
+                )
             }
         }
         return githubEffectiveTask to verifiedEvidence
+    }
+
+    /** Separate the resumed execution policy from the large evidence-preparation coroutine. */
+    private suspend fun restoreGitHubTaskExecutionPolicy(
+        book: dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook,
+        githubContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?,
+        user: MessageV2,
+        originalUserRequest: String,
+        definitions: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
+        reuse: Boolean,
+        executionAllowed: Boolean,
+        authorizationRevision: String
+    ) {
+        if (githubContext != null && gitHubDecisions != null) {
+            gitHubDecisions.load()
+            book.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)
+        }
+        if (reuse) book.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = executionAllowed)
+        if (reuse) book.retainRemainingWork(originalUserRequest, user.id, definitions, executionAllowed = executionAllowed)
+        if (reuse && executionAllowed && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) book.admitGrantedExecution(user.id)
+        book.retainPolicy(authorizationRevision, definitions)
     }
 
     private fun gitHubRoundLimit(task: String, configured: Int): Int =

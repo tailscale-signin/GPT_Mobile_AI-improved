@@ -830,11 +830,16 @@
         40,
         69
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingTest.kt::invalidOrOverflowingMomentsDoNotCorruptRetainedObservations",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingTest.kt::historyKeepsStableTiesAndSortsOnlyWhenOrderChanges"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: production online bookkeeping rejects invalid imported moment arithmetic and count/total/variance overflow without overwriting retained observations. Ordinary progress replaces canonical history records without a redundant sort when descending order is already preserved; changed timestamps, new entries and unsorted imports still receive a stable sort. Historical grades and raw run records unchanged. Twenty-eight focused Kotlin assertions passed on the complete copied candidate BenchmarkBookkeeping.kt with serialization/model stubs; source SHA-256 b84a81121ef4765f938d268e5bce0b1fb06008edf4fc5a9b50637bc516f72efa. Integrated JUnit, actual Android persistence/UI profiling and exact-commit acceptance remain required. Regression source: app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingTest.kt::invalidOrOverflowingMomentsDoNotCorruptRetainedObservations and ::historyKeepsStableTiesAndSortsOnlyWhenOrderChanges. Partial December 9 items 39, 40, 76; December 10 item 43. Source parent: e3645712bd8562f2ed1e8df03363629ec16a48de. No acceptance promotion, fixture, permission, provider setting, target or release-hold change."
     },
     {
       "id": 44,

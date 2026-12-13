@@ -65,6 +65,45 @@ class IndexWriterTest(unittest.TestCase):
 
 
 class RealCompilerTest(unittest.TestCase):
+    def test_extraction_byte_budget_stops_producer_before_overrun(self):
+        asm = os.getenv('JVM_GRAPH_ASM')
+        if not asm:
+            self.skipTest('Set JVM_GRAPH_ASM for the real compiler fixture')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'Api.java'
+            source.write_text('public class Api { public int value() {return 42;} }\n')
+            subprocess.run(['java', '-m', 'jdk.compiler/com.sun.tools.javac.Main',
+                            '-g', '-d', str(root), str(source)], check=True)
+            reader = Path(__file__).resolve().parents[1] / 'jvm/CompilerCalls.java'
+
+            def extract(limit=None):
+                command = ['java', '-Xmx512m']
+                if limit is not None:
+                    command.append(f'-Dcompiler.calls.maxOutputBytes={limit}')
+                command.extend(['--class-path', str(Path(asm).resolve()), str(reader), str(root)])
+                return subprocess.run(command, capture_output=True, timeout=180)
+
+            baseline = extract()
+            self.assertEqual(0, baseline.returncode, baseline.stderr)
+            self.assertIn(b'Api.value()I', baseline.stdout)
+            size = len(baseline.stdout)
+            exact = extract(size)
+            self.assertEqual(0, exact.returncode, exact.stderr)
+            self.assertEqual(baseline.stdout, exact.stdout)
+            for limit in (1, size - 1):
+                with self.subTest(limit=limit):
+                    rejected = extract(limit)
+                    self.assertNotEqual(0, rejected.returncode)
+                    self.assertLessEqual(len(rejected.stdout), limit)
+                    self.assertIn(b'exceeds the extraction budget', rejected.stderr)
+            for limit in (0, 512 * 1024 * 1024 + 1):
+                with self.subTest(invalid=limit):
+                    rejected = extract(limit)
+                    self.assertNotEqual(0, rejected.returncode)
+                    self.assertEqual(b'', rejected.stdout)
+                    self.assertIn(b'Invalid compiled call extraction budget', rejected.stderr)
+
     def test_mixed_language_overload_call_chain_and_body_only_edit(self):
         asm, kotlin, kotlin_cp = compiler_tools()
         with tempfile.TemporaryDirectory() as tmp:

@@ -20,8 +20,36 @@ class CompilerCalls {
         catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 
+    static final long MAX_OUTPUT_BYTES = 512L * 1024 * 1024;
+
+    static long outputLimit() {
+        long limit = Long.parseLong(System.getProperty("compiler.calls.maxOutputBytes", Long.toString(MAX_OUTPUT_BYTES)));
+        if (limit < 1 || limit > MAX_OUTPUT_BYTES) throw new IllegalArgumentException("Invalid compiled call extraction budget");
+        return limit;
+    }
+
+    // Count encoded bytes before the staging file grows, not after extraction.
+    static final class BoundedOutput extends FilterOutputStream {
+        private long remaining;
+        BoundedOutput(OutputStream out, long limit) { super(out); remaining = limit; }
+        private void admit(int length) throws IOException {
+            if (length > remaining) throw new IOException("Compiled call list exceeds the extraction budget");
+        }
+        @Override public void write(int value) throws IOException {
+            admit(1);
+            out.write(value);
+            remaining--;
+        }
+        @Override public void write(byte[] bytes, int offset, int length) throws IOException {
+            java.util.Objects.checkFromIndexSize(offset, length, bytes.length);
+            admit(length);
+            out.write(bytes, offset, length);
+            remaining -= length;
+        }
+    }
+
     public static void main(String[] roots) throws IOException {
-        var out = new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8));
+        var out = new BufferedWriter(new OutputStreamWriter(new BoundedOutput(System.out, outputLimit()), StandardCharsets.UTF_8));
         for (String root : roots) {
             try (Stream<Path> files = Files.walk(Path.of(root))) {
                 for (Path path : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -91,5 +119,6 @@ class CompilerCalls {
             }
         }
         out.flush();
+        if (System.out.checkError()) throw new IOException("Compiled call output write failed");
     }
 }

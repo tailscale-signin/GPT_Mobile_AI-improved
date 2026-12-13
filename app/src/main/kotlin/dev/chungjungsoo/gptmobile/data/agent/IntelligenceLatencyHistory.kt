@@ -253,6 +253,7 @@ internal class IntelligenceLatencyHistory(
 
     @Synchronized
     fun estimate(admission: Admission): IntelligenceLatencyEstimate? {
+        if (cohorts[admission.key]?.identity !== admission.identity) return null
         if (admission.forecastEvaluated) return admission.frozenForecast?.currentEstimate()
         return currentCohortEstimate(admission)
     }
@@ -285,6 +286,7 @@ internal class IntelligenceLatencyHistory(
     /** Retain exactly the evidence used at admission, not a replacement cohort or a moving estimate. */
     @Synchronized
     fun forecast(admission: Admission): IntelligenceLatencyForecast? {
+        if (cohorts[admission.key]?.identity !== admission.identity) return null
         if (admission.settled || admission.privacyReadsInFlight > 0) return null
         // The UI and writer may ask separately, after suspending preparation. Never
         // replace the first decision with samples that arrived between those callers.

@@ -741,4 +741,28 @@ class IntelligenceLatencyHistoryTest {
         history.record("A", 100L)
         assertEquals(3, history.estimate("A")?.sampleCount)
     }
+
+    @Test
+    fun foreignHistoryCannotReadOrFreezeAnotherOwnersAdmission() {
+        val owner = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        val foreign = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) {
+            owner.record("A", 6000L)
+            foreign.record("A", 2000L)
+        }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val ownAdmission = owner.begin("A")
+        val frozen = requireNotNull(owner.forecast(ownAdmission))
+        assertNull(foreign.estimate(ownAdmission))
+        assertNull(foreign.forecast(ownAdmission))
+        assertEquals(expected, owner.estimate(ownAdmission))
+        org.junit.Assert.assertSame(frozen, owner.forecast(ownAdmission))
+
+        val notYetFrozen = owner.begin("A")
+        assertNull(foreign.estimate(notYetFrozen))
+        assertNull(foreign.forecast(notYetFrozen))
+        assertEquals(expected, owner.forecast(notYetFrozen)?.currentEstimate())
+        assertEquals(IntelligenceLatencyEstimate(2000L, 2000L, 3), foreign.estimate("A"))
+        assertEquals(expected, owner.estimate("A"))
+    }
 }

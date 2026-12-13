@@ -413,6 +413,7 @@ class ResearchRunLedgerTest {
             assertEquals(effort, restarted.snapshot().intelligenceEffort)
         }
     }
+
     @Test fun repeatedRestoreCannotRefundDurableByteOrTimeChunksAtAnyEffort() {
         for (effort in IntelligenceEffort.entries) {
             val limits = ResearchUserLimits(maxDownloadedBytes = 300000, maxActiveMillis = 1500)

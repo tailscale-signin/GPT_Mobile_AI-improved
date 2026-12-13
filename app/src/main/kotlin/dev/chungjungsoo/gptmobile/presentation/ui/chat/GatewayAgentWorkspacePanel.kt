@@ -82,7 +82,11 @@ internal fun GatewayAgentWorkspaceSection(binding: GatewayEngineeringBinding, se
     Text("Source ${board.headSha.take(12)} · observation ${board.revision}", style = MaterialTheme.typography.labelSmall)
     if (board.observationRetained == false) Text("This workspace observation could not be saved for offline viewing.", style = MaterialTheme.typography.bodySmall)
     if (stale) Text("This view belongs to the previous source. Refresh before applying changes.", color = MaterialTheme.colorScheme.error)
-    if (!stale) GatewayWorkspaceOverview(board)
+    if (!stale) {
+        GatewayWorkspaceOverview(board)
+        val trace = remember(board, binding) { board.executionTrace(binding) }
+        if (trace != null) GatewayWorkspaceReceipt("Task trace and latest provider events", trace)
+    }
     if (board.projection.isNotEmpty() && !board.projection.workspaceFlag("complete")) {
         Text("This preview omits some details to keep the workspace responsive. Full evidence remains retained.", style = MaterialTheme.typography.bodySmall)
         GatewayWorkspaceReceipt("Preview coverage", board.projection.toString())

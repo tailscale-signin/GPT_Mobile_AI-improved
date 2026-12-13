@@ -3,6 +3,7 @@
 Record observations inside the transaction that owns them. Do not send source,
 URLs, prompts, provider text or arbitrary identifiers to the timing projection.
 """
+import hashlib
 import json
 import re
 
@@ -82,6 +83,35 @@ def checkpoint(db, job, *, prepare_us, serialize_us, write_us, saved_bytes):
             write_us=write_us, saved_bytes=saved_bytes)
 
 
+def _workspace_trace(job_id, request_id, revision, rows):
+    """Join the latest provider observations to the Android request without echoing it."""
+    # Use only generated request/attempt identifiers. A GitHub intent without
+    # an observed response must not be represented as a completed request.
+    latest = {}
+    for row in reversed(rows):
+        kind = row['kind']
+        if kind in latest or kind not in ('GITHUB', 'PLANNING', 'INFERENCE'):
+            continue
+        if kind == 'GITHUB':
+            ref = row['physical_request_id']
+            if not re.fullmatch('ghr_[0-9a-f]{32}', ref):
+                continue
+            fields = {'request': ref, 'outcome': 'RECEIVED' if row['success'] else 'FAILED'}
+        else:
+            if (not re.fullmatch('call_[0-9a-f]{32}', row['model_call_id'])
+                    or not re.fullmatch('attempt_[0-9a-f]{32}', row['attempt_id'])):
+                continue
+            outcome = row['outcome']
+            fields = {'call': row['model_call_id'], 'attempt': row['attempt_id'],
+                      'outcome': outcome if outcome in {'DISPATCHED', 'COMPLETED', 'FAILED', 'PRECHECK_REJECTED'} else 'UNKNOWN_OUTCOME'}
+        latest[kind] = dict(fields, kind=kind, sequence=row['sequence'], revision=row['revision'])
+        if len(latest) == 3:
+            break
+    return {'schema': 'gateway.workspace-trace.v1', 'revision': revision,
+            'task_sha256': hashlib.sha256((job_id + '\n' + request_id).encode()).hexdigest(),
+            'latest': list(reversed(latest.values())), 'completion_authority': False}
+
+
 def history(store, principal, job_id, after=0, *, summary_only=False):
     if type(after) is not int or not 0 <= after < 2**63:
         raise ValueError('Invalid trace cursor')
@@ -121,6 +151,7 @@ def history(store, principal, job_id, after=0, *, summary_only=False):
             'checkpoint_serialize_us': measured(saves, 'serialize_us'),
             'checkpoint_write_us': measured(saves, 'write_us')}
         if summary_only:
+            summary['correlation'] = _workspace_trace(job_id, owner[0], owner[1], rows)
             return summary
         page = [r for r in rows if r['sequence'] > after][:PAGE]
         cursor = page[-1]['sequence'] if page else after

@@ -33,6 +33,38 @@ class WorkspaceHTTPTests(unittest.TestCase):
         return {'command_id': 'workspace-http-1', 'head_sha': 'a' * 40, 'revision': self.job['revision'],
                 'action': 'review_draft', 'arguments': {'draft_id': 'private-note', 'body': 'Exact source review'}}
 
+    def test_workspace_trace_joins_only_owned_github_and_model_observations(self):
+        from v14 import engineering_trace as trace
+        path = self.workspace()
+        def record(db):
+            for index in range(2):
+                trace.github(db, self.job, dict(source='github_api', job_id=self.job['id'],
+                    revision=self.job['revision'], physical_request_id='ghr_' + str(index) * 32,
+                    success=True, body='private-body'), 'private-receipt')
+            for role, state, value in [('planner', 'COMPLETED', 'a'), ('coding agent', 'DISPATCHED', 'b')]:
+                trace.model(db, self.job, dict(model_call_id='call_' + value * 32,
+                    attempt_id='attempt_' + value * 32, role=role, state=state, prompt='private-prompt'))
+        self.store.tx(record)
+        trace.github_intent(self.store, self.job, 'ghr_' + 'f' * 32, 'READ')
+        board = self.client.get(path, headers=self.headers).json()
+        summary = board['performance_history']
+        linked = summary['correlation']
+        expected = hashlib.sha256((self.job['id'] + '\n' + self.request['request_id']).encode()).hexdigest()
+        self.assertEqual(expected, linked['task_sha256'])
+        self.assertEqual(board['revision'], linked['revision'])
+        self.assertFalse(linked['completion_authority'])
+        github, planner, model = linked['latest']
+        self.assertEqual(['GITHUB', 'PLANNING', 'INFERENCE'], [row['kind'] for row in linked['latest']])
+        self.assertEqual('ghr_' + '1' * 32, github['request'])
+        self.assertEqual('call_' + 'a' * 32, planner['call'])
+        self.assertEqual('attempt_' + 'b' * 32, model['attempt'])
+        self.assertEqual('DISPATCHED', model['outcome'])
+        self.assertEqual(1, summary['github_unresolved_intents'])
+        self.assertEqual(1, summary['model_unresolved'])
+        self.assertNotIn('private-', str(linked))
+        self.assertNotIn('request_id', linked)
+        self.assertIsNone(trace.history(self.store, 'another-user', self.job['id'], summary_only=True))
+
     def test_authenticated_board_source_and_queue_are_reachable_in_both_routes(self):
         path = self.workspace()
         for prefix in ('', '/v1'):

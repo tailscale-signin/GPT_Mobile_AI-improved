@@ -1,0 +1,23 @@
+{
+  "baseline_revision": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+  "baseline_workflow_sha256": "72e05c44f985209ea34c7b809710c68c4405a90f7270320788f5b521a36234b8",
+  "tests": 4,
+  "expected_failures": 9,
+  "errors": 0,
+  "failed_cases": [
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='python')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='node')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='android')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='python')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='node')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='android')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='python')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='node')",
+    "test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='android')"
+  ],
+  "source_sha256": {
+    ".github/workflows/development-environments.yml": "43e4a7a1fd5a103985d5961f920a8d2cdc8a5bdc28efea2f39d2fdbaa1a53da4",
+    "scripts/tests/test_development_environment_concurrency.py": "415a898cdab5c2f826f322448d4d89c4b8fa4b5b3d2a396d24750218bfc73a10",
+    ".github/workflows/README.md": "742dc8e1bb679547b48ec223c9bc8ecb637e47aa068f1b851002b3f35d4e38a1"
+  }
+}

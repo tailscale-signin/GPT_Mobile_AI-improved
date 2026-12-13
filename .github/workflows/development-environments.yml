@@ -51,8 +51,9 @@ jobs:
   prepare:
     needs: recipe
     concurrency:
-      # Finish each distinct preparation recipe, retaining only its newest waiting candidate.
-      group: development-environments-${{ github.event.pull_request.number || github.ref }}-${{ matrix.profile }}-${{ needs.recipe.outputs.digest }}
+      # A delayed older recipe must not replace a pending job for another candidate.
+      # Deduplicate only the same source/profile/recipe; every head needs its own result.
+      group: development-environments-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.profile }}-${{ needs.recipe.outputs.digest }}
       cancel-in-progress: false
     name: Offline development profile (${{ matrix.profile }})
     runs-on: ubuntu-latest

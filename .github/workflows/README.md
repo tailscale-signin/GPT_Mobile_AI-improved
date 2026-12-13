@@ -80,7 +80,10 @@ health 30 days). Check cancellation, timeout, first failure and current SHA befo
 Concurrency follows each workflow's declared policy. PR Validation, Android acceptance and
 UI Review APK preserve active PR runs; a newer pending run can replace an older pending run.
 Those workflows cancel superseded active non-PR runs, while most other PR workflows cancel
-superseded active runs. Development environment profiles also group work by recipe identity.
+superseded active runs. Development environment profiles group work by candidate head,
+profile and recipe identity. A delayed older recipe job cannot replace a pending job for
+the current head. Distinct candidates can consume additional runner capacity; each still
+executes its own offline checks and retains its own source-bound artifact.
 Signed publication is serialized separately. Preserve the exact workflow, source SHA, run
 and attempt when evaluating results; an older green run cannot replace a newer applicable
 pending or failed run. PR Validation also runs on body edits and readiness changes, so

@@ -1,0 +1,79 @@
+CI policy passed
+Authority boundaries: 8 canonical owners; 23 legacy imports and 30 legacy qualified references; 48 mandatory early Android test classes.
+Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.
+400 requirements, 1373 current and 0 historical host evidence records, 18 end-to-end scenarios tracked.
+App audit inventory: 3868 files, 26 areas; executed-line coverage unavailable.
+Dependency declarations use the shared version catalog.
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"availableBytes": 9395240960, "requiredBytes": 9395240960, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9063571456, "requiredBytes": 9395240960, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "READY", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 9395240960, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"status": "SUFFICIENT"}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "UNKNOWN", "waitLimitMs": 30000}, "status": "UNKNOWN", "swapCountsAsHeadroom": false}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT"}
+.{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"status": "INSUFFICIENT"}
+........................................................................................................................................................................................................................................................................................................................................................................{"output": "/tmp/tmp8lk69q5p/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+{"output": "/tmp/tmp8lk69q5p/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
+Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
+Dependency comparison returned HTTP 502 on attempt 2/3. Retrying in 4s.
+..Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
+...........................................................................{"heapMiB": 6144, "status": "INSUFFICIENT"}
+{"heapMiB": 6144, "status": "UNKNOWN"}
+.{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+......................................................................

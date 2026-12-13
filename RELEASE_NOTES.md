@@ -1,5 +1,21 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 12 issue recovery and qualification follow-up
+
+- Correct exact URL-origin denial and cooldown caching, endpoint-bound GitHub transport admission, typed HTTP and quota failures, and native-receipt pagination restarts. Add source-bound saved-page, quota, voice and transport regressions and record action-taken closure of the sixteen December 12 issue reports with their external and device limits.
+
+- Bind development-environment preparation concurrency to the exact candidate head, profile and recipe so a delayed older recipe cannot replace a different pending candidate. Preserve bounded same-candidate deduplication, exact checkout, offline execution and artifact identities; add out-of-order admission controls.
+
+- Integrate optional Windows service supervision through the existing runtime owner, protected Gateway-owned MCP settings, exact-approval merge-queue submission with destination confirmation, locally reviewed private-package administration, and request-time Android helper/reviewer grant, profile, memory and destination checks. Preserve separate advice and read consent and all live-environment qualification limits.
+
+The December 12 issue and CI follow-up records corrective or verification action, not restoration of provider quota, device DNS or Android audio focus. Its historical host cases and modeled development-job admission do not establish current Android/device execution, complete integration acceptance or signed publication.
+
+The December 12 service, protected-key, package, merge-queue and inference-admission additions have scoped host evidence. Windows service registration, drain/reboot/uninstall, native DPAPI, live protected queues and private-package authority/retention, real Android/provider execution and signed assets require their corresponding live environments. Service registration and installer scripts are not qualified by the retained host receipts.
+
+- Add repository publication reservations shared by configured Android native GitHub writes and engineering publication through the same Gateway. Bind attempts to their original owner and target, retain uncertain outcomes, prevent delayed acquisition from reviving withdrawn attempts, and support exact local operator reconciliation.
+
+The December 12 shared-publication control coordinates one configured Gateway and reserves the entire GitHub host/repository; separate installations and Android sessions without a configured Gateway remain independent. Configured phones require compatible Gateway support. Scoped SQLite and JVM policy evidence does not qualify Android HTTP transport, physical process-death recovery or simultaneous live GitHub writes. Local operator reconciliation retires only an exactly reviewed reservation and does not clear the Android execution journal.
+
 ## December 12 integrated controls, offline graphs and schedules
 
 - Restore an encrypted, owner-bound saved task graph after repository recreation and show it as historical while disconnected. Omitted details stay visible; saved state grants no current CI, acceptance or action authority.

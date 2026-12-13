@@ -158,7 +158,8 @@ class ProfileChecks:
         repo = repository_name(args.get('repository'), **({'origins': origins} if origins.enterprise else {}))
         branch, head, binding = (args.get(k) for k in ('branch','head_sha','profile_binding'))
         if (not isinstance(branch, str) or not 1 <= len(branch) <= 240 or any(ord(c)<32 for c in branch)
-                or not re.fullmatch('[0-9a-f]{40}', str(head)) or not re.fullmatch('[0-9a-f]{64}', str(binding))):
+                or not isinstance(head, str) or not re.fullmatch('[0-9a-f]{40}', head)
+                or not isinstance(binding, str) or not re.fullmatch('[0-9a-f]{64}', binding))):
             raise ValueError('Specify the bound repository, branch, revision and profile')
         policy, image, commands, environment = self.admitted(owner, repo, args.get("github_host"))
         common = dict(repository=repo, branch=branch, head_sha=head, profile_binding=binding, executor='gateway', image=image, policy_sha256=policy)
@@ -188,7 +189,7 @@ class ProfileChecks:
                     raise ValueError('Changes require a path, exact expected blob and text or deletion')
                 path = safe_path(edit['path'])
                 sha, content = edit['expected_blob_sha'], edit['content']
-                if (path in paths or sha is not None and not re.fullmatch('[0-9a-f]{40}', str(sha))
+                if (path in paths or sha is not None and (not isinstance(sha, str) or not re.fullmatch('[0-9a-f]{40}', sha))
                         or content is None and sha is None or content is not None and (not isinstance(content,str) or '\x00' in content)):
                     raise ValueError('Invalid candidate change')
                 paths.add(path)

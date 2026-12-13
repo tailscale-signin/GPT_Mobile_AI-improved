@@ -90,6 +90,27 @@ class ProfileCheckTests(TestCase):
             self.backend.api.assert_called_once()
             thread.assert_called_once()
 
+    def test_non_string_revision_digests_are_rejected_before_physical_reads(self):
+        run = dict(self.args, action='run', request_id='typed-digests', check_index=0)
+        for args in (
+            dict(self.args, action='catalog', head_sha=int('1' * 40)),
+            dict(self.args, action='catalog', profile_binding=int('2' * 64)),
+            dict(run, head_sha=int('1' * 40)),
+            dict(run, profile_binding=int('2' * 64)),
+            dict(run, changes=[dict(path='existing', expected_blob_sha=int('3' * 40),
+                                    content='change')]),
+        ):
+            with self.subTest(action=args['action']), self.assertRaises(ValueError):
+                self.api.execute('user', args)
+        self.backend.api.assert_not_called()
+        # Numeric-looking strings are still valid digest identities.
+        self.backend.api.return_value = {'object': {'sha': '1' * 40}}
+        catalog = self.api.execute('user', dict(self.args, action='catalog',
+                                                head_sha='1' * 40, profile_binding='2' * 64))
+        self.assertEqual('1' * 40, catalog['head_sha'])
+        self.assertEqual('2' * 64, catalog['profile_binding'])
+        self.backend.api.assert_called_once()
+
     def test_preflight_does_not_replace_transactional_identity_recheck(self):
         run = dict(self.args, action='run', request_id='preflight-race', check_index=0)
         with patch('v14.profile_checks.threading.Thread') as thread:

@@ -28,7 +28,7 @@
     "merged": false,
     "published": false,
     "disposition": "Retain the pre-existing scoped Android 0.9.66.19/build 153 and Gateway 18.1.6 request. Full Gateway 20/Engine 10 qualification remains incomplete. Exact-source required workflows, branch policy, merged-main checks and signed asset provenance remain required.",
-    "latest_observed_pr": "Open, draft and unmerged at5965d7505620317fff69c85d0facc8ec117d3043; current-source required checks and all acceptance holds remain unsatisfied."
+    "latest_observed_pr": "Open, draft and unmerged at63595b7ff4e9294dadd70be9a7bee2afaf8b98ba; required current-source checks and all acceptance holds remain unsatisfied."
   },
   "implementation": {
     "jvm_index": "Lossless schema 3 shared symbol tables with unchanged bounds and dependency-free readers; committed 8c0f67086.",
@@ -130,7 +130,7 @@
   "followthrough": {
     "schema": "adaptive-acceptance-followthrough.v1",
     "first_batch_published_head": "2ea5869e93bef085a0e321c9971ed03ab6f1f36d",
-    "preserved_remote_head": "5965d7505620317fff69c85d0facc8ec117d3043",
+    "preserved_remote_head": "63595b7ff4e9294dadd70be9a7bee2afaf8b98ba",
     "prepared_merge_source": "64bab791e1f4e7b7c90b683459f814b0d1e1d8df",
     "implementation": {
       "preference_restore": "Stable-identity deferred effort survives settings-first and partial imports, legacy remaps, deletion and ID reuse; explicit unknown future values stay dormant.",
@@ -217,6 +217,10 @@
     ],
     "report": "docs/repairs/adaptive-acceptance-followthrough-2026-12-12.md",
     "merged": false,
-    "published": false
+    "published": false,
+    "additional_preserved_commits": [
+      "f76179071e1c468f6c098ea27acc5ed11283cfb0",
+      "63595b7ff4e9294dadd70be9a7bee2afaf8b98ba"
+    ]
   }
 }

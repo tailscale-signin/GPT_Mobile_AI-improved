@@ -4,7 +4,7 @@ This continues the requested work on draft PR #2651,
 `feature/windows-native-benchmark-kit`, from the quoted `5e75b3f7` checkpoint.
 The first qualification-repair batch was published as `2ea5869e`. This follow-up
 preserves the subsequent concurrent changes through
-`5965d7505620317fff69c85d0facc8ec117d3043` and adds scoped implementation and CI
+`63595b7ff4e9294dadd70be9a7bee2afaf8b98ba` and adds scoped implementation and CI
 repairs. It does not close the fifteen Adaptive Intelligence acceptance items,
 the seven unqualified Gateway scenarios, or the signed-publication hold.
 
@@ -117,7 +117,8 @@ preserved in ChatRepositoryImpl. Twenty-one active-control source/test/XML files
 inputs exactly; ChatScreen also has a behavior-preserving non-inline extraction
 of its new active-row rendering loop. `5965d750` adds independent
 GitHub checkpoint reuse and search recovery evidence and is retained as a merge
-parent. Duplicate EOF corrections agree; both factual normalization receipts
+parent. The later `f7617907` benchmark identity validation and `63595b7f` timing
+admission owner isolation are also preserved. Duplicate EOF corrections agree; both factual normalization receipts
 remain available. The integration receipt records both changed files and their
 verbatim diff without claiming a new full repository execution.
 

@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_jvm_call_index import diagnostic_path, main, write_index
+from build_jvm_call_index import diagnostic_path, main, write_bounded_json, write_index
 from v14.code_graph.jvm_impact import CompilerEvidence, Index, Unavailable
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
 from v14.code_graph import jvm_index_wire
@@ -195,6 +195,37 @@ class CompactIndexTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Gateway limit'):
                     write_index(data, target)
             self.assertEqual(wire, json.loads(target.read_text()))
+
+    def test_serialization_enforces_exact_escaped_byte_limit(self):
+        data = {'name': 'caf\u00e9 \U0001f600', 'lines': [1, 2]}
+        expected = json.dumps(data, separators=(',', ':')).encode('utf-8')
+        for limit in (len(expected) - 1, len(expected), len(expected) + 1):
+            with self.subTest(limit=limit), patch('build_jvm_call_index.JSON_LIMIT', limit):
+                stream = io.BytesIO()
+                if limit < len(expected):
+                    with self.assertRaisesRegex(ValueError, 'Gateway limit'):
+                        write_bounded_json(data, stream)
+                    self.assertLessEqual(len(stream.getvalue()), limit)
+                else:
+                    self.assertEqual(len(expected), write_bounded_json(data, stream))
+                    self.assertEqual(expected, stream.getvalue())
+
+    def test_serialization_stops_before_more_work_and_keeps_previous_index(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / 'jvm-call-index.json'
+            write_index(fixture(), target)
+            before = target.read_bytes()
+
+            def chunks(*args, **kwargs):
+                yield '1234'
+                yield '56789'
+                raise AssertionError('must not serialize after exceeding limit')
+
+            with patch('build_jvm_call_index.JSON_LIMIT', 8), patch.object(json.JSONEncoder, 'iterencode', chunks):
+                with self.assertRaisesRegex(ValueError, 'Gateway limit'):
+                    write_index(fixture(), target)
+            self.assertEqual(before, target.read_bytes())
+            self.assertEqual({target}, set(target.parent.iterdir()))
 
     def test_partial_source_visibility_retains_identical_impact_and_coverage(self):
         data = fixture()

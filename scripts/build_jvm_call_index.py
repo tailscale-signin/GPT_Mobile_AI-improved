@@ -342,17 +342,27 @@ def write_bounds_diagnostic(index, output, error):
         candidate.replace(target)
 
 
+def write_bounded_json(data, stream):
+    """Keep staged JSON bytes within the Gateway limit during serialization."""
+    size = 0
+    for chunk in json.JSONEncoder(separators=(',', ':')).iterencode(data):
+        # Default ensure_ascii=True makes the encoded byte count exact.
+        next_size = size + len(chunk)
+        if next_size > JSON_LIMIT:
+            raise ValueError(f'Compiled JVM call index exceeds the {JSON_LIMIT}-byte Gateway limit (at least {next_size} bytes)')
+        stream.write(chunk.encode('ascii'))
+        size = next_size
+    return size
+
+
 def write_index(index, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     diagnostic_path(output).unlink(missing_ok=True)
     try:
         with tempfile.TemporaryDirectory(dir=output.parent) as staging:
             candidate = Path(staging) / output.name
-            with candidate.open('w', encoding='utf-8') as stream:
-                json.dump(encode_index(index), stream, separators=(',', ':'))
-            size = candidate.stat().st_size
-            if size > JSON_LIMIT:
-                raise ValueError(f'Compiled JVM call index uses {size} bytes and exceeds the {JSON_LIMIT}-byte Gateway limit')
+            with candidate.open('wb') as stream:
+                size = write_bounded_json(encode_index(index), stream)
             candidate.replace(output)
     except IndexBoundsError as error:
         try:

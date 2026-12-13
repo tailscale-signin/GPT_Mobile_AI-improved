@@ -215,11 +215,24 @@ class WorkspaceResourceTests(unittest.TestCase):
             values = {'/sys/fs/cgroup/cpu.max': 'max 100000',
                       '/sys/fs/cgroup/parent/cpu.max': '150000 100000',
                       '/sys/fs/cgroup/parent/worker/cpu.max': '300000 100000'}
-            return io.StringIO(values[str(path)])
-        with patch.object(resources.os, 'sched_getaffinity', return_value=set(range(8)), create=True), \
+            return io.StringIO(values[path.as_posix()])
+        # Exercise the Linux quota fixture on every CI host without changing the
+        # process-global os.name or asking a Windows capacity API for Linux data.
+        linux = SimpleNamespace(name='posix', sched_getaffinity=lambda pid: set(range(8)))
+        with patch.object(resources, 'os', linux), \
                 patch('builtins.open', side_effect=file), patch.object(Path, 'open', quota):
             self.assertEqual({'origin': 'MEASURED', 'capacity_millis': 1500, 'source': 'CGROUP_V2_CPU_QUOTA'},
                              resources.cpu_capacity())
+
+    def test_cpu_observer_keeps_windows_capacity_and_unknown_results_in_their_domain(self):
+        measured = {'origin': 'MEASURED', 'capacity_millis': 1500, 'source': 'WINDOWS_CPU_RATE'}
+        with patch.object(resources, 'os', SimpleNamespace(name='nt')), \
+                patch('v14.windows_resources.cpu_capacity', side_effect=[measured, None]) as observe, \
+                patch('builtins.open') as linux_files:
+            self.assertEqual(measured, resources.cpu_capacity())
+            self.assertIsNone(resources.cpu_capacity())
+            self.assertEqual(2, observe.call_count)
+            linux_files.assert_not_called()
 
 
 class ValidationRetirementTests(unittest.TestCase):

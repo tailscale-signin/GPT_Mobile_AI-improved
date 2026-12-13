@@ -27,8 +27,10 @@ class DependencyUpdateTests(unittest.TestCase):
     def candidate(self, *, resolver_suffix='', compatibility_suffix=''):
         source = Path(self.policy['mirror']).parent
         manifest, lock = '{"dependency": "1"}\n', '{"resolved": "1"}\n'
-        (source / 'package.json').write_text(manifest)
-        (source / 'package-lock.json').write_text(lock)
+        # The fixture declares exact Git blob and resolver-output bytes. Native
+        # Windows newline conversion must not change those declared identities.
+        (source / 'package.json').write_bytes(manifest.encode('utf-8'))
+        (source / 'package-lock.json').write_bytes(lock.encode('utf-8'))
         subprocess.run(['git', '-C', str(source), 'add', 'package.json', 'package-lock.json'], check=True, capture_output=True)
         subprocess.run(['git', '-C', str(source), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                         '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Dependency fixture'], check=True, capture_output=True)
@@ -36,7 +38,7 @@ class DependencyUpdateTests(unittest.TestCase):
         self.job['data']['head_sha'] = self.head
         resolver = ('import json; from pathlib import Path; '
                     'manifest=json.loads(Path("package.json").read_text()); '
-                    'Path("package-lock.json").write_text(json.dumps({"resolved":manifest["dependency"]})+"\\n")')
+                    'Path("package-lock.json").write_bytes((json.dumps({"resolved":manifest["dependency"]})+"\\n").encode("utf-8"))')
         compatibility = ('import json; from pathlib import Path; '
                          'assert json.loads(Path("package-lock.json").read_text())["resolved"] == '
                          'json.loads(Path("package.json").read_text())["dependency"]; '

@@ -56,11 +56,12 @@ class DeviceMemoryObserverTests(unittest.TestCase):
 
     def test_driver_command_is_read_only_bounded_and_does_not_inherit_credentials(self):
         raw = (DEVICE + ', 16384, 4096\n').encode()
-        with patch('v14.inference_device_memory.shutil.which', return_value='/opt/driver/nvidia-smi'), \
+        executable = str(Path('driver installation') / 'nvidia-smi')
+        with patch('v14.inference_device_memory.shutil.which', return_value=executable), \
                 patch('desktop.repository_validation.run', return_value=raw) as native:
             self.assertEqual(dict(total_bytes=16384 * MIB, available_bytes=4096 * MIB), nvidia_memory(DEVICE))
         args, kwargs = native.call_args
-        self.assertEqual(['/opt/driver/nvidia-smi', '--id=' + DEVICE,
+        self.assertEqual([str(Path(executable).resolve()), '--id=' + DEVICE,
                           '--query-gpu=uuid,memory.total,memory.free', '--format=csv,noheader,nounits'], args[0])
         self.assertEqual(2, kwargs['timeout'])
         self.assertEqual(4096, kwargs['maximum'])

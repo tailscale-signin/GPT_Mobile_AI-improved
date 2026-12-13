@@ -119,6 +119,7 @@ class ResearchRunLedger(
     /** A finite work package reserves its workers and independent verifier together, before dispatch. */
     @Synchronized fun reserveDelegationBatch(reservations: List<DelegationReservation>): Boolean {
         require(reservations.size in 1..48)
+        if (state.limitReason != null) return false
         var next = state
         for ((dimension, id, limit, reserveForReview) in reservations) {
             require(dimension in DELEGATION_DIMENSIONS && id.length in 1..128 && limit in 1..48 && reserveForReview >= 0)
@@ -305,6 +306,7 @@ class ResearchRunLedger(
 
     @Synchronized fun reserveAcquisition(id: String, lane: AcquisitionLane, upper: Long): Boolean {
         require(id.length in 1..256 && upper > 0)
+        if (state.limitReason != null) return false
         state.acquisitionReservations[id]?.let { return it == (lane.name to upper) }
         if (upper > acquisitionAvailable(lane)) return false
         return charge(physical = upper, acquisitionLane = lane, reservationId = id)

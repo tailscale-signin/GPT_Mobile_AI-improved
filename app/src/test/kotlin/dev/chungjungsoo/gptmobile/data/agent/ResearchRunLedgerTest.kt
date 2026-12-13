@@ -628,4 +628,49 @@ class ResearchRunLedgerTest {
             assertTrue(fresh.reserveAcquisition("new", ResearchRunLedger.AcquisitionLane.READ, 1))
         }
     }
+
+    @Test
+    fun hardStopCannotReadmitDelegatedOrAcquisitionWorkAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            for (limits in listOf(ResearchUserLimits(), ResearchUserLimits(10, 1024, 1000))) {
+                for (dimension in listOf("request", "download", "time")) {
+                    val writes = mutableListOf<ResearchRunLedger.State>()
+                    val ledger = ResearchRunLedger("stopped-admission", limits, writes::add)
+                    ledger.bindIntelligenceEffort(effort)
+                    val lane = ResearchRunLedger.AcquisitionLane.READ
+                    val existing = ResearchRunLedger.DelegationReservation("model_invocations", "old", 3)
+                    val additional = ResearchRunLedger.DelegationReservation("model_invocations", "new", 3)
+                    assertTrue(ledger.reserveDelegationBatch(listOf(existing)))
+                    assertTrue(ledger.reserveAcquisition("read", lane, 1))
+                    assertTrue(ledger.reserveDelegationBatch(listOf(existing)))
+                    assertTrue(ledger.reserveAcquisition("read", lane, 1))
+                    val admitted = when (dimension) {
+                        "request" -> ledger.charge(physical = Long.MAX_VALUE)
+                        "download" -> ledger.charge(downloaded = Long.MAX_VALUE)
+                        else -> ledger.charge(activeMillis = Long.MAX_VALUE)
+                    }
+                    assertFalse(admitted)
+                    val stopped = ledger.snapshot()
+                    val stoppedWriteCount = writes.size
+                    val restarted = ResearchRunLedger("stopped-admission", limits)
+                    restarted.restore(writes.last())
+                    for (owner in listOf(ledger, restarted)) {
+                        assertFalse(owner.reserveDelegationBatch(listOf(existing)))
+                        assertFalse(owner.reserveDelegationBatch(listOf(existing, additional)))
+                        assertFalse(owner.reserveAcquisition("read", lane, 1))
+                        assertFalse(owner.reserveAcquisition("new", lane, 1))
+                        assertEquals(stopped, owner.snapshot())
+                    }
+                    assertEquals(stoppedWriteCount, writes.size)
+                    ledger.settleAcquisition("read", null)
+                    assertEquals(stopped, ledger.snapshot())
+                    ledger.settleAcquisition("read", 0)
+                    assertEquals(stopped.limitReason, ledger.snapshot().limitReason)
+                    assertEquals(0L, ledger.snapshot().physical)
+                    assertFalse(ledger.reserveAcquisition("read", lane, 1))
+                    assertFalse(ledger.reserveDelegationBatch(listOf(additional)))
+                }
+            }
+        }
+    }
 }

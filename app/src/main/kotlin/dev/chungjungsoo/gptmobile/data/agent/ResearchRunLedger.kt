@@ -154,6 +154,9 @@ class ResearchRunLedger(
         require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))
         require(saved.optionalPlanningAttempts.all { it.matches(Regex("[a-f0-9]{64}")) })
         require(saved.version >= 6 || !saved.intelligenceEffortBound && saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
+        require(durable.limitReason == null || saved.limitReason == durable.limitReason) {
+            "Research restore cannot reopen a stopped execution"
+        }
         // Rehydrating an existing owner must never refund its accepted optional work.
         if (state.intelligenceEffortBound) {
             require(saved.intelligenceEffortBound && saved.intelligenceEffort == state.intelligenceEffort) {

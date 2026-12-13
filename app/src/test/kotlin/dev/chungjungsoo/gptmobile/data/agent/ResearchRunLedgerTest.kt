@@ -274,4 +274,29 @@ class ResearchRunLedgerTest {
         assertFalse(legacy.reserveOptionalPlanning("a".repeat(64)))
         assertTrue(legacy.charge(physical = 1))
     }
+
+    @Test fun repeatedRestoreCannotReopenStoppedExecutionAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            for (limits in listOf(ResearchUserLimits(maxRequests = 1), ResearchUserLimits())) {
+                val ledger = ResearchRunLedger("stopped-$effort", limits)
+                ledger.bindIntelligenceEffort(effort)
+                val stale = ledger.snapshot()
+                assertTrue(ledger.charge(physical = limits.maxRequests ?: ResearchRunLedger.SAFETY_REQUESTS))
+                assertFalse(ledger.charge(physical = 1))
+                val stopped = ledger.snapshot()
+                for (invalid in listOf(stale, stopped.copy(limitReason = null))) {
+                    assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                    assertEquals(stopped, ledger.snapshot())
+                }
+                assertFalse(ledger.reserveOptionalPlanning("a".repeat(64)))
+                assertFalse(ledger.charge())
+                ledger.restore(stopped)
+                assertEquals(stopped, ledger.snapshot())
+                val restarted = ResearchRunLedger("stopped-$effort", limits)
+                restarted.restore(stopped)
+                assertFalse(restarted.reserveOptionalPlanning("b".repeat(64)))
+                assertFalse(restarted.charge())
+            }
+        }
+    }
 }

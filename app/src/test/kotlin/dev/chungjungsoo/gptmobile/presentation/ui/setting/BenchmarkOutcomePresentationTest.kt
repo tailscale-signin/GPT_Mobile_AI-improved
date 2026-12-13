@@ -226,6 +226,27 @@ class BenchmarkOutcomePresentationTest {
         assertEquals(1, complete.exclusivelyNonProgressRounds)
     }
 
+    @Test fun capabilityPopulationExcludesAmbiguousAndUnexecutedReceipts() {
+        val valid = BenchmarkSample(
+            "valid", "Valid", "tools", BenchmarkOutcome.FAILED, 100,
+            evidenceScope = "OFFLINE_ENGINEERING_SIMULATION",
+            requestDispatched = true, terminalReceived = true,
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 1, 1, 0, workflowCompleted = true)
+        )
+        val duplicate = valid.copy(testId = "duplicate")
+        val shared = valid.copy(testId = "shared", attemptId = "shared-attempt")
+        val pending = valid.copy(testId = "pending", terminalReceived = false)
+        val measured = run().copy(
+            samples = listOf(valid, duplicate, duplicate, shared, shared.copy(testId = "other"), pending)
+        )
+        val lines = benchmarkCapabilityLines(measured).joinToString("\n")
+        assertTrue(lines.contains("Tool selection (qualified terminal cases): 1/1 observed"))
+        assertTrue(lines.contains("Engineering workflow (recorded evidence scope): 1/1 observed"))
+        assertTrue(lines.contains("Independent capability population: 1/6 recorded scored receipts; 5 excluded"))
+        assertTrue(lines.contains("simulated workflows are not live engineering proof"))
+        assertTrue(benchmarkOutcomeLines(measured).any { it.contains("2 cases with overlapping execution identities") })
+    }
+
     @Test fun presentationCacheReusesStableEvidenceButInvalidatesChangedAttemptAndBoundsHistory() {
         val cache = BenchmarkPresentationCache(capacity = 2)
         val original = run()

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceParent": "9b0cd87f9073a0af15f5d5ac9f0b2bcbf6e23224",
+  "sourceParent": "773823bda7d5d4d2b52651ef732f3f89b8b2f819",
   "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
   "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
   "acceptance": "NOT_ACCEPTED",
@@ -1156,11 +1156,16 @@
         19,
         79
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt::capabilityPopulationExcludesAmbiguousAndUnexecutedReceipts"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial December 13: advanced independent capability UI now uses the existing unique executed terminal evidence population, exposes exclusions and overlapping identities, and labels simulated workflow scope. Historical strict grades untouched; integrated exact-revision tests, UI rendering and live workflow qualification remain required."
     },
     {
       "id": 57,

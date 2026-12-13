@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcomeSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonBinding
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIndependentTerminalCases
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceEvidence
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkMetricResults
@@ -34,6 +35,9 @@ internal fun benchmarkOutcomeLines(run: BenchmarkRun, outcome: BenchmarkOutcomeS
             }
             if (evidence.duplicateCaseIdentities > 0) {
                 add("Independent observations excluded ${evidence.duplicateCaseIdentities} ambiguous case identities.")
+            }
+            evidence.overlappingExecutionCases?.takeIf { it > 0 }?.let { count ->
+                add("Independent observations excluded $count cases with overlapping execution identities.")
             }
         }
         add("Execution: ${outcome.executed}/${outcome.recorded} recorded cases executed · ${outcome.terminalObserved} terminal receipts. Warmups and readiness are separate.")
@@ -74,7 +78,8 @@ internal fun benchmarkOutcomeNextAction(run: BenchmarkRun): String? {
 }
 
 internal fun benchmarkCapabilityLines(run: BenchmarkRun): List<String> {
-    val samples = run.samples.filterNot { it.warmup || it.dispositionOnly }
+    val recorded = run.samples.filterNot { it.warmup || it.dispositionOnly }
+    val samples = benchmarkIndependentTerminalCases(run.samples)
     val intelligence = benchmarkIntelligenceSummary(run)
     fun axis(label: String, population: List<BenchmarkSample>, observed: (BenchmarkSample) -> Boolean?): String {
         val values = population.map(observed)
@@ -88,12 +93,13 @@ internal fun benchmarkCapabilityLines(run: BenchmarkRun): List<String> {
     }
     return listOf(
         "Original question grades: ${intelligence.correctQuestions ?: "unknown"}/${intelligence.gradedQuestions} graded questions · ${intelligence.uniqueQuestionFamilies} independent task families",
-        axis("Tool selection", samples.filter { it.category == "tools" }) { it.toolAssessment?.toolSelectionCorrect },
-        axis("Engineering workflow", samples.filter { it.evidenceScope == "OFFLINE_ENGINEERING_SIMULATION" || it.engineeringVerification != null }) { it.toolAssessment?.workflowCompleted },
-        axis("Visible answer delivery", samples.filter { it.category != "tools" }) { sample ->
+        axis("Tool selection (qualified terminal cases)", samples.filter { it.category == "tools" }) { it.toolAssessment?.toolSelectionCorrect },
+        axis("Engineering workflow (recorded evidence scope)", samples.filter { it.evidenceScope == "OFFLINE_ENGINEERING_SIMULATION" || it.engineeringVerification != null }) { it.toolAssessment?.workflowCompleted },
+        axis("Visible answer delivery (terminal graded non-tool cases)", samples.filter { it.category != "tools" }) { sample ->
             sample.terminalReceived?.let { it && sample.outputCharacters > 0 }
         },
-        "Evidence classes: ${samples.map { it.evidenceScope }.distinct().sorted().joinToString().ifEmpty { "unknown" }}. Each dimension retains its own population."
+        "Independent capability population: ${samples.size}/${recorded.size} recorded scored receipts; ${recorded.size - samples.size} excluded (nonterminal, unexecuted or ambiguous evidence).",
+        "Evidence classes: ${samples.map { it.evidenceScope }.distinct().sorted().joinToString().ifEmpty { "unknown" }}. Each dimension retains its own population; simulated workflows are not live engineering proof."
     ) + typedLines + benchmarkOutcomeSummary(run).independentEvidence?.workloadEvidence.orEmpty().map { evidence ->
         val label = "${evidence.category} / ${evidence.workload} [${evidence.evidenceScope}]"
         val workflow = if (evidence.category == "tools") {

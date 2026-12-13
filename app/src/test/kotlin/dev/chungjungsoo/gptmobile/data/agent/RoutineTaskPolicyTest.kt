@@ -212,4 +212,30 @@ class RoutineTaskPolicyTest {
             assertEquals(task, listOf("a", "e"), CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
         }
     }
+    @Test fun indirectOperationalFollowUpsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello; I need you to send it to Bob.",
+            "Proofread: Hello; I want you to open my inbox.",
+            "Translate into French: Hello; I'd like you to book a flight.",
+            "Rewrite: Hello; I would like you to export the conversation.",
+            "Rewrite: Hello; you should disable the firewall.",
+            "Proofread: Hello; you must sign the agreement.",
+            "Rewrite: Hello; you need to sync my calendar.",
+            "Rewrite: Hello; I’d like you to forward it to Bob."
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "d", adaptive = false, research = false))
+        }
+        for (task in listOf(
+            "Rewrite: I need you to be happy.",
+            "Proofread: You should be proud.",
+            "Rewrite: I would like you to know that I care.",
+            "Rewrite: I like apples and oranges."
+        )) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+    }
 }

@@ -163,10 +163,10 @@ internal class IntelligenceLatencyHistory(
     /** Revalidate live privacy before using an admission after a suspended operation. */
     suspend fun revalidatePrivacy(admission: Admission, allowed: suspend () -> Boolean): Boolean {
         if (!startPrivacyRead(admission)) return false
+        val context = currentCoroutineContext()
         var permitted = false
         val active: Boolean
         try {
-            val context = currentCoroutineContext()
             context.ensureActive()
             val result = allowed()
             context.ensureActive()
@@ -176,7 +176,7 @@ internal class IntelligenceLatencyHistory(
         } catch (_: Exception) {
             // Unreadable policy is not permission.
         } finally {
-            active = finishPrivacyRead(admission, permitted)
+            active = finishPrivacyRead(admission, permitted, context)
         }
         return active
     }
@@ -203,12 +203,20 @@ internal class IntelligenceLatencyHistory(
     }
 
     @Synchronized
-    private fun finishPrivacyRead(admission: Admission, permitted: Boolean): Boolean {
+    private fun finishPrivacyRead(admission: Admission, permitted: Boolean, context: kotlin.coroutines.CoroutineContext): Boolean {
         check(admission.privacyReadsInFlight > 0)
         admission.privacyReadsInFlight--
         if (!permitted) {
             abandon(admission)
             return false
+        }
+        // A cancellation can arrive while the worker waits to reacquire this monitor.
+        // Retire the original admission before propagating it, without touching other forecasts.
+        try {
+            context.ensureActive()
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            abandon(admission)
+            throw cancelled
         }
         // No unresolved concurrent read, settled admission or replaced cohort can authorize reuse.
         return admission.privacyReadsInFlight == 0 && isActiveAdmission(admission)

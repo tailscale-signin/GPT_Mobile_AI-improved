@@ -739,6 +739,51 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun canceledPrivacyReadWaitingForHistoryMonitorCannotRetainForecast() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val independent = requireNotNull(history.forecast(history.begin("A")))
+        val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        val forecast = requireNotNull(history.forecast(admission))
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val canceled = async(kotlinx.coroutines.Dispatchers.Default) {
+            history.revalidatePrivacy(admission) {
+                worker.set(Thread.currentThread())
+                entered.countDown()
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                true
+            }
+        }
+        try {
+            org.junit.Assert.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            synchronized(history) {
+                release.countDown()
+                val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+                while (worker.get().state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                    Thread.yield()
+                }
+                org.junit.Assert.assertEquals(Thread.State.BLOCKED, worker.get().state)
+                canceled.cancel()
+            }
+        } finally {
+            release.countDown()
+        }
+        org.junit.Assert.assertTrue(runCatching { canceled.await() }.exceptionOrNull() is kotlin.coroutines.cancellation.CancellationException)
+        assertNull(forecast.currentEstimate())
+        assertNull(history.forecast(admission))
+        org.junit.Assert.assertFalse(WriterLatencyHint(forecast).compactInstantLookup())
+        history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 9000L)
+        assertEquals(expected, history.estimate("A"))
+        assertEquals(expected, independent.currentEstimate())
+        val fresh = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        org.junit.Assert.assertTrue(history.revalidatePrivacy(fresh) { true })
+        assertEquals(expected, history.forecast(fresh)?.currentEstimate())
+    }
+
+    @Test
     fun directAdmissionEstimateRequiresSettledPrivacyAndUnsettledExecution() = kotlinx.coroutines.runBlocking {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         repeat(3) { history.record("A", 6000L) }

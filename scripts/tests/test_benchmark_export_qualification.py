@@ -792,6 +792,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
 
 
+    def test_serving_response_aliases_bind_independent_generation_ownership(self):
+        digest = "a" * 64
+        for source in ("timing", "reasoning", "route"):
+            with self.subTest(source=source):
+                changed = copy.deepcopy(self.three)
+                first = changed[1]["runs"][0]["samples"][0]["rounds"][0]
+                second = changed[2]["runs"][0]["samples"][0]["rounds"][0]
+                group = "reasoningControls" if source == "reasoning" else "providerTimingObservations"
+                first[group] = [dict(servingRoute=dict(responseIdHash=digest)) if source == "route"
+                                else dict(generationIdHash=digest)]
+                second["providerTimingObservations"] = [dict(servingRoute=dict(responseIdHash=digest))]
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                for run_id in ("n", "i"):
+                    self.assertIsNone(result["runs"][run_id]["checks"]["independentExecution"])
+        for value in (False, [], {}, 1, "", "A" * 64, "a" * 63):
+            with self.subTest(value=value):
+                changed = copy.deepcopy(self.three)
+                row = changed[2]["runs"][0]["samples"][0]["rounds"][0]
+                row["providerTimingObservations"] = [
+                    dict(servingRoute=dict(responseIdHash=value), generationIdHash=digest)]
+                self.assertIsNone(self.qualify(changed)["runs"]["i"]["checks"]["independentExecution"])
+                self.assertIn(("generationIdHash", digest), qualification.sample_execution_identities(
+                    changed[2]["runs"][0]["samples"][0]))
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_visible_generation_and_completed_digest_bind_serving_response_identity(self):
+        digest = "a" * 64
+        sample = dict(physicalRequestIds=["p"], providerHttpStatus=200, rounds=[
+            dict(round=0, terminalReceived=True, providerTimingObservations=[
+                dict(httpStatus=200, servingRoute=dict(responseIdHash=digest))],
+                reasoningControls=[dict(generationIdHash=digest)])])
+        self.assertTrue(qualification.visible_single_generation_consistent(sample))
+        changed = copy.deepcopy(sample)
+        changed["rounds"][0]["reasoningControls"][0]["generationIdHash"] = "b" * 64
+        self.assertFalse(qualification.visible_single_generation_consistent(changed))
+        changed = copy.deepcopy(sample)
+        changed["rounds"][0]["providerTimingObservations"][0]["servingRoute"]["responseIdHash"] = False
+        self.assertFalse(qualification.visible_single_generation_consistent(changed))
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        run["samples"][0]["rounds"][0]["providerTimingObservations"] = [
+            dict(servingRoute=dict(responseIdHash=digest))]
+        original = qualification.observed_qualification_digest(run)
+        run["samples"][0]["rounds"][0]["providerTimingObservations"][0]["servingRoute"]["responseIdHash"] = "b" * 64
+        self.assertNotEqual(original, qualification.observed_qualification_digest(run))
+
     def test_malformed_nested_subject_receipts_withhold_qualification(self):
         for value in (True, [], "invalid", 0):
             for field in ("settingsReceipt", "observed", "fields"):

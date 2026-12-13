@@ -308,8 +308,15 @@ def visible_single_generation_consistent(sample):
             return False
         statuses.extend(item.get("httpStatus") for item in timings)
     known = [status for status in statuses if status is not None]
+    if not execution_receipt_shape_valid(sample):
+        return False
+    identities = sample_execution_identities(sample)
+    single_namespaces = ("physical", "physicalAttemptIdHash", "invocation",
+                         "invocationIdHash", "requestIdHash", "generationIdHash")
     return (all(type(status) is int and 200 <= status <= 299 for status in known)
-            and len(set(known)) <= 1)
+            and len(set(known)) <= 1
+            and all(sum(kind == namespace for kind, _ in identities) <= 1
+                    for namespace in single_namespaces))
 
 
 def visible_successful_debt_evidence(sample, allowance, debt):
@@ -1115,6 +1122,16 @@ def optional_execution_ids_valid(row, fields):
                for field in fields)
 
 
+def serving_response_identity_valid(receipt):
+    route = receipt.get("servingRoute")
+    if route is None:
+        return True
+    if not isinstance(route, dict):
+        return False
+    value = route.get("responseIdHash")
+    return value is None or isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
 def execution_receipt_shape_valid(sample):
     """Malformed optional identities or collections cannot establish independent execution."""
     if not optional_execution_ids_valid(sample, ("attemptId", "logicalRequestId", "providerRequestIdHash")):
@@ -1138,6 +1155,9 @@ def execution_receipt_shape_valid(sample):
                 "requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash")
             if not all(optional_execution_ids_valid(receipt, fields) for receipt in retained_objects(row.get(field))):
                 return False
+        if not all(serving_response_identity_valid(receipt)
+                   for receipt in retained_objects(row.get("providerTimingObservations"))):
+            return False
     return True
 
 
@@ -1168,6 +1188,12 @@ def sample_execution_identities(sample):
         for receipt in retained_objects(row.get("providerTimingObservations")) + retained_objects(row.get("reasoningControls")):
             for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"):
                 add(key, receipt.get(key))
+        # Serving-route response identity describes the same generation, not a
+        # separate receipt namespace. Keep valid aliases even in malformed samples.
+        for receipt in retained_objects(row.get("providerTimingObservations")):
+            route = receipt.get("servingRoute")
+            if isinstance(route, dict) and serving_response_identity_valid(receipt):
+                add("generationIdHash", route.get("responseIdHash"))
         # Cache observations carry the same invocation hash namespace as
         # provider timing and reasoning receipts, including intermediate frames.
         cache = row.get("cacheObservations")
@@ -1212,6 +1238,18 @@ def sample_qualification_projection(sample):
         timings = row.get("providerTimingObservations")
         projected["httpStatuses"] = ([item.get("httpStatus") if isinstance(item, dict) else item
                                       for item in timings] if isinstance(timings, list) else timings)
+        def project_identity(receipt):
+            if not isinstance(receipt, dict):
+                return receipt
+            identity = {key: receipt.get(key) for key in
+                        ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash")}
+            route = receipt.get("servingRoute")
+            identity["responseIdHash"] = (route.get("responseIdHash") if isinstance(route, dict) else route)
+            return identity
+        for key in ("providerTimingObservations", "reasoningControls"):
+            receipts = row.get(key)
+            projected[key] = ([project_identity(receipt) for receipt in receipts]
+                              if isinstance(receipts, list) else receipts)
         return projected
     projection["roundUsage"] = ([project_round(row) for row in rounds]
                                  if isinstance(rounds, list) else rounds)
@@ -1544,7 +1582,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
-            "executionOwnershipPolicy": "retained-execution-identities-v4",
+            "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",

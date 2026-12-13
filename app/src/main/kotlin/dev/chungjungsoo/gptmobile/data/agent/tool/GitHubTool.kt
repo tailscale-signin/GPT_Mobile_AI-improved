@@ -84,6 +84,7 @@ class GitHubTool(
     private val copilotOrchestrationOwner: String = "ANDROID_DIRECT",
     private val copilotRouteIdentity: String = "",
     private val copilotRoutingValid: suspend () -> Boolean = { true },
+    private val gatewayPublicationStore: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringStore>? = null,
     private val publicationAdmission: (suspend (String, String) -> (suspend (Int) -> Unit))? = null,
     private val workspaceQuery: (suspend (JsonObject) -> JsonObject)? = null
 ) : AgentTool {
@@ -707,7 +708,42 @@ class GitHubTool(
                     val target = if (owner.isNotBlank() && repo.isNotBlank()) "$owner/$repo" else null
                     accounting.publicationFence = dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFence(apiOrigins.hostIdentity, target, acquire)
                 }
-                val observed = accounting.finish(executeTracked(callId, arguments), action in MUTATING_ACTIONS)
+                val outcome = if (gatewayPublicationStore == null) {
+                    executeTracked(callId, arguments)
+                } else {
+                    val branchKey = if (action == "create_pull_request") "head" else "branch"
+                    dev.chungjungsoo.gptmobile.data.github.GitHubPublicationGate.execute(
+                        apiOrigins.hostIdentity,
+                        "${identity.getValue("owner").jsonPrimitive.content}/${identity.getValue("repo").jsonPrimitive.content}",
+                        action.trim(),
+                        (arguments[branchKey] as? JsonPrimitive)?.content,
+                        (arguments["pull_number"] as? JsonPrimitive)?.content?.toIntOrNull(),
+                        claims = {
+                            gatewayPublicationStore.get().bindings(includeUpdates = false).map { binding ->
+                                val request = binding.request
+                                dev.chungjungsoo.gptmobile.data.github.GitHubPublicationGate.Claim(
+                                    dev.chungjungsoo.gptmobile.data.github.GatewayGitHubHostPolicy.identity(request.githubHost),
+                                    request.repository,
+                                    request.taskScope,
+                                    binding.job?.workingBranch ?: dev.chungjungsoo.gptmobile.data.github.gatewayDerivedWorkingBranch(request) ?: request.branch,
+                                    request.base,
+                                    binding.job?.pr,
+                                    binding.job?.terminal == true
+                                )
+                            }
+                        },
+                        blocked = {
+                            AgentToolResult(
+                                callId,
+                                ToolResultContent.Text("A saved Gateway job may still own this target. Check its status and reconcile the original work before publishing from this device."),
+                                true,
+                                errorCode = "GITHUB_PUBLICATION_PENDING",
+                                dispatched = false
+                            )
+                        }
+                    ) { executeTracked(callId, arguments) }
+                }
+                val observed = accounting.finish(outcome, action in MUTATING_ACTIONS)
                 val resource = buildJsonObject {
                     if (action in dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.actions) {
                         listOf("destination_owner", "destination_repo", "source_owner", "source_repo", "source_ref", "source_commit_sha", "operation_id", "expected_repository_id", "copy_mode", "visibility").forEach { field -> arguments[field]?.let { put(field, it) } }

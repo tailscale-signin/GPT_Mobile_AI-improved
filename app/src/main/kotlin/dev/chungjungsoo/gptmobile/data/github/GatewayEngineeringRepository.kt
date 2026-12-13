@@ -655,7 +655,9 @@ class GatewayEngineeringRepository @Inject constructor(
                 "The selected GitHub host changed during admission. Restore the original connection before submitting work."
             }
         }
-        store.add(binding)
+        GitHubPublicationGate.register(selectedHost, binding.request.repository) {
+            store.add(binding)
+        }
         settings.mutateFeatureSettings { it.copy(githubEngineeringSettings = options.copy(acceptance = emptyList())) }
         schedule()
         reconnect(commandId, admissionAllowed)

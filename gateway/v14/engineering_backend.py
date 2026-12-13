@@ -55,6 +55,59 @@ def is_graphql_read(path, method, body):
                 not re.search(r'\b(?:mutation|subscription)\b', document))
 
 
+PROMOTE_DRAFT = "mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}"
+
+
+def require_mutation_target(job, method, path, body, *, actor, fence):
+    """Tie the physical request to the admitted writer and its exact target.
+
+    Benchmarks have their own durable dispatch callback. They cannot borrow
+    a job, and a successful /user observation alone never grants a write.
+    """
+    from v14.engineering_merge_queue import ENQUEUE
+    if type(actor) is not int or actor <= 0:
+        raise ValueError('GitHub writes require a verified account')
+    if job is None:
+        if not callable(fence):
+            raise PermissionError('A scoped pre-dispatch authorization is required')
+        return
+    request, data, phase = job['request'], job['data'], job['state']
+    if (fence is not None or accepted_scope(request) != 'implement' or not isinstance(body, dict)
+            or type(data.get('actor_id')) is not int or data['actor_id'] != actor):
+        raise PermissionError('GitHub write authority changed')
+    root = GitHubEngineeringBackend.root(job)
+    branch = request.get('branch')
+    head = data.get('head_sha')
+    if phase == 'COMMIT' and branch and branch != request.get('base'):
+        if method == 'POST' and path == root + '/git/trees':
+            return
+        if method == 'POST' and path == root + '/git/commits' and head and body.get('parents') == [head]:
+            return
+        if isinstance(body.get('sha'), str) and re.fullmatch('[a-f0-9]{40}', body['sha']):
+            if (method == 'PATCH' and path == root + '/git/refs/heads/' + quote(branch, safe='')
+                    and set(body) == {'sha', 'force'} and body['force'] is False):
+                return
+            if (method == 'POST' and path == root + '/git/refs' and set(body) == {'ref', 'sha'}
+                    and body['ref'] == 'refs/heads/' + branch):
+                return
+    if (phase == 'OPEN_PR' and method == 'POST' and path == root + '/pulls'
+            and branch and body.get('head') == branch and body.get('base') == request.get('base')
+            and body.get('draft') is True and set(body) == {'head', 'base', 'title', 'body', 'draft'}):
+        return
+    node = (data.get('readiness') or {}).get('node_id')
+    if method == 'POST' and path == '/graphql' and node:
+        if phase == 'PROMOTE' and body == {'query': PROMOTE_DRAFT, 'variables': {'id': node}}:
+            return
+        if phase == 'MERGE' and head and body == {'query': ENQUEUE, 'variables': {'id': node, 'head': head}}:
+            return
+    if (phase == 'MERGE' and method == 'PUT' and type(data.get('pr')) is int
+            and path == root + '/pulls/' + str(data['pr']) + '/merge' and head
+            and body.get('sha') == head and body.get('merge_method') in ('merge', 'squash', 'rebase')
+            and set(body) == {'sha', 'merge_method'}):
+        return
+    raise PermissionError('GitHub mutation does not match the admitted stage and target')
+
+
 def blob_sha(text):
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
     return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -439,7 +492,7 @@ class GitHubEngineeringBackend:
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
             expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None, result_projection=None,
             physical_observer=None):
-        from v14.github_credential_use import managed_github_credential_dispatch, require_managed_github_credential_use
+        from v14.github_credential_use import credential_snapshot, managed_github_credential_dispatch, require_current_snapshot
         graphql_read = is_graphql_read(path, method, body)
         mutating = method not in {'GET', 'HEAD'} and not graphql_read
         if read_only and (mutating or body is not None and not graphql_read):
@@ -459,6 +512,12 @@ class GitHubEngineeringBackend:
                                                or not callable(getattr(physical_observer, 'finished', None))):
             raise ValueError('A non-job physical request observer requires explicit start and finish handlers')
         bound_actor = expected_actor if expected_actor is not None else job_actor if mutating else None
+        if mutating:
+            # Do not retain a caller-owned mutable document across identity,
+            # resource admission and journal callbacks.
+            body = json.loads(json.dumps(body, allow_nan=False))
+            if job is None and bound_actor is None:
+                raise ValueError('An unowned GitHub mutation cannot be dispatched')
         operation = None
         dispatched_at = None
         observed_status = None
@@ -518,6 +577,7 @@ class GitHubEngineeringBackend:
         if job:
             self.origins.require_request(job['request'], job.get('data'))
         url = self.origins.api_url(path)
+        snapshot = credential_snapshot()
         token = self.transport_token(read_only=read_only)
         pacing = self.origins.pacing_identity(token)
         if expected_credential_digest is not None and (mutating or hashlib.sha256(token.encode()).hexdigest() != expected_credential_digest):
@@ -531,8 +591,8 @@ class GitHubEngineeringBackend:
             # A settings rotation cannot substitute another account after the
             # identity response or while a durable dispatch fence is written.
             with self.github_governor.lease(pacing, cancelled=admission_stopped):
-                require_managed_github_credential_use()
-                with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, managed_github_credential_dispatch(), \
+                require_current_snapshot(snapshot)
+                with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, managed_github_credential_dispatch(snapshot=snapshot), \
                         requests.get(self.origins.api_url('/user'), headers=headers, timeout=(10, 30),
                                      allow_redirects=False, stream=True) as identity:
                     observation['status'] = identity.status_code
@@ -550,9 +610,13 @@ class GitHubEngineeringBackend:
             operation = self.operations.prepare(job, method, path, body, context=operation_context) if operation_context else self.operations.prepare(job, method, path, body)
             if operation['state'] == 'COMPLETED':
                 value = self.operations.service.artifacts.json_value(job, operation['response_ref'])
-                require_managed_github_credential_use()
+                require_current_snapshot(snapshot)
                 return value
             # Physical intent is recorded only after API admission succeeds.
+        if mutating:
+            # Check before entering the shared account queue, then again on
+            # admission and after journal callbacks immediately before I/O.
+            require_mutation_target(job, method, path, body, actor=bound_actor, fence=before_dispatch)
         try:
             resource = ('code_search' if path.startswith('/search/code?') or path == '/search/code'
                         else 'search' if path.startswith('/search/') else 'graphql' if path == '/graphql' else 'core')
@@ -560,7 +624,9 @@ class GitHubEngineeringBackend:
             with self.github_governor.lease(pacing, mutating=mutating, cancelled=admission_stopped,
                                            resource=resource, reserve=capacity_reserve):
                 admitted_at = time.monotonic()
-                require_managed_github_credential_use()
+                require_current_snapshot(snapshot)
+                if mutating:
+                    require_mutation_target(job, method, path, body, actor=bound_actor, fence=before_dispatch)
                 if operation:
                     self.operations.dispatch(job, operation)
                 if before_dispatch is not None:
@@ -576,7 +642,9 @@ class GitHubEngineeringBackend:
                         dispatch_preparation_ms=max(0, int((time.monotonic() - admitted_at) * 1000)))
                 # Durable fences and observation callbacks can wait after API
                 # admission. A captured token cannot bypass a later suspension.
-                require_managed_github_credential_use()
+                require_current_snapshot(snapshot)
+                if mutating:
+                    require_mutation_target(job, method, path, body, actor=bound_actor, fence=before_dispatch)
                 dispatched_at = time.monotonic()
                 with requests.request(method, url, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
@@ -590,7 +658,7 @@ class GitHubEngineeringBackend:
                         if not accepts_storage_url(location, self.origins, self.storage_hosts):
                             raise ValueError('Untrusted log download destination')
                         # GitHub credentials never accompany the signed storage redirect.
-                        with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, managed_github_credential_dispatch(), \
+                        with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, managed_github_credential_dispatch(snapshot=snapshot), \
                                 requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as download:
                             observation['status'] = download.status_code
                             download.raise_for_status()
@@ -1647,7 +1715,7 @@ class GitHubEngineeringBackend:
             if evidence.get('checks_passed') is not True or evidence.get('head_sha') != data['head_sha']:
                 raise ValueError('Draft promotion requires current successful checks')
             node_id = require_current_draft(self, job, evidence)
-            result = self.api('/graphql', 'POST', {'query': 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', 'variables': {'id': node_id}}, job)
+            result = self.api('/graphql', 'POST', {'query': PROMOTE_DRAFT, 'variables': {'id': node_id}}, job)
             if result.get('errors') or result['data']['markPullRequestReadyForReview']['pullRequest']['isDraft'] is not False:
                 raise ValueError('Draft promotion was not confirmed')
             return {'promoted': True}

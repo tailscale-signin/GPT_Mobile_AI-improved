@@ -14,6 +14,23 @@ def require_managed_github_credential_use():
         require_github_credential_use(root)
 
 
+def credential_snapshot():
+    """Invalidate captured credentials across suspension AND subsequent resume."""
+    root = os.getenv('GATEWAY_DESKTOP_ROOT')
+    if root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1':
+        from desktop.control_store import github_credential_policy
+        suspended, revision = github_credential_policy(root)
+        if suspended:
+            raise PermissionError('GITHUB_CREDENTIALS_SUSPENDED')
+        return root, revision
+    return None
+
+
+def require_current_snapshot(snapshot):
+    if credential_snapshot() != snapshot:
+        raise PermissionError('GITHUB_CREDENTIAL_POLICY_CHANGED')
+
+
 def is_github_connection(name, config):
     """Recognize selected GitHub connections, never infer authority from tools."""
     selected = os.getenv('GATEWAY_ENGINEERING_GITHUB_SERVER')
@@ -42,7 +59,10 @@ def require_mcp_github_dispatch_admission(name, config):
 
 
 @contextmanager
-def managed_github_credential_dispatch():
+def managed_github_credential_dispatch(*, snapshot=...):
     """Check after earlier request-observation contexts, before transport starts."""
-    require_managed_github_credential_use()
+    if snapshot is ...:
+        require_managed_github_credential_use()
+    else:
+        require_current_snapshot(snapshot)
     yield

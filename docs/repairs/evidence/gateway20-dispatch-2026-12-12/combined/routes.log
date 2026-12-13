@@ -1,0 +1,8 @@
+test_readiness_separates_host_configuration_storage_worker_and_chat (test_gateway_v14_engineering_http.EngineeringHTTPTests.test_readiness_separates_host_configuration_storage_worker_and_chat) ... ok
+test_mutations_check_optional_gateway_and_principal_preconditions_before_admission (test_gateway_v14_engineering_http.EngineeringHTTPTests.test_mutations_check_optional_gateway_and_principal_preconditions_before_admission) ... ok
+test_app_create_close_resume_updates_and_explicit_merge_endpoint (test_gateway_v14_engineering_http.EngineeringHTTPTests.test_app_create_close_resume_updates_and_explicit_merge_endpoint) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.638s
+
+OK

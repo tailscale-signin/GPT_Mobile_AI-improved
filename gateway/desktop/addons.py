@@ -29,7 +29,10 @@ def _seal(path, config):
         raise ValueError('Add-on configuration exceeds 2 MiB')
     key, nonce = secrets.token_bytes(32), secrets.token_bytes(12)
     payload = nonce + AESGCM(key).encrypt(nonce, plain, _context(path))
-    return {'format': FORMAT, 'wrapped': base64.b64encode(_protect(key, True)).decode(),
+    wrapped = _protect(key, True)
+    if not wrapped or not secrets.compare_digest(key, _protect(wrapped, False)):
+        raise ValueError('The account could not verify the protected add-on key')
+    return {'format': FORMAT, 'wrapped': base64.b64encode(wrapped).decode(),
             'payload': base64.b64encode(payload).decode()}
 
 

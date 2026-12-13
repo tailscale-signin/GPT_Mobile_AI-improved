@@ -71,7 +71,7 @@ def _credential_suspension(desired, effective, *, legacy=False):
     return left
 
 
-def github_credentials_suspended(root):
+def github_credential_policy(root):
     """Read the durable host decision without creating a store or resolving a secret."""
     try:
         path = Path(root) / 'data' / 'jobs.sqlite3'
@@ -80,23 +80,29 @@ def github_credentials_suspended(root):
         except FileNotFoundError:
             if path.is_symlink():
                 raise ValueError('Unavailable credential policy journal') from None
-            return False  # A pristine installation has no host decision yet.
+            return False, None  # A pristine installation has no host decision yet.
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'gateway_control_*'")}
             if 'gateway_control_settings' not in tables:
                 if tables:
                     raise ValueError('Incomplete credential policy journal')
-                return False  # A legacy job journal may predate desktop controls.
+                return False, None  # A legacy job journal may predate desktop controls.
             row = db.execute('SELECT CASE WHEN length(desired)<=65536 THEN desired END,'
-                             'CASE WHEN length(effective)<=65536 THEN effective END '
+                             'CASE WHEN length(effective)<=65536 THEN effective END, revision '
                              'FROM gateway_control_settings WHERE id=1').fetchone()
             if row is None:
                 raise ValueError('Missing credential policy settings')
             legacy = ('gateway_control_migrations' not in tables or not db.execute(
                 'SELECT 1 FROM gateway_control_migrations WHERE name=?', (CREDENTIAL_SUSPENSION_MIGRATION,)).fetchone())
-            return _credential_suspension(_credential_settings(row[0]), _credential_settings(row[1]), legacy=legacy)
+            if type(row[2]) is not int or row[2] < 0:
+                raise ValueError('Invalid credential policy revision')
+            return _credential_suspension(_credential_settings(row[0]), _credential_settings(row[1]), legacy=legacy), row[2]
     except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError):
         raise PermissionError('GITHUB_CREDENTIAL_POLICY_UNAVAILABLE') from None
+
+
+def github_credentials_suspended(root):
+    return github_credential_policy(root)[0]
 
 
 def require_github_credential_use(root):

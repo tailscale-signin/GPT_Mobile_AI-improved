@@ -82,6 +82,13 @@ def ci_failure_summary(data):
 
 
 def build_report(job, state, verification, *, committed_revision=None):
+    # Also guard legacy journals and provider metadata that did not originate
+    # in the selected-model pipeline. Do not alter the underlying proof.
+    from v14.engineering_secret_scan import model_projection
+    return model_projection(_assemble_report(job, state, verification, committed_revision))
+
+
+def _assemble_report(job, state, verification, committed_revision):
     receipt_job = dict(job, revision=committed_revision) if committed_revision is not None else job
     receipt = terminal_receipt(receipt_job, state, verification)
     data = job['data']

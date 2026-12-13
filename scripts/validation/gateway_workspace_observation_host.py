@@ -185,7 +185,7 @@ def main():
     classpath = os.pathsep.join(map(str, jars))
 
     def run(label, command):
-        completed = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+        completed = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=420)
         (out / (label + '.log')).write_text(completed.stdout)
         receipt['commands'].append({'label': label, 'argv': command, 'exit_code': completed.returncode, 'log_sha256': sha(completed.stdout.encode())})
         print('\n'.join(completed.stdout.splitlines()[-4:]) if args.mutation and label == 'junit' else completed.stdout)

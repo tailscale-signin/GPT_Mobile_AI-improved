@@ -2070,3 +2070,38 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             expected = hashlib.sha256(("installed-apk-set-v1\nbase:" + hashes[0] + "\n" +
                                       "\n".join("split:" + h for h in sorted(hashes[1:]))).encode()).hexdigest()
             self.assertEqual(expected, qualification.apk_set_digest(paths[0], paths[:0:-1]))
+
+    def test_typed_duplicate_call_receipts_cannot_hide_malformed_observations(self):
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[2]["runs"][0]["samples"] if "fixtureCallReceipts" in s)
+        call = sample["fixtureCallReceipts"][0]
+        sample["fixtureCallReceipts"] = [call, dict(reversed(list(call.items())))]
+        self.assertEqual((1, 1), qualification.engineering_call_counts(sample))
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        for field in ("dispatched", "schemaValid", "relevantProgress"):
+            for value in (1, 1.0, False, "true", None):
+                malformed = dict(call, **{field: value})
+                for pair in ([call, malformed], [malformed, call]):
+                    with self.subTest(field=field, value=value, pair=pair):
+                        sample["fixtureCallReceipts"] = pair
+                        self.assertIsNone(qualification.engineering_call_counts(sample))
+        sample["fixtureCallReceipts"] = [dict(call, detail={"observed": True}),
+                                         dict(call, detail={"observed": 1})]
+        self.assertIsNone(qualification.engineering_call_counts(sample))
+        self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        sample["fixtureCallReceipts"] = [call, dict(call, ordinal=2)]
+        self.assertIsNone(qualification.engineering_call_counts(sample))
+        sample["fixtureCallReceipts"] = [call, dict(call, callIdHash="other", ordinal=2,
+                                                    relevantProgress=False)]
+        sample["toolAssessment"].update(attemptedCalls=2, successfulCalls=2)
+        self.assertEqual((1, 2), qualification.engineering_call_counts(sample))
+
+    def test_completed_summary_comparison_preserves_json_types(self):
+        original = self.three[2]
+        duplicate = copy.deepcopy(original)
+        targets = duplicate["perRunMetrics"][0]["acceptanceTargets"]
+        targets["strictSuccess"] = dict(reversed(list(targets["strictSuccess"].items())))
+        self.assertEqual("MET", self.qualify(self.three + [duplicate])["benchmarkTargetStatus"])
+        targets["strictSuccess"]["minimumPercent"] = 95.0
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [duplicate])

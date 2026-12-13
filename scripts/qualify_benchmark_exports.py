@@ -735,7 +735,7 @@ def engineering_call_counts(sample):
         if type(round_index) is not int or round_index < 0:
             return None
         if call_id in receipts:
-            if receipts[call_id] != call:
+            if not readiness_sample_matches(receipts[call_id], call):
                 return None
             continue
         if ordinal in ordinals:
@@ -1326,7 +1326,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
                          for s in run.get("samples", [])]
-            signature = (signature, metrics.get(key, {}), run_execution_identities(run),
+            signature = (signature, json.dumps(metrics.get(key, {}), sort_keys=True,
+                                               separators=(",", ":"), allow_nan=False), run_execution_identities(run),
                          observed_qualification_digest(run))
             if key in rows and (rows[key] != row or immutable[key] != signature):
                 raise ValueError(f"Conflicting completed observations for {key}")
@@ -1356,7 +1357,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
             "unitEvidencePolicy": "retained-semantic-observation-v2",
-            "workflowEvidencePolicy": "retained-workflow-inventory-v2",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v3",
+            "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",

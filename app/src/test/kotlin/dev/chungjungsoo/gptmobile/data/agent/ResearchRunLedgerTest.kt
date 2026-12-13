@@ -214,4 +214,64 @@ class ResearchRunLedgerTest {
         assertTrue(runCatching { ledger.reserveDelegation("http_attempts", "attempt", 48) }.isFailure)
         assertTrue(ledger.snapshot().delegationReservations.isEmpty())
     }
+
+    @Test fun repeatedRestoreCannotReplaceAcceptedEffortOrRefundOptionalPlanning() {
+        val limits = ResearchUserLimits(maxRequests = 10)
+        val first = "a".repeat(64)
+        val second = "b".repeat(64)
+        for ((effort, allowance) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8))) {
+            val ledger = ResearchRunLedger("root-$effort", limits)
+            val unbound = ledger.snapshot()
+            ledger.bindIntelligenceEffort(effort)
+            val bound = ledger.snapshot()
+            val wrong = if (effort == IntelligenceEffort.PRO) IntelligenceEffort.INSTANT else IntelligenceEffort.PRO
+            for (invalid in listOf(unbound, bound.copy(intelligenceEffort = wrong))) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(bound, ledger.snapshot())
+            }
+            if (allowance > 0) {
+                assertTrue(ledger.reserveOptionalPlanning(first))
+                val reserved = ledger.snapshot()
+                for (invalid in listOf(bound, reserved.copy(optionalPlanningAttempts = setOf(second)))) {
+                    assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                    assertEquals(reserved, ledger.snapshot())
+                }
+                assertFalse(ledger.reserveOptionalPlanning(first))
+                if (allowance > 1) {
+                    val newer = reserved.copy(optionalPlanningAttempts = setOf(first, second))
+                    ledger.restore(newer)
+                    assertEquals(newer, ledger.snapshot())
+                    assertFalse(ledger.reserveOptionalPlanning(second))
+                }
+                val restarted = ResearchRunLedger("root-$effort", limits)
+                restarted.restore(ledger.snapshot())
+                assertEquals(ledger.snapshot(), restarted.snapshot())
+                assertFalse(restarted.reserveOptionalPlanning(first))
+            }
+            assertTrue(ledger.charge(physical = 10))
+            assertFalse(ledger.charge(physical = 1))
+        }
+    }
+
+    @Test fun repeatedRestoreCannotChangeAcceptedUnsetOrReopenLegacyPlanning() {
+        val limits = ResearchUserLimits()
+        val unset = ResearchRunLedger("unset", limits)
+        unset.bindIntelligenceEffort(null)
+        val acceptedUnset = unset.snapshot()
+        assertTrue(runCatching { unset.restore(acceptedUnset.copy(intelligenceEffort = IntelligenceEffort.PRO)) }.isFailure)
+        assertEquals(acceptedUnset, unset.snapshot())
+        assertTrue(unset.reserveOptionalPlanning("a".repeat(64)))
+
+        val legacy = ResearchRunLedger("legacy", limits)
+        legacy.restore(ResearchRunLedger.State(version = 5, fingerprint = "legacy", limits = limits))
+        val migrated = legacy.snapshot()
+        assertTrue(runCatching { legacy.restore(migrated.copy(legacyOptionalPlanningClosed = false)) }.isFailure)
+        assertEquals(migrated, legacy.snapshot())
+        legacy.bindIntelligenceEffort(IntelligenceEffort.PRO)
+        val bound = legacy.snapshot()
+        assertTrue(runCatching { legacy.restore(bound.copy(legacyOptionalPlanningClosed = false)) }.isFailure)
+        assertEquals(bound, legacy.snapshot())
+        assertFalse(legacy.reserveOptionalPlanning("a".repeat(64)))
+        assertTrue(legacy.charge(physical = 1))
+    }
 }

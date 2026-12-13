@@ -154,6 +154,18 @@ class ResearchRunLedger(
         require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))
         require(saved.optionalPlanningAttempts.all { it.matches(Regex("[a-f0-9]{64}")) })
         require(saved.version >= 6 || !saved.intelligenceEffortBound && saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
+        // Rehydrating an existing owner must never refund its accepted optional work.
+        if (state.intelligenceEffortBound) {
+            require(saved.intelligenceEffortBound && saved.intelligenceEffort == state.intelligenceEffort) {
+                "Research restore cannot replace the accepted effort"
+            }
+            require(saved.optionalPlanningAttempts.containsAll(state.optionalPlanningAttempts)) {
+                "Research restore cannot refund optional planning"
+            }
+        }
+        require(!state.legacyOptionalPlanningClosed || saved.legacyOptionalPlanningClosed || saved.version < 6) {
+            "Research restore cannot reopen legacy optional planning"
+        }
         state = saved.copy(version = 6, legacyOptionalPlanningClosed = saved.legacyOptionalPlanningClosed || saved.version < 6)
         durable = state
     }

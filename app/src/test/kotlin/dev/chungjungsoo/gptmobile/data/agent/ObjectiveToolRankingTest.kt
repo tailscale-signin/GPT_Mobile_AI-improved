@@ -113,7 +113,7 @@ class ObjectiveToolRankingTest {
             assertEquals(available.toSet(), ranked.toSet())
             assertEquals(available.size, ranked.size)
         }
-        val dependent = live.copy(name = "publish_release", description = "Publish the latest release", dependsOn = listOf(live.name))
+        val dependent = live.copy(name = "publish_release", description = "Publish the latest release", dependsOn = setOf(live.name))
         assertEquals(live, ObjectiveToolRanking("Publish latest release").forSession(listOf(dependent, live), emptyList()).first())
     }
 

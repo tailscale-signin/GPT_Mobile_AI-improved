@@ -32,3 +32,9 @@ Android preserves each reported job attempt before validating the jobs page. It 
 ## Retained prohibitions
 
 For B04, “implement but do not merge or publish” previously treated the last action as a request. Both parsers now carry a later prohibition through the rest of a joined command and reset it at an explicit contrast. They also recognize common negative forms and gerunds such as “without merging.” They matched on 58 inputs. The Gateway test reopened SQLite and continued the accepted objective with four prohibitions intact. Android ran 21 intent tests and 24 remaining-work tests. This checks the supported literal English grammar. If recompilation disagrees with an older retained contract, recovery stops for review.
+
+## Windows record keys
+
+Managed Windows installations protect the engineering database key with the account's DPAPI identity. Existing raw keys upgrade on write. The new representation must round-trip before atomic replacement. Portable password-encrypted archives keep their format, and Windows restore protects the key under the destination account before publishing the restored directory.
+
+A host run passed 135 tests covering encryption, backup and associated owners. The nine conditional artifact tests also passed after recompilation. Substituted account protection covered re-opening, changed accounts, failed replacement, truncated data and recovery from an encrypted archive. The desktop suite includes a Windows-only test invoking DPAPI directly. It did not run on Linux. Standalone operating-system key storage outside managed Windows remains separate.

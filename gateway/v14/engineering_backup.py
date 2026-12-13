@@ -350,9 +350,11 @@ def _install_snapshot(snapshot_path, key, directory):
             shutil.copyfileobj(source, output, 1024 * 1024)
             output.flush()
             os.fsync(output.fileno())
+        from v14.engineering_crypto import storage_key
+        stored = storage_key(key, restore=True)
         descriptor = os.open(Path(staging) / 'jobs.engineering.key', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(descriptor, 'wb') as output:
-            output.write(key)
+            output.write(stored)
             output.flush()
             os.fsync(output.fileno())
         sync_directory(staging)

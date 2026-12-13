@@ -2699,7 +2699,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
@@ -2718,16 +2721,23 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchDeferredResumeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStoreTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/adaptive-research-allocation-2026-12-13.md"
+      ],
       "invariants": [
         "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",
         "Historical research remains untrusted evidence. Its finding IDs do not replace the numbered recommendations in the actual conversation, and it cannot authorize repository changes.",
         "An authoritative shared Combined-work refusal stops optional page opening while retaining prior search summaries; unread pages cannot become inspected evidence.",
         "Paused question narrowing requires the reviewed attempt and plan digest. Newer schemas preserve original bytes and cannot resume through legacy fallback. Live-source freshness is revalidated before completion.",
-        "Preserved newer-format records without a known conversation appear on Home without acquiring a guessed owner or execution control. Historical metadata pages retain source-owner and manifest-digest checks."
+        "Preserved newer-format records without a known conversation appear on Home without acquiring a guessed owner or execution control. Historical metadata pages retain source-owner and manifest-digest checks.",
+        "Accepted Intelligence Effort binds once to the original Research ledger and narrows optional gap-planning and concurrent reader lanes only. Required source targets, queued required reads, protected reserves and hard limits remain authoritative; restart and legacy migration cannot refill optional allowance."
       ],
       "routing": {
         "role": "evidence",
@@ -3025,22 +3035,30 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortable.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycle.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortableTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycleTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/adaptive-effort-restore-2026-12-12.md"
       ],
       "invariants": [
         "Derived conversation search tables are not canonical backup data. Older archives remain restorable; canonical restore triggers remove stale tokens and queue reindexing without copying SQLite FTS shadow tables.",
-        "Conversation deletion reports observed owned-file outcomes and separate retention; paid accounting keeps only deidentified cost fields and no accepted request or usage payload."
+        "Conversation deletion reports observed owned-file outcomes and separate retention; paid accounting keeps only deidentified cost fields and no accepted request or usage payload.",
+        "Deferred Intelligence Effort follows stable conversation identity across settings-first and legacy imports; deletion and newer explicit choices retire stale deferred values without changing accepted active-run authority."
       ],
       "routing": {
         "role": "user_control",

@@ -67,6 +67,44 @@ class ProfileCheckTests(TestCase):
             self.assertEqual(0, result['changed_path_count'])
             self.assertNotIn('private-output',self.db.execute('SELECT receipt FROM engineering_profile_checks').fetchone()[0])
 
+    def test_invalid_or_foreign_workspace_requests_do_not_dispatch_branch_reads(self):
+        run = dict(self.args, action='run', request_id='preflight-case', check_index=0)
+        status = dict(self.args, action='status', request_id='preflight-case')
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            with self.assertRaises(ValueError):
+                self.api.execute('user', dict(run, check_index=-1))
+            with self.assertRaises(ValueError):
+                self.api.execute('user', status)
+            self.backend.api.assert_not_called()
+            self.api.execute('user', run)
+            self.backend.api.reset_mock()
+            for owner, args in (
+                ('other', status),
+                ('user', dict(status, profile_binding='f'*64)),
+                ('user', dict(run, changes=[dict(path='new', expected_blob_sha=None, content='change')])),
+            ):
+                with self.subTest(owner=owner, action=args['action']), self.assertRaises(ValueError):
+                    self.api.execute(owner, args)
+            self.backend.api.assert_not_called()
+            self.assertEqual('RUNNING', self.api.execute('user', status)['state'])
+            self.backend.api.assert_called_once()
+            thread.assert_called_once()
+
+    def test_preflight_does_not_replace_transactional_identity_recheck(self):
+        run = dict(self.args, action='run', request_id='preflight-race', check_index=0)
+        with patch('v14.profile_checks.threading.Thread') as thread:
+            self.api.execute('user', run)
+
+            def changed_during_read(*args, **kwargs):
+                self.db.execute("UPDATE engineering_profile_checks SET fingerprint=? WHERE request_id=?",
+                                ('different', 'preflight-race'))
+                return {'object': {'sha': 'b'*40}}
+
+            self.backend.api.side_effect = changed_during_read
+            with self.assertRaisesRegex(ValueError, 'identity changed'):
+                self.api.execute('user', run)
+            thread.assert_called_once()
+
     def test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job(self):
         sequence = iter(range(1, 10))
         def api(path, **options):

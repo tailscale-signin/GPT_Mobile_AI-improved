@@ -129,6 +129,27 @@ class ProfileChecks:
     def schema(db):
         db.execute('CREATE TABLE IF NOT EXISTS engineering_profile_checks (owner TEXT, request_id TEXT, fingerprint TEXT, boot TEXT, state TEXT, updated REAL, receipt TEXT, PRIMARY KEY(owner,request_id))')
 
+    @staticmethod
+    def verify_identity(db, key, row, common, signature):
+        receipt = json.loads(EngineeringCipher.decrypt(db, key, row[3]))
+        if any(receipt.get(k) != v for k,v in common.items()) or signature and signature != row[0]:
+            raise ValueError('Workspace check identity changed')
+        return receipt
+
+    def preflight(self, owner, name, key, common, signature, action):
+        def verify(db):
+            self.schema(db)
+            row = db.execute(
+                'SELECT fingerprint,boot,state,receipt FROM engineering_profile_checks '
+                'WHERE owner=? AND request_id=? AND updated>=?',
+                (owner, name, time.time()-7*86400),
+            ).fetchone()
+            if row:
+                self.verify_identity(db, key, row, common, signature)
+            elif action == 'status':
+                raise ValueError('Unknown workspace check')
+        self.store.tx(verify)
+
     def execute(self, owner, args):
         if set(args) - {'action','github_host','repository','branch','head_sha','profile_binding','request_id','check_index','changes'}:
             raise ValueError('Unsupported profile workspace arguments')
@@ -144,11 +165,11 @@ class ProfileChecks:
         if origins.enterprise:
             common["github_host"] = origins.host
         backend = self.service.backend
-        if origins.enterprise:
-            backend.qualify_origin(args)
         api = '/repos/' + repo
         action = args.get('action')
         if action == 'catalog':
+            if origins.enterprise:
+                backend.qualify_origin(args)
             ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True)
             if ref.get('object', {}).get('sha') != head:
                 raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
@@ -157,11 +178,6 @@ class ProfileChecks:
         if action not in {'run', 'status'} or not isinstance(name, str) or not re.fullmatch('[A-Za-z0-9_-]{1,64}', name):
             raise ValueError('Use catalog, or run/status with a stable request_id')
         key = fingerprint([owner, name])
-        observer = ProfileCheckRequestObserver(self, owner, name, key)
-        ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True,
-                          physical_observer=observer)
-        if ref.get('object', {}).get('sha') != head:
-            raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
         if action == 'run':
             index, edits = args.get('check_index'), args.get('changes', [])
             if type(index) is not int or not 0 <= index < len(commands) or not isinstance(edits, list) or len(edits)>20:
@@ -179,14 +195,23 @@ class ProfileChecks:
             signature = fingerprint([common,index,edits])
         else:
             signature = None
+        # Reject invalid or foreign retained requests before any physical read.
+        # The claim transaction still revalidates identity after the live read;
+        # this preflight is not an admission or a replacement for that fence.
+        self.preflight(owner, name, key, common, signature, action)
+        if origins.enterprise:
+            backend.qualify_origin(args)
+        observer = ProfileCheckRequestObserver(self, owner, name, key)
+        ref = backend.api(api + '/git/ref/heads/' + quote(branch, safe=''), read_only=True,
+                          physical_observer=observer)
+        if ref.get('object', {}).get('sha') != head:
+            raise ValueError('The selected working branch advanced. Refresh before running workspace tools.')
         def claim(db):
             self.schema(db)
             db.execute("DELETE FROM engineering_profile_checks WHERE updated<?", (time.time()-7*86400,))
             row = db.execute('SELECT fingerprint,boot,state,receipt FROM engineering_profile_checks WHERE owner=? AND request_id=?', (owner,name)).fetchone()
             if row:
-                receipt = json.loads(EngineeringCipher.decrypt(db,key,row[3]))
-                if any(receipt.get(k) != v for k,v in common.items()) or signature and signature != row[0]:
-                    raise ValueError('Workspace check identity changed')
+                receipt = self.verify_identity(db, key, row, common, signature)
                 observed = observer.bind(db=db)
                 if observed is not None:
                     receipt = observed

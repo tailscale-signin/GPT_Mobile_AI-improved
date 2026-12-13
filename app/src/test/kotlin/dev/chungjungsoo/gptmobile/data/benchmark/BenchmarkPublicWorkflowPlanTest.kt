@@ -144,6 +144,49 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(plan("agent_merge_enable", "accepted"))
     }
 
+    @Test fun measuredPaginationRejectsContradictoryFrontiersAndUnissuedCursors() {
+        fun page(id: String, body: String, cursor: String? = null): AgentToolExchange {
+            val row = event(id, "list", body)
+            val call = row.calls.single()
+            return if (cursor == null) row else row.copy(
+                calls = listOf(call.copy(arguments = JsonObject(call.arguments + ("cursor" to JsonPrimitive(cursor)))))
+            )
+        }
+        val first = page("first", "Page 1: 2 records, total=4; hasNextPage=true; continuation_call.cursor=next")
+        val final = page("final", "Page 2: 2 records, total=4; hasNextPage=false", "next")
+        fun plan(vararg rows: AgentToolExchange) = benchmarkPublicWorkflowPlan(tool, rows.toList())
+        assertEquals("list", plan(first)?.preferredAction)
+        assertEquals("next", plan(first)?.issuedArguments?.get("cursor"))
+        assertEquals("verify", plan(first, final)?.preferredAction)
+        val verified = event("verified", "verify", "SIMULATED_PAGE_COVERAGE=4/4; FIXTURE_CODE=opaque")
+        assertEquals("COVERAGE_VERIFIED", plan(first, final, verified)?.observation)
+        assertNull(plan(first, final, page("extra", "hasNextPage=false"), verified))
+        assertNull(plan(first, page("wrong", "Page 2: 2 records, total=4; hasNextPage=false", "other")))
+        for (body in listOf(
+            "Page 2: 1 records, total=4; hasNextPage=false",
+            "Page 2: 2 records, total=4; hasNextPage=true; continuation_call.cursor=new",
+            "Page 2: 1 records, total=5; hasNextPage=true; continuation_call.cursor=new",
+            "Page 2: 1 records, total=4; hasNextPage=true; continuation_call.cursor=next",
+            "Page 3: 2 records, total=4; hasNextPage=false",
+            "Page 2: 2 records, total=4; hasNextPage=false; continuation_call.cursor=other"
+        )) {
+            assertNull(plan(first, page("bad", body, "next")))
+        }
+        for (body in listOf(
+            "Page 1: 4 records, total=4; hasNextPage=true; continuation_call.cursor=next",
+            "Page 1: 2 records, total=4; hasNextPage=false",
+            "Page malformed: 2 records, total=4; hasNextPage=false",
+            "total=4; hasNextPage=false",
+            "Page 1: 5 records, total=4; hasNextPage=false"
+        )) {
+            assertNull(plan(page("bad", body)))
+        }
+        assertNull(plan(page("unknown", "hasNextPage=unknown"), page("no-cursor", "hasNextPage=false")))
+        assertEquals("verify", plan(page("empty", "Page 1: 0 records, total=0; hasNextPage=false"))?.preferredAction)
+        assertEquals("verify", plan(page("legacy", "hasNextPage=false"))?.preferredAction)
+        assertNull(plan(page("legacy", "hasNextPage=false"), verified))
+    }
+
     @Test fun assistedRepairNarrowingUsesOnlyTheExactHeadAndTheVerifiedSequence() {
         val actions = listOf("agent_merge_enable", "agent_merge_status", "agent_merge_verify")
         val repair = tool.copy(name = "benchmark_github_workflow", inputSchema = BenchmarkWorkflowContract.schema("agent-merge", actions))

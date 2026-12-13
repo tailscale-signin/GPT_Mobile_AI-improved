@@ -379,11 +379,15 @@
         10,
         64
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::measuredPaginationRejectsContradictoryFrontiersAndUnissuedCursors"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: the existing advisory public-workflow planner rejects measured pagination receipts that claim a final page before complete coverage or advertise continuation after the declared total is exhausted. Malformed measured pages, unknown continuation dispositions, replayed cursors and post-terminal list calls cannot establish another authorized next-step suggestion. Unmeasured legacy receipts retain their advisory behavior but cannot certify complete coverage. Seventeen focused Kotlin assertions passed in a copied pagination branch harness; integrated JUnit and live authorized pagination qualification remain required. Fixtures, distractors, host transition validation, authorization and historical grades unchanged."
     },
     {
       "id": 20,

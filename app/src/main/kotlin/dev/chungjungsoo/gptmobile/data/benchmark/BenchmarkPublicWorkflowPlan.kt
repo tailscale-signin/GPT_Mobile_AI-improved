@@ -106,13 +106,15 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                 scope == session &&
                 text.startsWith("SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=") ->
                 BenchmarkPublicWorkflowPlan(tool.name, benchmarkHash(call.callId), "TASK_VERIFIED", null, session?.let(::benchmarkHash))
-            op == "list" && !pagesComplete -> {
+            op == "list" -> {
+                if (pagesComplete) return null
                 val requested = (call.arguments["cursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (if (pageObserved) requested != nextCursor else "cursor" in call.arguments) return null
                 pageObserved = true
                 pageCount++
                 val count = publicPage.find(text)
                 if (count == null) {
+                    if (text.startsWith("Page ") || "total" in fields) return null
                     measuredPages = false
                 } else {
                     val number = count.groupValues[1].toIntOrNull() ?: return null
@@ -122,7 +124,13 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                     coveredRecords += records
                     totalRecords = total
                 }
-                when (fields["hasNextPage"]) {
+                val hasNext = fields["hasNextPage"]
+                if (measuredPages && totalRecords != null) {
+                    if ((hasNext == "true" && coveredRecords == totalRecords) ||
+                        (hasNext == "false" && coveredRecords != totalRecords)
+                    ) return null
+                }
+                when (hasNext) {
                     "true" -> {
                         nextCursor = fields["continuation_call.cursor"] ?: return null
                         if (!issuedCursors.add(requireNotNull(nextCursor))) return null
@@ -134,7 +142,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                         pagesComplete = true
                         suggestion("LAST_PAGE", "verify")
                     }
-                    else -> null
+                    else -> return null
                 }
             }
             op == "reconcile" &&

@@ -118,6 +118,57 @@ class AdaptivePreparedContextTest {
         assertFits(plan)
     }
 
+    @Test fun requiredSchemasWinOverEarlierOptionalSchemasWithoutReorderingTheCatalog() {
+        val mandatory = reader.copy(description = "r".repeat(3600))
+        val optional = AgentToolDefinition("optional_overview", "o".repeat(6000), buildJsonObject {})
+        val small = AgentToolDefinition("small_read", "Read", buildJsonObject {})
+        val request = ConversationTurn(MessageV2(content = "Verify the selected source", platformType = null), null, true)
+        val settings = TokenBudgetSettings(contextTokens = 4096, outputTokens = 512)
+        for (adaptive in listOf(false, true)) {
+            for (catalog in listOf(listOf(optional, mandatory, small), listOf(small, optional, mandatory))) {
+                val plan = ContextBudgetService.plan(
+                    listOf(request),
+                    "",
+                    catalog,
+                    settings,
+                    reserveEstimatedSafety = true,
+                    allowOutputReduction = adaptive,
+                    requiredSchemaNames = setOf(mandatory.name)
+                )
+                assertEquals(catalog.filter { it != optional }, plan.tools)
+                assertEquals(512, plan.outputTokens)
+                assertEquals(listOf(request), plan.turns)
+                val input = plan.promptTokens.toLong() + plan.toolResultBytes / 3
+                assertTrue(input + RequestAdmission.estimateSafety(input) + 512 <= settings.contextTokens)
+            }
+        }
+    }
+
+    @Test fun fixedOutputCannotSilentlyOmitAnAuthorizedRequiredSchema() {
+        val mandatory = reader.copy(description = "r".repeat(15000))
+        val request = ConversationTurn(MessageV2(content = "Verify the selected source", platformType = null), null, true)
+        val failure = assertThrows(RequestCapacityException::class.java) {
+            ContextBudgetService.plan(
+                listOf(request),
+                "",
+                listOf(mandatory),
+                TokenBudgetSettings(contextTokens = 4096, outputTokens = 512),
+                requiredSchemaNames = setOf(mandatory.name)
+            )
+        }
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", failure.code)
+        assertEquals(512L, failure.outputTokens)
+        assertEquals(ContextBudgetService.breakdown(listOf(request), "", listOf(mandatory)).total.toLong(), failure.promptTokens)
+        val unauthorized = ContextBudgetService.plan(
+            listOf(request),
+            "",
+            emptyList(),
+            TokenBudgetSettings(contextTokens = 4096, outputTokens = 512),
+            requiredSchemaNames = setOf(mandatory.name)
+        )
+        assertTrue(unauthorized.tools.isEmpty())
+    }
+
     private fun assertFits(plan: ContextPlan) {
         val inputWithReservedResults = plan.promptTokens.toLong() + plan.toolResultBytes / 3
         assertTrue(inputWithReservedResults + RequestAdmission.estimateSafety(inputWithReservedResults) + requireNotNull(plan.outputTokens) <= limits.contextTokens)

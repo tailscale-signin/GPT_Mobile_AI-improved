@@ -23,6 +23,31 @@ object ContextBudgetService {
 
     fun estimate(text: String): Int = TextTokenEstimate.estimate(text)
 
+    /** Reserve authorized mandatory schemas before optional admission; retain original catalog order. */
+    private fun selectReservedTools(
+        tools: List<AgentToolDefinition>,
+        requiredNames: Set<String>,
+        available: Long
+    ): Pair<List<AgentToolDefinition>, Int>? {
+        val costs = tools.map { toolSchemaTokens(it).toLong() + 16 }
+        val reserved = tools.indices.filter { tools[it].name in requiredNames }.sumOf { costs[it] }
+        if (reserved > 0 && reserved > available) return null
+        var remaining = (available - reserved).coerceAtLeast(0)
+        var selectedCost = reserved
+        val selected = tools.filterIndexed { index, tool ->
+            if (tool.name in requiredNames) {
+                true
+            } else if (costs[index] <= remaining) {
+                remaining -= costs[index]
+                selectedCost += costs[index]
+                true
+            } else {
+                false
+            }
+        }
+        return selected to selectedCost.toInt()
+    }
+
     /** Combined's frozen history is required input, so ordinary history-window eviction is forbidden. */
     fun planFullInput(turns: List<ConversationTurn>, system: String, settings: TokenBudgetSettings): ContextPlan {
         val config = settings.normalized()
@@ -163,7 +188,7 @@ object ContextBudgetService {
             config.contextTokens - output - resultReserve - safety
         }
         var used = (currentTokens + protectedHistoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val requiredSchemaCost = tools.filter { it.name in continuityRequiredSchemas.orEmpty() }
+        val requiredSchemaCost = tools.filter { it.name in continuityRequiredSchemas.orEmpty() || it.name in requiredSchemaNames }
             .sumOf { toolSchemaTokens(it).toLong() + 16 }
         val continuity = if (continuityRequiredSchemas == null || historical.lastOrNull() in protectedHistory) {
             null
@@ -176,10 +201,32 @@ object ContextBudgetService {
             )
         }
         val continuityReserve = continuity?.let(::cost) ?: 0
-        val selectedTools = tools.filter { tool ->
-            val size = toolSchemaTokens(tool) + 16
-            (size <= promptLimit - used - continuityReserve).also { if (it) used += size }
+        val selection = selectReservedTools(tools, requiredSchemaNames, promptLimit.toLong() - used - continuityReserve)
+        if (selection == null) {
+            val requiredTurns = protectedHistory + listOfNotNull(continuity) + current
+            val requiredCosts = breakdown(requiredTurns, system, requiredSchemas)
+            val requiredSafety = if (reserveEstimatedSafety) {
+                maxOf(RequestAdmission.estimateSafety(requiredCosts.total.toLong() + resultReserve), safetyReserveTokens?.toLong() ?: 0L)
+            } else {
+                safety.toLong()
+            }
+            throw RequestCapacityException(
+                "CONTEXT_CAPACITY_EXCEEDED",
+                "The authorized required tool schemas cannot fit alongside the retained input and output reserve.",
+                requiredCosts.total.toLong(),
+                requiredSafety,
+                output.toLong(),
+                config.contextTokens.toLong(),
+                TokenMeasurementKind.UTF8_ESTIMATE,
+                planningToolResultReserveTokens = resultReserve,
+                planningInput = RequestCapacityException.PlanningInput(
+                    requiredCosts,
+                    if (config.contextTokens == settings.contextTokens) planningProvenance else CapacityProvenance.UNKNOWN
+                )
+            )
         }
+        val (selectedTools, selectedSchemaTokens) = selection
+        used += selectedSchemaTokens
         val historyCandidates = historical.mapIndexed { index, turn -> if (index == historical.lastIndex) continuity ?: turn else turn }
         val optionalHistory = MemoryTokenWindow.forQuestion(historyCandidates.filterNot { it in protectedHistory }, promptLimit - used, question, ::cost)
         val history = historyCandidates.filter { it in protectedHistory || it in optionalHistory }

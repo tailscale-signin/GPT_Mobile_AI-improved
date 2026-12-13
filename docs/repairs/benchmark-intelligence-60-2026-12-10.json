@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceParent": "c1816c960c9490b3589c02812f82a70f49707ad2",
+  "sourceParent": "6b972534bfa93f4656547ff7ae4a440d233777ed",
   "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
   "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
   "acceptance": "NOT_ACCEPTED",
@@ -434,11 +434,16 @@
         52,
         65
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt::requiredSchemasWinOverEarlierOptionalSchemasWithoutReorderingTheCatalog",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt::fixedOutputCannotSilentlyOmitAnAuthorizedRequiredSchema"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: mandatory authorized schemas reserve their combined token cost before optional catalog selection, preserving the original order. A fixed output budget cannot silently omit a required schema; an absent schema is not invented. Eighteen focused assertions passed on the copied candidate selection helper with token-cost stubs, not integrated Android/JUnit. Exact-revision integrated and matched workflow qualification remain required."
     },
     {
       "id": 24,
@@ -758,11 +763,16 @@
         25,
         35
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt::requiredSchemasWinOverEarlierOptionalSchemasWithoutReorderingTheCatalog",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt::fixedOutputCannotSilentlyOmitAnAuthorizedRequiredSchema"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: mandatory authorized schemas reserve their combined token cost before optional catalog selection, preserving the original order. A fixed output budget cannot silently omit a required schema; an absent schema is not invented. Eighteen focused assertions passed on the copied candidate selection helper with token-cost stubs, not integrated Android/JUnit. Exact-revision integrated and matched workflow qualification remain required."
     },
     {
       "id": 40,

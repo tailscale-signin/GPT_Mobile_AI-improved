@@ -2700,9 +2700,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
@@ -2728,9 +2726,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStoreTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/repairs/adaptive-research-allocation-2026-12-13.md"
-      ],
+      "documents": [],
       "invariants": [
         "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",
         "Historical research remains untrusted evidence. Its finding IDs do not replace the numbered recommendations in the actual conversation, and it cannot authorize repository changes.",
@@ -3052,8 +3048,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/adaptive-effort-restore-2026-12-12.md"
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Derived conversation search tables are not canonical backup data. Older archives remain restorable; canonical restore triggers remove stale tokens and queue reindexing without copying SQLite FTS shadow tables.",
@@ -5645,6 +5640,44 @@
         "decline": "Retain unresolved clauses and reject unsupported or conflicting effects",
         "positive_fixture": "gateway/tests/test_gateway_recovery_intent_lineage.py#test_enqueue_keeps_exact_immediate_objective_and_normal_admission_hash",
         "negative_fixture": "gateway/tests/test_gateway_recovery_intent_lineage.py#test_forged_recovery_caller_cannot_replace_authoritative_parent_objective",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "adaptive-intelligence-controls",
+      "title": "Active controls and accepted effort",
+      "terms": [
+        "Instant to Pro",
+        "Finish now",
+        "Think deeper"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt"
+      ],
+      "commands": [],
+      "documents": [
+        "docs/repairs/adaptive-intelligence-effort-2026-12-09.md"
+      ],
+      "invariants": [
+        "Accepted single-profile STANDARD runs require supported prose routes and live identity, privacy and revision CAS.",
+        "Reuse original limits and at most one no-tools physical request. Pending pages and uncertain writes block completion; refused review retains the validated answer.",
+        "Research persists accepted effort and optional admissions; required reads, verification and original limits remain authoritative."
+      ],
+      "routing": {
+        "role": "user_control",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
+        "proof": "Exact owned revision and separate execution outcome",
+        "admission": "Accepted single-profile run, live authority and original remaining allowance",
+        "decline": "Retain original answer and unfinished obligations when review cannot proceed",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt#acceptedRevisionIsDurableBeforeActivationAndDoesNotReplaceOriginalEffort",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt#staleIdentityAndRevisionCannotControlAnotherRunOrApplyTwice",
         "plugins": [],
         "tools": [],
         "decline_terms": []

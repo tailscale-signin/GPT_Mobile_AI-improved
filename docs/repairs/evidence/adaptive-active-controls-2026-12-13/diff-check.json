@@ -1,0 +1,31 @@
+{
+  "base": "2ea5869e93bef085a0e321c9971ed03ab6f1f36d",
+  "command": "git diff --cached --check <base> -- <all 23 owned paths>",
+  "returncode": 0,
+  "stdout_verbatim": "",
+  "paths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ToolRoundInstructions.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedgerTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
+    "app/src/main/res/values/active_run_controls.xml",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerIntelligenceControlTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunWrapperTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/IntelligenceRunPromptTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/IntelligenceRunRevisionPersistenceTest.kt"
+  ]
+}

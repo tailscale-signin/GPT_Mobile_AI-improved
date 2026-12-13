@@ -1,0 +1,28 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/7 because it is locked by another process (errno = 11)
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:141:49: warning: elvis operator (?:) always returns the left operand of non-nullable type 'IntelligenceRunControlScope'.
+        val control = state.intelligenceControl ?: return true
+                                                ^^^^^^^^^^^^^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:185:34: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        state.intelligenceControl?.let { control ->
+                                 ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:188:34: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        state.intelligenceControl?.retire()
+                                 ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:214:38: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+            state.intelligenceControl?.retire()
+                                     ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:229:34: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        state.intelligenceControl?.retire()
+                                 ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:236:38: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        if (state.intelligenceControl?.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED) != true) {
+                                     ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:252:38: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+            state.intelligenceControl?.resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED) != true
+                                     ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:256:34: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        state.intelligenceControl?.retire()
+                                 ^^
+/tmp/melo-adaptive-controls-evidence/runner-negative-ignore_pending_pages/BoundaryHarness.kt:268:111: warning: unnecessary safe call on a non-null receiver of type 'IntelligenceRunControlScope'.
+        if (state.intelligenceRequest?.action == IntelligenceRunAction.THINK_DEEPER) state.intelligenceControl?.retainCompletedOriginalForReview()
+                                                                                                              ^^

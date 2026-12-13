@@ -16,8 +16,8 @@ Requested 2026-12-09. Target the existing draft PR #2651 (feature/windows-native
 | --- | --- |
 | 1. Adaptive time prediction | Initial bounded process-local successful-run estimator and advisory range wired to the active composer (adb00e74e). Complete benchmark correlation and qualify Combined, Research, GitHub, Gateway, queued and resumed runs separately. No guaranteed completion times. |
 | 2. Early completion | Pure policy present; connect to actual optional-work owners; required work always wins. |
-| 3. Finish now | Add an explicit active-run action that settles safe optional work and presents the best verified available result, preserving pending writes and verification obligations. |
-| 4. Think deeper | Extend existing accepted task evidence with a new explicit effort revision; never replay unknown side effects. |
+| 3. Finish now | Scoped single-profile STANDARD wiring persists an exact owned revision, waits for the current batch, and retains a partial result and unfinished checkpoint. Full runner/Room/UI and excluded-mode qualification remain open. |
+| 4. Think deeper | Scoped single-profile STANDARD wiring reviews the validated original answer with at most one no-tools physical attempt under existing limits. Refusal and timeout retain the original answer and a separate declined outcome. Full Android/provider and excluded-mode qualification remain open. |
 | 5. Dynamic allocation | Combined mapping and durable Android Research optional-gap allocation are implemented in scoped owners. Research keeps required sources and verification unchanged; 19 focused policy/ledger/queue tests pass. Qualify the actual Android workflow and integrate the remaining Single, Multi, GitHub and Gateway owners without increasing configured hard limits. |
 | 6. Final-answer reserve | Existing reserves must survive every effort level; add exact regression evidence across provider routes. |
 | 7. Persistent execution | Turn/queue/Combined snapshots carry the selection. Qualify non-Combined retry, restart, Gateway reconnect and accepted task lineage; do not substitute current UI preference for a frozen run. |
@@ -246,6 +246,24 @@ physical-device qualification.
   pass; the enforcement-disabled control produces six expected failures. Added
   Android workflow and real-store migration/deferred-resume tests still require
   Android execution. See [the Research report](adaptive-research-allocation-2026-12-13.md).
+
+- **Active controls, items 3 and 4:** the supported route now connects the chat UI,
+  exact accepted revision, encrypted compare-and-set persistence, runner boundary,
+  original metered provider and bounded output/answer wrappers. A frozen
+  single-profile STANDARD roster and current mode/profile, privacy and authority
+  are required. Finish now waits for active work and reports partial status;
+  Think deeper performs at most one no-tools physical attempt after a validated
+  original answer. Pending source delivery and uncertain operations block
+  completion. A refused or timed-out optional review retains the original answer
+  and records its distinct declined outcome. Twenty-two production
+  controller/wrapper/prompt tests and twelve extracted runner-boundary tests pass;
+  four compiled negative variants detect missing ownership, wrapper, source-page
+  and preparation guards. Independent review repeats the same twelve cases.
+  GitHub, Research, Combined, Gateway/local, FREE/queued, strict-format,
+  private/temporary, resumed and multi-profile paths remain unavailable. Fifteen
+  complete runner/Room/accounting integration tests are committed but not executed
+  in the focused host harness. See
+  [the active-control report](adaptive-active-controls-2026-12-13.md).
 
 These test populations overlap the checked-in suites. They are neither additive
 coverage counts nor evidence that the entire accepted task, all execution modes,

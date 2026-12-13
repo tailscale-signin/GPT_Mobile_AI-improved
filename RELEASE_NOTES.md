@@ -1,5 +1,36 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 12 Adaptive qualification follow-through
+
+- Add Finish now and Think deeper for an accepted, persisted single-profile
+  STANDARD run on a supported prose route. Exact owned revisions retain current
+  privacy and authorization, original limits and unfinished obligations. One
+  no-tools review may follow a validated original answer; refusal or timeout
+  preserves that answer. Excluded modes and complete Android integration remain
+  unqualified.
+- Preserve explicit conversation effort across settings-first imports and later
+  conversation restoration using stable identities. Retain newer deferred
+  choices, reject ambiguous ownership, fence deletion and reused IDs, and keep
+  unknown future values dormant. Existing accepted runs are unchanged.
+- Bind Android Research optional planning and reader concurrency to the accepted
+  effort in its durable root ledger. Required sources, verification, final-answer
+  reserves, deadlines and configured hard ceilings remain authoritative.
+- Let installed-Windows smoke validation use the existing bounded idle-stop
+  operation for a confirmed busy refusal, while keeping uncertain outcomes and
+  unrelated errors non-retryable. Keep read-only publication review independent
+  of server-only diagnostic imports; runtime diagnostic availability is still
+  checked before a journal write.
+- Retain a bounded metadata-only JVM index rejection report with exact failed
+  table counts and unchanged admission limits. This diagnoses a remaining
+  hosted-index failure; it does not establish that the full index now fits.
+
+Focused preference restore and Research policy tests pass with behavioral failing
+controls. Full Android compilation, complete backup transactions, native Windows,
+live providers and physical-device acceptance remain separately required. All
+fifteen Adaptive acceptance items and the coordinated signed-publication hold
+remain open. Historical CI and fixture receipts do not qualify this final
+combined candidate.
+
 ## December 12 publication ownership recovery
 
 - Repair native GitHub publication recovery by releasing definitively rejected saved admissions without jobs or observed terminal jobs, and normalize same-repository owner-qualified pull-request heads for conflict checks. Preserve unknown-outcome fences, active-job ownership, fork distinction, branch case and actual request arguments.

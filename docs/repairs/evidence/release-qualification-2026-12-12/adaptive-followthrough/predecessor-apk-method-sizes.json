@@ -1,0 +1,195 @@
+{
+  "archive_bytes": 40819,
+  "archive_path": "/workspace/scratch/6605646682f6/publication-review-import/build/reports/ci-monitor/method-sizes-65f6-review.zip",
+  "archive_sha256": "9aa844a091e08811886b305b38ffc92e67b5c3bc471eba3aca5a22c6cf105962",
+  "artifact_created_at": "2026-12-13T05:11:43Z",
+  "artifact_id": 16657389612,
+  "artifact_name": "chat-method-sizes-review-7032f41a25ee1919a8b62521a2a02d748ace6402",
+  "artifact_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731968/artifacts/16657389612",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "job_id": 150931651301,
+  "merge_sha": "7032f41a25ee1919a8b62521a2a02d748ace6402",
+  "observation": "STALE_HEAD_SCOPED_PACKAGED_DEX_SIZE_GATE",
+  "pull_request": 2651,
+  "qualification": "Diagnostic evidence for the stated 65f6 source and 7032 merge only. Does not qualify 5965 or a later integration head, all-method/minified DEX, device ART compilation, frame-time performance, or release.",
+  "reports": [
+    {
+      "apk": "app-arm64-v8a-debug.apk",
+      "apk_bytes": 262804983,
+      "apk_sha256": "f427f73fa75c49650a172417fbcb62bbb98dce497d9ce18bc5231c1e7d325621",
+      "errors": [],
+      "exclusive_max_code_units": 16383,
+      "largest_method_records": [
+        {
+          "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+          "code_units": 16034,
+          "code_units_before_warning": 349,
+          "dex": "classes20.dex",
+          "dex_instruction_bytes": 32068,
+          "method": "ChatScreenContent-ioHfiBM"
+        }
+      ],
+      "limitation": "Static packaged size; not evidence of device ART compilation or frame-time performance",
+      "measurement": "16-bit DEX code units, including variable-width instructions and payloads",
+      "oversized_methods": [],
+      "primary_methods": {
+        "ChatScreen": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 1428,
+            "code_units_before_warning": 14955,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 2856,
+            "method": "ChatScreen-9UqVb8Q"
+          }
+        ],
+        "ChatScreenContent": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 16034,
+            "code_units_before_warning": 349,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 32068,
+            "method": "ChatScreenContent-ioHfiBM"
+          }
+        ]
+      },
+      "report_filename": "app-arm64-v8a-debug.apk.json",
+      "report_sha256": "b79d7c87b5c6927a53e3c09c31d5a88840628daf63a43def29e0cf4d66d3417d",
+      "reported_status": "PASS",
+      "scope": [
+        "chat UI and generated classes",
+        "voice UI and generated classes",
+        "Agent coordinator, execution, Gateway recovery and generated classes",
+        "Tool execution budget, prepared-call phases and generated classes",
+        "OpenAI provider transport, extracted phases and generated classes"
+      ],
+      "scoped_max_code_units": 16034,
+      "scoped_method_count": 25561,
+      "source_commit": "7032f41a25ee1919a8b62521a2a02d748ace6402",
+      "source_commit_provenance": "CI GITHUB_SHA or explicit caller argument; APK bytes are independently hashed"
+    },
+    {
+      "apk": "app-universal-debug.apk",
+      "apk_bytes": 337987136,
+      "apk_sha256": "c1f6d46738fedc4beef565b963b5030cf7840dfe1d73ce1d3d61a450fb1f6001",
+      "errors": [],
+      "exclusive_max_code_units": 16383,
+      "largest_method_records": [
+        {
+          "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+          "code_units": 16034,
+          "code_units_before_warning": 349,
+          "dex": "classes20.dex",
+          "dex_instruction_bytes": 32068,
+          "method": "ChatScreenContent-ioHfiBM"
+        }
+      ],
+      "limitation": "Static packaged size; not evidence of device ART compilation or frame-time performance",
+      "measurement": "16-bit DEX code units, including variable-width instructions and payloads",
+      "oversized_methods": [],
+      "primary_methods": {
+        "ChatScreen": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 1428,
+            "code_units_before_warning": 14955,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 2856,
+            "method": "ChatScreen-9UqVb8Q"
+          }
+        ],
+        "ChatScreenContent": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 16034,
+            "code_units_before_warning": 349,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 32068,
+            "method": "ChatScreenContent-ioHfiBM"
+          }
+        ]
+      },
+      "report_filename": "app-universal-debug.apk.json",
+      "report_sha256": "edbdf9e50e5808caebb39715668e90d9d2a31deef58ca643ce70a0c56e912f52",
+      "reported_status": "PASS",
+      "scope": [
+        "chat UI and generated classes",
+        "voice UI and generated classes",
+        "Agent coordinator, execution, Gateway recovery and generated classes",
+        "Tool execution budget, prepared-call phases and generated classes",
+        "OpenAI provider transport, extracted phases and generated classes"
+      ],
+      "scoped_max_code_units": 16034,
+      "scoped_method_count": 25561,
+      "source_commit": "7032f41a25ee1919a8b62521a2a02d748ace6402",
+      "source_commit_provenance": "CI GITHUB_SHA or explicit caller argument; APK bytes are independently hashed"
+    },
+    {
+      "apk": "app-x86_64-debug.apk",
+      "apk_bytes": 181934259,
+      "apk_sha256": "1db6e619d9d9605a81aff4d720cae24508106d570f14a4deb2352ed738d904f0",
+      "errors": [],
+      "exclusive_max_code_units": 16383,
+      "largest_method_records": [
+        {
+          "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+          "code_units": 16034,
+          "code_units_before_warning": 349,
+          "dex": "classes20.dex",
+          "dex_instruction_bytes": 32068,
+          "method": "ChatScreenContent-ioHfiBM"
+        }
+      ],
+      "limitation": "Static packaged size; not evidence of device ART compilation or frame-time performance",
+      "measurement": "16-bit DEX code units, including variable-width instructions and payloads",
+      "oversized_methods": [],
+      "primary_methods": {
+        "ChatScreen": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 1428,
+            "code_units_before_warning": 14955,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 2856,
+            "method": "ChatScreen-9UqVb8Q"
+          }
+        ],
+        "ChatScreenContent": [
+          {
+            "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+            "code_units": 16034,
+            "code_units_before_warning": 349,
+            "dex": "classes20.dex",
+            "dex_instruction_bytes": 32068,
+            "method": "ChatScreenContent-ioHfiBM"
+          }
+        ]
+      },
+      "report_filename": "app-x86_64-debug.apk.json",
+      "report_sha256": "1e55cf6ae9851540e8c0449fee77ff075d93d107ee45ec4980cf6da836abb992",
+      "reported_status": "PASS",
+      "scope": [
+        "chat UI and generated classes",
+        "voice UI and generated classes",
+        "Agent coordinator, execution, Gateway recovery and generated classes",
+        "Tool execution budget, prepared-call phases and generated classes",
+        "OpenAI provider transport, extracted phases and generated classes"
+      ],
+      "scoped_max_code_units": 16034,
+      "scoped_method_count": 25561,
+      "source_commit": "7032f41a25ee1919a8b62521a2a02d748ace6402",
+      "source_commit_provenance": "CI GITHUB_SHA or explicit caller argument; APK bytes are independently hashed"
+    }
+  ],
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "run_id": 49066731968,
+  "schema": 1,
+  "source_head": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "step_evidence": {
+    "Build review APK": "success",
+    "Compile device regressions": "success",
+    "Retain packaged chat and voice method sizes": "success",
+    "Verify packaged chat and voice method sizes": "success"
+  }
+}

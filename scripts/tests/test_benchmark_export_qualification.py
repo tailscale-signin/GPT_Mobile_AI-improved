@@ -151,6 +151,24 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual("typed-question-inventory-v1", self.qualify(self.three)["fixtureQuestionEvidencePolicy"])
 
 
+    def test_case_inventory_rejects_nonstring_and_blank_identities(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for collection, field in (("caseManifest", "id"), ("samples", "testId")):
+            for identity in (None, False, True, 0, 17.0, [], {}, ["x"], {"x": 1}, "", " ", "\t"):
+                with self.subTest(collection=collection, field=field, identity=identity):
+                    reports = copy.deepcopy(self.three)
+                    row = reports[1]["runs"][0][collection][0]
+                    row[field] = identity
+                    original = copy.deepcopy(reports)
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertEqual(original, reports)
+        for field in ("id", "testId"):
+            self.assertFalse(qualification.case_identity_valid({}, field))
+            self.assertTrue(qualification.case_identity_valid({field: "1"}, field))
+        self.assertEqual("typed-case-identity-v1", self.qualify(self.three)["caseIdentityEvidencePolicy"])
+
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])

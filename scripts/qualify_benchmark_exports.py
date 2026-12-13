@@ -918,10 +918,20 @@ def fixture_partition_bound(fixture, sample):
             and sample.get("category") == category)
 
 
+def case_identity_valid(row, field):
+    identity = row.get(field)
+    return isinstance(identity, str) and bool(identity.strip())
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
     samples, fixtures = run.get("samples") or [], run.get("caseManifest") or []
+    # Validate identity types before constructing hash-based inventories. A
+    # malformed retained identity is unknown evidence, not a new case.
+    if (not all(case_identity_valid(s, "testId") for s in samples)
+            or not all(case_identity_valid(f, "id") for f in fixtures)):
+        return {"evidence": None}
     by_id = {s.get("testId"): s for s in samples}
     fixture_ids = [f.get("id") for f in fixtures]
     measured = [f for f in fixtures if not f.get("warmup")]
@@ -1391,6 +1401,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
+            "caseIdentityEvidencePolicy": "typed-case-identity-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",

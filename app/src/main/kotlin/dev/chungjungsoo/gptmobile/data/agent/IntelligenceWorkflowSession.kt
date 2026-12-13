@@ -417,7 +417,13 @@ internal class IntelligenceWorkflowSession(
                             }
                             is ProviderEvent.Usage -> {
                                 finish = event.finishReason ?: finish
-                                invocationId = event.invocationId ?: invocationId
+                                event.invocationId?.let { observedId ->
+                                    if (invocationId != null && invocationId != observedId) {
+                                        failed = true
+                                        reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
+                                    }
+                                    invocationId = observedId
+                                }
                                 emit(event.copy(advisoryRole = role))
                             }
                             ProviderEvent.Completed -> completed = true
@@ -437,13 +443,18 @@ internal class IntelligenceWorkflowSession(
         } catch (_: Exception) {
             failed = true
         }
+        if (lineage.invocationId != null && invocationId != null && lineage.invocationId != invocationId) {
+            failed = true
+            reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
+        }
+        val resolvedInvocationId = lineage.invocationId ?: invocationId
         val usable = completed && !failed && text.isNotBlank() && finish?.lowercase() !in LIMITED_FINISHES
         stages[index] = buildJsonObject {
             put("key", key)
             put("role", role)
             put("status", if (usable) "COMPLETED" else "FAILED")
             if (usable) put("output", text.toString())
-            invocationId?.let { put("invocationId", it) }
+            if (usable) resolvedInvocationId?.let { put("invocationId", it) }
         }
         try {
             persist()
@@ -454,7 +465,7 @@ internal class IntelligenceWorkflowSession(
             reasons += "CHECKPOINT_UNAVAILABLE"
             return null
         }
-        return if (usable) PrivateResult(text.toString(), lineage.copy(invocationId = lineage.invocationId ?: invocationId)) else null
+        return if (usable) PrivateResult(text.toString(), lineage.copy(invocationId = resolvedInvocationId)) else null
     }
 
     companion object {

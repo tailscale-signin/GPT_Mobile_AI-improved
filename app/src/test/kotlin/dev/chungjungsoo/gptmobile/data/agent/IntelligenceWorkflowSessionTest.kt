@@ -351,6 +351,43 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    @Test
+    fun privateCorrectionRequiresConsistentTextAndUsageIdentityAcrossRestore() = runBlocking {
+        for (usageIds in listOf(emptyList(), listOf("repair-text"), listOf("other"), listOf("other", "repair-text"))) {
+            val fixture = Fixture(effort = IntelligenceEffort.DEEP)
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> flow {
+                        emit(ProviderEvent.TextDelta("corrected answer", OutputLineage(OutputOrigin.MODEL_TEXT, "repair-text")))
+                        usageIds.forEach { emit(ProviderEvent.Usage(finishReason = "stop", invocationId = it)) }
+                        emit(ProviderEvent.Completed)
+                    }
+                    else -> answer(verdict(instruction, "REVISE"))
+                }
+            }
+            val accepted = usageIds.isEmpty() || usageIds == listOf("repair-text")
+            repeat(2) { attempt ->
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                val visible = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+                assertEquals(if (accepted) "corrected answer" else "draft answer", visible.text)
+                assertEquals(if (accepted) "repair-text" else "primary-call", visible.lineage.invocationId)
+                assertEquals(if (accepted) 1 else 0, session.receipt().correctionsApplied)
+                if (attempt == 0) {
+                    assertEquals(!accepted, "ADVISORY_MIXED_OUTPUT_LINEAGE" in session.receipt().unresolvedReasons)
+                }
+                val records = fixture.saved?.get("stages") as JsonArray
+                val repair = records.single { it.jsonObject.text("role") == IntelligenceWorkflowSession.REPAIR_ROLE }.jsonObject
+                assertEquals(if (accepted) "COMPLETED" else "FAILED", repair.text("status"))
+                assertEquals(accepted, repair.containsKey("output"))
+                assertEquals(if (accepted) JsonPrimitive("repair-text") else null, repair["invocationId"])
+                assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REPAIR_ROLE })
+                assertEquals(ProviderEvent.Completed, events.last())
+            }
+        }
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO) {
         val task = "Implement bounded retry handling"
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)

@@ -1,0 +1,23 @@
+{
+  "repair_commit": "54c061203ee8be8b5a6094de626731c8cfd55942",
+  "remote_candidate": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "implementation_id": "pocket-playback-pcm-v16-prefix-retirement-retry",
+  "focused_tests_passed": 82,
+  "negative_control": {
+    "tests_run": 15,
+    "expected_failures": 3,
+    "capture_matches_remote_candidate": true,
+    "policy_and_tests_match_repair": true,
+    "meaning": "The 20 ms policy by itself still misses retry when accepted PCM arrived while worker request was busy. Original completion drain is absent."
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt": "7587cbd6b3ea1074c44ea141e01a00dd78d7f19410b5145739c90399afc4da01",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt": "3ce88036221750a7c78641705bfaa82ebad63ae37b60effaafeae9f28c91ee7e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionPrefixTest.kt": "fe379a0d342b0c521bd06b2f7a69f25f32c0dd26fc1c2bb071f7dae78130b12d"
+  },
+  "positive_receipt": "receipt.json",
+  "negative_receipt": "negative-control/receipt.json",
+  "scope": "Whole current deterministic caption core, final-PCM plugin adapter/source projection, Kotlin Pocket capture, worker, native gate, source/aligner, wrapper, replay, frame map, caption queue, pause/clock, privacy, speech text and VoiceCaption reader with focused tests; exact VoicePhraseEngine, language and VoiceState excerpts. Android model-store acquisition and Moonshine/JNI loading defaults are explicit unexercised ports; recognition fields in the state excerpt are boundary types. Controlled native API callbacks test ownership and validation only. No real CTC inference, full Android build, AudioTrack execution or physical-device synchronization claim.",
+  "ktlint_exit": 0,
+  "git_diff_check_exit": 0
+}

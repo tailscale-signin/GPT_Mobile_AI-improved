@@ -247,7 +247,9 @@ public final class PocketForcedAlignmentNativeIntegration {
                 "Unexpected live prefix failure: " + result.status);
             // The synchronous probe is idle after every result. Match the
             // capture's bounded off-cycle retry without skipping a regular crop.
-            int retry = regular + step / 2;
+            // One encoder frame of new real PCM may resolve an edge-sensitive
+            // rejection. The regular quarter-second schedule stays unchanged.
+            int retry = regular + fixture.wave.rate / 50;
             if (cut == regular && result.status.equals("TEXT_MISMATCH") && retry <= 2 * fixture.wave.rate) {
                 cut = retry;
             } else {

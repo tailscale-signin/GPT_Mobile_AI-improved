@@ -265,7 +265,9 @@ def validate_open_prefixes(acoustic, sources, expected_audio, expected_sources):
                     initial += 1
             elif (result["status"] not in {"PREFIX_PENDING", "TEXT_MISMATCH"} or index == len(attempts) - 1):
                 raise RuntimeError("Unresolved or non-acoustic open prefix failure")
-            retry = regular + step // 2
+            # Match the capture's single 20 ms encoder-frame retry, without
+            # moving its regular quarter-second observations.
+            retry = regular + rate // 50
             if frames == regular and result["status"] == "TEXT_MISMATCH" and retry <= 2 * rate:
                 frames = retry
             else:

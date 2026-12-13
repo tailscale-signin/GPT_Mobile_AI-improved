@@ -1,0 +1,7 @@
+{
+  "workspace-git-partitions-receipt.json": {
+    "original_sha256": "4ca17ecd30e6522aeeca9b92bcfbd48453f7e03913d131425c134d2f27af874a",
+    "retained_sha256": "632453d60789af2ca07ee17dcbc59147b33bc68c64939a424a5986b797f733f0",
+    "change": "Trailing whitespace only for logs; relative retained receipt pointer and spacing for receipt metadata."
+  }
+}

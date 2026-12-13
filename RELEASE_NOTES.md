@@ -74,7 +74,7 @@ Implementation and exact validation scope: [December 11 intelligence design](doc
 
 ## Gateway 20 qualification
 
-Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.
+Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.
 
 Engineering job status now reports time spent waiting for an eligible worker and time spent executing each phase. A recovered lease records only the work performed by its new owner.
 
@@ -971,3 +971,15 @@ The retained December 12 diagnostic and Gateway receipts describe their recorded
 The earlier native-host results retain this original qualification limit:
 
 Pocket output without an available, accepted alignment keeps native synthesis estimates or audio-timed phrase captions. Optional English and multilingual alignment runs in the background and never gates speech delivery. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+
+### Release qualification repairs — December 12
+
+- Compact JVM compiler evidence using a lossless shared-symbol schema while preserving all methods, calls, hierarchy, source and runtime provenance and the existing transport and expansion bounds. Isolate pure compiler readers from optional network dependencies and require their runtime modules in package integrity checks.
+- Extract GitHub evidence metadata into four non-inline stages to address the observed DEX method-size failure, preserving original authorization, task identity, ordering and persistence fences. Current packaged Android measurement remains required.
+- Retry one additional 20 ms encoder frame of retained Pocket PCM after an unanchored early prefix rejection, including when a busy request retires without a later audio callback. Preserve the regular 250 ms cadence, first-two-second limit, accepted-anchor, cancellation and ownership fences, and native acoustic thresholds. Retain positive and failing-control Kotlin evidence and offline native results for 28 source-bound recordings.
+
+The December 12 release-qualification repairs have source-bound host, compiled Kotlin and production JNI evidence. Cached Pocket-generated PCM is not a new synthesis capture; host results do not establish full Android packaging, physical-device caption synchronization, Windows installation, live GitHub/model qualification or signed publication. The full Android JVM index size and DEX method size require current-candidate hosted measurement.
+
+- Repair Windows regression fixtures to preserve exact source and output bytes, close receipt-inspection SQLite connections, resolve native executable paths and select the measured platform explicitly. Keep the Linux-container process prerequisite visible. Partition all 39 original native Git cases across unchanged per-module deadlines, with discovery controls rejecting missing, duplicated or unassigned coverage.
+
+- Remove read-only Git object files only inside the original retired native workspace using verified Windows handles and atomic read-only deletion. Preserve attributes, captured root and full file identities, lock and journal ownership, physical-absence confirmation and original failed-cleanup retries; unsupported native capabilities remain failed without a permission-changing fallback.

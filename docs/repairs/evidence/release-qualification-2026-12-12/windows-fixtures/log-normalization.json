@@ -1,0 +1,9 @@
+{
+  "rule": "Trailing whitespace and terminal blank lines only",
+  "files": {
+    "pause-observation/original-declared-windows.log": {
+      "original_sha256": "3da45b96307f4e52b734533ed19f716d4f36a390c4fc65e469c0fd376756a0d0",
+      "retained_sha256": "5c2fda97b4b9b15f565fb0793922d7d93d6f3e1a9217b7c3f0abe4462816bebf"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+test_actual_process_is_observed_without_stop_or_restart (pause_fixed.PauseProcessObservationTests.test_actual_process_is_observed_without_stop_or_restart) ... skipped 'Real terminal processes run inside the isolated Linux container'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK (skipped=1)

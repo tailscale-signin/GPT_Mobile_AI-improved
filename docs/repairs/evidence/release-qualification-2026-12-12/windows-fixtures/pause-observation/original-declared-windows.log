@@ -1,0 +1,26 @@
+test_actual_process_is_observed_without_stop_or_restart (pause_original.PauseProcessObservationTests.test_actual_process_is_observed_without_stop_or_restart) ... ERROR
+
+======================================================================
+ERROR: test_actual_process_is_observed_without_stop_or_restart (pause_original.PauseProcessObservationTests.test_actual_process_is_observed_without_stop_or_restart)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dex-repair/gateway/tests/test_gateway_pause_process_observation.py", line 21, in test_actual_process_is_observed_without_stop_or_restart
+    try:
+
+  File "/dev/shm/melo-dex-repair/gateway/v14/workspace_process.py", line 156, in dispatch
+    proc = subprocess.Popen(argv, cwd=directory, env=environment, start_new_session=True,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+UnsupportedContainerSpawn: A Linux-container process must not launch as a Windows host fixture
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (errors=1)

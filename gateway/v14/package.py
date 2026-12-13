@@ -78,6 +78,8 @@ REQUIRED.update({
     'v14/code_graph/jvm_impact.py',
     'v14/code_graph/jvm_reachability.py',
     'v14/code_graph/jvm_index_limits.py',
+    'v14/code_graph/jvm_index_wire.py',
+    'v14/code_graph/source_roles.py',
     'v14/code_graph/paging.py',
     'v14/code_graph/public_github.py',
     'v14/code_graph/service.py',

@@ -302,7 +302,7 @@ def main():
             assert json.loads((root/'settings.json').read_text(encoding='utf-8'))==cfg
             assert (root/'data'/'preserve.txt').read_text()=='user data'
             results.append('repair install retains settings and persistent data')
-            check_installed_launch(root, exe, wait_state)
+            check_installed_launch(root, exe, wait_state, stop_runtime=request_stop_when_idle)
             results.append('both installed executables open one dashboard without arguments and start the repaired supervisor')
             if upgrade:
                 from unittest.mock import patch

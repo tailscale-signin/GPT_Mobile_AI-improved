@@ -1,0 +1,5 @@
+CI policy passed
+Authority boundaries: 8 canonical owners; 23 legacy imports and 30 legacy qualified references; 48 mandatory early Android test classes.
+Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.
+400 requirements, 1245 current and 253 historical host evidence records, 18 end-to-end scenarios tracked.
+App audit source inventory is stale: run python3 scripts/generate_app_audit_inventory.py

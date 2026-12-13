@@ -775,6 +775,18 @@ def first_pass_workflow_evidence(sample):
     return first_pass
 
 
+def engineering_call_disposition_bound(call):
+    """A complete inventory requires settled, dispatch-consistent call dispositions."""
+    disposition = call.get("disposition")
+    if disposition in ("EXECUTED_SUCCESS", "EXECUTED_EXPECTED_ERROR", "EXECUTED_ERROR"):
+        return call.get("dispatched") is True
+    if disposition in ("REJECTED_BUDGET", "REJECTED_BEFORE_DISPATCH"):
+        return call.get("dispatched") is False
+    # REQUESTED, unconfirmed dispatch and unknown values cannot establish a
+    # complete terminal inventory, even when the successful-call totals match.
+    return False
+
+
 def engineering_call_counts(sample):
     """Require the complete, unambiguous call inventory for a verified delivery."""
     receipts = {}
@@ -783,7 +795,7 @@ def engineering_call_counts(sample):
     if not isinstance(inventory, list):
         return None
     for call in inventory:
-        if not isinstance(call, dict):
+        if not isinstance(call, dict) or not engineering_call_disposition_bound(call):
             return None
         call_id, ordinal, round_index = call.get("callIdHash"), call.get("ordinal"), call.get("round")
         if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or ordinal < 1:
@@ -1493,7 +1505,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
-            "workflowEvidencePolicy": "retained-workflow-inventory-v3",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v4",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",

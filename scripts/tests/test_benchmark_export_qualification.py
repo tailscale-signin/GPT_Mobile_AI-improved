@@ -2390,3 +2390,42 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                     result = self.qualify(reports)
                     self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                     self.assertIsNone(result["runs"]["i"]["checks"][field])
+
+    def test_engineering_relevance_requires_settled_call_dispositions(self):
+        success = dict(callIdHash="first", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
+                       dispatched=True, schemaValid=True, relevantProgress=True)
+        sample = dict(toolAssessment=dict(attemptedCalls=2, successfulCalls=1))
+        for disposition, dispatched in (("EXECUTED_EXPECTED_ERROR", True), ("EXECUTED_ERROR", True),
+                                         ("REJECTED_BUDGET", False), ("REJECTED_BEFORE_DISPATCH", False)):
+            other = dict(callIdHash="second", ordinal=2, round=1, disposition=disposition, dispatched=dispatched)
+            sample["fixtureCallReceipts"] = [success, other]
+            self.assertEqual((1, 1), qualification.engineering_call_counts(sample))
+            for invalid in (not dispatched, int(dispatched), None, "true", [], {}):
+                with self.subTest(disposition=disposition, invalid=invalid):
+                    sample["fixtureCallReceipts"] = [success, dict(other, dispatched=invalid)]
+                    self.assertIsNone(qualification.engineering_call_counts(sample))
+        for disposition in ("REQUESTED", "RESULT_OBSERVED_DISPATCH_UNCONFIRMED", "UNKNOWN", "", None, True, 1, [], {}):
+            with self.subTest(disposition=disposition):
+                sample["fixtureCallReceipts"] = [success, dict(callIdHash="second", ordinal=2, round=1,
+                    disposition=disposition, dispatched=True)]
+                self.assertIsNone(qualification.engineering_call_counts(sample))
+        sample["fixtureCallReceipts"] = [success, dict(success, callIdHash="second", ordinal=2)]
+        sample["toolAssessment"]["successfulCalls"] = 2
+        self.assertEqual((2, 2), qualification.engineering_call_counts(sample))
+        sample["fixtureCallReceipts"][1]["dispatched"] = 1
+        self.assertIsNone(qualification.engineering_call_counts(sample))
+
+    def test_unsettled_nonsuccessful_call_withholds_release_relevance(self):
+        reports = copy.deepcopy(self.three)
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        run = next(export["runs"][0] for export in reports if export["runs"][0]["mode"] == "STANDARD")
+        sample = next(s for s in run["samples"] if s.get("workload") == "github_engineering_fixture_v1")
+        sample["toolAssessment"]["attemptedCalls"] += 1
+        sample["fixtureCallReceipts"].append(dict(callIdHash="extra", ordinal=2, round=1,
+                                                  disposition="EXECUTED_ERROR", dispatched=True))
+        # A known unsuccessful call does not alter successful-call relevance.
+        self.assertTrue(self.qualify(reports)["runs"][run["id"]]["checks"]["relevantSuccessfulCalls"])
+        sample["fixtureCallReceipts"][-1]["disposition"] = "RESULT_OBSERVED_DISPATCH_UNCONFIRMED"
+        result = self.qualify(reports)
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        self.assertIsNone(result["runs"][run["id"]]["checks"]["relevantSuccessfulCalls"])

@@ -103,6 +103,9 @@ _FIELD_NAME = (
     r'(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|'
     r'(?:proxy[-_]?)?authorization|(?:x[-_]?)?api[-_]?key|password|passwd|'
     r'client[-_]?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|'
+    r'(?:aws[-_]?)?session[-_]?token|(?:oauth|installation|app|user|bearer)[-_]?token|'
+    r'(?:openai|anthropic|google|gemini|groq|openrouter|azure[-_]?openai)[-_]?api[-_]?key|'
+    r'github[-_]?(?:personal[-_]?access[-_]?token|app[-_]?private[-_]?key)|'
     r'(?:github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|'
     r'x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)')
 _FIELD = re.compile(_FIELD_NAME, re.I)
@@ -130,16 +133,24 @@ def model_projection(value):
             raise ExecutionBindingError('MODEL_CONTENT_TOO_DEEP', 'Model content exceeds the credential inspection depth.')
         if isinstance(item, dict):
             out = {}
+            # HTTP header inventories can use name/value rows. Never split
+            # the sensitive header name from its accompanying value.
+            header = item.get('name')
+            protected_pair = isinstance(header, str) and _FIELD.fullmatch(header.strip())
             for key, child in item.items():
                 if isinstance(key, str) and visit(key, level + 1) != key:
                     # Substituting dictionary keys could merge distinct entries.
                     raise ExecutionBindingError('MODEL_CREDENTIAL_KEY', 'Model content has a sensitive field name.')
-                if isinstance(key, str) and _FIELD.fullmatch(key) and child is not None and child != '':
+                if (isinstance(key, str) and (_FIELD.fullmatch(key.strip()) or
+                        protected_pair and key.casefold() in {'value', 'values'}) and child is not None and child != ''):
                     out[key] = _MASK
                 else:
                     out[key] = visit(child, level + 1)
             return out
         if isinstance(item, (list, tuple)):
+            if len(item) == 2 and isinstance(item[0], str) and _FIELD.fullmatch(item[0].strip()) and not (
+                    isinstance(item[1], str) and _FIELD.fullmatch(item[1])):
+                return type(item)((item[0], _MASK))
             return type(item)(visit(child, level + 1) for child in item)
         if not isinstance(item, str) or not item:
             return item

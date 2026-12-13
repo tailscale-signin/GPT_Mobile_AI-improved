@@ -118,7 +118,8 @@ class AgentToolResolver @Inject constructor(
     private val copilotGateway: dev.chungjungsoo.gptmobile.data.github.GatewayCopilotOperations? = null,
     private val repositoryMaps: dev.chungjungsoo.gptmobile.data.github.RepositoryMapRepository? = null,
     private val universalToolRegistry: dev.chungjungsoo.gptmobile.data.agent.UniversalToolRegistry? = null,
-    private val profileIntelligence: ProfileToolIntelligence? = null
+    private val profileIntelligence: ProfileToolIntelligence? = null,
+    private val gatewayPublicationStore: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringStore>? = null
 ) {
     private class VoiceCatalogueScope(val epoch: Long, val network: Long, val connections: Set<String>) {
         @Volatile var schemaCosts: Map<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition, Int> = emptyMap()
@@ -2046,6 +2047,7 @@ class AgentToolResolver @Inject constructor(
         }
         val tool = GitHubTool(
             apiToken = token,
+            gatewayPublicationStore = gatewayPublicationStore,
             apiOrigins = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(actualConnection?.endpointUrl),
             durableIdentity = durableIdentity,
             legacyCredentialIdentities = if (!authorizationFailed && actualConnection != null) gitHubPublicAuth?.legacyCredentialIdentities(actualConnection.connectionUid).orEmpty() else emptyList(),

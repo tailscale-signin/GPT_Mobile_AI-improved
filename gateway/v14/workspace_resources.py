@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import os
+import shutil
 from pathlib import Path
 import threading
 import time
@@ -87,11 +88,14 @@ class Reservation:
     bypasses: int = 0
     observation: dict | None = None
     held_for_cleanup: bool = False
+    volume: int | None = None
+    reserved_growth_bytes: int = 0
 
     def receipt(self):
         return dict(schema_version=1, lane=self.lane, memory_bytes=self.memory_bytes,
                     requested_cpu_millis=self.requested_cpu_millis, allocated_cpu_millis=self.cpu_millis,
                     cpu_shares=256 if self.lane == 'background' else 1024,
+                    reserved_growth_bytes=self.reserved_growth_bytes,
                     observation=self.observation, scope='HOST_VALIDATION_ADMISSION')
 
 
@@ -206,6 +210,35 @@ class ResourcePool:
                     self.queued.remove(ticket)
                     self.condition.notify_all()
 
+    def reserve_checkout(self, ticket, path, used, limit):
+        """Allocate remaining growth against other active checkouts on this volume.
+
+        Keep a quarter GiB free and leave half the unallocated space available
+        for other work. CheckoutBudget enforces the resulting sampled ceiling.
+        Retain this allocation until the physical lease can be retired.
+        """
+        if not integer(used) or not integer(limit) or used > limit:
+            raise ValueError('Invalid checkout allocation')
+        try:
+            volume, free = path.stat().st_dev, shutil.disk_usage(path).free
+        except OSError:
+            raise WorkspaceCapacityError('VALIDATION_VOLUME_UNOBSERVED') from None
+        if not integer(volume, 2 ** 64 - 1) or not integer(free):
+            raise WorkspaceCapacityError('VALIDATION_VOLUME_UNOBSERVED')
+        with self.condition:
+            if self.active.get(ticket.id) is not ticket or ticket.volume is not None or ticket.held_for_cleanup:
+                raise ValueError('An original unallocated lease is required')
+            held = sum(row.reserved_growth_bytes for row in self.active.values() if row.volume == volume)
+            available = free - GIB // 4 - held
+            if available <= 0:
+                raise WorkspaceCapacityError('VALIDATION_VOLUME_LOW')
+            growth = min(limit - used, available // 2)
+            if growth < min(limit - used, 16 * 1024 * 1024):
+                raise WorkspaceCapacityError('VALIDATION_VOLUME_LOW')
+            ticket.volume = volume
+            ticket.reserved_growth_bytes = growth
+            return used + growth
+
     def release(self, ticket):
         with self.condition:
             # The physical owner must return the exact lease; a copied receipt
@@ -252,6 +285,7 @@ class ResourcePool:
         with self.condition:
             return dict(active=len(self.active), queued=len(self.queued),
                         reserved_memory_bytes=sum(row.memory_bytes for row in self.active.values()),
+                        reserved_checkout_growth_bytes=sum(row.reserved_growth_bytes for row in self.active.values()),
                         reserved_cpu_millis=sum(row.cpu_millis for row in self.active.values()),
                         held_for_cleanup=sum(row.held_for_cleanup for row in self.active.values()))
 

@@ -674,6 +674,8 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                     '--workdir=/workspace', '--env=HOME=/tmp', *['--env=' + k + '=' + v for k, v in (public_env | {'GITHUB_SHA': head}).items()], image, *command]
             registered, dispatched = False, False
             try:
+                budget.check(force=True)
+                budget.limit = host_pool.reserve_checkout(reservation, command_checkout, budget.peak, budget.limit)
                 if resource_owner is not None:
                     # The shared host callback records the exact identity before
                     # Docker may see it; schedules and leased jobs use one hook.
@@ -700,7 +702,8 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                     resource_owner.container_finished(reservation.id, container_name, retired=retired, dispatched=dispatched)
             if not retired:
                 raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
-            result['resource_admission'] = dict(reservation.receipt(), checkout_limit_bytes=budget.limit,
+            result['resource_admission'] = dict(reservation.receipt(), checkout_requested_bytes=limits['checkout_gib'] * GIB,
+                checkout_limit_bytes=budget.limit, checkout_enforcement='SAMPLED',
                 checkout_peak_observed_bytes=budget.peak, checkout_samples=budget.samples)
             with cancellation_scope(cancel, job.get('deadline')):
                 check_cancellation()

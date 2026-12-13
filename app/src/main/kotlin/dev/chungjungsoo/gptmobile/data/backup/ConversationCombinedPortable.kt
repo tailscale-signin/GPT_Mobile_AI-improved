@@ -8,6 +8,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -33,7 +34,7 @@ internal object ConversationCombinedPortable {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
-    private val ownedKeys = setOf("conversationCombined", "conversationIdentities", "combinedSettingsJournal", "combinedSettingsDeletions", "deferredConversationCombined", "conversationIntelligenceEffort")
+    private val ownedKeys = setOf("conversationCombined", "conversationIdentities", "combinedSettingsJournal", "combinedSettingsDeletions", "deferredConversationCombined", "conversationIntelligenceEffort", "deferredConversationIntelligenceEffort")
 
     fun ensureIdentities(raw: String?, chatIds: Set<Int>): String {
         val root = root(raw)
@@ -92,6 +93,11 @@ internal object ConversationCombinedPortable {
         val incomingIdentities = objectField(incoming, "conversationIdentities")
         val incomingDeletions = objectField(incoming, "combinedSettingsDeletions")
         val currentDeletions = objectField(current, "combinedSettingsDeletions")
+        val blockedEffortIdentities = deletionIdentities(current, currentDeletions) +
+            deletionIdentities(incoming, incomingDeletions) +
+            entries.filter { it.sourceChatId.toString() in incomingDeletions }.map { it.identity }
+        val deferredEfforts = (objectField(current, "deferredConversationIntelligenceEffort") + objectField(incoming, "deferredConversationIntelligenceEffort"))
+            .filterKeys { it.isNotBlank() && it !in blockedEffortIdentities }.toMutableMap()
         val efforts = if (restoredIdMap != null) {
             mutableMapOf()
         } else {
@@ -112,15 +118,30 @@ internal object ConversationCombinedPortable {
         if (restoredIdMap != null) {
             require(restoredIdMap.keys.all { it > 0 } && restoredIdMap.values.all { it > 0 } && restoredIdMap.values.toSet().size == restoredIdMap.size)
             val byId = entries.associateBy { it.sourceChatId }
+            val restoredIdentities = HashSet<String>()
             restoredIdMap.forEach { (sourceId, targetId) ->
                 val record = byId[sourceId]
-                val identity = record?.identity ?: UUID.randomUUID().toString()
+                val identity = record?.identity
+                    ?: (incomingIdentities[sourceId.toString()] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+                    ?: UUID.randomUUID().toString()
+                require(restoredIdentities.add(identity)) { "Duplicate restored conversation identity." }
                 identities[targetId.toString()] = JsonPrimitive(identity)
-                incomingEffort(sourceId, record)?.let { efforts[targetId.toString()] = JsonPrimitive(it.name) }
+                if (identity !in blockedEffortIdentities && sourceId.toString() !in incomingDeletions) {
+                    // A settings-first import is newer than the later conversation payload.
+                    // Unknown future names remain dormant and round-trippable.
+                    val deferredEffort = effortNamed(deferredEfforts[identity])
+                    (deferredEffort ?: incomingEffort(sourceId, record))?.let { efforts[targetId.toString()] = JsonPrimitive(it.name) }
+                    if (deferredEffort != null) deferredEfforts.remove(identity)
+                }
                 val policy = record?.settings ?: ConversationCombinedSettings()
                 policies[targetId.toString()] = deferred.remove(identity) ?: json.encodeToJsonElement(ConversationCombinedSettingsSerializer, policy)
             }
-            entries.filter { it.sourceChatId !in restoredIdMap }.forEach { deferred[it.identity] = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, it.settings) }
+            entries.filter { it.sourceChatId !in restoredIdMap }.forEach {
+                deferred[it.identity] = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, it.settings)
+                if (it.identity !in blockedEffortIdentities) {
+                    incomingEffort(it.sourceChatId, it)?.let { effort -> deferredEfforts.putIfAbsent(it.identity, JsonPrimitive(effort.name)) }
+                }
+            }
         } else {
             // A settings-only restore may change a preference only for a live matching identity.
             val effortIds = snapshot?.conversations?.map { it.sourceChatId } ?: incomingEfforts.keys.mapNotNull(String::toIntOrNull)
@@ -128,13 +149,19 @@ internal object ConversationCombinedPortable {
             effortIds.forEach { sourceId ->
                 val record = byId[sourceId]
                 val identity = if (snapshot != null) record?.identity else (incomingIdentities[sourceId.toString()] as? JsonPrimitive)?.contentOrNull
-                if (identity.isNullOrBlank()) return@forEach
+                if (identity.isNullOrBlank() || identity in blockedEffortIdentities) return@forEach
+                val effort = incomingEffort(sourceId, record) ?: return@forEach
                 val target = identities.filter { (id, value) ->
                     id.toIntOrNull() in existingChatIds &&
                         id !in currentDeletions &&
                         (value as? JsonPrimitive)?.contentOrNull == identity
-                }.keys.singleOrNull() ?: return@forEach
-                incomingEffort(sourceId, record)?.let { efforts[target] = JsonPrimitive(it.name) }
+                }.keys.singleOrNull()
+                if (target == null) {
+                    deferredEfforts[identity] = JsonPrimitive(effort.name)
+                } else {
+                    efforts[target] = JsonPrimitive(effort.name)
+                    deferredEfforts.remove(identity)
+                }
             }
             entries.forEach { record ->
                 val matching = identities.filter { (id, value) -> id.toIntOrNull() in existingChatIds && (value as? JsonPrimitive)?.contentOrNull == record.identity }.keys.singleOrNull()
@@ -162,6 +189,7 @@ internal object ConversationCombinedPortable {
                 "conversationIdentities" to JsonObject(identities),
                 "conversationIntelligenceEffort" to JsonObject(efforts),
                 "deferredConversationCombined" to JsonObject(deferred),
+                "deferredConversationIntelligenceEffort" to JsonObject(deferredEfforts),
                 "combinedSettingsJournal" to if (restoredIdMap == null && !replaceGlobalSettings) objectField(current, "combinedSettingsJournal") else JsonObject(emptyMap()),
                 "combinedSettingsDeletions" to if (restoredIdMap == null) objectField(current, "combinedSettingsDeletions") else JsonObject(emptyMap())
             )
@@ -178,8 +206,16 @@ internal object ConversationCombinedPortable {
         }
     }
 
-    private fun effortAt(efforts: JsonObject, id: Int): IntelligenceEffort? {
-        val name = (efforts[id.toString()] as? JsonPrimitive)?.contentOrNull
+    private fun deletionIdentities(root: JsonObject, deletions: JsonObject): Set<String> {
+        val identities = objectField(root, "conversationIdentities")
+        return deletions.flatMap { (id, expected) -> listOf(expected, identities[id]) }
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }.toSet()
+    }
+
+    private fun effortAt(efforts: JsonObject, id: Int): IntelligenceEffort? = effortNamed(efforts[id.toString()])
+
+    private fun effortNamed(value: JsonElement?): IntelligenceEffort? {
+        val name = (value as? JsonPrimitive)?.contentOrNull
         return IntelligenceEffort.entries.firstOrNull { it.name == name }
     }
 

@@ -122,4 +122,36 @@ class ConversationCombinedLifecycleTest {
         assertTrue(runCatching { ConversationCombinedLifecycle.ensureIdentity(original, 0, "zero") }.isFailure)
         assertTrue(runCatching { ConversationCombinedLifecycle.ensureIdentity(original, 5, "source") }.isFailure)
     }
+
+    @Test fun explicitEffortSelectionRetiresOnlyItsOwnDeferredChoice() {
+        val pending = original.copy(deferredConversationIntelligenceEffort = mapOf("source" to "PRO", "unrelated" to "DEEP"))
+        val saved = ConversationCombinedLifecycle.saveIntelligenceEffort(pending, 4, "source", IntelligenceEffort.FAST)
+        assertEquals(mapOf(4 to IntelligenceEffort.FAST), saved.conversationIntelligenceEffort)
+        assertEquals(mapOf("unrelated" to "DEEP"), saved.deferredConversationIntelligenceEffort)
+    }
+
+    @Test fun deletionRemovesDeferredEffortButAStaleDeletionCannotEraseTheNewOwner() {
+        val configured = original.copy(
+            conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.PRO),
+            deferredConversationIntelligenceEffort = mapOf("source" to "PRO", "replacement" to "FAST")
+        )
+        val pending = ConversationCombinedLifecycle.prepareDeletion(configured, 4)
+        val deleted = ConversationCombinedLifecycle.delete(pending, 4)
+        assertTrue(deleted.conversationIntelligenceEffort.isEmpty())
+        assertEquals(mapOf("replacement" to "FAST"), deleted.deferredConversationIntelligenceEffort)
+        val reused = pending.copy(conversationIdentities = mapOf(4 to "replacement"), conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.FAST))
+        val recovered = ConversationCombinedLifecycle.delete(reused, 4)
+        assertEquals(reused.conversationIntelligenceEffort, recovered.conversationIntelligenceEffort)
+        assertEquals(reused.deferredConversationIntelligenceEffort, recovered.deferredConversationIntelligenceEffort)
+        assertTrue(recovered.combinedSettingsDeletions.isEmpty())
+    }
+
+    @Test fun deferredEffortRemovalSurvivesFeatureJsonMergeAndPreservesFutureFields() {
+        val raw = """{"conversationIdentities":{"4":"source"},"deferredConversationIntelligenceEffort":{"source":"FUTURE_EFFORT","unrelated":"DEEP"},"futureGlobal":{"keep":1}}"""
+        val previous = FeatureSettingsJson.decode(raw)
+        val deleted = ConversationCombinedLifecycle.delete(ConversationCombinedLifecycle.prepareDeletion(previous, 4), 4)
+        val merged = FeatureSettingsJson.merge(raw, previous, deleted)
+        assertEquals(mapOf("unrelated" to "DEEP"), FeatureSettingsJson.decode(merged).deferredConversationIntelligenceEffort)
+        assertTrue(merged.contains("\"futureGlobal\":{\"keep\":1}"))
+    }
 }

@@ -107,6 +107,9 @@ data class AppFeatureSettings(
     val conversationCombined: Map<Int, ConversationCombinedSettings> = emptyMap(),
     val conversationIdentities: Map<Int, String> = emptyMap(),
     val deferredConversationCombined: Map<String, ConversationCombinedSettings> = emptyMap(),
+    /** Settings imported before their conversation; future effort names remain dormant. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val deferredConversationIntelligenceEffort: Map<String, String> = emptyMap(),
     val combinedSettingsJournal: Map<Int, CombinedSettingsSaveOperation> = emptyMap(),
     val combinedSettingsDeletions: Map<Int, String> = emptyMap(),
     val spendBudget: dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings = dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings(),

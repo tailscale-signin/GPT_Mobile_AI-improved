@@ -1,0 +1,84 @@
+JUnit version 4.13.2
+..........E.E....E.E..E.E..E...E.E....E..E......
+Time: 0.201
+There were 11 failures:
+1) settingsFirstEffortSurvivesSerializationAndLaterConversationRemappingAtEveryLevel(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<INSTANT> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.settingsFirstEffortSurvivesSerializationAndLaterConversationRemappingAtEveryLevel(ConversationCombinedPortableTest.kt:153)
+2) partiallyRestoredSnapshotDefersTheUnrestoredConversationsEffort(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{later=PRO}> but was:<{}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.partiallyRestoredSnapshotDefersTheUnrestoredConversationsEffort(ConversationCombinedPortableTest.kt:207)
+3) legacyConversationImportUsesItsStableIdentityToConsumeDeferredEffort(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{19=PRO}> but was:<{19=FAST}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.legacyConversationImportUsesItsStableIdentityToConsumeDeferredEffort(ConversationCombinedPortableTest.kt:244)
+4) legacySettingsFirstEffortDefersByIdentityWithoutInventingACombinedPolicy(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{remote=PRO}> but was:<{}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.legacySettingsFirstEffortDefersByIdentityWithoutInventingACombinedPolicy(ConversationCombinedPortableTest.kt:168)
+5) newerMatchingSettingsConsumeTheOlderDeferredEffort(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{unrelated=DEEP}> but was:<{remote=INSTANT, unrelated=DEEP}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.newerMatchingSettingsConsumeTheOlderDeferredEffort(ConversationCombinedPortableTest.kt:194)
+6) legacyConversationImportRejectsDuplicateIncomingStableIdentities(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.legacyConversationImportRejectsDuplicateIncomingStableIdentities(ConversationCombinedPortableTest.kt:251)
+7) deferredEffortNeverAttachesToAReusedIntegerOrDuplicateLiveIdentity(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{remote=PRO}> but was:<{}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.deferredEffortNeverAttachesToAReusedIntegerOrDuplicateLiveIdentity(ConversationCombinedPortableTest.kt:182)
+8) pendingDeletionDiscardsDeferredEffortWithoutChangingExistingOrOtherIdentityChoices(dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest)
+java.lang.AssertionError: expected:<{other=DEEP}> but was:<{remote=PRO, other=DEEP}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest.pendingDeletionDiscardsDeferredEffortWithoutChangingExistingOrOtherIdentityChoices(ConversationCombinedPortableTest.kt:218)
+9) deletionRemovesDeferredEffortButAStaleDeletionCannotEraseTheNewOwner(dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest)
+java.lang.AssertionError: expected:<{replacement=FAST}> but was:<{source=PRO, replacement=FAST}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest.deletionRemovesDeferredEffortButAStaleDeletionCannotEraseTheNewOwner(ConversationCombinedLifecycleTest.kt:141)
+10) explicitEffortSelectionRetiresOnlyItsOwnDeferredChoice(dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest)
+java.lang.AssertionError: expected:<{unrelated=DEEP}> but was:<{source=PRO, unrelated=DEEP}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest.explicitEffortSelectionRetiresOnlyItsOwnDeferredChoice(ConversationCombinedLifecycleTest.kt:130)
+11) deferredEffortRemovalSurvivesFeatureJsonMergeAndPreservesFutureFields(dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest)
+java.lang.AssertionError: expected:<{unrelated=DEEP}> but was:<{source=FUTURE_EFFORT, unrelated=DEEP}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest.deferredEffortRemovalSurvivesFeatureJsonMergeAndPreservesFutureFields(ConversationCombinedLifecycleTest.kt:154)
+
+FAILURES!!!
+Tests run: 37,  Failures: 11
+

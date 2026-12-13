@@ -29,7 +29,10 @@ object ConversationCombinedLifecycle {
         require(chatId > 0 && expectedIdentity.isNotBlank())
         check(current.conversationIdentities[chatId] == expectedIdentity) { "The conversation identity changed." }
         check(chatId !in current.combinedSettingsDeletions) { "The conversation is being deleted." }
-        return current.copy(conversationIntelligenceEffort = current.conversationIntelligenceEffort + (chatId to effort))
+        return current.copy(
+            conversationIntelligenceEffort = current.conversationIntelligenceEffort + (chatId to effort),
+            deferredConversationIntelligenceEffort = current.deferredConversationIntelligenceEffort - expectedIdentity
+        )
     }
 
     /** Temporary rooms never restore a persisted or saved-state effort preference. */
@@ -102,6 +105,7 @@ object ConversationCombinedLifecycle {
             conversationIntelligenceEffort = current.conversationIntelligenceEffort - chatId,
             conversationIdentities = current.conversationIdentities - chatId,
             deferredConversationCombined = if (identity == null) current.deferredConversationCombined else current.deferredConversationCombined - identity,
+            deferredConversationIntelligenceEffort = if (identity == null) current.deferredConversationIntelligenceEffort else current.deferredConversationIntelligenceEffort - identity,
             combinedSettingsJournal = current.combinedSettingsJournal - chatId,
             combinedSettingsDeletions = current.combinedSettingsDeletions - chatId
         )

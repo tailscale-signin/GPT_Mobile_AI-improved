@@ -143,4 +143,124 @@ class ConversationCombinedPortableTest {
         val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(raw, null, requested, null, setOf(4), true))
         assertEquals(mapOf(4 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
     }
+
+    @Test fun settingsFirstEffortSurvivesSerializationAndLaterConversationRemappingAtEveryLevel() {
+        IntelligenceEffort.entries.forEach { effort ->
+            val selected = snapshot().let { portable -> portable.copy(conversations = portable.conversations.map { it.copy(intelligenceEffort = effort) }) }
+            val deferred = ConversationCombinedPortable.restore(current, null, selected, null, setOf(4), false)
+            val decoded = FeatureSettingsJson.decode(deferred)
+            assertTrue(decoded.conversationIntelligenceEffort.isEmpty())
+            assertEquals(effort.name, decoded.deferredConversationIntelligenceEffort["remote"])
+            val older = snapshot(effort = 25).let { portable -> portable.copy(conversations = portable.conversations.map { it.copy(intelligenceEffort = IntelligenceEffort.FAST) }) }
+            val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, null, older, mapOf(4 to 19), setOf(19), false))
+            assertEquals(mapOf(19 to effort), restored.conversationIntelligenceEffort)
+            assertEquals("remote", restored.conversationIdentities[19])
+            assertTrue(restored.deferredConversationIntelligenceEffort.isEmpty())
+            assertEquals(100, restored.conversationCombined.getValue(19).effort)
+            assertEquals(Json.parseToJsonElement("""{"keep":1}"""), Json.parseToJsonElement(deferred).jsonObject["futureGlobal"])
+        }
+    }
+
+    @Test fun legacySettingsFirstEffortDefersByIdentityWithoutInventingACombinedPolicy() {
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val deferred = ConversationCombinedPortable.restore(current, incoming, null, null, setOf(4), false)
+        val decoded = FeatureSettingsJson.decode(deferred)
+        assertEquals(mapOf("remote" to "PRO"), decoded.deferredConversationIntelligenceEffort)
+        assertEquals(0, decoded.conversationCombined.getValue(4).effort)
+        assertTrue(decoded.deferredConversationCombined.isEmpty())
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, null, snapshot(), mapOf(4 to 9), setOf(9), false))
+        assertEquals(mapOf(9 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
+    }
+
+    @Test fun deferredEffortNeverAttachesToAReusedIntegerOrDuplicateLiveIdentity() {
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val local = """{"conversationIdentities":{"4":"local"},"conversationIntelligenceEffort":{"4":"FAST"}}"""
+        val deferred = ConversationCombinedPortable.restore(local, incoming, null, null, setOf(4), false)
+        assertEquals(mapOf(4 to IntelligenceEffort.FAST), FeatureSettingsJson.decode(deferred).conversationIntelligenceEffort)
+        val unrelated = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, null, snapshot(identity = "replacement"), mapOf(4 to 4), setOf(4), false))
+        assertTrue(unrelated.conversationIntelligenceEffort.isEmpty())
+        assertEquals(mapOf("remote" to "PRO"), unrelated.deferredConversationIntelligenceEffort)
+        val duplicate = """{"conversationIdentities":{"9":"remote","10":"remote"},"conversationIntelligenceEffort":{"9":"FAST","10":"DEEP"}}"""
+        val ambiguous = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(duplicate, incoming, null, null, setOf(9, 10), false))
+        assertEquals(mapOf(9 to IntelligenceEffort.FAST, 10 to IntelligenceEffort.DEEP), ambiguous.conversationIntelligenceEffort)
+        assertEquals(mapOf("remote" to "PRO"), ambiguous.deferredConversationIntelligenceEffort)
+    }
+
+    @Test fun newerMatchingSettingsConsumeTheOlderDeferredEffort() {
+        val local = """{"conversationIdentities":{"9":"remote"},"conversationIntelligenceEffort":{"9":"FAST"},"deferredConversationIntelligenceEffort":{"remote":"INSTANT","unrelated":"DEEP"}}"""
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, null, null, setOf(9), false))
+        assertEquals(mapOf(9 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
+        assertEquals(mapOf("unrelated" to "DEEP"), restored.deferredConversationIntelligenceEffort)
+    }
+
+    @Test fun partiallyRestoredSnapshotDefersTheUnrestoredConversationsEffort() {
+        val portable = ConversationCombinedPortableSnapshot(
+            conversations = listOf(
+                PortableConversationCombinedSettings("remote", 4, ConversationCombinedSettings(), IntelligenceEffort.DEEP),
+                PortableConversationCombinedSettings("later", 5, ConversationCombinedSettings(), IntelligenceEffort.PRO)
+            )
+        )
+        val first = ConversationCombinedPortable.restore(current, null, portable, mapOf(4 to 9), setOf(9), false)
+        val decoded = FeatureSettingsJson.decode(first)
+        assertEquals(mapOf(9 to IntelligenceEffort.DEEP), decoded.conversationIntelligenceEffort)
+        assertEquals(mapOf("later" to "PRO"), decoded.deferredConversationIntelligenceEffort)
+        val second = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(first, null, portable, mapOf(5 to 12), setOf(12), false))
+        assertEquals(mapOf(12 to IntelligenceEffort.PRO), second.conversationIntelligenceEffort)
+        assertFalse("later" in second.deferredConversationIntelligenceEffort)
+    }
+
+    @Test fun pendingDeletionDiscardsDeferredEffortWithoutChangingExistingOrOtherIdentityChoices() {
+        val local = """{"conversationIdentities":{"9":"remote"},"conversationIntelligenceEffort":{"9":"FAST"},"combinedSettingsDeletions":{"9":"remote"},"deferredConversationIntelligenceEffort":{"remote":"PRO","other":"DEEP"}}"""
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"},"deferredConversationIntelligenceEffort":{"remote":"PRO"}}"""
+        val settingsOnly = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, null, null, setOf(9), false))
+        assertEquals(mapOf(9 to IntelligenceEffort.FAST), settingsOnly.conversationIntelligenceEffort)
+        assertEquals(mapOf("other" to "DEEP"), settingsOnly.deferredConversationIntelligenceEffort)
+        val full = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, snapshot(), mapOf(4 to 12), setOf(12), false))
+        assertTrue(full.conversationIntelligenceEffort.isEmpty())
+        assertEquals(mapOf("other" to "DEEP"), full.deferredConversationIntelligenceEffort)
+        val deletingIncoming = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"},"combinedSettingsDeletions":{"4":"remote"},"deferredConversationIntelligenceEffort":{"remote":"PRO"}}"""
+        val deferred = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(current, deletingIncoming, snapshot(), null, setOf(4), false))
+        assertTrue(deferred.deferredConversationIntelligenceEffort.isEmpty())
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(current, deletingIncoming, snapshot(), mapOf(4 to 12), setOf(12), false))
+        assertTrue(restored.conversationIntelligenceEffort.isEmpty())
+    }
+
+    @Test fun futureDeferredEffortNamesRemainDormantAndRoundTrippable() {
+        val incoming = """{"deferredConversationIntelligenceEffort":{"remote":"FUTURE_EFFORT"},"futureGlobal":{"keep":2}}"""
+        val deferred = ConversationCombinedPortable.restore(current, incoming, null, null, setOf(4), true)
+        val restoredRaw = ConversationCombinedPortable.restore(deferred, null, snapshot(), mapOf(4 to 19), setOf(19), false)
+        val restored = FeatureSettingsJson.decode(restoredRaw)
+        assertTrue(restored.conversationIntelligenceEffort.isEmpty())
+        assertEquals(mapOf("remote" to "FUTURE_EFFORT"), restored.deferredConversationIntelligenceEffort)
+        assertEquals(Json.parseToJsonElement("""{"keep":2}"""), Json.parseToJsonElement(restoredRaw).jsonObject["futureGlobal"])
+    }
+
+    @Test fun legacyConversationImportUsesItsStableIdentityToConsumeDeferredEffort() {
+        val newerSettings = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val deferred = ConversationCombinedPortable.restore(current, newerSettings, null, null, setOf(4), false)
+        val olderConversationSettings = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"FAST"}}"""
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, olderConversationSettings, null, mapOf(4 to 19), setOf(19), false))
+        assertEquals(mapOf(19 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
+        assertEquals(mapOf(19 to "remote"), restored.conversationIdentities)
+        assertTrue(restored.deferredConversationIntelligenceEffort.isEmpty())
+    }
+
+    @Test fun legacyConversationImportRejectsDuplicateIncomingStableIdentities() {
+        val incoming = """{"conversationIdentities":{"4":"remote","5":"remote"},"conversationIntelligenceEffort":{"4":"PRO","5":"FAST"}}"""
+        assertTrue(runCatching { ConversationCombinedPortable.restore(current, incoming, null, mapOf(4 to 9, 5 to 10), setOf(9, 10), false) }.isFailure)
+    }
+
+    @Test fun partialConversationImportDoesNotOverwriteANewerUnrestoredEffort() {
+        val local = """{"deferredConversationIntelligenceEffort":{"later":"PRO"}}"""
+        val portable = ConversationCombinedPortableSnapshot(
+            conversations = listOf(
+                PortableConversationCombinedSettings("remote", 4, ConversationCombinedSettings(), IntelligenceEffort.DEEP),
+                PortableConversationCombinedSettings("later", 5, ConversationCombinedSettings(), IntelligenceEffort.FAST)
+            )
+        )
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, portable, mapOf(4 to 9), setOf(9), false))
+        assertEquals(mapOf(9 to IntelligenceEffort.DEEP), restored.conversationIntelligenceEffort)
+        assertEquals(mapOf("later" to "PRO"), restored.deferredConversationIntelligenceEffort)
+    }
 }

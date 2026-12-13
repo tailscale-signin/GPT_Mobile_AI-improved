@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5b487119a65f55566a704c8ce7a0f4f0563a4f55ec5762036e4b10ad77c90182",
-  "file_count": 3870,
-  "indexed_line_count": 687040,
+  "source_digest": "5a9ee7ce8b518192beb0a326a774a534e23f51b4c5139b038387fe58a03b7cf4",
+  "file_count": 3871,
+  "indexed_line_count": 687218,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -54,8 +54,8 @@
     {
       "id": "agent_execution",
       "label": "Agent execution and recovery",
-      "file_count": 324,
-      "indexed_line_count": 62206
+      "file_count": 325,
+      "indexed_line_count": 62309
     },
     {
       "id": "agent_tools",
@@ -79,7 +79,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 78,
-      "indexed_line_count": 11147
+      "indexed_line_count": 11148
     },
     {
       "id": "models_and_profiles",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 377,
-      "indexed_line_count": 136158
+      "indexed_line_count": 136232
     },
     {
       "id": "authentication_service",
@@ -2075,6 +2075,13 @@
       "indexed_lines": 60
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ModelCredentialProjection.kt",
+      "area_id": "agent_execution",
+      "kind": "source",
+      "sha256": "47d2e28363abd52648b5e6fb8900ad20f3323858a6c5c4e482624e969114ffe3",
+      "indexed_lines": 95
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt",
       "area_id": "agent_execution",
       "kind": "source",
@@ -2778,15 +2785,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "2170fda06a30593c47756ee2eec371c3f9a75022f2d15bac034786a5e1e04322",
-      "indexed_lines": 65
+      "sha256": "c55012326191453eb4eb7c69784aa5f62ce4027af98fcee6d8f8e0efb5537c32",
+      "indexed_lines": 71
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "e9c2887f39acc4a306f784f4914f6e1a920fd8904a1c35faeec5187042b2bc33",
-      "indexed_lines": 185
+      "sha256": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+      "indexed_lines": 187
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt",
@@ -3030,8 +3037,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderToolMessages.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "ea5c94ae43a4663f5ea4a0eaeeca3548a06eb518dfc937aa9b3d71edb594dc9b",
-      "indexed_lines": 140
+      "sha256": "c288f586225bb8e9a186b301c462841bab63fc3994fa2feaa5665e2505b97192",
+      "indexed_lines": 141
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ReasoningRepairPolicy.kt",
@@ -25262,8 +25269,8 @@
       "path": "gateway/v14/actions.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9e0ae05eaa52ef2400537f3507c7bbfa7e8208e7d06d9c011a7a3343237d2e06",
-      "indexed_lines": 354
+      "sha256": "8113f6ba9a8e7a2d0eecc30b3cabf608589ed47c0f23261230c42d6617f040e4",
+      "indexed_lines": 356
     },
     {
       "path": "gateway/v14/activity.py",
@@ -25346,8 +25353,8 @@
       "path": "gateway/v14/agent_runs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8a2f9b3f2b0747216b8ceb02b709faf0c3ebf8039d7c1c7ff82eabf09b4dfd9e",
-      "indexed_lines": 1089
+      "sha256": "6bf26c7ff0d67d8c47d65dc0eedc0854d352c67df27e3bbdb4e16567beb6a1da",
+      "indexed_lines": 1083
     },
     {
       "path": "gateway/v14/agent_sdk_driver.py",
@@ -25367,8 +25374,8 @@
       "path": "gateway/v14/batch.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "456f39855e0b84329b47b225e83496f8ab3f12d64244dd050be5483a75bb1283",
-      "indexed_lines": 475
+      "sha256": "0130debb677c67f95fda8caba2ed7333b2da8ab9e7fbe9e5cee6ed9f8c3707b3",
+      "indexed_lines": 489
     },
     {
       "path": "gateway/v14/browser-bootstrap.js",
@@ -25927,8 +25934,8 @@
       "path": "gateway/v14/engineering_secret_scan.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7f1c99d04936b4cb3d2b8f589ad6ad0ec9885e1fa93a29045a685738a1180852",
-      "indexed_lines": 185
+      "sha256": "41eada0f239ff1d889f725e9f2816d2bac9e898705e5bb7b07a1b9270824d664",
+      "indexed_lines": 218
     },
     {
       "path": "gateway/v14/engineering_source.py",
@@ -26074,8 +26081,8 @@
       "path": "gateway/v14/github_credential_use.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-      "indexed_lines": 68
+      "sha256": "52ec46f4aed6a3e432f99431c994bd73743e181714ad2381687133626dd2be37",
+      "indexed_lines": 78
     },
     {
       "path": "gateway/v14/github_origins.py",
@@ -26424,8 +26431,8 @@
       "path": "gateway/v14/tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
-      "indexed_lines": 221
+      "sha256": "e0a63ae11b7ec928c3e78b8f60456700e7a5ddf2b5b46061ab0724591bd6e5eb",
+      "indexed_lines": 242
     },
     {
       "path": "gateway/v14/usage.py",

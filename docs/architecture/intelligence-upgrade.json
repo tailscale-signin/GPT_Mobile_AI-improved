@@ -6,12 +6,12 @@
     "criterion-incremental": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+      "receipt": "docs/repairs/evidence/gateway20-model-credentials-2026-12-12/criterion.json",
       "scope": "Reproduce the 13 retained GitHubCriterionIncrementalTest cases on real Kotlin owners.\n\nNative source-window and issue-write/readback acceptance, continuity, receipt fingerprints,\nimmutable-read classification and receipt-state logic are executed from production sources.\nWhole acceptance/request/intent owners compile unchanged. Exact source slices isolate these\npaths from full EvidenceBook, Android and GitHub transport. No device/process-death, remote\ntransport, comparison traversal, semantic implementation proof, repository lifecycle,\nnative alias translation, approval UI/agent envelopes or reconciliation recovery is qualified.\nUnused ports fail on unexpected calls; the two invoked absence ports are domain-guarded.\n",
       "limitations": "Scoped portable host execution of the existing 13 criterion cases and 11 remaining-work owner cases. Five full EvidenceBook persistence regressions and Android ChatRepository/lifecycle/transport integration are not executed by this lane. Existing source-slice and unused-boundary-port limitations remain in the immutable receipt.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "e9c2887f39acc4a306f784f4914f6e1a920fd8904a1c35faeec5187042b2bc33",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "09cbd45bb05d3512fdab59bb27b6250db9efe300b25a8b9c14385fc0db6b445d",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt": "4c693f6200c87d83642c678236ec60678ff0e37d538b371422a29e5bd0703ee7",

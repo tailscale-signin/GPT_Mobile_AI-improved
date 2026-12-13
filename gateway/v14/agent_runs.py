@@ -13,6 +13,8 @@ from v14 import agent_config
 from v14.agent_config import AgentError, CATALOG, SCHEMA, canonical, credential, digest
 from v14.agent_cloud import CloudAgent, identifier, normalize_state
 from v14.agent_local import LocalAgent
+from v14.engineering_secret_scan import model_projection
+from v14.execution_binding import ExecutionBindingError
 from v14.engineering_scope import accepted_scope
 
 TERMINAL = {'COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'RUNTIME_LOST', 'BLOCKED', 'START_FAILED', 'REMOTE_CONTINUES'}
@@ -277,23 +279,15 @@ class AgentRuns:
 
     def redact(self, job, value):
         """Provider/SDK output may echo auth errors or tool environments."""
-        secrets = self.secrets(job)
-        def visit(item):
-            if isinstance(item, str):
-                for secret in secrets:
-                    item = item.replace(secret, '[REDACTED_AGENT_CREDENTIAL]')
-                return item
-            if isinstance(item, list):
-                return [visit(child) for child in item]
-            if isinstance(item, dict):
-                return {visit(key): visit(child) for key, child in item.items()}
-            return item
-        return visit(value)
+        try:
+            return model_projection(value, credentials=self.secrets(job), credential_mask='[REDACTED_AGENT_CREDENTIAL]')
+        except ExecutionBindingError:
+            raise AgentError('AGENT_RESULT_WITHHELD', 'Cannot safely project this agent response.') from None
 
     def protect_candidate(self, job, value):
         changes = value.get('changes', []) if isinstance(value, dict) else []
-        if any(secret in (change.get('content') or '') for secret in self.secrets(job) for change in changes if isinstance(change, dict)):
-            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'The agent output contains a configured credential; it cannot be retained as a code candidate.')
+        if self.redact(job, changes) != changes:
+            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'Potential credential in agent changes. Candidate withheld.')
         return value
 
     def operation(self, job, run, kind, request_id, payload):

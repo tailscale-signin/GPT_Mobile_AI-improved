@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.provider.modelText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultEnvelopeTest {
+    @Test fun filteredEvidenceIsNeverCertifiedAsExactDelivery() {
+        val data = buildJsonObject {
+            put("password", "hidden-data")
+            put("status", "useful")
+        }
+        val result = AgentToolResult(
+            "id",
+            ToolResultContent.Json(data),
+            false,
+            assistMetadata = listOf(buildJsonObject { put("cookie", "hidden-assist") }),
+            executionReceipt = buildJsonObject { put("authorization", "hidden-receipt") }
+        )
+        for (wire in listOf(ToolResultEnvelope.encode("lookup", result), result.modelText())) {
+            assertTrue(wire.contains("useful"))
+            assertFalse(wire.contains("hidden-"))
+        }
+        assertTrue(ToolResultDeliveryProof.capture(listOf(result)).isEmpty())
+        assertEquals(JsonPrimitive("hidden-data"), data["password"])
+    }
+
     @Test fun nativeContextReservationKeepsControlReceiptsWithoutEmbeddingTheAuditChain() {
         val tool = AgentToolDefinition("lookup", "Read the selected source", buildJsonObject { put("type", "object") })
         val arguments = buildJsonObject { put("path", "Source.kt") }

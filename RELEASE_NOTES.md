@@ -2,6 +2,10 @@
 
 ## December 12 issue recovery and qualification follow-up
 
+- Filter recognized credentials from Android model responses and Gateway tool, agent and replay results. Recheck the managed GitHub credential policy across queued actions and completed batch reads.
+
+- Credential filtering covers recognized fields, patterns and configured Gateway values. Previously stored records are filtered at the covered replay boundaries. Managed host suspension does not revoke a token at its provider or recall an in-flight request.
+
 - Correct exact URL-origin denial and cooldown caching, endpoint-bound GitHub transport admission, typed HTTP and quota failures, and native-receipt pagination restarts. Add source-bound saved-page, quota, voice and transport regressions and record action-taken closure of the sixteen December 12 issue reports with their external and device limits.
 
 - Bind development-environment preparation concurrency to the exact candidate head, profile and recipe so a delayed older recipe cannot replace a different pending candidate. Preserve bounded same-candidate deduplication, exact checkout, offline execution and artifact identities; add out-of-order admission controls.

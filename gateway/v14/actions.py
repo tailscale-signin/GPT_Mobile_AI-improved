@@ -16,6 +16,8 @@ current_gateway_tool_call_id = ContextVar("gateway_action_call_id", default=None
 MAX_ACTION_ARGUMENT_BYTES = 128 * 1024
 MAX_ACTION_RESULT_BYTES = 512 * 1024
 MAX_ACTION_ROWS = 100_000
+CREDENTIAL_REJECTIONS = frozenset({'GITHUB_CREDENTIALS_SUSPENDED', 'GITHUB_CREDENTIAL_POLICY_UNAVAILABLE',
+                                   'GITHUB_CREDENTIAL_POLICY_CHANGED'})
 
 
 class ActionLedgerError(RuntimeError):
@@ -226,7 +228,7 @@ class ActionLedger:
                                 admission = None
                             if (not isinstance(admission, dict) or admission.get('schema') != 'gateway.action-admission.v1'
                                     or admission.get('dispatched') is not False
-                                    or admission.get('code') not in {'GITHUB_CREDENTIALS_SUSPENDED', 'GITHUB_CREDENTIAL_POLICY_UNAVAILABLE'}):
+                                    or admission.get('code') not in CREDENTIAL_REJECTIONS):
                                 raise ExternalOutcomeUnknown("The saved local rejection has no valid non-dispatch proof")
                             pending = db.execute("SELECT 1 FROM gateway_actions WHERE principal_id=? AND job_id=? AND operation_kind='mutation' AND state IN ('dispatching','uncertain') LIMIT 1",
                                                  (principal_id, job_id)).fetchone()
@@ -295,7 +297,7 @@ class ActionLedger:
 
     def reject_before_dispatch(self, principal_id: str, job_id: str, action_id: str, code: str) -> None:
         """Record only a caller-proven local credential rejection before MCP I/O."""
-        if code not in {'GITHUB_CREDENTIALS_SUSPENDED', 'GITHUB_CREDENTIAL_POLICY_UNAVAILABLE'}:
+        if code not in CREDENTIAL_REJECTIONS:
             raise ActionLedgerError("Unknown local credential admission outcome")
         result, _ = canonical_json({'schema': 'gateway.action-admission.v1', 'code': code, 'dispatched': False},
                                    maximum_bytes=1024)

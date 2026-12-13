@@ -49,9 +49,19 @@ class GitHubCredentialAdmissionRejected(PermissionError):
     """A local credential-policy rejection, before its caller starts tool I/O."""
 
 
-def require_mcp_github_dispatch_admission(name, config):
+def mcp_credential_guard(connections):
+    """Pin one admitted call, including cache waits and durable batch replay."""
+    if not any(is_github_connection(name, config) for name, config in connections):
+        return lambda: None
+    captured = credential_snapshot()
+    return lambda: require_current_snapshot(captured)
+
+
+def require_mcp_github_dispatch_admission(name, config, guard=None):
     try:
         require_mcp_github_credential_use(name, config)
+        if guard is not None:
+            guard()
     except PermissionError as error:
         # Only this local control owner supplies the typed pre-I/O failure.
         # A PermissionError from an MCP request is not evidence of non-dispatch.

@@ -102,7 +102,7 @@ _MASK = '[REDACTED_CREDENTIAL]'
 _FIELD_NAME = (
     r'(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|'
     r'(?:proxy[-_]?)?authorization|(?:x[-_]?)?api[-_]?key|password|passwd|'
-    r'client[-_]?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|'
+    r'(?:client[-_]?)?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|'
     r'(?:aws[-_]?)?session[-_]?token|(?:oauth|installation|app|user|bearer)[-_]?token|'
     r'(?:openai|anthropic|google|gemini|groq|openrouter|azure[-_]?openai)[-_]?api[-_]?key|'
     r'github[-_]?(?:personal[-_]?access[-_]?token|app[-_]?private[-_]?key)|'
@@ -119,8 +119,10 @@ _TOKEN = re.compile(
 _PROVIDER = re.compile(b'|'.join(pattern.pattern for pattern in PATTERNS))
 
 
-def model_projection(value):
+def model_projection(value, *, credentials=(), credential_mask=_MASK):
     """Project structured evidence without changing original evidence or action bytes."""
+    secrets = sorted({item for item in credentials if isinstance(item, str) and item}, key=len, reverse=True)
+
     def unique_object(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -133,16 +135,16 @@ def model_projection(value):
             raise ExecutionBindingError('MODEL_CONTENT_TOO_DEEP', 'Model content exceeds the credential inspection depth.')
         if isinstance(item, dict):
             out = {}
-            # HTTP header inventories can use name/value rows. Never split
-            # the sensitive header name from its accompanying value.
-            header = item.get('name')
-            protected_pair = isinstance(header, str) and _FIELD.fullmatch(header.strip())
+            # HTTP archives and SDK diagnostics may represent headers as rows.
+            sensitive_row = any(isinstance(key, str) and key.casefold() in {'name', 'key', 'header'}
+                                and isinstance(name, str) and _FIELD.fullmatch(name.strip())
+                                for key, name in item.items())
             for key, child in item.items():
                 if isinstance(key, str) and visit(key, level + 1) != key:
                     # Substituting dictionary keys could merge distinct entries.
                     raise ExecutionBindingError('MODEL_CREDENTIAL_KEY', 'Model content has a sensitive field name.')
                 if (isinstance(key, str) and (_FIELD.fullmatch(key.strip()) or
-                        protected_pair and key.casefold() in {'value', 'values'}) and child is not None and child != ''):
+                        (sensitive_row and key.casefold() in {'value', 'values'})) and child is not None and child != ''):
                     out[key] = _MASK
                 else:
                     out[key] = visit(child, level + 1)
@@ -172,6 +174,8 @@ def model_projection(value):
         # A partial match must never leave a password suffix or private key body.
         if 'PRIVATE KEY-----' in item or _ASSIGNMENT.search(item):
             return _MASK
+        for secret in secrets:
+            item = item.replace(secret, credential_mask)
         text = _TOKEN.sub(_MASK, item)
         return _PROVIDER.sub(_MASK.encode(), text.encode('utf-8', 'surrogatepass')).decode('utf-8', 'surrogatepass')
 
@@ -183,3 +187,32 @@ def require_clean_model_content(value):
     if model_projection(value) != value:
         raise ExecutionBindingError('MODEL_CREDENTIAL_DETECTED',
                                     'Potential credential in model content. Sensitive data withheld.', 400)
+
+
+def connection_credentials(config):
+    """Snapshot secrets from the admitted connection before asynchronous I/O."""
+    values = set()
+    if isinstance(config, dict):
+        for mapping in (config, config.get('env'), config.get('headers')):
+            if not isinstance(mapping, dict):
+                continue
+            for name, value in mapping.items():
+                if not isinstance(name, str) or not isinstance(value, str) or not value:
+                    continue
+                if (_FIELD.fullmatch(name.strip()) or
+                        re.search(r'(?i)[_-](?:token|api[_-]?key|password|secret|private[_-]?key)$', name)):
+                    values.add(value)
+                    # An SDK may echo only the opaque part of an auth header.
+                    parts = value.split(None, 1)
+                    if len(parts) == 2 and parts[0].lower() in {'bearer', 'basic', 'token'}:
+                        values.add(parts[1])
+    return frozenset(values)
+
+
+def tool_projection(value, credentials):
+    """A projection failure is not evidence that an external mutation failed."""
+    try:
+        return model_projection(value, credentials=credentials)
+    except ExecutionBindingError:
+        return {'isError': True, 'error': {'code': 'TOOL_RESULT_WITHHELD',
+                'message': 'Response withheld by credential inspection. Verify the original operation before any retry.'}}

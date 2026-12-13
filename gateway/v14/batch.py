@@ -18,6 +18,8 @@ from gateway_security import current_device
 from v14.actions import current_gateway_job_id, canonical_json
 from v14.capability_inventory import register_local_tool
 from v14.contracts import validate_arguments
+from v14.engineering_secret_scan import connection_credentials, tool_projection
+from v14.github_credential_use import mcp_credential_guard
 from v14.operations import MUTATION, operation_class
 from v14.results import bound_result
 
@@ -449,10 +451,18 @@ def install_batch(runtime):
             raise ValueError('Batch execution requires a trusted principal, job and call ID')
         definitions = {item['function']['name']: item for item in catalog()}
         nodes = validate_plan(arguments, definitions, runtime.mcp_tool_metadata)
-        binding = digest([runtime.load_mcp_config(), definitions])
+        configs = runtime.load_mcp_config()
+        binding = digest([configs, definitions])
         batch_id = digest(str(call_id))
-        receipts = journal.open(principal, job_id, batch_id, nodes, binding)
+        servers = {node['id']: runtime.mcp_tool_metadata[node['tool']]['server'] for node in nodes}
+        check_policy = mcp_credential_guard((name, configs[name]) for name in set(servers.values()))
+        saved = journal.open(principal, job_id, batch_id, nodes, binding)
+        # Re-project each older result under its own binding. Keep dependency
+        # keys intact and never truncate an unfiltered result into a text preview.
+        credentials = {key: connection_credentials(configs[name]) for key, name in servers.items()}
+        receipts = {key: tool_projection(value, credentials[key]) for key, value in saved.items() if key in credentials}
         def invoke(node):
+            check_policy()
             if digest([runtime.load_mcp_config(), {item['function']['name']: item for item in catalog()}]) != binding:
                 raise ValueError('Batch connection revision changed')
             return runtime._execute_mcp_tool_single(node['tool'], node['arguments'], cancel_event=cancel_event,
@@ -463,6 +473,10 @@ def install_batch(runtime):
                 'complete': not any(failed(value) for value in results.values()),
                 'results': [{'id': node['id'], 'result': json.loads(bound_result(results.get(node['id'],
                     {'isError': True, 'error': {'code': 'BATCH_DEPENDENCY_DEFERRED'}, 'dispatched': False}), 16000))} for node in nodes]}
+        check_policy()
+        if digest([runtime.load_mcp_config(), {item['function']['name']: item for item in catalog()}]) != binding:
+            raise ValueError('Batch connection revision changed while reading')
+        check_policy()
         return {'content': [{'type': 'text', 'text': json.dumps(body, ensure_ascii=False)}],
                 'isError': not body['complete'], 'gateway_engine_calls': len(nodes)}
 

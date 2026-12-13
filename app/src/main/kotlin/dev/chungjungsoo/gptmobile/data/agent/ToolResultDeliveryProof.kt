@@ -61,5 +61,11 @@ internal object ToolResultDeliveryProof {
     private fun successful(result: AgentToolResult): Boolean = !result.isError &&
         result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
         result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true) &&
-        result.executionReceipt?.get("requiresReconciliation") != JsonPrimitive(true)
+        result.executionReceipt?.get("requiresReconciliation") != JsonPrimitive(true) &&
+        // Never certify the original source when a model received a masked copy.
+        when (val content = result.content) {
+            is ToolResultContent.Text -> ModelCredentialProjection.text(content.text) == content.text
+            is ToolResultContent.Json -> ModelCredentialProjection.project(content.value) == content.value
+            is ToolResultContent.ResourceLinks -> content.links.all { ModelCredentialProjection.text(it.uri) == it.uri }
+        }
 }

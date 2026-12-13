@@ -70,52 +70,54 @@ internal object ToolResultEnvelope {
     fun encode(tool: String, result: AgentToolResult): String = document(tool, result).toString()
 
     /** Structured callers can protect exact data leaves before wire serialization. */
-    fun document(tool: String, result: AgentToolResult): JsonObject = buildJsonObject {
-        put("schema", "gptmobile.tool-result.v1")
-        put("tool", tool)
-        put("callId", result.callId)
-        put("status", if (result.isError) "error" else "success")
-        put(
-            "execution",
-            buildJsonObject {
-                put("dispatched", result.dispatched)
-                put("state", executionState(result))
-                put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
-                // Exact GitHub continuation recipes and the content-free audit chain
-                // stay on the original receipt. Repeating their diagnostic hashes
-                // inside a model reply must not consume its source-result allowance.
-                result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - "tool_contract_chain" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
+    fun document(tool: String, result: AgentToolResult): JsonObject = ModelCredentialProjection.document(
+        buildJsonObject {
+            put("schema", "gptmobile.tool-result.v1")
+            put("tool", tool)
+            put("callId", result.callId)
+            put("status", if (result.isError) "error" else "success")
+            put(
+                "execution",
+                buildJsonObject {
+                    put("dispatched", result.dispatched)
+                    put("state", executionState(result))
+                    put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
+                    // Exact GitHub continuation recipes and the content-free audit chain
+                    // stay on the original receipt. Repeating their diagnostic hashes
+                    // inside a model reply must not consume its source-result allowance.
+                    result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - "tool_contract_chain" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
+                    put(
+                        "outcome",
+                        when {
+                            executionState(result) == "UNKNOWN_OUTCOME" -> "unknown"
+                            !result.dispatched -> "not_executed"
+                            result.isError -> "failed"
+                            else -> "completed"
+                        }
+                    )
+                }
+            )
+            if (result.isError) {
                 put(
-                    "outcome",
-                    when {
-                        executionState(result) == "UNKNOWN_OUTCOME" -> "unknown"
-                        !result.dispatched -> "not_executed"
-                        result.isError -> "failed"
-                        else -> "completed"
+                    "error",
+                    buildJsonObject {
+                        val code = requireNotNull(ToolFailureMetadata.normalize(result).errorCode)
+                        put(
+                            "code",
+                            code
+                        )
+                        put("category", category(code))
+                        put("reconciliationRequired", code in unknownOutcomeCodes || result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true))
+                        put("retryableWithoutChanges", false)
                     }
                 )
             }
-        )
-        if (result.isError) {
-            put(
-                "error",
-                buildJsonObject {
-                    val code = requireNotNull(ToolFailureMetadata.normalize(result).errorCode)
-                    put(
-                        "code",
-                        code
-                    )
-                    put("category", category(code))
-                    put("reconciliationRequired", code in unknownOutcomeCodes || result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true))
-                    put("retryableWithoutChanges", false)
-                }
-            )
+            put("compacted", result.retainedContent != null)
+            put("evidenceAllowanceReached", result.outputBudgetExhausted)
+            put("data", element(result.content))
+            if (result.assistMetadata.isNotEmpty()) put("assist", JsonArray(result.assistMetadata))
         }
-        put("compacted", result.retainedContent != null)
-        put("evidenceAllowanceReached", result.outputBudgetExhausted)
-        put("data", element(result.content))
-        if (result.assistMetadata.isNotEmpty()) put("assist", JsonArray(result.assistMetadata))
-    }
+    )
 
     fun element(content: ToolResultContent): JsonElement = when (content) {
         is ToolResultContent.Json -> content.value

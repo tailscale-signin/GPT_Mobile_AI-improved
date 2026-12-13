@@ -10,6 +10,7 @@ import threading
 from gateway_security import current_device
 from v14.actions import ActionLedger, ActionReplay, ExternalOutcomeUnknown, current_gateway_job_id, current_gateway_tool_call_id, logical_action_id
 from v14.contracts import SchemaValidationError, validate_arguments, CompiledContract, model_schema
+from v14.engineering_secret_scan import connection_credentials, tool_projection
 from v14.github import ImmutableGitHubReads
 from v14.operations import IMMUTABLE_READ, MUTATION, MUTABLE_READ, operation_class, select_equivalent
 
@@ -127,7 +128,7 @@ def install_exact_routing(runtime):
         return compile_catalog(force_refresh)[0]
 
     def dispatch(name, arguments, progress_callback=None, cancel_event=None, call_id=None):
-        from v14.github_credential_use import (GitHubCredentialAdmissionRejected,
+        from v14.github_credential_use import (GitHubCredentialAdmissionRejected, mcp_credential_guard,
             require_mcp_github_credential_use, require_mcp_github_dispatch_admission)
         definitions, bindings = compile_catalog()
         definitions = {item['function']['name']: item for item in definitions}
@@ -142,7 +143,7 @@ def install_exact_routing(runtime):
             raise CatalogBindingError('Connection no longer enabled')
         if revision(current_configs) != config_revision:
             raise CatalogBindingError('Connection revision changed before dispatch')
-        require_mcp_github_credential_use(meta['server'], current_configs[meta['server']])
+        check_policy = mcp_credential_guard([(meta['server'], current_configs[meta['server']])])
         try:
             validate_arguments(schema, arguments)
         except SchemaValidationError as exc:
@@ -173,6 +174,7 @@ def install_exact_routing(runtime):
         identity_binding = dict(binding)
         if kind == MUTABLE_READ:
             identity_binding['observationId'] = model_call_id or uuid.uuid4().hex
+        credentials = connection_credentials(current_configs[meta['server']])
         action_id = logical_action_id(job_id, identity_binding, arguments)
         decision = ledger.begin(principal_id, job_id, action_id, binding, arguments, model_call_id=model_call_id, operation_kind=kind)
         if isinstance(decision, ActionReplay):
@@ -181,7 +183,10 @@ def install_exact_routing(runtime):
                 raise CatalogBindingError('Connection revision changed while reading its receipt')
             require_mcp_github_credential_use(meta['server'], current_configs.get(meta['server']))
             require_current_scope()
-            return decision.result
+            # Receipts saved by older installations predate output filtering.
+            projected = tool_projection(decision.result, credentials)
+            check_policy()
+            return projected
         if decision is not None:
             raise ExternalOutcomeUnknown('Prior gateway action state is not replayable')
         locally_rejected = False
@@ -194,14 +199,26 @@ def install_exact_routing(runtime):
                 if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed before tool I/O')
                 try:
-                    require_mcp_github_dispatch_admission(meta['server'], current_configs.get(meta['server']))
+                    require_mcp_github_dispatch_admission(meta['server'], current_configs.get(meta['server']), check_policy)
                 except GitHubCredentialAdmissionRejected as error:
                     ledger.reject_before_dispatch(principal_id, job_id, action_id, str(error))
                     locally_rejected = True
                     raise
                 require_current_scope()
-                return runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
-                                        progress_callback=progress_callback, cancel_event=cancel_event)
+                def progress(event):
+                    check_policy()
+                    return progress_callback(tool_projection(event, credentials))
+                try:
+                    reply = runtime.mcp_call(meta['server'], 'tools/call', {'name': meta['tool'], 'arguments': arguments},
+                                             progress_callback=progress if progress_callback else None, cancel_event=cancel_event)
+                except Exception as error:
+                    # Keep ordinary transport types/statuses for the scheduler. Never
+                    # forward a diagnostic that echoes a credential to the caller.
+                    if tool_projection(str(error), credentials) != str(error):
+                        raise ExternalOutcomeUnknown('Tool diagnostic withheld. Verify the operation before retrying.') from None
+                    raise
+                # Project before immutable read sharing and durable action retention.
+                return tool_projection(reply, credentials)
             if kind == IMMUTABLE_READ and principal_id != 'unowned':
                 cache_key = immutable_reads.key(principal_id, binding, arguments)
                 result = immutable_reads.execute(cache_key, invoke, cancel_event)
@@ -216,6 +233,10 @@ def install_exact_routing(runtime):
             if not locally_rejected:
                 ledger.uncertain(principal_id, job_id, action_id)
             raise
-        return ledger.finish(principal_id, job_id, action_id, result)
+        # Keep a confirmed write known even if policy changed during I/O.
+        # The caller cannot see it until a separately admitted recovery.
+        receipt = ledger.finish(principal_id, job_id, action_id, result)
+        check_policy()
+        return receipt
     runtime.get_all_mcp_tools = catalog
     runtime._execute_mcp_tool_single = dispatch

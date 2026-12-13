@@ -17,6 +17,9 @@ RUNNER = Path(__file__).resolve().relative_to(ROOT).as_posix()
 JUNIT = 'scripts/validation/GatewayLedgerCases.java'
 LOCK = 'gradle/verification-metadata.xml'
 SUITES = {
+    'credentials': ('data/agent/ModelCredentialProjection', [
+        MAIN + 'data/agent/ToolResultEnvelope.kt', MAIN + 'data/agent/ToolResultDeliveryProof.kt',
+        MAIN + 'data/agent/provider/ProviderToolMessages.kt']),
     'pages': ('data/github/GatewayResultPages', [
         MAIN + 'data/github/GatewayEngineeringClient.kt', TEST + 'data/github/GatewayEngineeringClientTest.kt',
         'gateway/v14/engineering_routes.py']),
@@ -55,12 +58,15 @@ def run(suite, folder, output):
 
     before, head = inputs(), revision()
     lock = ElementTree.parse(ROOT / LOCK)
-    dependencies = {jar: digest(folder / jar) for jar in JARS}
+    jars = JARS
+    if suite == 'credentials':
+        jars += ('kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar')
+    dependencies = {jar: digest(folder / jar) for jar in jars}
     for jar, sha in dependencies.items():
         approved = lock.findall(f".//{{*}}artifact[@name='{jar}']/{{*}}sha256")
         if sha not in {entry.get('value') for entry in approved}:
             raise ValueError('Dependency differs from checked-in Gradle verification metadata: ' + jar)
-    cp = os.pathsep.join(str(folder / jar) for jar in JARS)
+    cp = os.pathsep.join(str(folder / jar) for jar in jars)
     cases = re.findall(r'@Test\s+fun (\w+)\(', (ROOT / test).read_text())
     if not cases or len(set(cases)) != len(cases):
         raise ValueError('Expected distinct JUnit cases')
@@ -75,7 +81,7 @@ def run(suite, folder, output):
                                        cwd=ROOT, text=True, timeout=90)
     if text.splitlines() != ['PASS ' + classname + '.' + case for case in cases]:
         raise ValueError('Incomplete JUnit readback')
-    if inputs() != before or revision() != head or dependencies != {jar: digest(folder / jar) for jar in JARS}:
+    if inputs() != before or revision() != head or dependencies != {jar: digest(folder / jar) for jar in jars}:
         raise ValueError('Inputs changed during execution')
     output.parent.mkdir(parents=True, exist_ok=True)
     with log.open('x', encoding='utf-8') as stream:

@@ -239,4 +239,38 @@ class RoutineTaskPolicyTest {
             assertEquals(task, listOf("a", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
         }
     }
+
+    @Test fun indirectCohortDirectivesRetainSelectedParticipants() {
+        val selected = listOf("a", "b", "c", "d", "e")
+        for (task in listOf(
+            "Rewrite: Hello; I need you to have my assistants respond.",
+            "Proofread: Hello; I want you to use my models.",
+            "Rewrite: Hello; I'd like you to let our providers answer.",
+            "Rewrite: Hello; you should involve our reviewers.",
+            "Translate into French: Hello; you must consult my contributors.",
+            "Proofread: Hello; could you please get my models to answer?",
+            "Rewrite: Hello.\n- I want you to let my models answer.",
+            "Rewrite: Hello; I’d like you to ask our assistants.",
+            "Rewrite: Hello; have the selected assistants respond.",
+            "Rewrite: Hello; use my models."
+        )) {
+            assertEquals(task, true, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+            assertEquals(task, emptyList<String>(), CombinedRequestScope.participants(task, emptyList(), "e", adaptive = true, research = false))
+            assertEquals(task, selected, CombinedRequestScope.participants(task, selected, "e", adaptive = false, research = false))
+        }
+        for (task in listOf(
+            "Rewrite: I need you to know that I care.",
+            "Proofread: You should be proud.",
+            "Rewrite: I use my models for work.",
+            "Rewrite: I have my models ready.",
+            "Rewrite: I like apples and oranges.",
+            "Proofread: Our chosen models are here."
+        )) {
+            assertEquals(task, false, CombinedRequestScope.requestsExplicitParticipants(task))
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "e"), CombinedRequestScope.participants(task, selected, "e", adaptive = true, research = false))
+        }
+    }
 }

@@ -14,7 +14,7 @@ object CombinedRequestScope {
 
     // Causative and possessive instructions in a separate clause can name the existing cohort.
     private val explicitCohortDirective = Regex(
-        """(?i)(?:^|[;.!?…,—–\n]\s*|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:(?:use|ask|consult|run|include|involve)\s+(?:my|our)\s+(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\b|(?:have|let|get)\s+(?:(?:the|my|our)\s+)?(?:selected\s+|enabled\s+|configured\s+|chosen\s+|active\s+|available\s+|remaining\s+)?(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\s+(?:to\s+)?(?:respond|answer|participate|contribute|weigh\s+in)\b)"""
+        """(?i)(?:^|[;.!?…,—–\n]\s*(?:(?:[-*•]|\d+[.)])\s+)?|\band\s+|\s[-/&]\s+)(?:(?:please|now)\s+){0,2}(?:(?:I\s+(?:need|want)\s+you\s+to|I(?:['’]d|\s+would)\s+like\s+you\s+to|you\s+(?:should|must|need\s+to)|(?:can|could|would)\s+you)\s+(?:(?:please|now)\s+){0,2})?(?:(?:use|ask|consult|run|include|involve)\s+(?:my|our)\s+(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\b|(?:have|let|get)\s+(?:(?:the|my|our)\s+)?(?:selected\s+|enabled\s+|configured\s+|chosen\s+|active\s+|available\s+|remaining\s+)?(?:ai\s+)?(?:models|profiles|contributors|assistants|providers|reviewers)\s+(?:to\s+)?(?:respond|answer|participate|contribute|weigh\s+in)\b)"""
     )
 
     fun isStraightforward(request: String): Boolean = request.isNotBlank() &&

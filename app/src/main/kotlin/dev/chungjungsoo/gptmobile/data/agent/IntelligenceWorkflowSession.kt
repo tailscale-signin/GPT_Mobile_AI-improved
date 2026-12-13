@@ -406,8 +406,13 @@ internal class IntelligenceWorkflowSession(
                                 if (event.text.length > characterLimit - text.length || event.lineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)) {
                                     failed = true
                                 } else if (!failed) {
-                                    if (text.isEmpty()) lineage = event.lineage
-                                    text.append(event.text)
+                                    if (text.isEmpty()) {
+                                        lineage = event.lineage
+                                    } else if (lineage != event.lineage) {
+                                        failed = true
+                                        reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
+                                    }
+                                    if (!failed) text.append(event.text)
                                 }
                             }
                             is ProviderEvent.Usage -> {

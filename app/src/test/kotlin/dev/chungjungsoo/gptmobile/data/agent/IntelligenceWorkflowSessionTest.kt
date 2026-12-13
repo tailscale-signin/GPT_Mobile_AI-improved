@@ -318,6 +318,39 @@ class IntelligenceWorkflowSessionTest {
         assertEquals(0, session.receipt().completedChecks)
     }
 
+    @Test
+    fun mixedPrivateCorrectionLineageCannotReplaceOriginalCandidate() = runBlocking {
+        for (mixed in listOf(false, true)) {
+            val fixture = Fixture(effort = IntelligenceEffort.DEEP)
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> flowOf(
+                        ProviderEvent.TextDelta("corrected ", OutputLineage(OutputOrigin.MODEL_TEXT, "repair-one")),
+                        ProviderEvent.TextDelta("answer", OutputLineage(OutputOrigin.MODEL_TEXT, if (mixed) "repair-two" else "repair-one")),
+                        ProviderEvent.Usage(finishReason = "stop", invocationId = "repair-one"),
+                        ProviderEvent.Completed
+                    )
+                    else -> answer(verdict(instruction, "REVISE"))
+                }
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            val visible = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+            assertEquals(if (mixed) "draft answer" else "corrected answer", visible.text)
+            assertEquals(if (mixed) "primary-call" else "repair-one", visible.lineage.invocationId)
+            assertEquals(if (mixed) 0 else 1, session.receipt().correctionsApplied)
+            assertEquals(if (mixed) "CORRECTION_UNAVAILABLE" else "CORRECTED_NOT_RECHECKED", session.receipt().stopReason)
+            assertEquals(mixed, "ADVISORY_MIXED_OUTPUT_LINEAGE" in session.receipt().unresolvedReasons)
+            val records = fixture.saved?.get("stages") as JsonArray
+            val repair = records.single { it.jsonObject.text("role") == IntelligenceWorkflowSession.REPAIR_ROLE }.jsonObject
+            assertEquals(if (mixed) "FAILED" else "COMPLETED", repair.text("status"))
+            assertEquals(!mixed, repair.containsKey("output"))
+            assertEquals(3, session.receipt().advisoryReservations)
+            assertEquals(ProviderEvent.Completed, events.last())
+        }
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO) {
         val task = "Implement bounded retry handling"
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)

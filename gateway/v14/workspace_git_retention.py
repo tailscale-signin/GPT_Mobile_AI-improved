@@ -8,6 +8,7 @@ from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import uuid
@@ -17,6 +18,7 @@ from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 
 _owner = ContextVar('native_workspace_physical_owner', default=None)
 SETTLED = {'PREPARED', 'CONFLICTED', 'AWAITING_CONTINUE', 'COMPLETED', 'ABORTED'}
+_GIT_OBJECT = re.compile(r'(?:[0-9a-f]{2}/[0-9a-f]{38}|pack/pack-[0-9a-f]{40}\.(?:pack|idx|rev))')
 
 
 def current_owner():
@@ -175,6 +177,114 @@ def cleanup_plan(db, job):
     return result
 
 
+def _remove_windows_readonly_object(root, identity, target):
+    """Delete a proven private Git object through one non-following Win32 handle.
+
+    Git index-pack and merge create read-only object files. The terminal journal
+    and workspace locks already belong to the caller. Pin every directory name
+    before inspecting the next child, then mark that same exclusive regular-file
+    handle for deletion while preserving its attributes. No path chmod, ACL
+    change, hard-link metadata mutation or repository-selected cleanup command.
+    """
+    import ctypes as c
+    target = Path(target)
+    relative = target.relative_to(root)
+    if (os.name != 'nt' or relative.parts[:3] != ('checkout', '.git', 'objects')
+            or not _GIT_OBJECT.fullmatch('/'.join(relative.parts[3:]))
+            or file_identity(root) != identity):
+        raise ValueError('Read-only cleanup is limited to the original private Git object store')
+    before = target.lstat()
+    if (not stat.S_ISREG(before.st_mode) or not before.st_ino or before.st_nlink != 1
+            or getattr(before, 'st_file_attributes', 0) & 0x400):
+        raise ValueError('Read-only cleanup requires one original regular Git object')
+
+    class Information(c.Structure):
+        _fields_ = [('attributes', c.c_uint32), ('times', c.c_uint32 * 6),
+                    ('volume', c.c_uint32), ('size_high', c.c_uint32), ('size_low', c.c_uint32),
+                    ('links', c.c_uint32), ('index_high', c.c_uint32), ('index_low', c.c_uint32)]
+    class Identity(c.Structure):
+        _fields_ = [('volume', c.c_uint64), ('file_id', c.c_ubyte * 16)]
+
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = [c.c_wchar_p, c.c_uint32, c.c_uint32, c.c_void_p,
+                                  c.c_uint32, c.c_uint32, c.c_void_p]
+    kernel.CreateFileW.restype = c.c_void_p
+    kernel.GetFileInformationByHandle.argtypes = [c.c_void_p, c.POINTER(Information)]
+    kernel.GetFileInformationByHandle.restype = c.c_int
+    kernel.GetFileInformationByHandleEx.argtypes = [c.c_void_p, c.c_int, c.c_void_p, c.c_uint32]
+    kernel.GetFileInformationByHandleEx.restype = c.c_int
+    kernel.GetFileType.argtypes = [c.c_void_p]
+    kernel.GetFileType.restype = c.c_uint32
+    kernel.SetFileInformationByHandle.argtypes = [c.c_void_p, c.c_int, c.c_void_p, c.c_uint32]
+    kernel.SetFileInformationByHandle.restype = c.c_int
+    kernel.CloseHandle.argtypes = [c.c_void_p]
+    kernel.CloseHandle.restype = c.c_int
+    handles = []
+
+    def opened(path, *, directory):
+        # FILE_READ_ATTRIBUTES; files additionally need DELETE, never
+        # WRITE_ATTRIBUTES. Exclude FILE_SHARE_DELETE to pin the opened names.
+        access = 0x80 if directory else 0x80 | 0x10000
+        flags = 0x00200000 | (0x02000000 if directory else 0)  # OPEN_REPARSE_POINT / BACKUP_SEMANTICS
+        handle = kernel.CreateFileW(str(path), access, 3 if directory else 0, None, 3, flags, None)
+        if handle in (None, c.c_void_p(-1).value):
+            raise c.WinError(c.get_last_error())
+        handles.append(handle)
+        info = Information()
+        if not kernel.GetFileInformationByHandle(handle, c.byref(info)) or kernel.GetFileType(handle) != 1:
+            raise OSError('The native Git cleanup handle could not be verified')
+        if info.attributes & 0x400 or bool(info.attributes & 0x10) != directory:
+            raise ValueError('Read-only cleanup cannot follow a reparse point or changed file kind')
+        native = Identity()
+        if not kernel.GetFileInformationByHandleEx(handle, 18, c.byref(native), c.sizeof(native)):
+            raise OSError('The native Git cleanup file identity is unavailable')
+        # CPython 3.12+ maps this volume/128-bit FileId to st_dev/st_ino.
+        # Refuse unavailable identities, rather than truncating or reopening an
+        # exclusively held file by path to obtain another stat result.
+        observed = [native.volume, int.from_bytes(native.file_id, 'little')]
+        if not observed[1]:
+            raise ValueError('The native Git cleanup file identity is unavailable')
+        return handle, info, observed
+
+    try:
+        # Ancestors outside the owned root receive read-only handles only; no
+        # attributes outside the verified Git object are ever modified.
+        for directory in reversed(target.parents):
+            observed = file_identity(directory)
+            _, _, pinned = opened(directory, directory=True)
+            if pinned != observed or directory == root and pinned != identity:
+                raise ValueError('A native Git cleanup ancestor changed while opening')
+        handle, info, pinned = opened(target, directory=False)
+        if (pinned != [before.st_dev, before.st_ino] or info.links != 1 or not info.attributes & 0x1):
+            raise ValueError('Only an unchanged unshared read-only Git object may be repaired')
+        # FileDispositionInfoEx: DELETE | IGNORE_READONLY_ATTRIBUTE. Clearing
+        # READONLY would mutate any link created concurrently through an
+        # attribute-only handle, which Windows sharing modes do not exclude.
+        # Requires Windows 10 1809+ and filesystem support. Unsupported
+        # capabilities remain failed cleanup; never fall back to changing
+        # permissions or using POSIX deletion semantics.
+        disposition = c.c_uint32(0x11)
+        if not kernel.SetFileInformationByHandle(handle, 21, c.byref(disposition), c.sizeof(disposition)):
+            raise c.WinError(c.get_last_error())
+    finally:
+        # Retire the owned file handle before releasing ancestor pins. Another
+        # metadata handle may delay deletion; rmtree and the final absence
+        # check still require actual physical cleanup before a success receipt.
+        close_failed = False
+        for handle in reversed(handles):
+            close_failed = not kernel.CloseHandle(handle) or close_failed
+        if close_failed:
+            raise OSError('The native Git cleanup handle did not retire')
+
+
+def _readonly_object_failure(root, identity, function, path, error_info):
+    error = error_info[1]
+    if (function not in {os.unlink, os.remove} or not isinstance(error, PermissionError)
+            or getattr(error, 'winerror', None) != 5):
+        raise error
+    _remove_windows_readonly_object(root, identity, path)
+
+
 def remove_workspaces(plan):
     """Remove only exact captured roots, after every root passes its safety fence.
 
@@ -210,7 +320,8 @@ def remove_workspaces(plan):
                 if child.is_symlink():
                     child.unlink()
                 elif child.is_dir():
-                    shutil.rmtree(child)
+                    shutil.rmtree(child, onerror=lambda function, path, error:
+                                  _readonly_object_failure(root, identity, function, path, error))
                 else:
                     child.unlink()
     # Windows cannot unlink an open lock file. The terminal database fence and

@@ -61,6 +61,34 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def r8_class_mapping(path):
+    """Load original class names from a bounded R8 mapping file."""
+    if path.stat().st_size > 128 * 1024 * 1024:
+        raise ValueError('R8 mapping exceeds the bounded audit size')
+    classes = {}
+    with path.open(encoding='utf-8', errors='strict') as source:
+        for raw in source:
+            if raw[:1].isspace() or raw.startswith('#'):
+                continue
+            match = re.fullmatch(r'(.+?) -> ([^:]+):', raw.rstrip('\n'))
+            if match:
+                original, obfuscated = match.groups()
+                classes['L' + obfuscated.replace('.', '/') + ';'] = original
+    if not classes:
+        raise ValueError('R8 mapping contains no class mappings')
+    return classes
+
+
+def attribute_r8_classes(rows, mapping_path):
+    if mapping_path is None:
+        return
+    classes = r8_class_mapping(mapping_path)
+    for row in rows:
+        original = classes.get(row['class'])
+        if original is not None:
+            row['original_class'] = original
+
+
 def dex_methods(data, dex_name, all_methods=False):
     """Read definitions, rejecting malformed tables and truncated code items."""
     if len(data) < 112 or data[:8] not in {
@@ -289,7 +317,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
     return report
 
 
-def report_all_apk(apk, source_commit=None):
+def report_all_apk(apk, source_commit=None, mapping_path=None):
     """Audit every executable packaged method, including obfuscated R8 names."""
     report = {
         'schema_version': 1, 'apk': apk.name, 'status': 'ERROR',
@@ -308,6 +336,9 @@ def report_all_apk(apk, source_commit=None):
             raise ValueError('Package exceeds the bounded audit size')
         report['apk_sha256'] = sha256(apk)
         rows, dex_names = inspect_apk(apk, all_methods=True)
+        if mapping_path is not None:
+            report['r8_mapping_sha256'] = sha256(mapping_path)
+            attribute_r8_classes(rows, mapping_path)
         if not rows:
             raise ValueError('No executable methods found')
         for row in rows:
@@ -332,11 +363,14 @@ def main(argv=None):
     arguments.add_argument('--require-agent-execution', action='store_true')
     arguments.add_argument('--require-provider-transport', action='store_true')
     arguments.add_argument('--all-methods', action='store_true', help='Audit all packaged APK or AAB methods, including obfuscated code')
+    arguments.add_argument('--mapping', type=Path, help='R8 mapping used only to attribute obfuscated all-method findings')
     args = arguments.parse_args(argv)
     if args.all_methods and (args.require_gateway_recovery or args.require_agent_execution or args.require_provider_transport):
         arguments.error('Original-name requirements cannot be combined with --all-methods')
+    if args.mapping is not None and not args.all_methods:
+        arguments.error('--mapping requires --all-methods')
     if args.all_methods:
-        report = report_all_apk(args.apk, args.source_commit)
+        report = report_all_apk(args.apk, args.source_commit, args.mapping)
     else:
         report = report_apk(args.apk, args.source_commit, args.require_gateway_recovery, args.require_agent_execution,
                             args.require_provider_transport)

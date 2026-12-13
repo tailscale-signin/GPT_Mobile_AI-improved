@@ -174,6 +174,14 @@ jobs:
                   with destination.open('rb') as source:
                       digest = hashlib.file_digest(source, 'sha256').hexdigest()
                   manifest['apks'][name] = {'sha256': digest, 'bytes': destination.stat().st_size}
+              mapping_source = pathlib.Path('app/build/outputs/mapping/nativeSmoke/mapping.txt')
+              if not mapping_source.is_file():
+                  raise SystemExit('Missing nativeSmoke R8 mapping')
+              mapping_destination = output / 'mapping.txt'
+              shutil.copyfile(mapping_source, mapping_destination)
+              with mapping_destination.open('rb') as source:
+                  mapping_digest = hashlib.file_digest(source, 'sha256').hexdigest()
+              manifest['mapping'] = {'sha256': mapping_digest, 'bytes': mapping_destination.stat().st_size}
               (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
           PY
       - name: Share the single minified app and instrumentation build
@@ -251,8 +259,12 @@ jobs:
               with path.open('rb') as source:
                   assert hashlib.file_digest(source, 'sha256').hexdigest() == manifest['apks'][name]['sha256']
               assert path.stat().st_size == manifest['apks'][name]['bytes']
+          mapping = root / 'mapping.txt'
+          with mapping.open('rb') as source:
+              assert hashlib.file_digest(source, 'sha256').hexdigest() == manifest['mapping']['sha256']
+          assert mapping.stat().st_size == manifest['mapping']['bytes']
           PY
-          python3 scripts/check_chat_method_size.py build/dex-audit-apks/app-x86_64.apk --all-methods --source-commit "$(git rev-parse HEAD)" --report build/reports/minified-dex/native-smoke.json
+          python3 scripts/check_chat_method_size.py build/dex-audit-apks/app-x86_64.apk --all-methods --mapping build/dex-audit-apks/mapping.txt --source-commit "$(git rev-parse HEAD)" --report build/reports/minified-dex/native-smoke.json
       - name: Retain all-method DEX measurement
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

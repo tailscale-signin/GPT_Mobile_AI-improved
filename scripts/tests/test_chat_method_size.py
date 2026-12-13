@@ -98,6 +98,17 @@ class ChatMethodSizeTest(unittest.TestCase):
         self.assertEqual(report['status'], 'FAIL')
         self.assertEqual(report['oversized_methods'][0]['class'], 'La;')
 
+    def test_all_methods_attributes_obfuscated_class_without_changing_strict_result(self):
+        apk = self.archive(executable_fixture({'La/b;': {'invokeSuspend': 16383}}))
+        mapping = Path(self.directory.name) / 'mapping.txt'
+        mapping.write_text('dev.example.LargeCoroutine -> a.b:\n    1:2:void invokeSuspend():3:4 -> invokeSuspend\n')
+        report = SIZE.report_all_apk(apk, COMMIT, mapping)
+        self.assertEqual('FAIL', report['status'])
+        self.assertEqual('dev.example.LargeCoroutine', report['oversized_methods'][0]['original_class'])
+        self.assertEqual(16383, report['oversized_methods'][0]['code_units'])
+        mapping.write_text('# no mappings\n')
+        self.assertEqual('ERROR', SIZE.report_all_apk(apk, COMMIT, mapping)['status'])
+
     def test_all_methods_requires_revision_and_nonempty_executable_inventory(self):
         apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 12}}))
         self.assertEqual(SIZE.report_all_apk(apk)['status'], 'ERROR')

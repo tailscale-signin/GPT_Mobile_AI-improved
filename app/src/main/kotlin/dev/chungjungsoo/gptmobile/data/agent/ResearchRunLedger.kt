@@ -148,9 +148,21 @@ class ResearchRunLedger(
         require(saved.delegationLimits.keys.all { it in DELEGATION_DIMENSIONS })
         require(saved.delegationLimits.values.all { it in 1..48 })
         require(saved.delegationReservations.all { (key, ids) -> key in DELEGATION_DIMENSIONS && ids.size <= (saved.delegationLimits[key] ?: 0) && ids.all { it.length in 1..128 } })
-        require(saved.acquisitionUsed.values.sum() <= saved.physical)
         require(saved.acquisitionReservations.all { (id, reservation) -> id.length in 1..256 && reservation.first in AcquisitionLane.entries.map { it.name } && reservation.second > 0 })
         require(saved.readingReservation >= 0 && saved.metadataReservation >= 0 && saved.acquisitionUsed.all { (lane, used) -> lane in AcquisitionLane.entries.map { it.name } && used >= 0 })
+        // Subtract only from validated nonnegative balances; summing untrusted counters can overflow.
+        var unallocatedPhysical = saved.physical
+        for (used in saved.acquisitionUsed.values) {
+            require(used <= unallocatedPhysical) { "Research acquisition exceeds physical accounting" }
+            unallocatedPhysical -= used
+        }
+        // Outstanding reservations are a subset of their lane's charged work, not additional credit.
+        val unsettledByLane = saved.acquisitionUsed.toMutableMap()
+        for ((lane, reserved) in saved.acquisitionReservations.values) {
+            val available = unsettledByLane[lane] ?: 0
+            require(reserved <= available) { "Research acquisition reservations exceed lane accounting" }
+            unsettledByLane[lane] = available - reserved
+        }
         require(saved.intelligenceEffortBound || saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
         val optionalLimit = ResearchEffortAllocation.forEffort(saved.intelligenceEffort, 1).gapAnalysisCalls
         require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))

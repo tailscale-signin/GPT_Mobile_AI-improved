@@ -354,4 +354,63 @@ class ResearchRunLedgerTest {
             assertFalse(restarted.reserveDelegation("model_invocations", "third", 48))
         }
     }
+
+    @Test fun malformedAcquisitionAccountingCannotMintSettlementCreditAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxRequests = 10)
+            val ledger = ResearchRunLedger("acquisition-$effort", limits)
+            ledger.bindIntelligenceEffort(effort)
+            val original = ledger.snapshot()
+            val base = original.copy(physical = 4)
+            val invalid = listOf(
+                base.copy(acquisitionUsed = mapOf("READ" to Long.MAX_VALUE, "SEARCH" to 1L)),
+                base.copy(
+                    acquisitionUsed = mapOf("READ" to 2L),
+                    acquisitionReservations = mapOf("read" to ("READ" to 3L))
+                ),
+                base.copy(
+                    acquisitionUsed = mapOf("READ" to 3L),
+                    acquisitionReservations = mapOf("a" to ("READ" to 2L), "b" to ("READ" to 2L))
+                ),
+                base.copy(
+                    acquisitionUsed = mapOf("READ" to 4L),
+                    acquisitionReservations = mapOf("search" to ("SEARCH" to 1L))
+                ),
+                base.copy(acquisitionUsed = mapOf("READ" to 3L, "SEARCH" to 2L))
+            )
+            for (checkpoint in invalid) {
+                assertTrue(runCatching { ledger.restore(checkpoint) }.isFailure)
+                assertEquals(original, ledger.snapshot())
+                val fresh = ResearchRunLedger("acquisition-$effort", limits)
+                assertTrue(runCatching { fresh.restore(checkpoint) }.isFailure)
+                assertEquals(0L, fresh.snapshot().physical)
+            }
+        }
+    }
+
+    @Test fun validAcquisitionBalancesSurviveRestoreAndKnownSettlement() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxRequests = 10)
+            val ledger = ResearchRunLedger("acquisition-$effort", limits)
+            ledger.bindIntelligenceEffort(effort)
+            assertTrue(ledger.charge(physical = 1))
+            assertTrue(ledger.reserveAcquisition("a", ResearchRunLedger.AcquisitionLane.READ, 2))
+            assertTrue(ledger.reserveAcquisition("b", ResearchRunLedger.AcquisitionLane.SEARCH, 1))
+            val saved = ledger.snapshot()
+            val restored = ResearchRunLedger("acquisition-$effort", limits)
+            restored.restore(saved)
+            restored.settleAcquisition("b", null)
+            assertEquals(saved, restored.snapshot())
+            restored.settleAcquisition("a", 1)
+            assertEquals(3L, restored.snapshot().physical)
+            assertEquals(mapOf("READ" to 1L, "SEARCH" to 1L), restored.snapshot().acquisitionUsed)
+            assertEquals(mapOf("b" to ("SEARCH" to 1L)), restored.snapshot().acquisitionReservations)
+            restored.settleAcquisition("a", 0)
+            assertEquals(3L, restored.snapshot().physical)
+            val restarted = ResearchRunLedger("acquisition-$effort", limits)
+            restarted.restore(restored.snapshot())
+            assertEquals(restored.snapshot(), restarted.snapshot())
+            assertEquals(effort, restarted.snapshot().intelligenceEffort)
+        }
+    }
 }

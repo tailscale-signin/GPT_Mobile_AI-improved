@@ -13,6 +13,21 @@ from v14.execution_binding import ExecutionBindingError
 
 
 class IntentCompilerTests(unittest.TestCase):
+    def test_nested_negation_restricts_each_operation_until_an_explicit_contrast(self):
+        for request, actions in [
+                ('Implement but do not merge or publish.', ['MERGE', 'RELEASE', 'PUSH']),
+                ('Fix without merging or deploying.', ['MERGE', 'DEPLOY']),
+                ('Review, but do not delete foo.py or push.', ['DELETE', 'PUSH']),
+                ('Avoid removing foo.py or closing issues.', ['DELETE', 'CLOSE']),
+                ('Implement and test without creating a PR.', ['CREATE_PR']),
+                ('You must not enqueue this PR or push.', ['MERGE', 'PUSH'])]:
+            contract = compile_intent(request)
+            for action in actions:
+                self.assertEqual('TASK_INTENT_PROHIBITED', rejection(contract, action), (request, action))
+        contract = compile_intent('Review, but do not merge PR #7 or delete a.py but merge PR #8.')
+        self.assertEqual('TASK_INTENT_PROHIBITED', rejection(contract, 'MERGE', {'kind':'PR','values':['7']}))
+        self.assertIsNone(rejection(contract, 'MERGE', {'kind':'PR','values':['8']}))
+
     def test_queue_submission_cannot_escape_retained_merge_restrictions(self):
         for request in ['Do not enqueue PR #7.', 'Never queue the pull request.', 'Do not merge or enqueue PR #7.']:
             contract = compile_intent(request)
@@ -165,7 +180,7 @@ class DurableIntentTests(unittest.TestCase):
             self.assertEqual(result['intent_contract'], read['intent_contract'])
 
     def test_contract_survives_sqlite_restart_public_projection_and_continuation(self):
-        request = dict(self.request, objective='Inspect source and plan the fix. Do not commit or push.', task_scope='read')
+        request = dict(self.request, objective='Inspect source and plan the fix. Do not commit or push. Review without merging or deploying.', task_scope='read')
         created = self.store.create('owner', request)
         expected = compile_intent(request['objective'])
         self.assertEqual(expected, public_job(created)['intent_contract'])
@@ -179,6 +194,8 @@ class DurableIntentTests(unittest.TestCase):
         resumed = restarted.create('owner', continuation)
         self.assertEqual(request['objective'], resumed['request']['objective'])
         self.assertEqual(expected, resumed['data']['intent_contract'])
+        for action in ('COMMIT', 'PUSH', 'MERGE', 'DEPLOY'):
+            self.assertEqual('TASK_INTENT_PROHIBITED', rejection(resumed['data']['intent_contract'], action))
         self.assertEqual('read', resumed['request']['task_scope'])
         self.assertEqual([], self.backend.calls)
 

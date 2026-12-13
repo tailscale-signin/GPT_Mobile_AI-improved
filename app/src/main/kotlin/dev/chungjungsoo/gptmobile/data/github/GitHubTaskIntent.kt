@@ -13,9 +13,9 @@ import kotlinx.serialization.json.put
 internal object GitHubTaskIntent {
     const val SCHEMA = "engineering.intent.v1"
     private const val MAX_CONTRADICTIONS = 256
-    private const val VERBS = "(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|enqueue|queue|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)"
+    private const val VERBS = "(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|merging|enqueue|enqueueing|enqueuing|queue|queueing|queuing|publish|publishing|release|releasing|deploy|deploying|delete|deleting|remove|removing|close|closing|create|creating|keep|leave)"
     private const val PREFIX = "(?:(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|i\\s+(?:want|need|would like)\\s+you\\s+to\\s+)?)"
-    private const val NEGATIVE = "(?:do\\s+not|don['’]t|never|without|no)"
+    private const val NEGATIVE = "(?:do\\s+not|don['’]t|never|without|no|avoid|(?:you\\s+)?(?:must|should|may)\\s+not|mustn['’]t|shouldn['’]t)"
 
     // A whitespace run belongs to one optional prefix, avoiding quadratic
     // backtracking when a long quoted source becomes a masked prefix.
@@ -24,6 +24,7 @@ internal object GitHubTaskIntent {
     private val condition = Regex("(?i)\\b(?:if|unless|until|when|once|after|before|provided that|except)\\b")
     private val boundary = Regex("(?:\\r\\n|\\r|\\n)+|;\\s*|(?<=[.!?])\\s+")
     private val join = Regex("(?i)(?:,\\s*)?\\b(?:and(?:\\s+then)?|or|then|but|also)\\s+(?=$PREFIX(?:$NEGATIVE\\s+)?$VERBS\\b)")
+    private val negativeLead = Regex("(?i)$PREFIX$NEGATIVE\\s+")
     private val negativeTail = Regex("(?i)(?:,\\s*|\\s)(?=$NEGATIVE\\s+$VERBS\\b)")
     private val ciCondition = Regex("(?i)(?:if|when|once|after|until|unless)\\s+(?:(?:all|required|the)\\s+)*+(?:ci(?:\\s+(?:checks|tests))?|checks|tests)\\s+(?:pass(?:es|ed)?|(?:have|has)\\s+passed|(?:are|is)\\s+green)[.!?\\s]*")
     private val referenceStart = setOf("quoted report", "pasted report", "reference material", "source material", "<report>", "<summary>", "<update>")
@@ -76,12 +77,13 @@ internal object GitHubTaskIntent {
         verb in setOf("verify", "validate", "test") || verb == "run" && Regex("(?i)\\b(?:tests?|checks?|validation)\\b").containsMatchIn(tail) -> "VERIFY"
         verb.startsWith("commit") -> "COMMIT"
         verb.startsWith("push") -> "PUSH"
-        verb in setOf("merge", "enqueue", "queue") -> "MERGE"
-        verb in setOf("release", "deploy") -> verb.uppercase(Locale.ROOT)
-        verb == "publish" -> if (Regex("(?i)\\brelease\\b").containsMatchIn(tail)) "RELEASE" else "PUBLISH"
-        verb in setOf("delete", "deleting", "remove") -> "DELETE"
-        verb == "close" || verb in setOf("keep", "leave") && Regex("(?i)\\bopen\\b").containsMatchIn(tail) -> "CLOSE"
-        verb == "create" && Regex("(?i)\\b(?:pull request|pr)\\b").containsMatchIn(tail) -> "CREATE_PR"
+        verb in setOf("merge", "merging", "enqueue", "enqueueing", "enqueuing", "queue", "queueing", "queuing") -> "MERGE"
+        verb in setOf("release", "releasing") -> "RELEASE"
+        verb in setOf("deploy", "deploying") -> "DEPLOY"
+        verb in setOf("publish", "publishing") -> if (Regex("(?i)\\brelease\\b").containsMatchIn(tail)) "RELEASE" else "PUBLISH"
+        verb in setOf("delete", "deleting", "remove", "removing") -> "DELETE"
+        verb in setOf("close", "closing") || verb in setOf("keep", "leave") && Regex("(?i)\\bopen\\b").containsMatchIn(tail) -> "CLOSE"
+        verb in setOf("create", "creating") && Regex("(?i)\\b(?:pull request|pr)\\b").containsMatchIn(tail) -> "CREATE_PR"
         else -> null
     }
 
@@ -157,6 +159,7 @@ internal object GitHubTaskIntent {
                 cuts.map { cut ->
                     ClauseRange(offset, first + cut.range.first, negative, first, last, leadingCondition).also {
                         if (Regex("(?i)\\bbut\\b").containsMatchIn(cut.value)) negativeScope = false
+                        if (negativeLead.matchAt(piece, cut.range.last + 1) != null) negativeScope = true
                         negative = negativeScope
                         offset = first + cut.range.last + 1
                     }

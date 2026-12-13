@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "99098a6f148fa1a78f154cb5f8b00d97368ead57be05941b8d12c030744cf07a",
+  "source_digest": "9d3953190274e54320e1846686b1ecb3aca2b661f95a30817309624f178343b0",
   "file_count": 3866,
-  "indexed_line_count": 686267,
+  "indexed_line_count": 686275,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 480,
-      "indexed_line_count": 91685
+      "indexed_line_count": 91688
     },
     {
       "id": "research",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 377,
-      "indexed_line_count": 135776
+      "indexed_line_count": 135781
     },
     {
       "id": "authentication_service",
@@ -10688,8 +10688,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
-      "indexed_lines": 338
+      "sha256": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
+      "indexed_lines": 341
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt",
@@ -25780,8 +25780,8 @@
       "path": "gateway/v14/engineering_intent.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
-      "indexed_lines": 522
+      "sha256": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
+      "indexed_lines": 527
     },
     {
       "path": "gateway/v14/engineering_memory.py",

@@ -15,6 +15,12 @@ import sys
 
 
 CASES = [
+    'Fix without merging or publishing.', 'You must not enqueue this PR or push.',
+    'Implement but do not merge or publish.', 'Review, but do not delete foo.py or push.',
+    'Avoid removing foo.py or closing issues.', 'No queuing or releasing.',
+    "You shouldn't deploy.", "Please avoid merging PR #5 but review it.",
+    "Implement and test without creating a PR.", "You may not merge or deploy.",
+    'Never publish. Do not merge PR #7 but merge PR #8.',
     'Do not enqueue PR #7.', 'Never queue the pull request.', 'Do not merge or enqueue PR #7.',
     '', 'Inspect 🦊 source. Implement src/app.py and test the regression; explain the latency tradeoff.',
     'Do not commit and push.', 'Do not edit a.py and delete b.py.',

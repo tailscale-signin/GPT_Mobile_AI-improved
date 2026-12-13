@@ -17,9 +17,9 @@ LINEAGE_SCHEMA = 'engineering.intent-lineage.v1'
 MAX_LINEAGE_DEPTH = 64
 MAX_LINEAGE_SOURCES = 16
 MAX_LINEAGE_CHARACTERS = 65536
-VERBS = r'(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|enqueue|queue|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)'
+VERBS = r'(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|merging|enqueue|enqueueing|enqueuing|queue|queueing|queuing|publish|publishing|release|releasing|deploy|deploying|delete|deleting|remove|removing|close|closing|create|creating|keep|leave)'
 PREFIX = r'(?:(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i\s+(?:want|need|would like)\s+you\s+to\s+)?)'
-NEGATIVE = r'(?:do\s+not|don[\'’]t|never|without|no)'
+NEGATIVE = r'(?:do\s+not|don[\'’]t|never|without|no|avoid|(?:you\s+)?(?:must|should|may)\s+not|mustn[\'’]t|shouldn[\'’]t)'
 # A whitespace run belongs to one optional prefix only. Adjacent unbounded
 # whitespace matchers can otherwise backtrack quadratically on masked source.
 DIRECTIVE = re.compile(r'(?i)^\s*(?:[-*]\s+|\d+[.)]\s+)?' + PREFIX + r'(?:(?P<negative>' + NEGATIVE + r')\s+)?(?P<verb>' + VERBS + r')\b')
@@ -27,6 +27,7 @@ NEXT_VERB = re.compile(r'(?i)\s*(?:,|and|or)\s*(?P<verb>' + VERBS + r')\b')
 CONDITION = re.compile(r'(?i)\b(?:if|unless|until|when|once|after|before|provided that|except)\b')
 BOUNDARY = re.compile(r'(?:\r\n|\r|\n)+|;\s*|(?<=[.!?])\s+')
 JOIN = re.compile(r'(?i)(?:,\s*)?\b(?:and(?:\s+then)?|or|then|but|also)\s+(?=' + PREFIX + r'(?:' + NEGATIVE + r'\s+)?' + VERBS + r'\b)')
+NEGATIVE_LEAD = re.compile(r'(?i)' + PREFIX + NEGATIVE + r'\s+')
 NEGATIVE_TAIL = re.compile(r'(?i)(?:,\s*|\s)(?=' + NEGATIVE + r'\s+' + VERBS + r'\b)')
 CI_CONDITION = re.compile(r'(?i)(?:if|when|once|after|until|unless)\s+(?:(?:all|required|the)\s+)*(?:ci(?:\s+(?:checks|tests))?|checks|tests)\s+(?:pass(?:es|ed)?|(?:have|has)\s+passed|(?:are|is)\s+green)[.!?\s]*')
 
@@ -195,17 +196,19 @@ def operation(verb, tail):
         return 'COMMIT'
     if verb.startswith('push'):
         return 'PUSH'
-    if verb in {'merge', 'enqueue', 'queue'}:
+    if verb in {'merge', 'merging', 'enqueue', 'enqueueing', 'enqueuing', 'queue', 'queueing', 'queuing'}:
         return 'MERGE'
-    if verb in {'release', 'deploy'}:
-        return verb.upper()
-    if verb == 'publish':
+    if verb in {'release', 'releasing'}:
+        return 'RELEASE'
+    if verb in {'deploy', 'deploying'}:
+        return 'DEPLOY'
+    if verb in {'publish', 'publishing'}:
         return 'RELEASE' if re.search(r'\brelease\b', tail, re.I) else 'PUBLISH'
-    if verb in {'delete', 'deleting', 'remove'}:
+    if verb in {'delete', 'deleting', 'remove', 'removing'}:
         return 'DELETE'
-    if verb == 'close' or verb in {'keep', 'leave'} and re.search(r'\bopen\b', tail, re.I):
+    if verb in {'close', 'closing'} or verb in {'keep', 'leave'} and re.search(r'\bopen\b', tail, re.I):
         return 'CLOSE'
-    if verb == 'create' and re.search(r'\b(?:pull request|pr)\b', tail, re.I):
+    if verb in {'create', 'creating'} and re.search(r'\b(?:pull request|pr)\b', tail, re.I):
         return 'CREATE_PR'
     return None
 
@@ -271,6 +274,8 @@ def compile_intent(text):
             expanded.append((offset, first + cut.start(), negative, first, last, bool(leading_condition)))
             if re.search(r'\bbut\b', cut[0], re.I):
                 negative_scope = False
+            if NEGATIVE_LEAD.match(piece, cut.end()):
+                negative_scope = True
             negative = negative_scope
             offset = first + cut.end()
         expanded.append((offset, last, negative, first, last, bool(leading_condition)))

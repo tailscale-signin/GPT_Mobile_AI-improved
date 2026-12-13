@@ -1074,7 +1074,7 @@
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "completion-ed09af4e82521e11",
             "completion-a2fb8fd2f9debce9",
@@ -1101,9 +1101,11 @@
             "recovery-model-context",
             "clause-acceptance-spans",
             "clause-acceptance-incomplete",
-            "integrated-queue-submission-cannot-escape-retained-merge-restrictions"
+            "integrated-queue-submission-cannot-escape-retained-merge-restrictions",
+            "intent-nested-negation",
+            "intent-android-later-prohibition"
           ],
-          "implementation_scope": "Original restrictions now persist through the versioned literal intent contract, Gateway preflight/physical phase and native GitHub admission/retained patch dispatch. Delegated repair and workflow effects are conservatively classified. Arbitrary-language and non-GitHub execution-surface enforcement remain partial; this record does not grant operations. Automatic recovery and paused-task amendments now intersect authenticated retained restriction lineage; source deletion is blocked while dependent accepted work needs it. Inherited constraints are never inferred from diagnostic text. Queue and enqueue prohibitions are included in both intent compilers."
+          "implementation_scope": "Android and Gateway retain explicit prohibitions across compilation, stored task recovery, Continue, amendments and dispatch. A later negative command controls joined actions until an explicit contrast. Queue requests, common negative forms and gerunds share the same checks. A stored contract that no longer matches the original text blocks recovery for review. The literal English contract grants no authority and cannot interpret arbitrary natural language."
         },
         {
           "id": "B05",
@@ -16785,13 +16787,13 @@
       "scope": "The production supervisor creates database-and-settings or settings-only update recovery points, validates their exact file inventory and SHA-256 binding, rejects damaged snapshots, and restores the previous version's settings before rollback. The focused run also exercised the real packaged Gateway maintenance/startup path. Windows Credential Manager, native file-sharing, installation and reboot remain unqualified.",
       "sha256": {
         "gateway/desktop/manager.py": "955becfa81cd9c443b9e5a78af7f5d8d9cea5f3c7e9d66ca7e408790c857a998",
-        "gateway/manifest-v14.json": "77db3574d9bf178e5ddce6bd21021b4920f2d7f6ec6217c6dbbed7170135eb75",
+        "gateway/manifest-v14.json": "890407d48ea0d1b3ac67dec3e5a5e09235e9abf7aef6049de2bb63669c5ed9b6",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
-        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "desktop-setup-account-quota": {
@@ -22570,9 +22572,9 @@
       "case": "test_compound_objectives_keep_exact_unicode_spans_and_unknown_work",
       "scope": "The bounded literal compiler retains compound objectives, exact UTF-16 provenance and uninterpreted language without inventing authority.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22607,8 +22609,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-contract-size": {
@@ -22617,9 +22619,9 @@
       "case": "test_long_shared_condition_is_referenced_once_and_repeated_operations_are_compact",
       "scope": "A long shared condition and 256 expanded objectives remain byte bounded by original source spans; repeated verb groups do not create recursive regex depth or repeated output.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22654,8 +22656,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-unicode-input-bound": {
@@ -22664,9 +22666,9 @@
       "case": "test_supplementary_bound_uses_codepoints_and_long_masked_prose_stays_bounded",
       "scope": "Supplementary-codepoint request bounds match the native compiler, and long masked prefixes do not trigger unbounded regex backtracking.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22701,8 +22703,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-target-contradictions": {
@@ -22711,9 +22713,9 @@
       "case": "test_direct_contradictions_are_target_bound",
       "scope": "Contradictions are checked against literal operation targets; unrelated file work is not falsely contradictory.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22748,8 +22750,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-source-boundary": {
@@ -22758,9 +22760,9 @@
       "case": "test_captured_report_commands_are_data_but_explicit_user_tail_is_retained",
       "scope": "Pasted progress report directives remain reference data while the explicit user continuation retains its restriction.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22795,8 +22797,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-preflight-restriction": {
@@ -22805,9 +22807,9 @@
       "case": "test_preflight_rejects_restrictions_before_policy_or_probe_and_read_scope_retains_them",
       "scope": "Production preflight rejects conflicting implementation routes before probing policy; read-only work retains the accepted restrictions.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22842,8 +22844,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-durable-continuation": {
@@ -22852,9 +22854,9 @@
       "case": "test_contract_survives_sqlite_restart_public_projection_and_continuation",
       "scope": "Actual SQLite reopen and continuation preserve the original compiled contract and objective; no Android process-death qualification is claimed.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22889,8 +22891,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-mutation-boundary": {
@@ -22899,9 +22901,9 @@
       "case": "test_actual_mutation_admission_rechecks_changed_paths_and_deletes",
       "scope": "Production Gateway mutation admission rechecks actual changed and deleted paths against the original restrictions.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22936,8 +22938,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "intent-current-ci-condition": {
@@ -22946,9 +22948,9 @@
       "case": "test_ci_condition_needs_exact_current_revision_and_observed_successes",
       "scope": "A supported CI condition requires the complete exact-PR/head/base inventory, observed policy and successful aggregate; incomplete or unrelated evidence cannot release it.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
@@ -22983,8 +22985,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "compiler-hierarchy-provenance": {
@@ -23950,14 +23952,14 @@
       "scope": "Native retained-stage admission preserves the original restriction; the physical commit gate rechecks the actual retained files before publication. Full Android dispatch is not executed.",
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "f51611243f1286b5d22e7f73124f0ceedd388d16bdb751b80bbc231ae7da5c53",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "01d8862e88ab90fd5800d2fa00441c25086ad0cd5a8c925fdfb3a6415dfe27e5",
-        "scripts/validation/engineering_intent_host.py": "6144f387e95155d3cb622e688d379d3c60a8a88310cba74e54726e0e7074c82c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "9433c316c539b865357061db1147222e8b3b27b969d2ed1b6ed42a2b10a3caf3",
+        "scripts/validation/engineering_intent_host.py": "20f4f972d883fab1cbf36ec55b4659cd84c84f064fbb723dc0efa9f2a8d843c9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "776ba81360624857d30e2005ada36986a642cc0d3263f9208e85f6edb10e785d"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/engineering_intent.json",
-        "sha256": "1c7d21d9fc9e300ba62f8dc246e372ceb526027b45573b398c9ccd50630cd95e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-engineering_intent.json",
+        "sha256": "ffb8ba866004a7ad77cc57f3b65a4dd9deb2370a43f94295f42d212086e03111"
       },
       "previous_executions": [
         {
@@ -23983,14 +23985,14 @@
       "scope": "The complete coroutine task-scope owner preserves parent restrictions through nested accepted work.",
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "f51611243f1286b5d22e7f73124f0ceedd388d16bdb751b80bbc231ae7da5c53",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "01d8862e88ab90fd5800d2fa00441c25086ad0cd5a8c925fdfb3a6415dfe27e5",
-        "scripts/validation/engineering_intent_host.py": "6144f387e95155d3cb622e688d379d3c60a8a88310cba74e54726e0e7074c82c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "9433c316c539b865357061db1147222e8b3b27b969d2ed1b6ed42a2b10a3caf3",
+        "scripts/validation/engineering_intent_host.py": "20f4f972d883fab1cbf36ec55b4659cd84c84f064fbb723dc0efa9f2a8d843c9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "776ba81360624857d30e2005ada36986a642cc0d3263f9208e85f6edb10e785d"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/engineering_intent.json",
-        "sha256": "1c7d21d9fc9e300ba62f8dc246e372ceb526027b45573b398c9ccd50630cd95e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-engineering_intent.json",
+        "sha256": "ffb8ba866004a7ad77cc57f3b65a4dd9deb2370a43f94295f42d212086e03111"
       },
       "previous_executions": [
         {
@@ -24016,14 +24018,14 @@
       "scope": "Native admission classifies immediate commit and delegated repair effects without trusting caller-supplied paths as a bound on unknown delegated edits.",
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "f51611243f1286b5d22e7f73124f0ceedd388d16bdb751b80bbc231ae7da5c53",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "01d8862e88ab90fd5800d2fa00441c25086ad0cd5a8c925fdfb3a6415dfe27e5",
-        "scripts/validation/engineering_intent_host.py": "6144f387e95155d3cb622e688d379d3c60a8a88310cba74e54726e0e7074c82c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "9433c316c539b865357061db1147222e8b3b27b969d2ed1b6ed42a2b10a3caf3",
+        "scripts/validation/engineering_intent_host.py": "20f4f972d883fab1cbf36ec55b4659cd84c84f064fbb723dc0efa9f2a8d843c9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "776ba81360624857d30e2005ada36986a642cc0d3263f9208e85f6edb10e785d"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/engineering_intent.json",
-        "sha256": "1c7d21d9fc9e300ba62f8dc246e372ceb526027b45573b398c9ccd50630cd95e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-engineering_intent.json",
+        "sha256": "ffb8ba866004a7ad77cc57f3b65a4dd9deb2370a43f94295f42d212086e03111"
       },
       "previous_executions": [
         {
@@ -24049,14 +24051,14 @@
       "scope": "Unknown workflow dispatch effects remain blocked under relevant explicit restrictions; read-only status retains its admission.",
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "f51611243f1286b5d22e7f73124f0ceedd388d16bdb751b80bbc231ae7da5c53",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "01d8862e88ab90fd5800d2fa00441c25086ad0cd5a8c925fdfb3a6415dfe27e5",
-        "scripts/validation/engineering_intent_host.py": "6144f387e95155d3cb622e688d379d3c60a8a88310cba74e54726e0e7074c82c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "9433c316c539b865357061db1147222e8b3b27b969d2ed1b6ed42a2b10a3caf3",
+        "scripts/validation/engineering_intent_host.py": "20f4f972d883fab1cbf36ec55b4659cd84c84f064fbb723dc0efa9f2a8d843c9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "776ba81360624857d30e2005ada36986a642cc0d3263f9208e85f6edb10e785d"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/engineering_intent.json",
-        "sha256": "1c7d21d9fc9e300ba62f8dc246e372ceb526027b45573b398c9ccd50630cd95e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-engineering_intent.json",
+        "sha256": "ffb8ba866004a7ad77cc57f3b65a4dd9deb2370a43f94295f42d212086e03111"
       },
       "previous_executions": [
         {
@@ -25098,14 +25100,14 @@
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
         "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_post_merge_recovery.py": "721c178d536b2243d17e88c8025cf5d4dbf80a0b9ac74f5cc8f8ab30f309c457",
         "gateway/v14/retained_work_control.py": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       },
       "previous_executions": [
         {
@@ -25135,14 +25137,14 @@
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
         "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_post_merge_recovery.py": "721c178d536b2243d17e88c8025cf5d4dbf80a0b9ac74f5cc8f8ab30f309c457",
         "gateway/v14/retained_work_control.py": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       },
       "previous_executions": [
         {
@@ -25172,14 +25174,14 @@
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
         "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_post_merge_recovery.py": "721c178d536b2243d17e88c8025cf5d4dbf80a0b9ac74f5cc8f8ab30f309c457",
         "gateway/v14/retained_work_control.py": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       },
       "previous_executions": [
         {
@@ -25209,14 +25211,14 @@
         "gateway/tests/test_gateway_recovery_intent_lineage.py": "0ddd75e305946e382ffacad04d6083c04abe4aacf7728bc8673a65d3968a41a8",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
         "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_post_merge_recovery.py": "721c178d536b2243d17e88c8025cf5d4dbf80a0b9ac74f5cc8f8ab30f309c457",
         "gateway/v14/retained_work_control.py": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       },
       "previous_executions": [
         {
@@ -25275,14 +25277,14 @@
         "gateway/tests/test_gateway_queue_controls.py": "c89c835c8f95c0999f83037d86ec8bdf7b4438b78dc896f19f341670accd8309",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
         "gateway/v14/engineering_backend.py": "6fba9ceb74315ef1288d9a5e075b4d5916d624f052c70fe4ee6aa65df5cb5354",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_post_merge_recovery.py": "721c178d536b2243d17e88c8025cf5d4dbf80a0b9ac74f5cc8f8ab30f309c457",
         "gateway/v14/retained_work_control.py": "d35dc7bc0db118b122f2cd2ed8f2647d67159b3738767074847a771834f10b55",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       },
       "previous_executions": [
         {
@@ -26769,14 +26771,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-transition": {
@@ -26789,14 +26791,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-incomplete": {
@@ -26809,14 +26811,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-producers": {
@@ -26829,14 +26831,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-paths": {
@@ -26849,14 +26851,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-actions": {
@@ -26869,14 +26871,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-sqlite": {
@@ -26889,14 +26891,14 @@
         "gateway/tests/test_gateway_v16_preflight.py": "52980d2dfbd7fbaed9ebb07c5ae8fb374969863e647d37c9f9dbd1d0d53dddc9",
         "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_preflight.py": "4c40ab5e61928336ff8dcf0a622948e4f5a9ba283a905ffb57f9c013e6109594",
         "gateway/v14/engineering_validation.py": "ad817665c04d5960313f24c52629ee452f157b6d9af8a993612ca643eea0ae97",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "clause-acceptance-flag": {
@@ -33401,13 +33403,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-9b97d8d4d45c": {
@@ -33418,13 +33420,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-4d14244cf258": {
@@ -33435,13 +33437,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-ba96b82f6aa3": {
@@ -33452,13 +33454,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-8c47bab8def6": {
@@ -33469,13 +33471,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-0850f5047e44": {
@@ -33486,13 +33488,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "g20-continue-1bb4b1404721": {
@@ -33503,13 +33505,13 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_continuity.py": "8ebc67950cbde24ee71dfb00eb8bad0305462916dd55c95485826b3d07fe9a97",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "cone-e293c6b05b73": {
@@ -40485,7 +40487,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40494,8 +40496,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-73019d9790a02e74": {
@@ -40535,7 +40537,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40544,8 +40546,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-240e8eea5b321afd": {
@@ -40585,7 +40587,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40594,8 +40596,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-0503afda63aff89d": {
@@ -40635,7 +40637,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40644,8 +40646,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-c8050dc12cd73fd6": {
@@ -40685,7 +40687,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40694,8 +40696,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-82a845afcc566d22": {
@@ -40735,7 +40737,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40744,8 +40746,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-cae9be05abeb7813": {
@@ -40785,7 +40787,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40794,8 +40796,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-cab6835878b6fa98": {
@@ -40835,7 +40837,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40844,8 +40846,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-cfd6b9bad5a1bc9e": {
@@ -40885,7 +40887,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40894,8 +40896,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-ecac2b9bb059d176": {
@@ -40935,7 +40937,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40944,8 +40946,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-work-0325fe1515c78976": {
@@ -40985,7 +40987,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",
@@ -40994,8 +40996,8 @@
         "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
-        "sha256": "2628c9339baf0441f17a667fb4f70926e4b1e0912e14c7b542af518de75214aa"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-criterion_incremental.json",
+        "sha256": "95d90220779d8d75ff8136006990003d002842e897926c907514ebce120a1f90"
       }
     },
     "remaining-control-547da5a984e38306": {
@@ -42497,13 +42499,13 @@
       "case": "test_queue_submission_cannot_escape_retained_merge_restrictions",
       "scope": "Explicit queue prohibitions are retained as merge restrictions by the Gateway compiler.",
       "sha256": {
-        "gateway/tests/test_gateway_engineering_intent.py": "2a414a797b59ef5cbdb7fec198926f64649de98a84a878677652bdcd708416a3",
-        "gateway/v14/engineering_intent.py": "8df201e87a925bc1256a53ab8f8bf774ff3c9692e7f1fbb081276684776cdffe",
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/gateway.json",
-        "sha256": "1073bb6b232ee62c11f143fdcfcbd8196bdc8eb52a99a860028f98ce7bd0c3ea"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
       }
     },
     "integrated-stop-waits-for-work-instead-of-forcing-termination": {
@@ -42941,6 +42943,38 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
         "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
+      }
+    },
+    "intent-nested-negation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_intent.py",
+      "case": "test_nested_negation_restricts_each_operation_until_an_explicit_contrast",
+      "scope": "The literal compiler retains later restrictions through joined actions and respects explicit contrasting clauses.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_intent.py": "60c16db42afe84ce26e8ed0aeed617cee0e6e5115d546a04a0b9f476c5435996",
+        "gateway/v14/engineering_intent.py": "10724649b7983e39404f231435777e75f618b59b12f8cae7cda8bdeacc63a855",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/negative-clauses.json",
+        "sha256": "4df851f1d21fce572cb21b41c967b94bb69749efddc560d777ef396d66c3a87b"
+      }
+    },
+    "intent-android-later-prohibition": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt",
+      "case": "laterProhibitionCoversEachJoinedOperationUntilContrast",
+      "scope": "JVM native admission protects joined actions, even after an earlier positive request. No GitHub requests were made.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "f51611243f1286b5d22e7f73124f0ceedd388d16bdb751b80bbc231ae7da5c53",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmissionTest.kt": "9433c316c539b865357061db1147222e8b3b27b969d2ed1b6ed42a2b10a3caf3",
+        "scripts/validation/engineering_intent_host.py": "20f4f972d883fab1cbf36ec55b4659cd84c84f064fbb723dc0efa9f2a8d843c9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "776ba81360624857d30e2005ada36986a642cc0d3263f9208e85f6edb10e785d"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/joined-engineering_intent.json",
+        "sha256": "ffb8ba866004a7ad77cc57f3b65a4dd9deb2370a43f94295f42d212086e03111"
       }
     }
   },

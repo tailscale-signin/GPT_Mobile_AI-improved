@@ -12,6 +12,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubIntentAdmissionTest {
+    @Test fun laterProhibitionCoversEachJoinedOperationUntilContrast() {
+        val contract = GitHubTaskIntent.compile("Review it, but do not merge PR #7 or push.")
+        assertEquals("TASK_INTENT_PROHIBITED", GitHubIntentAdmission.rejection(contract, "github", buildJsonObject { put("action", "create_branch") }))
+        val noMerge = GitHubTaskIntent.compile("Fix the issue without merging or deploying.")
+        assertEquals("TASK_INTENT_PROHIBITED", GitHubTaskIntent.rejection(noMerge, "MERGE"))
+        assertEquals("TASK_INTENT_PROHIBITED", GitHubTaskIntent.rejection(noMerge, "DEPLOY"))
+    }
+
     @Test fun legacyUpdateFileUsesItsNormalizedSingularPathAndActualPublicationEffects() {
         val contract = GitHubTaskIntent.compile("Do not edit locked.py.")
         fun update(path: String) = buildJsonObject {

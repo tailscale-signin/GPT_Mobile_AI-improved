@@ -471,3 +471,7 @@ The independent export qualifier now binds semantic unit observations to an expl
 ## Follow-up: independent capability UI population
 
 Advanced capability observations now use the existing unique executed terminal case population rather than raw scored receipts. Ambiguous duplicate and overlapping execution identities and unexecuted or nonterminal cases are excluded from these diagnostic ratios; the excluded population is shown explicitly and simulated scope is not live proof. Historical strict grades remain unchanged. Regression source in BenchmarkOutcomePresentationTest covers duplicate and overlapping execution identities and nonterminal observations. Partial progress on 11–14, 18, 19 and 79; no exact-commit test pass claimed. Source parent: `773823bda7d5d4d2b52651ef732f3f89b8b2f819`.
+
+## Follow-up: typed scored outcome evidence
+
+Unknown, skipped, canceled and malformed outcomes cannot establish strict-score acceptance even when the remaining diagnostic percentage exceeds its threshold. Recognized PASSED/FAILED/PARTIAL/ERROR observations retain their original grades; tuple membership prevents unhashable JSON outcome values from crashing workflow and repeat qualification. Derived strict evidence v2. Added integrated regression test `test_unknown_outcomes_cannot_qualify_strict_metrics_or_crash_workflows`. Focused copied strict-grade predicate: 47 local assertions passed; integrated execution remains pending. Partial progress on 18, 20, 60, 78–80; source parent `55eb31833f07f07101b6f21817737dc04664690d`. No acceptance promotion.

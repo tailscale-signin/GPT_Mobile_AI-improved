@@ -145,6 +145,8 @@ def sample_policy_consistent(sample, policy):
 
 def strict_grade_consistent(sample):
     """Keep original strict grades separate from derived delivery observations."""
+    if sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR"):
+        return False
     validation = sample.get("validation")
     if validation is None:
         return True  # Older exports did not retain the optional grade receipt.
@@ -688,7 +690,7 @@ def missing_execution_identity(sample):
 def terminal_workflow_delivery(sample):
     if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
             or not terminal_dispatch_evidence(sample)
-            or sample.get("outcome") not in {"PASSED", "FAILED"}):
+            or sample.get("outcome") not in ("PASSED", "FAILED")):
         return None
     assessment = sample.get("toolAssessment")
     validation = sample.get("validation")
@@ -707,7 +709,7 @@ def terminal_workflow_delivery(sample):
 
 def first_pass_workflow_evidence(sample):
     """A first-pass claim must belong to a settled, consistent tool workflow."""
-    if not terminal_dispatch_evidence(sample) or sample.get("outcome") not in {"PASSED", "FAILED"}:
+    if not terminal_dispatch_evidence(sample) or sample.get("outcome") not in ("PASSED", "FAILED"):
         return None
     assessment = sample.get("toolAssessment")
     if not isinstance(assessment, dict):
@@ -1208,7 +1210,7 @@ def observed_qualification_digest(run):
 
 def repeat_observation(run):
     samples = [sample for sample in run["samples"] if not sample.get("warmup")]
-    if not samples or any(sample.get("outcome") not in {"PASSED", "FAILED"} or not terminal_dispatch_evidence(sample)
+    if not samples or any(sample.get("outcome") not in ("PASSED", "FAILED") or not terminal_dispatch_evidence(sample)
                           or not strict_grade_consistent(sample)
                           or not isinstance(sample.get("attemptId"), str) or not sample["attemptId"].strip()
                           or not isinstance(sample.get("physicalRequestIds"), list) or not sample["physicalRequestIds"]
@@ -1397,7 +1399,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v3",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v2",
-            "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
+            "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
             "workflowEvidencePolicy": "retained-workflow-inventory-v3",

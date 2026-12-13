@@ -259,6 +259,33 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertTrue(qualification.strict_grade_consistent(
             {"outcome": "FAILED", "validation": {"gradePassed": True}}))
 
+    def test_unknown_outcomes_cannot_qualify_strict_metrics_or_crash_workflows(self):
+        for outcome in (None, [], {}, True, 1, "", "UNKNOWN", "SKIPPED", "CANCELED"):
+            with self.subTest(outcome=outcome):
+                reports = copy.deepcopy(self.three)
+                diagnostic = reports[0]
+                diagnostic["runs"][0]["samples"][-1]["outcome"] = outcome
+                diagnostic["perRunMetrics"][0]["acceptanceTargets"]["strictSuccess"].update(count=61, met=True)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["d"]["checks"]["strictSuccess"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(qualification.strict_grade_consistent({"outcome": outcome}))
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample["outcome"] = outcome
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["strictOutcomeEvidence"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["engineeringDelivered"])
+                self.assertIsNone(result["runs"]["n"]["repeatObservation"])
+        for outcome in ("FAILED", "PARTIAL", "ERROR"):
+            with self.subTest(valid_failure=outcome):
+                reports = copy.deepcopy(self.three)
+                diagnostic = reports[0]
+                diagnostic["runs"][0]["samples"][-1]["outcome"] = outcome
+                diagnostic["perRunMetrics"][0]["acceptanceTargets"]["strictSuccess"].update(count=61, met=True)
+                self.assertTrue(self.qualify(reports)["runs"]["d"]["checks"]["strictSuccess"])
+
     def test_inconsistent_strict_grade_blocks_engineering_speed_and_repeat_qualification(self):
         reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
         baseline = self.qualify(reports)

@@ -253,6 +253,11 @@ internal class IntelligenceLatencyHistory(
 
     @Synchronized
     fun estimate(admission: Admission): IntelligenceLatencyEstimate? {
+        if (admission.forecastEvaluated) return admission.frozenForecast?.currentEstimate()
+        return currentCohortEstimate(admission)
+    }
+
+    private fun currentCohortEstimate(admission: Admission): IntelligenceLatencyEstimate? {
         val now = clockMillis()
         prune(now)
         val cohort = cohorts[admission.key] ?: return null
@@ -287,7 +292,7 @@ internal class IntelligenceLatencyHistory(
             return admission.frozenForecast?.takeIf { it.currentEstimate() != null }
         }
         admission.forecastEvaluated = true
-        val original = estimate(admission) ?: return null
+        val original = currentCohortEstimate(admission) ?: return null
         val samples = cohorts[admission.key]?.observations?.toList() ?: return null
         return IntelligenceLatencyForecast(original) { qualifiesForecast(admission, original, samples) }.also {
             admission.frozenForecast = it
@@ -297,7 +302,7 @@ internal class IntelligenceLatencyHistory(
     @Synchronized
     private fun qualifiesForecast(admission: Admission, original: IntelligenceLatencyEstimate, samples: List<Observation>): Boolean {
         if (admission.settled || admission.privacyReadsInFlight > 0) return false
-        val current = estimate(admission) ?: return false
+        val current = currentCohortEstimate(admission) ?: return false
         if (current.minimumMillis < original.minimumMillis || current.maximumMillis > original.maximumMillis) return false
         val observations = cohorts[admission.key]?.observations ?: return false
         return samples.all { sample -> observations.any { it === sample } }

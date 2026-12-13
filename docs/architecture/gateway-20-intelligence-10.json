@@ -7917,8 +7917,8 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/package-contracts.json",
-        "sha256": "8ae23754db15db2e4956483b41e6056dde1477959500c6f6e0ed4b07fc53ee9f"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/protected-inventory.json",
+        "sha256": "3e40ebd6f59fe1fd218893f275da688b0135d680137e1f9a37e10ed6e0157af1"
       }
     },
     "generated-feature-reference-sync": {

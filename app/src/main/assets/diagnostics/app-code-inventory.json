@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9d3953190274e54320e1846686b1ecb3aca2b661f95a30817309624f178343b0",
+  "source_digest": "bef7059ae675ecc38361e0fe05a4ddc75c0ee091185bf015de37d4cff8d080fe",
   "file_count": 3866,
-  "indexed_line_count": 686275,
+  "indexed_line_count": 686335,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 377,
-      "indexed_line_count": 135781
+      "indexed_line_count": 135841
     },
     {
       "id": "authentication_service",
@@ -25675,8 +25675,8 @@
       "path": "gateway/v14/engineering_backup.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "73e4ad721941556e166a2f66939befedc602d507e02b4866b88f66d54e874a74",
-      "indexed_lines": 424
+      "sha256": "505e5b8a5517bf507766249587fbaef9c3106ec21e4406565472fae7a8c95588",
+      "indexed_lines": 426
     },
     {
       "path": "gateway/v14/engineering_batch_plan.py",
@@ -25738,8 +25738,8 @@
       "path": "gateway/v14/engineering_crypto.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "dd9ecc4032632a28beda2260462638a134eda26c95349a3abdbbedaf0bba8cb0",
-      "indexed_lines": 77
+      "sha256": "37210bd99264b74ec936e20c8b7f705ac563ee5e4abba769d8c6c34dd5f407ba",
+      "indexed_lines": 135
     },
     {
       "path": "gateway/v14/engineering_decisions.py",

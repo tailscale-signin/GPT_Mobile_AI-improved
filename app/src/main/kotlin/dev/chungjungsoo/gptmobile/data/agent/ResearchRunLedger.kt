@@ -173,6 +173,9 @@ class ResearchRunLedger(
         }
         // Delegated operations and logical charges are not refundable on restore.
         require(saved.logical >= durable.logical) { "Research restore cannot refund logical work" }
+        // Byte and active-time chunks are durably reserved before work; a live snapshot can lag them.
+        require(saved.downloaded >= durable.downloaded) { "Research restore cannot refund reserved download work" }
+        require(saved.activeMillis >= durable.activeMillis) { "Research restore cannot refund reserved active time" }
         require(
             durable.delegationLimits.all { (dimension, limit) ->
                 saved.delegationLimits[dimension]?.let { it <= limit } == true

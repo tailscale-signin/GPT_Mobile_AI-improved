@@ -413,4 +413,36 @@ class ResearchRunLedgerTest {
             assertEquals(effort, restarted.snapshot().intelligenceEffort)
         }
     }
+    @Test fun repeatedRestoreCannotRefundDurableByteOrTimeChunksAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxDownloadedBytes = 300000, maxActiveMillis = 1500)
+            val writes = mutableListOf<ResearchRunLedger.State>()
+            val ledger = ResearchRunLedger("reserved-$effort", limits, writes::add)
+            ledger.bindIntelligenceEffort(effort)
+            val stale = writes.last()
+            assertTrue(ledger.charge(downloaded = 1, activeMillis = 1))
+            val live = ledger.snapshot()
+            val reserved = writes.last()
+            assertEquals(262144L, reserved.downloaded)
+            assertEquals(1000L, reserved.activeMillis)
+            for (invalid in listOf(stale, live, reserved.copy(downloaded = 262143), reserved.copy(activeMillis = 999))) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(live, ledger.snapshot())
+                assertEquals(reserved, writes.last())
+            }
+            ledger.restore(reserved)
+            assertEquals(reserved, ledger.snapshot())
+            assertTrue(ledger.charge(downloaded = 37856, activeMillis = 500))
+            val capped = ledger.snapshot()
+            assertEquals(300000L, capped.downloaded)
+            assertEquals(1500L, capped.activeMillis)
+            assertTrue(runCatching { ledger.restore(reserved) }.isFailure)
+            assertEquals(capped, ledger.snapshot())
+            val fresh = ResearchRunLedger("reserved-$effort", limits)
+            fresh.restore(capped)
+            assertEquals(capped, fresh.snapshot())
+            assertFalse(fresh.charge(activeMillis = 1))
+            assertEquals("user_time_limit", fresh.snapshot().limitReason)
+        }
+    }
 }

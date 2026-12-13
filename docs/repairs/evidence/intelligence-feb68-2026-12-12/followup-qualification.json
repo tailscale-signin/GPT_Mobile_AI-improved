@@ -1,0 +1,192 @@
+{
+  "schema": "gptmobile.intelligence-repair-followup.v1",
+  "parent_revision": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "base_revision": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "prepared_at_utc": "2026-12-13T05:00:48.152283+00:00",
+  "status": "SCOPED_HOST_PASS_WITH_FULL_CHECKPOINT_EXECUTION_PENDING",
+  "changes": [
+    "Reuse freshly evaluated integration requirements within retainProgress",
+    "Reuse one deterministic authorized catalog for two direct checkpoint consumers",
+    "Add three real full-checkpoint regressions",
+    "Execute original app-search cache and admission regressions using actual runtime owners",
+    "Correct five final-newline evidence packaging defects and refresh required source-bound architecture evidence"
+  ],
+  "positive_followup_test_executions": 42,
+  "suites": [
+    {
+      "name": "App-assisted search cache and bound-budget integration",
+      "passed": 3,
+      "failed": 0,
+      "receipt": "followup-search-dispatch.json",
+      "status": "Newly executed coverage for this diagnostic repair"
+    },
+    {
+      "name": "App-search context reservation",
+      "passed": 8,
+      "failed": 0,
+      "receipt": "followup-search-reservation.json",
+      "status": "Repeat of eight original cases; not additional unique tests"
+    },
+    {
+      "name": "Criterion incremental and remaining-work",
+      "passed": 24,
+      "failed": 0,
+      "receipt": "followup-criterion.json",
+      "status": "Required architecture evidence rerun; established13+11 scope"
+    },
+    {
+      "name": "Public diagnosis ledger",
+      "passed": 7,
+      "failed": 0,
+      "receipt": "followup-public-diagnosis.json",
+      "status": "Required architecture evidence rerun; unchanged seven original tests"
+    }
+  ],
+  "negative_control": {
+    "receipt": "followup-search-negative.json",
+    "status": "EXPECTED_REGRESSION_FAILURE",
+    "method": "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission",
+    "mutation": "Remove two dispatch-preparation invocations only in generated compiler input",
+    "expected_failure": "expected [admission, engine], actual []",
+    "tests": 1,
+    "failure_count": 1,
+    "underlying_test_exit": 1
+  },
+  "canonical_fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exit": 0,
+    "python_tests_run": 1540,
+    "python_skipped": 9,
+    "python_failed": 0,
+    "python_duration_seconds": 88.653,
+    "log_sha256": "da81cad00bc28277eeac962f647bc86db7e7fa1efddfb255782c45c95af18cfd",
+    "initial_failure": "Required current-source architecture evidence for edited EvidenceBook became stale. Both scoped owners were actually rerun before updating the two evidence records; prior receipts retained.",
+    "initial_log_sha256": "dd80e03316d5af53af35e544aff556af566f4675851e1450c0b1e09fab7e62c5"
+  },
+  "ktlint": {
+    "version": "1.3.1",
+    "files": 4,
+    "exit": 0
+  },
+  "prior_184_test_scope": {
+    "reexecuted": false,
+    "compatibility_receipt": "followup-prior-scope-compatibility.json",
+    "result": "All original whole compiled owners and exact compiled declaration slices remain unchanged; edited containing-file hashes are disclosed. These earlier scopes do not execute the new checkpoint bodies."
+  },
+  "new_full_checkpoint_regressions": {
+    "methods": [
+      "integrationProgressEvaluatesRequirementsOnlyOnceForItsReceiptSnapshot",
+      "checkpointDoesNotRebuildItsCatalogForTheConformanceProjection",
+      "integrationProgressReevaluatesRequirementIdentityAndStateAfterReceiptAndAuthorizationChanges"
+    ],
+    "local_execution": "NOT_EXECUTED",
+    "gate": "Existing unfiltered :app:testDebugUnitTest suite",
+    "source_review": "Two independent reviews found no blocking issue; this is not execution evidence."
+  },
+  "current_changed_kotlin_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "c4ac778307227131fc58e1450ca792c20b8db114d45b99ff205f77e0f3c2650d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckpointCompactionTest.kt": "b44cd93e83825fe72627b8e2f60b7385e443a579b6a0241789a6847d998a92cf"
+  },
+  "evidence_files": [
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-dispatch.json",
+      "source_sha256": "a19459a15d1bc627e76ba8b9e798e0b303574b7e223f376ce7b67fcab9a8ae08",
+      "committed_sha256": "a19459a15d1bc627e76ba8b9e798e0b303574b7e223f376ce7b67fcab9a8ae08",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-dispatch.log",
+      "source_sha256": "5bc99271d48736102cd16a78e9f598bb86aa94b645f413099501f2e134c408cf",
+      "committed_sha256": "5bc99271d48736102cd16a78e9f598bb86aa94b645f413099501f2e134c408cf",
+      "normalization": "One final newline; all other bytes preserved"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-reservation.json",
+      "source_sha256": "9f8fad0b548fb7f1956d7a7784113984a11f587794cfe1b0689ee293823663e8",
+      "committed_sha256": "9f8fad0b548fb7f1956d7a7784113984a11f587794cfe1b0689ee293823663e8",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-reservation.log",
+      "source_sha256": "05d476b20568ca88f30f50bcb54357c0cc5d2ae74ad3ca8097a0f7c4f3a5feeb",
+      "committed_sha256": "acbaaec9bc3034addc0dbc6ebac7d265bfeeb24707682eafd6ca1f76fd5a1d64",
+      "normalization": "One final newline; all other bytes preserved"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-negative.json",
+      "source_sha256": "dec256b7d34081169502473e8081f0d1dcf4ec72ab2b5fd91b6f52e108a7cfb8",
+      "committed_sha256": "dec256b7d34081169502473e8081f0d1dcf4ec72ab2b5fd91b6f52e108a7cfb8",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-search-negative.log",
+      "source_sha256": "98aef8600ea4fab481f9b28a2fd29ad66510d305fb4d1319607b79fcb1c216d4",
+      "committed_sha256": "98aef8600ea4fab481f9b28a2fd29ad66510d305fb4d1319607b79fcb1c216d4",
+      "normalization": "One final newline; all other bytes preserved"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-checkpoint-review.json",
+      "source_sha256": "5c02414a197202533ae5b1a4b872d66e6a9d6ceea3cca925b40a2e10cf952bfd",
+      "committed_sha256": "5c02414a197202533ae5b1a4b872d66e6a9d6ceea3cca925b40a2e10cf952bfd",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-log-normalization.json",
+      "source_sha256": "fbe6d1a1126650725717d3a63cead6d6f4d23d10ca880398d98ff5bb467fe82d",
+      "committed_sha256": "fbe6d1a1126650725717d3a63cead6d6f4d23d10ca880398d98ff5bb467fe82d",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-parent-ci.json",
+      "source_sha256": "81878aeb54421ac3d63773b1d3dfb9a0aef681633cdc6c6cb7af9159580f21a4",
+      "committed_sha256": "81878aeb54421ac3d63773b1d3dfb9a0aef681633cdc6c6cb7af9159580f21a4",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-criterion.json",
+      "source_sha256": "40befd25b91098897195768e5f8f5c8b2b7d84c159a7be183251a73cd040ec96",
+      "committed_sha256": "40befd25b91098897195768e5f8f5c8b2b7d84c159a7be183251a73cd040ec96",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-criterion.log",
+      "source_sha256": "9c3e3ab3cd6e922130384d0566da63ba935bfae28f8e7526d82a05339acedf1f",
+      "committed_sha256": "9c3e3ab3cd6e922130384d0566da63ba935bfae28f8e7526d82a05339acedf1f",
+      "normalization": "One final newline; all other bytes preserved"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-public-diagnosis.json",
+      "source_sha256": "8b947bb264d5160f748e55c53cdd231b7c4ee6a69e0e1274e1283502e5ceb443",
+      "committed_sha256": "8b947bb264d5160f748e55c53cdd231b7c4ee6a69e0e1274e1283502e5ceb443",
+      "normalization": "Unmodified"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-public-diagnosis.log",
+      "source_sha256": "1f7b3ed0d4c1ea5e23ec1e828895014f33f8f384d61e1ef23a6a4e5989ebc5b2",
+      "committed_sha256": "1f7b3ed0d4c1ea5e23ec1e828895014f33f8f384d61e1ef23a6a4e5989ebc5b2",
+      "normalization": "One final newline; all other bytes preserved"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-prior-scope-compatibility.json",
+      "source_sha256": "7a06c50c1fb4b91488f6222f29cc1213732baa8f4f40ca71a00c0810fe0a2595",
+      "committed_sha256": "7a06c50c1fb4b91488f6222f29cc1213732baa8f4f40ca71a00c0810fe0a2595",
+      "normalization": "Unmodified"
+    }
+  ],
+  "parent_ci": {
+    "receipt": "followup-parent-ci.json",
+    "production_compilation": "PASS on original published head only",
+    "preflight_failure": "Five extra blank EOF lines; normalized with original/normalized hashes in followup-log-normalization.json",
+    "followup_hosted_status": "Requires independent exact-head CI after publication"
+  },
+  "limitations": [
+    "No full Android JVM checkpoint execution locally",
+    "No handset latency improvement measured",
+    "No original timing-gap causal attribution",
+    "No live private Gateway or live GitHub conformance rerun",
+    "No merge or release publication",
+    "No architecture requirement/acceptance state promoted"
+  ]
+}

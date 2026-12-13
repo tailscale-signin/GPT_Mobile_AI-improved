@@ -1,0 +1,259 @@
+{
+  "schema": "gptmobile.checkpoint-reuse-prior-scope-compatibility.v1",
+  "source_revision": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "method": "Read-only comparison of eight original receipt file hashes, all recorded compiled-scope source bindings, and current exact declaration projections from the two changed containing files. No original receipt is rewritten and none of these eight suites is rerun.",
+  "owners": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+      "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e",
+      "head_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": {
+      "current_source_sha256": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326",
+      "head_source_sha256": "af9722ee1e63f22c920c502f78040e30acb6d233a02393877003207c78ccbf69"
+    }
+  },
+  "suites": [
+    {
+      "name": "action-projection",
+      "original_passed": 31,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/action-projection.json",
+      "receipt_sha256": "381e9485ca6e6d2e4c9c908272ac57f929b429489db5a222bc079cf9d200f0d4",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 28,
+      "recorded_whole_file_bindings_unchanged": 20,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+          "recorded_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+          "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+          "scope": "GitHubEvidenceBook.digest only; wrapper includes ReplayUtf8 import.",
+          "recorded_compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6",
+          "current_compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6",
+          "unchanged": true
+        }
+      ],
+      "runner": "scripts/validation/runtime_action_projection_host.py",
+      "runner_sha256": "1593e50e8c5bf10025c7ca783646bf0cc107d951d6fdff199939caed997bd5fe",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "diagnostic-capture",
+      "original_passed": 71,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/diagnostic-capture.json",
+      "receipt_sha256": "0d2585d03628e758a45a9b3c6f8aa8c1514ce418563296a4a89e47a55e6a3430",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 20,
+      "recorded_whole_file_bindings_unchanged": 19,
+      "changed_containing_files_only": {},
+      "exact_changed_owner_projections": [],
+      "runner": "scripts/validation/diagnostic_capture_recovery_host.py",
+      "runner_sha256": "f72c1108794bfa658bfe327715b5a26da1f2318991562ba484fb7ddcf74eb111",
+      "runner_matches_recorded": "Original receipt omits runner hash; current projection matched the recorded compiled hash.",
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "graph-scheduler",
+      "original_passed": 10,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/graph-scheduler.json",
+      "receipt_sha256": "402b5e11c65baf38a7c86985ee470caa697d90cc9c09e4b6fc32bd5e26df464e",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 50,
+      "recorded_whole_file_bindings_unchanged": 26,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+          "recorded_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+          "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e"
+        },
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": {
+          "recorded_source_sha256": "af9722ee1e63f22c920c502f78040e30acb6d233a02393877003207c78ccbf69",
+          "current_source_sha256": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+          "scope": "GitHubEvidenceBook.digest only; native-declarations object wrapper.",
+          "recorded_compiled_sha256": "fc071b188eb2aa231daa6f92c626a27e1dd5f2fb4c578c5c2b1d05a6805bd014",
+          "current_compiled_sha256": "fc071b188eb2aa231daa6f92c626a27e1dd5f2fb4c578c5c2b1d05a6805bd014",
+          "unchanged": true
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+          "scope": "GitHubTestChecklist.requiresLiveTransport only, with unchanged guarded integration/rows/paging ports.",
+          "recorded_compiled_sha256": "97ca726f6adc7dab6062ef364e22886ac05fa35e79d9feb2f2da59afc95dadfa",
+          "current_compiled_sha256": "97ca726f6adc7dab6062ef364e22886ac05fa35e79d9feb2f2da59afc95dadfa",
+          "unchanged": true,
+          "unchanged_native_projection_sha256": "6a0abd7d11aeb93c1bdfa440c6070ec960565868df184a8912311c979060ec70"
+        }
+      ],
+      "runner": "scripts/validation/github_graph_schedule_host.py",
+      "runner_sha256": "9b643d54af90290d26cc18cbb6709f5de47fdc7e6b86a75af3bab0c8e7067ad1",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "read-dependencies",
+      "original_passed": 20,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/read-dependencies.json",
+      "receipt_sha256": "4129b1fd7f3b4cc3ed7f3b5041506c5b0caa7bb85c8af201aeb09710540d9c82",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 43,
+      "recorded_whole_file_bindings_unchanged": 20,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+          "recorded_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+          "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e"
+        },
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": {
+          "recorded_source_sha256": "af9722ee1e63f22c920c502f78040e30acb6d233a02393877003207c78ccbf69",
+          "current_source_sha256": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+          "scope": "GitHubEvidenceBook.digest only; object wrapper.",
+          "recorded_compiled_sha256": "fc071b188eb2aa231daa6f92c626a27e1dd5f2fb4c578c5c2b1d05a6805bd014",
+          "current_compiled_sha256": "fc071b188eb2aa231daa6f92c626a27e1dd5f2fb4c578c5c2b1d05a6805bd014",
+          "unchanged": true
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+          "scope": "GitHubTestChecklist.requiresLiveTransport only, with unchanged guarded integration/rows ports.",
+          "recorded_compiled_sha256": "6a0abd7d11aeb93c1bdfa440c6070ec960565868df184a8912311c979060ec70",
+          "current_compiled_sha256": "6a0abd7d11aeb93c1bdfa440c6070ec960565868df184a8912311c979060ec70",
+          "unchanged": true
+        }
+      ],
+      "runner": "scripts/validation/github_self_test_dependencies_host.py",
+      "runner_sha256": "64130b1c844d8baff1f8a2aae38b71e6c0af84a22f075cc7513dd22fe9fddbd4",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "memory-and-incidents",
+      "original_passed": 12,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/memory-and-incidents.json",
+      "receipt_sha256": "61371a3a6c5a7857e6ebdb0257aff0b6f58dd5fbf5404b2c2d045c44871a1d58",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 11,
+      "recorded_whole_file_bindings_unchanged": 7,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+          "recorded_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+          "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+          "scope": "Exact GitHubEvidenceBook.digest declaration; receipt hashes the raw line.",
+          "recorded_compiled_sha256": "a71feaf4226d237566397da274a363a30b810a72b9502a67b63ba6cc13587464",
+          "current_compiled_sha256": "a71feaf4226d237566397da274a363a30b810a72b9502a67b63ba6cc13587464",
+          "unchanged": true
+        }
+      ],
+      "runner": "scripts/validation/intelligence_recovery_host.py",
+      "runner_sha256": "98a2ac0d4a2bef313ca153bd5cd2258d311192721562ec1c7c6d6a8eeaa0adf6",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "terminal-and-checkpoints",
+      "original_passed": 28,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/terminal-and-checkpoints.json",
+      "receipt_sha256": "a31b7ed87d0dae6c297725ce99a73f7f47989b9e5922ca93c68a5eb83538a740",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 25,
+      "recorded_whole_file_bindings_unchanged": 10,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+          "recorded_source_sha256": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+          "current_source_sha256": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+          "scope": "GitHubEvidenceBook.digest only; durable EvidenceBook owner excluded.",
+          "recorded_compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6",
+          "current_compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6",
+          "unchanged": true
+        }
+      ],
+      "runner": "scripts/validation/verification_checkpoint_host.py",
+      "runner_sha256": "7bf234e67b95d29ffce880ab8d4cf8d2fa78ff31749f1b998e633140206d7899",
+      "runner_matches_recorded": "Original receipt omits runner hash; current projection matched the recorded compiled hash.",
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "pagination-restart",
+      "original_passed": 4,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/pagination-restart.json",
+      "receipt_sha256": "2154ab1eaa1c0de8eea52368cc2592f49d9e5dd86d72934556c6dd26705cb9e8",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 15,
+      "recorded_whole_file_bindings_unchanged": 0,
+      "changed_containing_files_only": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": {
+          "recorded_source_sha256": "af9722ee1e63f22c920c502f78040e30acb6d233a02393877003207c78ccbf69",
+          "current_source_sha256": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326"
+        }
+      },
+      "exact_changed_owner_projections": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+          "scope": "Exact remotePageRestart, data, and JsonObject.text bodies; original isolated visibility projection retained.",
+          "recorded_compiled_sha256": "a4311d3ca7aaa398e91e56f1e58bf22d82ecb08eba7cb9b7a21b9a15f14eca31",
+          "current_compiled_sha256": "a4311d3ca7aaa398e91e56f1e58bf22d82ecb08eba7cb9b7a21b9a15f14eca31",
+          "unchanged": true
+        }
+      ],
+      "runner": "scripts/validation/pagination_restart_host.py",
+      "runner_sha256": "c0662234f415184fc15c442169cf316b93f48f9d35d3bd1400f32aacb8f49d38",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    },
+    {
+      "name": "app-search-reservation",
+      "original_passed": 8,
+      "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/app-search-reservation.json",
+      "receipt_sha256": "3d6237843c2ddd72da26c9fbfcc2411679c9fad12a02921ca68d944d18fdf4bd",
+      "receipt_matches_original_qualification": true,
+      "recorded_source_bindings_checked": 10,
+      "recorded_whole_file_bindings_unchanged": 7,
+      "changed_containing_files_only": {},
+      "exact_changed_owner_projections": [],
+      "runner": "scripts/validation/app_search_reservation_host.py",
+      "runner_sha256": "96df1bc191e22db7e34fed911ee0e434ee296c2ccba04d1524a55d88db05bc19",
+      "runner_matches_recorded": true,
+      "decision": "NO_RERUN: no compiled behavior from the two owner edits is in this scope."
+    }
+  ],
+  "original_focused_executions": 184,
+  "original_eight_executions_this_followup": 0,
+  "changed_whole_compiled_owners": [],
+  "changed_exact_compiled_declarations": [],
+  "claim_limit": "Prior focused results retain their declared scope because the compiled production declarations are unchanged. They do not execute the modified retainProgress or checkpoint bodies, and this is not a claim that 184 tests were rerun or that the new checkpoint regressions passed.",
+  "separate_required_gate_rerun": {
+    "suite": "criterion_incremental_host.py --remaining-work",
+    "reason": "The architecture evidence gate binds the entire EvidenceBook containing file and rejected its changed source hash. Parent requested a real fresh run before ledger update.",
+    "receipt": "/workspace/scratch/b15f1110260e/validation/feb68-criterion-followup/receipt.json",
+    "receipt_sha256": "40befd25b91098897195768e5f8f5c8b2b7d84c159a7be183251a73cd040ec96",
+    "result": "PASS",
+    "compile_exit": 0,
+    "test_exit": 0,
+    "executed": 24,
+    "failed": 0,
+    "source_stable": true,
+    "compiler_inputs_stable": true,
+    "evidence_book_compiled_scope": "Unchanged digest declaration only; modified retainProgress is outside this harness.",
+    "evidence_book_current_compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6",
+    "new_checkpoint_tests_executed": false
+  }
+}

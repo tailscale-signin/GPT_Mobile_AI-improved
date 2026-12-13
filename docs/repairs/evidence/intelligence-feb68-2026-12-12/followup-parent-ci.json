@@ -1,0 +1,726 @@
+{
+  "schema": "gptmobile.intelligence-followup-parent-ci.v1",
+  "head_sha": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "counts": {
+    "success": 25,
+    "queued": 17,
+    "in_progress": 11,
+    "skipped": 4,
+    "failure": 1
+  },
+  "total_count": 58,
+  "checks": [
+    {
+      "name": "CodeQL",
+      "id": 150937240385,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/runs/150937240385"
+    },
+    {
+      "name": "Real kokoro checkpoint on Linux",
+      "id": 150936023289,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023289"
+    },
+    {
+      "name": "Real phonon checkpoint on Linux",
+      "id": 150936023205,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023205"
+    },
+    {
+      "name": "Sopro actual publisher tokenizer parity",
+      "id": 150936023178,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023178"
+    },
+    {
+      "name": "Real Kokoro JNI lifecycle and compiled contexts",
+      "id": 150936023176,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023176"
+    },
+    {
+      "name": "Real pocket checkpoint on Linux",
+      "id": 150936023082,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023082"
+    },
+    {
+      "name": "Real pocket-multilingual checkpoint on Linux",
+      "id": 150936023067,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023067"
+    },
+    {
+      "name": "Sopro publisher DSP parity (Kotlin vs NumPy 2.5.3)",
+      "id": 150936023037,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936023037"
+    },
+    {
+      "name": "Sopro pinned neural graph CPU smoke",
+      "id": 150936022954,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936022954"
+    },
+    {
+      "name": "Verify Kokoro model preparation and differential diagnostics",
+      "id": 150936022840,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066725185/job/150936022840"
+    },
+    {
+      "name": "Offline development profile (android)",
+      "id": 150934280044,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731991/job/150934280044"
+    },
+    {
+      "name": "Offline development profile (python)",
+      "id": 150934280019,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731991/job/150934280019"
+    },
+    {
+      "name": "Offline development profile (node)",
+      "id": 150934279964,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731991/job/150934279964"
+    },
+    {
+      "name": "publish",
+      "id": 150933038993,
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731964/job/150933038993"
+    },
+    {
+      "name": "attest-windows-packages",
+      "id": 150933038841,
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731964/job/150933038841"
+    },
+    {
+      "name": "sign-windows-installer",
+      "id": 150933038376,
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731964/job/150933038376"
+    },
+    {
+      "name": "profiles / Capture unminified startup and critical journeys",
+      "id": 150932277100,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731911/job/150932277100"
+    },
+    {
+      "name": "Validate exact release commit",
+      "id": 150932276652,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731911/job/150932276652"
+    },
+    {
+      "name": "Build draft review APK",
+      "id": 150931651301,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731968/job/150931651301"
+    },
+    {
+      "name": "Portable Gateway contracts (windows-latest, Python 3.12)",
+      "id": 150931375437,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375437"
+    },
+    {
+      "name": "Portable Gateway contracts (macos-latest, Python 3.12)",
+      "id": 150931375372,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375372"
+    },
+    {
+      "name": "Portable Gateway contracts (macos-latest, Python 3.13)",
+      "id": 150931375357,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375357"
+    },
+    {
+      "name": "Managed repository validation (real Docker)",
+      "id": 150931375348,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375348"
+    },
+    {
+      "name": "Portable Gateway contracts (ubuntu-latest, Python 3.13)",
+      "id": 150931375332,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375332"
+    },
+    {
+      "name": "Portable Gateway contracts (ubuntu-latest, Python 3.12)",
+      "id": 150931375306,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375306"
+    },
+    {
+      "name": "Portable Gateway contracts (windows-latest, Python 3.13)",
+      "id": 150931375290,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375290"
+    },
+    {
+      "name": "gateway (windows-latest, 3.12)",
+      "id": 150931375286,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375286"
+    },
+    {
+      "name": "gateway (ubuntu-latest, 3.12)",
+      "id": 150931375257,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375257"
+    },
+    {
+      "name": "gateway (ubuntu-latest, 3.13)",
+      "id": 150931375235,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931375235"
+    },
+    {
+      "name": "gateway (windows-latest, 3.13)",
+      "id": 150931374968,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731897/job/150931374968"
+    },
+    {
+      "name": "R8 and real JNI on Android 16",
+      "id": 150930792073,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731927/job/150930792073"
+    },
+    {
+      "name": "Check whether the version changed",
+      "id": 150930790071,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731911/job/150930790071"
+    },
+    {
+      "name": "preview",
+      "id": 150930789394,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731931/job/150930789394"
+    },
+    {
+      "name": "android",
+      "id": 150930787672,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066732000/job/150930787672"
+    },
+    {
+      "name": "preflight",
+      "id": 150930787440,
+      "status": "completed",
+      "conclusion": "failure",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066732000/job/150930787440"
+    },
+    {
+      "name": "contracts",
+      "id": 150930786718,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731930/job/150930786718"
+    },
+    {
+      "name": "native (Release)",
+      "id": 150930776820,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731971/job/150930776820"
+    },
+    {
+      "name": "native (Debug)",
+      "id": 150930776622,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731971/job/150930776622"
+    },
+    {
+      "name": "native-cross-build",
+      "id": 150930714340,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731964/job/150930714340"
+    },
+    {
+      "name": "windows-installer",
+      "id": 150930714148,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731964/job/150930714148"
+    },
+    {
+      "name": "APK catalog and download contracts",
+      "id": 150930713904,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731973/job/150930713904"
+    },
+    {
+      "name": "Build APK",
+      "id": 150930713653,
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731962/job/150930713653"
+    },
+    {
+      "name": "Analyze (java-kotlin)",
+      "id": 150930712945,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731970/job/150930712945"
+    },
+    {
+      "name": "Real kokoro checkpoint on Linux",
+      "id": 150930712711,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712711"
+    },
+    {
+      "name": "Real pocket-multilingual checkpoint on Linux",
+      "id": 150930712705,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712705"
+    },
+    {
+      "name": "Sopro publisher DSP parity (Kotlin vs NumPy 2.5.3)",
+      "id": 150930712699,
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712699"
+    },
+    {
+      "name": "Real pocket checkpoint on Linux",
+      "id": 150930712651,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712651"
+    },
+    {
+      "name": "Real phonon checkpoint on Linux",
+      "id": 150930712605,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712605"
+    },
+    {
+      "name": "Sopro actual publisher tokenizer parity",
+      "id": 150930712595,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712595"
+    },
+    {
+      "name": "Verify Kokoro model preparation and differential diagnostics",
+      "id": 150930712553,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712553"
+    },
+    {
+      "name": "Real Kokoro JNI lifecycle and compiled contexts",
+      "id": 150930712511,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712511"
+    },
+    {
+      "name": "Sopro pinned neural graph CPU smoke",
+      "id": 150930712325,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731916/job/150930712325"
+    },
+    {
+      "name": "Prepare cleanup for stale generated sources",
+      "id": 150930710877,
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731934/job/150930710877"
+    },
+    {
+      "name": "Identify development environment recipe",
+      "id": 150930710331,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731991/job/150930710331"
+    },
+    {
+      "name": "Audit locked Android, build plugin, npm and Python versions",
+      "id": 150930710245,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731934/job/150930710245"
+    },
+    {
+      "name": "Verify locked research companion compatibility",
+      "id": 150930710111,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731934/job/150930710111"
+    },
+    {
+      "name": "Render pinned multilingual Kokoro voices",
+      "id": 150930709887,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731938/job/150930709887"
+    },
+    {
+      "name": "Check Kotlin Code Format",
+      "id": 150930709831,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49066731894/job/150930709831"
+    }
+  ],
+  "apk_steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+    },
+    {
+      "name": "Checkout repository",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+    },
+    {
+      "name": "Set up JDK 21",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3
+    },
+    {
+      "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+    },
+    {
+      "name": "Setup Android SDK",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+    },
+    {
+      "name": "Provision verified memory model outside Gradle",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+    },
+    {
+      "name": "Install Vulkan shader headers for Android GGUF backend",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+    },
+    {
+      "name": "Accept Android licenses",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+    },
+    {
+      "name": "Grant execute permission for gradlew",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+    },
+    {
+      "name": "Verify QNN dependency provenance",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10
+    },
+    {
+      "name": "Generate application sources",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+    },
+    {
+      "name": "Generate application annotations",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+    },
+    {
+      "name": "Compile application sources",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+    },
+    {
+      "name": "Build Debug APK",
+      "status": "in_progress",
+      "conclusion": null,
+      "number": 14
+    },
+    {
+      "name": "Verify local runtime native libraries",
+      "status": "pending",
+      "conclusion": null,
+      "number": 15
+    },
+    {
+      "name": "Check measured APK size budgets",
+      "status": "pending",
+      "conclusion": null,
+      "number": 16
+    },
+    {
+      "name": "Save APK size diagnostics",
+      "status": "pending",
+      "conclusion": null,
+      "number": 17
+    },
+    {
+      "name": "Upload Debug APK artifact",
+      "status": "pending",
+      "conclusion": null,
+      "number": 18
+    },
+    {
+      "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+      "status": "pending",
+      "conclusion": null,
+      "number": 34
+    },
+    {
+      "name": "Post Set up JDK 21",
+      "status": "pending",
+      "conclusion": null,
+      "number": 35
+    },
+    {
+      "name": "Post Checkout repository",
+      "status": "pending",
+      "conclusion": null,
+      "number": 36
+    }
+  ],
+  "release_validation_steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+    },
+    {
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+    },
+    {
+      "name": "Verify Gateway 20 scenario qualification before release",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+    },
+    {
+      "name": "Verify issue-reporting destination capability",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+    },
+    {
+      "name": "Validate Unified Reliability evidence consistency",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+    },
+    {
+      "name": "Validate reviewed release scope and truthful milestone evidence",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+    },
+    {
+      "name": "Check release version before building",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+    },
+    {
+      "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+    },
+    {
+      "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+    },
+    {
+      "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10
+    },
+    {
+      "name": "Restore verified Robolectric runtime cache",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+    },
+    {
+      "name": "Provision verified Robolectric runtimes",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+    },
+    {
+      "name": "Provision verified memory model outside Gradle",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+    },
+    {
+      "name": "Install Vulkan shader headers for Android GGUF backend",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+    },
+    {
+      "name": "Validate Android resources",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+    },
+    {
+      "name": "Generate debug KSP sources",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+    },
+    {
+      "name": "Generate debug KAPT sources",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17
+    },
+    {
+      "name": "Compile release validation production sources in a separate process",
+      "status": "in_progress",
+      "conclusion": null,
+      "number": 18
+    },
+    {
+      "name": "Compile release validation tests in a separate process",
+      "status": "pending",
+      "conclusion": null,
+      "number": 19
+    },
+    {
+      "name": "Run release validation unit tests",
+      "status": "pending",
+      "conclusion": null,
+      "number": 20
+    },
+    {
+      "name": "Lint debug in a separate process",
+      "status": "pending",
+      "conclusion": null,
+      "number": 21
+    },
+    {
+      "name": "Generate release KSP sources",
+      "status": "pending",
+      "conclusion": null,
+      "number": 22
+    },
+    {
+      "name": "Generate release KAPT sources",
+      "status": "pending",
+      "conclusion": null,
+      "number": 23
+    },
+    {
+      "name": "Compile release sources in a separate process",
+      "status": "pending",
+      "conclusion": null,
+      "number": 24
+    },
+    {
+      "name": "Verify release compatibility and lint",
+      "status": "pending",
+      "conclusion": null,
+      "number": 25
+    },
+    {
+      "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+      "status": "pending",
+      "conclusion": null,
+      "number": 26
+    },
+    {
+      "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+      "status": "pending",
+      "conclusion": null,
+      "number": 50
+    },
+    {
+      "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+      "status": "pending",
+      "conclusion": null,
+      "number": 51
+    },
+    {
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "pending",
+      "conclusion": null,
+      "number": 52
+    }
+  ],
+  "qualification": "This is the previously published source. A later follow-up commit requires its own hosted results; production compilation does not establish test, device or release success."
+}

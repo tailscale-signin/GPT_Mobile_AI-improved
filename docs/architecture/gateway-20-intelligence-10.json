@@ -897,6 +897,18 @@
     "shared-publication": {
       "source": "gateway/v14/engineering_operations.py",
       "test_suite": "gateway/tests/test_gateway_phone_publication.py"
+    },
+    "managed-addon-credentials": {
+      "source": "gateway/desktop/addons.py",
+      "test_suite": "gateway/tests/test_gateway_managed_dispatch.py"
+    },
+    "managed-mcp-admission": {
+      "source": "gateway/v14/mcp.py",
+      "test_suite": "gateway/tests/test_gateway_managed_dispatch.py"
+    },
+    "github-catalog-execution": {
+      "source": "gateway/v14/workspace_github_surface.py",
+      "test_suite": "gateway/tests/test_gateway_github_catalog.py"
     }
   },
   "areas": {
@@ -5754,11 +5766,11 @@
         {
           "id": "AC01",
           "criterion": "Encrypt Gateway credentials at rest.",
-          "component": "crypto",
+          "component": "managed-addon-credentials",
           "depends_on": [
             "AB01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "lifecycle-key-loss",
             "graph-index-receipt-key-loss",
@@ -5770,7 +5782,10 @@
             "windows-record-migration-keeps-old-ciphertext-and-never-writes-cleartext-to-a-temp-file",
             "windows-record-failed-protection-or-truncated-envelope-never-creates-a-fallback-key",
             "windows-record-password-archive-restores-under-a-different-account",
-            "dispatch-failed-account-key-roundtrip-never-replaces-existing-configuration"
+            "dispatch-failed-account-key-roundtrip-never-replaces-existing-configuration",
+            "managed-migration-reopen-and-disabled-edit-retain-private-credentials",
+            "managed-unavailable-shared-or-substituted-key-never-replaces-the-document",
+            "managed-ciphertext-is-bound-to-exact-path-and-tampering-is-rejected"
           ],
           "implementation_scope": "The managed Windows Gateway uses credential storage for the saved GitHub token, account-protected pairing and TLS material, authenticated encryption for its own MCP configuration and account-wrapped encryption keys for private engineering data. Existing raw record keys migrate on write. Provider-owned external files and standalone deployments are outside this scope. Native DPAPI, account migration and installation recovery require Windows qualification."
         },
@@ -5949,11 +5964,11 @@
         {
           "id": "AC10",
           "criterion": "Support revocation and emergency suspension of credential use.",
-          "component": "credential-use",
+          "component": "managed-mcp-admission",
           "depends_on": [
             "AB01"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "signed-held-session",
             "credential-suspension-7a50aa94748ca7a0",
@@ -6008,7 +6023,9 @@
             "schedule-app-suspension",
             "schedule-app-revoked",
             "integrated-revocation-suspends-before-deletion-and-stays-suspended-on-failure",
-            "dispatch-resumed-credentials-cannot-reactivate-a-queued-dispatch"
+            "dispatch-resumed-credentials-cannot-reactivate-a-queued-dispatch",
+            "managed-queued-mutation-cannot-outlive-a-suspend-resume-cycle",
+            "managed-resumed-host-withholds-an-old-result-without-claiming-no-write"
           ],
           "implementation_scope": "The managed host can durably suspend/resume GitHub credential use through the existing exact local ControlStore command, revision and receipt protocol. Token/fallback resolution, PAT-derived host admission, native HTTP/Git, signed download hops, retained current results, lifecycle/Copilot and GitHub MCP spawn/handshake/writer boundaries recheck the policy. Ordinary paired/local recovery controls and protocol cancellation/replies remain available. Unknown mutations remain fenced across suspension and resume. This does not revoke credentials at GitHub, recall already dispatched work, suspend arbitrary external autonomous processes or implement Android-direct/all-provider credential revocation. Native/live qualification remains separate. The local desktop action suspends credential use before managed token removal. Provider-side revocation remains separate."
         }
@@ -6733,11 +6750,11 @@
         {
           "id": "AH01",
           "criterion": "Exercise all supported GitHub capabilities in a conformance suite.",
-          "component": "qualification",
+          "component": "github-catalog-execution",
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "packages-inspection-traverses-versions-without-writes",
             "packages-explicit-version-delete-and-restore-observe-both-states",
@@ -6748,7 +6765,19 @@
             "packages-stale-or-missing-confirmation-and-changed-actor-stop-dispatch",
             "packages-denied-access-mismatched-owner-and-public-package-prevent-dispatch",
             "packages-incomplete-inventory-and-last-version-cannot-authorize-deletion",
-            "dispatch-every-advertised-inspection-accepts-its-contract-and-rejects-write-overrides"
+            "dispatch-every-advertised-inspection-accepts-its-contract-and-rejects-write-overrides",
+            "managed-all-named-inspections-dispatch-an-authorized-bound-request",
+            "managed-every-composite-workflow-dispatches-its-advertised-steps-in-order",
+            "managed-host-and-android-select-the-same-explicit-api-version",
+            "managed-unknown-mutation-is-dispatched-once-and-diagnosed-possibly-applied",
+            "managed-current-workflow-dispatch-success-reconciles-and-never-dispatches-twice",
+            "fixture-guard-lifecycle",
+            "managed-poll-inspects-all-jobs-at-exact-attempt-and-rejects-incomplete-jobs",
+            "managed-controlled-failure-retrieves-every-failure-log",
+            "managed-pending-or-blocked-capabilities-never-report-all-passed",
+            "managed-missing-credential-cli-reports-every-host-capability-as-terminal",
+            "managed-fixture-approval-does-not-authorize-workflow-mutations-or-changed-plan",
+            "managed-all-pages-follow-exact-next-links-and-report-final-unique-count"
           ],
           "implementation_scope": "The host API matrix now has additional package lifecycle contracts. Live conformance across the complete Android and Gateway capability catalogs remains outstanding."
         },
@@ -8919,7 +8948,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -8956,8 +8985,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "signed-held-session": {
@@ -8969,7 +8998,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -9006,8 +9035,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "queue-legacy": {
@@ -17215,13 +17244,13 @@
       "scope": "The production supervisor creates database-and-settings or settings-only update recovery points, validates their exact file inventory and SHA-256 binding, rejects damaged snapshots, and restores the previous version's settings before rollback. The focused run also exercised the real packaged Gateway maintenance/startup path. Windows Credential Manager, native file-sharing, installation and reboot remain unqualified.",
       "sha256": {
         "gateway/desktop/manager.py": "955becfa81cd9c443b9e5a78af7f5d8d9cea5f3c7e9d66ca7e408790c857a998",
-        "gateway/manifest-v14.json": "19458eae79e603aacea252e1f982120d6928718160e6f015bdf92ed9b7f676c3",
+        "gateway/manifest-v14.json": "95d1014c9d97038cb938f312f1c9a0c3237fdb3908f5f9a1f9e8a100018c3dca",
         "gateway/tests/test_gateway_desktop_updates.py": "5049b31a827b13a94ce96ace417f9f2395f69280e7623c1c5e9d5e13419cdb46",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/combined/manifest.json",
-        "sha256": "88a3a72b57a74e1d835bd1282a5907e4f3cce45a13332090209a0f0668ddc28b"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "desktop-setup-account-quota": {
@@ -18826,15 +18855,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -18859,15 +18888,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -18892,15 +18921,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -18925,15 +18954,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -18958,15 +18987,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -18991,15 +19020,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19024,15 +19053,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19057,15 +19086,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19090,15 +19119,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19123,15 +19152,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19156,15 +19185,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19189,15 +19218,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19222,15 +19251,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19255,15 +19284,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19288,15 +19317,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19321,15 +19350,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19354,15 +19383,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19387,15 +19416,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19420,15 +19449,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19453,15 +19482,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19486,15 +19515,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19519,15 +19548,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19552,15 +19581,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19585,15 +19614,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19618,15 +19647,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -19651,15 +19680,15 @@
         "gateway/v14/engineering_release_checks.py": "a668e6a54eb1bcb205b3523680e4591dbbc23e09182cf995c1230af69705db8b",
         "gateway/v14/engineering_source.py": "8ca84551a1fdeb75bfbd4f0dcee671aa858b90b77d775643e5dbec83c9b515e9",
         "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/v14/operations.py": "b2aa59614280d304022a81577d88cd0b1a24479926141d8b9b9f34acd0510415",
         "gateway/v14/repository_lifecycle.py": "fb151a12f551c0eeee7dbfb197070e3df6c3cc92b24f1b824175c3aac62a42e6",
         "gateway/v14/tools.py": "f16c4f3feeb02fb70e15d0ecf71057e0297527be2c5a2e75b04e29bbf2f57644",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       },
       "scoped_review_receipt": {
         "path": "docs/architecture/evidence/gateway20-credential-suspension/receipt.json",
@@ -25884,8 +25913,8 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-trace-ci-2026-12-12/host.json",
-        "sha256": "d15bed1cd74cedc848730f6aff072a61efff2304d3ff322db52959f958cd5725"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "graph-source-rebind": {
@@ -31611,7 +31640,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31633,8 +31662,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-a05d743006cae6bb": {
@@ -31646,7 +31675,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31668,8 +31697,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-811b95c62135c6df": {
@@ -31681,7 +31710,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31703,8 +31732,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-0edcc92c372f3103": {
@@ -31716,7 +31745,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31738,8 +31767,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-92d3d2933a40b67b": {
@@ -31751,7 +31780,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31773,8 +31802,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-093a43ecc3e1d754": {
@@ -31786,7 +31815,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31808,8 +31837,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-a6e218c8ba0532a5": {
@@ -31821,7 +31850,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -31843,8 +31872,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-b8f5e5f715eb6aea": {
@@ -31855,7 +31884,7 @@
       "sha256": {
         "scripts/tests/test_gateway_compatibility.py": "d4b0964ddb673a0e828be609a002b9877d712b547351fe1c7ed62eb40d776f2c",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
-        "scripts/validation/qualify_gateway_compatibility.py": "82525642eb797ed56b815aa1caa74018bb996ae37c51eed18074c554ed810896",
+        "scripts/validation/qualify_gateway_compatibility.py": "6789e86ada04f369279e451e36e89d42af29fee577ffd6440e322651413d3347",
         ".github/workflows/gateway-stability.yml": "e4f8f65bc176a735e9facd5c26889e46ce81deba86154a7189a8a59b945afdc3"
       },
       "previous_executions": [
@@ -31874,8 +31903,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-61a865fa5b20eb3e": {
@@ -31886,7 +31915,7 @@
       "sha256": {
         "scripts/tests/test_gateway_compatibility.py": "d4b0964ddb673a0e828be609a002b9877d712b547351fe1c7ed62eb40d776f2c",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
-        "scripts/validation/qualify_gateway_compatibility.py": "82525642eb797ed56b815aa1caa74018bb996ae37c51eed18074c554ed810896",
+        "scripts/validation/qualify_gateway_compatibility.py": "6789e86ada04f369279e451e36e89d42af29fee577ffd6440e322651413d3347",
         ".github/workflows/gateway-stability.yml": "e4f8f65bc176a735e9facd5c26889e46ce81deba86154a7189a8a59b945afdc3"
       },
       "previous_executions": [
@@ -31905,8 +31934,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-aa6f413edf91692b": {
@@ -31917,7 +31946,7 @@
       "sha256": {
         "scripts/tests/test_gateway_compatibility.py": "d4b0964ddb673a0e828be609a002b9877d712b547351fe1c7ed62eb40d776f2c",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
-        "scripts/validation/qualify_gateway_compatibility.py": "82525642eb797ed56b815aa1caa74018bb996ae37c51eed18074c554ed810896",
+        "scripts/validation/qualify_gateway_compatibility.py": "6789e86ada04f369279e451e36e89d42af29fee577ffd6440e322651413d3347",
         ".github/workflows/gateway-stability.yml": "e4f8f65bc176a735e9facd5c26889e46ce81deba86154a7189a8a59b945afdc3"
       },
       "previous_executions": [
@@ -31936,8 +31965,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-fc142759eac0d35c": {
@@ -31948,7 +31977,7 @@
       "sha256": {
         "scripts/tests/test_gateway_compatibility.py": "d4b0964ddb673a0e828be609a002b9877d712b547351fe1c7ed62eb40d776f2c",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
-        "scripts/validation/qualify_gateway_compatibility.py": "82525642eb797ed56b815aa1caa74018bb996ae37c51eed18074c554ed810896",
+        "scripts/validation/qualify_gateway_compatibility.py": "6789e86ada04f369279e451e36e89d42af29fee577ffd6440e322651413d3347",
         ".github/workflows/gateway-stability.yml": "e4f8f65bc176a735e9facd5c26889e46ce81deba86154a7189a8a59b945afdc3"
       },
       "previous_executions": [
@@ -31967,8 +31996,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-aa22de78c1463455": {
@@ -31981,7 +32010,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32010,8 +32039,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-e53a6e6d071dc834": {
@@ -32024,7 +32053,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32053,8 +32082,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-4177092959a7c27e": {
@@ -32067,7 +32096,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32096,8 +32125,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-c5d5c0021ae3528d": {
@@ -32110,7 +32139,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32139,8 +32168,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-7e04844c9c827e53": {
@@ -32153,7 +32182,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32182,8 +32211,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-78f77ec845c56144": {
@@ -32196,7 +32225,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32225,8 +32254,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-0cfd4ccc2194f8c7": {
@@ -32239,7 +32268,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32268,8 +32297,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-76e213e643837286": {
@@ -32282,7 +32311,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32311,8 +32340,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-ddb5e7c5064aa365": {
@@ -32325,7 +32354,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32354,8 +32383,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-f04ae6d7a41607b1": {
@@ -32368,7 +32397,7 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/agent_config.py": "dc5a4cd1595d1c599ffff463af7ea515ef706efa81908f8964fd1eae11cfba80",
         "gateway/v14/agent_process.py": "8e97a349710f3c99aa494edd8908446966aaf60dc6456d505d57e4c006cb34af",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
         "gateway/v14/workspace_lsp.py": "8a1bf2739ff880df4312f037b07fa786a4f09b9b81404556780158f42e271586",
@@ -32397,8 +32426,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "bottom-up-2cf4566c86262703": {
@@ -37738,7 +37767,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -37760,8 +37789,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "signed-mcp-handle-identity": {
@@ -37773,7 +37802,7 @@
         "gateway/tests/test_gateway_signed_mcp_manifest.py": "d538e8dde68b656a29c946889c79da87ec3eb064d51f1f161f1d1139169e6352",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/v14/signed_mcp_manifest.py": "72ac432a0eb4a9333f20d5eafc60e3e583ff4b2dd946b60f46c8423b7497a734",
-        "gateway/v14/mcp.py": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
         "gateway/gateway_v13.py": "e68745c6443571c3034053dcd90908e87802ea42ea8d058aabcd0b0158bd1da5",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9"
       },
@@ -37795,8 +37824,8 @@
         }
       ],
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-refresh-47bee20/batch-2.json",
-        "sha256": "1db4667f8b23e6b9c627ca60a1a72628c31bebf75959f23f9601048a0da09a5d"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "handoff-save-before-get": {
@@ -43036,14 +43065,14 @@
       "scope": "AES-GCM persistence and controlled key wrapping. DPAPI and frozen runtime remain native checks.",
       "sha256": {
         "gateway/tests/test_gateway_managed_credentials.py": "6dce6fb85c36a59aca1f8e6a44d8c006d04d325edafd4fbc7c4de001022ce1a0",
-        "gateway/desktop/addons.py": "b97f3edb0d182a5c930bbb96ddeb08064caa89b54cd6f94604c0f7bd1f02107d",
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
         "gateway/desktop/configuration.py": "ab0ce3a01d349c6b93470a5a7dca0bbb8e3db9c95238cddb98354de41ed18e70",
-        "gateway/gateway_v14.py": "9a85ace7864cb4a36bdad5890a40dbf0ff997eecc47484b1a65edc46fb00c828",
+        "gateway/gateway_v14.py": "17101ba42b07daa315f2d90b1b6bb595f186ded10b7b19469649205093df1812",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "integrated-corruption-relocation-or-key-loss-never-overwrites-the-file": {
@@ -43053,14 +43082,14 @@
       "scope": "AES-GCM persistence and controlled key wrapping. DPAPI and frozen runtime remain native checks.",
       "sha256": {
         "gateway/tests/test_gateway_managed_credentials.py": "6dce6fb85c36a59aca1f8e6a44d8c006d04d325edafd4fbc7c4de001022ce1a0",
-        "gateway/desktop/addons.py": "b97f3edb0d182a5c930bbb96ddeb08064caa89b54cd6f94604c0f7bd1f02107d",
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
         "gateway/desktop/configuration.py": "ab0ce3a01d349c6b93470a5a7dca0bbb8e3db9c95238cddb98354de41ed18e70",
-        "gateway/gateway_v14.py": "9a85ace7864cb4a36bdad5890a40dbf0ff997eecc47484b1a65edc46fb00c828",
+        "gateway/gateway_v14.py": "17101ba42b07daa315f2d90b1b6bb595f186ded10b7b19469649205093df1812",
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "integrated-cookie-and-host-management-fields-are-withheld-in-nested-evidence": {
@@ -43090,8 +43119,8 @@
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "integrated-checkout-budget-counts-nested-outputs-and-restores-the-next-command": {
@@ -43892,11 +43921,11 @@
       "sha256": {
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_capabilities.py": "07004e429de289a6c6bc1fe6328de1a7c8aa7790a185878986948464ffc70b2f",
-        "gateway/gateway_v14.py": "9a85ace7864cb4a36bdad5890a40dbf0ff997eecc47484b1a65edc46fb00c828"
+        "gateway/gateway_v14.py": "17101ba42b07daa315f2d90b1b6bb595f186ded10b7b19469649205093df1812"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "dispatch-unknown-modern-protocol-fails-explicitly": {
@@ -44645,11 +44674,11 @@
       "sha256": {
         "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
         "gateway/tests/test_gateway_dispatch_authority.py": "caf1970e0e760f5498798521dac26c54e87c932aab1c822efca5773564b8aedf",
-        "gateway/desktop/addons.py": "b97f3edb0d182a5c930bbb96ddeb08064caa89b54cd6f94604c0f7bd1f02107d"
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/dispatch.json",
-        "sha256": "39f0cae82ea5d6c406cb5b6f1e80b2d4eee481ab9f0e449b8084c68b368fd434"
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     },
     "dispatch-nested-credentials-are-withheld-in-final-reports-and-model-inputs": {
@@ -45064,6 +45093,270 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/combined/phone.json",
         "sha256": "970f9c6cdcb3212de03593ed53e91a569367e33c4647b4c550b78acc4336e8e9"
+      }
+    },
+    "managed-migration-reopen-and-disabled-edit-retain-private-credentials": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_managed_dispatch.py",
+      "case": "test_migration_reopen_and_disabled_edit_retain_private_credentials",
+      "scope": "Host test of migration reopen and disabled edit retain private credentials. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_managed_dispatch.py": "29e4c7e2816b35cb285c9d1faefe9e765f15e4731e509e6509e53d0222d8c728",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
+        "gateway/desktop/configuration.py": "ab0ce3a01d349c6b93470a5a7dca0bbb8e3db9c95238cddb98354de41ed18e70"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-unavailable-shared-or-substituted-key-never-replaces-the-document": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_managed_dispatch.py",
+      "case": "test_unavailable_shared_or_substituted_key_never_replaces_the_document",
+      "scope": "Host test of unavailable shared or substituted key never replaces the document. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_managed_dispatch.py": "29e4c7e2816b35cb285c9d1faefe9e765f15e4731e509e6509e53d0222d8c728",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
+        "gateway/desktop/configuration.py": "ab0ce3a01d349c6b93470a5a7dca0bbb8e3db9c95238cddb98354de41ed18e70"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-ciphertext-is-bound-to-exact-path-and-tampering-is-rejected": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_managed_dispatch.py",
+      "case": "test_ciphertext_is_bound_to_exact_path_and_tampering_is_rejected",
+      "scope": "Host test of ciphertext is bound to exact path and tampering is rejected. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_managed_dispatch.py": "29e4c7e2816b35cb285c9d1faefe9e765f15e4731e509e6509e53d0222d8c728",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/desktop/addons.py": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
+        "gateway/desktop/configuration.py": "ab0ce3a01d349c6b93470a5a7dca0bbb8e3db9c95238cddb98354de41ed18e70"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-queued-mutation-cannot-outlive-a-suspend-resume-cycle": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_managed_dispatch.py",
+      "case": "test_queued_mutation_cannot_outlive_a_suspend_resume_cycle",
+      "scope": "Host test of queued mutation cannot outlive a suspend resume cycle. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_managed_dispatch.py": "29e4c7e2816b35cb285c9d1faefe9e765f15e4731e509e6509e53d0222d8c728",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
+        "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
+        "gateway/desktop/control_store.py": "358100d94b477359c23ea32b83126e9eca44dc8f5cc1e99e963fc8b080436b1c",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-resumed-host-withholds-an-old-result-without-claiming-no-write": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_managed_dispatch.py",
+      "case": "test_resumed_host_withholds_an_old_result_without_claiming_no_write",
+      "scope": "Host test of resumed host withholds an old result without claiming no write. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_managed_dispatch.py": "29e4c7e2816b35cb285c9d1faefe9e765f15e4731e509e6509e53d0222d8c728",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/v14/mcp.py": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
+        "gateway/v14/github_credential_use.py": "c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371",
+        "gateway/desktop/control_store.py": "358100d94b477359c23ea32b83126e9eca44dc8f5cc1e99e963fc8b080436b1c",
+        "gateway/tests/test_gateway_github_credential_suspension.py": "b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-all-named-inspections-dispatch-an-authorized-bound-request": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_catalog.py",
+      "case": "test_all_named_inspections_dispatch_an_authorized_bound_request",
+      "scope": "Host test of all named inspections dispatch an authorized bound request. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_catalog.py": "10892605f327a4f95f81daae56245b7a786be2ac340c5bc236e4a3bbed300862",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/v14/workspace_github_surface.py": "76d9b97ee3f66792154e0b085e84288443517218c0b3633db019b8d6fa4a08b8",
+        "gateway/v14/engineering_workspace.py": "8472ce099c77d917afdc8e238f48177190039c2272f5f3d7a4d8ea9e01809f29",
+        "gateway/tests/test_gateway_github_surface.py": "ca958f5146d9e88f37565268a07db57326ac81f72ab700e5df8781206d214dc2",
+        "gateway/tests/test_gateway_github_children.py": "b5f701888f5c4c46b11c5b4fe98be11be330a6b7d4ce135f4b84ecffc7b4ee1b"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-every-composite-workflow-dispatches-its-advertised-steps-in-order": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_github_catalog.py",
+      "case": "test_every_composite_workflow_dispatches_its_advertised_steps_in_order",
+      "scope": "Host test of every composite workflow dispatches its advertised steps in order. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "gateway/tests/test_gateway_github_catalog.py": "10892605f327a4f95f81daae56245b7a786be2ac340c5bc236e4a3bbed300862",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "gateway/v14/workspace_github_surface.py": "76d9b97ee3f66792154e0b085e84288443517218c0b3633db019b8d6fa4a08b8",
+        "gateway/v14/engineering_workspace.py": "8472ce099c77d917afdc8e238f48177190039c2272f5f3d7a4d8ea9e01809f29",
+        "gateway/tests/test_gateway_github_surface.py": "ca958f5146d9e88f37565268a07db57326ac81f72ab700e5df8781206d214dc2",
+        "gateway/tests/test_gateway_github_children.py": "b5f701888f5c4c46b11c5b4fe98be11be330a6b7d4ce135f4b84ecffc7b4ee1b"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-host-and-android-select-the-same-explicit-api-version": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_host_and_android_select_the_same_explicit_api_version",
+      "scope": "Host test of host and android select the same explicit api version. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-unknown-mutation-is-dispatched-once-and-diagnosed-possibly-applied": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_unknown_mutation_is_dispatched_once_and_diagnosed_possibly_applied",
+      "scope": "Host test of unknown mutation is dispatched once and diagnosed possibly applied. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-current-workflow-dispatch-success-reconciles-and-never-dispatches-twice": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_current_workflow_dispatch_success_reconciles_and_never_dispatches_twice",
+      "scope": "Host test of current workflow dispatch success reconciles and never dispatches twice. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-poll-inspects-all-jobs-at-exact-attempt-and-rejects-incomplete-jobs": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_poll_inspects_all_jobs_at_exact_attempt_and_rejects_incomplete_jobs",
+      "scope": "Host test of poll inspects all jobs at exact attempt and rejects incomplete jobs. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-controlled-failure-retrieves-every-failure-log": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_controlled_failure_retrieves_every_failure_log",
+      "scope": "Host test of controlled failure retrieves every failure log. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-pending-or-blocked-capabilities-never-report-all-passed": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_pending_or_blocked_capabilities_never_report_all_passed",
+      "scope": "Host test of pending or blocked capabilities never report all passed. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-missing-credential-cli-reports-every-host-capability-as-terminal": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_missing_credential_cli_reports_every_host_capability_as_terminal",
+      "scope": "Host test of missing credential cli reports every host capability as terminal. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-fixture-approval-does-not-authorize-workflow-mutations-or-changed-plan": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_fixture_approval_does_not_authorize_workflow_mutations_or_changed_plan",
+      "scope": "Host test of fixture approval does not authorize workflow mutations or changed plan. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
+      }
+    },
+    "managed-all-pages-follow-exact-next-links-and-report-final-unique-count": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_github_capability_acceptance.py",
+      "case": "test_all_pages_follow_exact_next_links_and_report_final_unique_count",
+      "scope": "Host test of all pages follow exact next links and report final unique count. No live services, hardware or Android device qualification.",
+      "sha256": {
+        "scripts/tests/test_github_capability_acceptance.py": "492441acc0b6f2320bdadfcfd635bc8834386332ef6eee0fb0147d00237c6e18",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4",
+        "scripts/github_capability_acceptance.py": "c1569b5f2522a446fe2d9c9406cef030fd569165ee8a4eb10f2e1d80707cd00a",
+        "scripts/github_conformance_core.py": "46240ed182dff08b74accb875580495299b38bf8f3375bf0be20cf85db1539c4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-dispatch-2026-12-12/managed.json",
+        "sha256": "9d47d508ed86c7052014f5c3a727df0802f904490247507e4d8fdaf5f05e05a8"
       }
     }
   },

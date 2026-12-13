@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5bbef6d2ad579dad42a631ee411826e2e0fc8c63d2bcf752adbabfd4f6963366",
+  "source_digest": "5b487119a65f55566a704c8ce7a0f4f0563a4f55ec5762036e4b10ad77c90182",
   "file_count": 3870,
-  "indexed_line_count": 686964,
+  "indexed_line_count": 687040,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 377,
-      "indexed_line_count": 136082
+      "indexed_line_count": 136158
     },
     {
       "id": "authentication_service",
@@ -24457,8 +24457,8 @@
       "path": "gateway/desktop/addons.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b97f3edb0d182a5c930bbb96ddeb08064caa89b54cd6f94604c0f7bd1f02107d",
-      "indexed_lines": 99
+      "sha256": "6af88539b834b875133ae1a937b43e64fc200358ecacfc54856763ee9af29180",
+      "indexed_lines": 152
     },
     {
       "path": "gateway/desktop/admission_panel.py",
@@ -25171,7 +25171,7 @@
       "path": "gateway/gateway_v14.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9a85ace7864cb4a36bdad5890a40dbf0ff997eecc47484b1a65edc46fb00c828",
+      "sha256": "17101ba42b07daa315f2d90b1b6bb595f186ded10b7b19469649205093df1812",
       "indexed_lines": 637
     },
     {
@@ -26179,8 +26179,8 @@
       "path": "gateway/v14/mcp.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6140659aab8178a87eecf96ab933d96759660247a336a9b3f4ea18685138fb4f",
-      "indexed_lines": 423
+      "sha256": "4aa3bf8a576ab7dea00993db9d7630eaedcebead9fb2bfc2f3e9e387443016b6",
+      "indexed_lines": 446
     },
     {
       "path": "gateway/v14/mcp_protocol.py",

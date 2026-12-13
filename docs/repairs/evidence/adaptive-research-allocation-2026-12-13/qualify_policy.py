@@ -14,6 +14,10 @@ import subprocess
 import tempfile
 
 
+def write_log(path, text):
+    path.write_text(text.rstrip('\n') + ('\n' if text else ''))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[4])
@@ -78,7 +82,7 @@ fun AppFeatureSettings.delegationFor(profileUid: String) = ModelDelegationSettin
         '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-classpath', classpath,
         '-d', str(classes), *map(str, sorted(source.glob('*.kt'))),
     ], text=True, capture_output=True)
-    (out / 'compile.log').write_text(compiled.stdout + compiled.stderr)
+    write_log(out / 'compile.log', compiled.stdout + compiled.stderr)
     if compiled.returncode:
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
@@ -87,7 +91,7 @@ fun AppFeatureSettings.delegationFor(profileUid: String) = ModelDelegationSettin
         'dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest',
         'dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest',
     ], text=True, capture_output=True)
-    (out / 'junit.log').write_text(tested.stdout + tested.stderr)
+    write_log(out / 'junit.log', tested.stdout + tested.stderr)
     print(tested.stdout + tested.stderr)
     expected = tested.returncode != 0 and all(name in tested.stdout for name in (
         'everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism',

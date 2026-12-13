@@ -20,6 +20,11 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def write_log(path: Path, text: str) -> None:
+    # Structured receipts keep verbatim output; text artifacts follow repository EOF policy.
+    path.write_text(text.rstrip("\n") + ("\n" if text else ""))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
@@ -112,7 +117,7 @@ def main() -> int:
         "-d", str(classes), *map(str, sorted(output.glob("*.kt"))),
     ]
     compiled = subprocess.run(command, text=True, capture_output=True)
-    (output / "compile.log").write_text(compiled.stdout + compiled.stderr)
+    write_log(output / "compile.log", compiled.stdout + compiled.stderr)
     if compiled.returncode:
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
@@ -122,7 +127,7 @@ def main() -> int:
         "dev.chungjungsoo.gptmobile.data.backup.ConversationCombinedPortableTest",
         "dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycleTest",
     ], text=True, capture_output=True)
-    (output / "test.log").write_text(executed.stdout + executed.stderr)
+    write_log(output / "test.log", executed.stdout + executed.stderr)
     unchanged = all(digest((repo / path).read_bytes()) == before for path, before in worktree_before.items())
     receipt = {
         "scope": "Actual portable restore, lifecycle transitions, JSON merge/migration and checked-in tests; selected AppFeatureSettings constructor fields only.",

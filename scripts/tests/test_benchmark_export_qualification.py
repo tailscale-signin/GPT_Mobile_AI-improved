@@ -104,7 +104,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])
-        self.assertEqual("retained-stream-measurement-v2", baseline["speedEvidencePolicy"])
+        self.assertEqual("retained-stream-measurement-v3", baseline["speedEvidencePolicy"])
+        self.assertEqual("retained-output-cutoff-observation-v2", baseline["visibleBudgetEvidencePolicy"])
         for field, value in (
                 ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
                 ("lastTextMs", 10), ("chunks", 1), ("referenceDecodeTokens", 0),
@@ -1505,6 +1506,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
         sample["answerTruncated"] = False
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_retained_cutoff_reasons_disqualify_speed_and_repeat_timing_without_regrading(self):
+        for fields, expected in (
+                ({"finishReason": "length"}, True),
+                ({"finishReason": " MAX_TOKENS "}, True),
+                ({"finishReason": "stop", "rounds": [{"finishReason": "output_limit"},
+                                                       {"finishReason": "stop"}]}, True),
+                ({"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}, "finishReason": "length",
+                  "rounds": [{"finishReason": "length"}]}, True),
+                ({"rounds": [None, {"finishReason": "length"}]}, True),
+                ({"answerTruncated": True}, None),
+                ({"finishReason": False}, None),
+                ({"rounds": False}, None),
+                ({"rounds": [{"finishReason": 3}]}, None),
+                ({"finishReason": "stop", "rounds": [{"finishReason": "stop"}]}, False)):
+            with self.subTest(fields=fields):
+                run = copy.deepcopy(self.three[1]["runs"][0])
+                speed = next(s for s in run["samples"] if s["category"] == "speed" and not s.get("warmup"))
+                speed.update(endToEndDurationMs=150, **fields)
+                original = copy.deepcopy(speed)
+                self.assertIs(expected, qualification.output_cutoff_observation(speed))
+                self.assertEqual(None if expected is None else int(expected),
+                                 qualification.visible_budget_failure_count([speed]))
+                self.assertIs(expected is False, qualification.qualified_speed_evidence(speed))
+                if qualification.execution_receipt_shape_valid(speed):
+                    observed = qualification.repeat_observation(run)
+                    self.assertIsNotNone(observed)
+                    self.assertEqual(150 if expected is False else None,
+                                     observed["caseTimings"][speed["testId"]]["endToEndDurationMs"])
+                self.assertEqual(original, speed)
+
+    def test_completed_export_cannot_hide_retained_round_cutoff(self):
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        speed = next(s for s in run["samples"] if s["category"] == "speed" and not s.get("warmup"))
+        speed["finishReason"] = "stop"
+        speed["rounds"] = [{"finishReason": "length"}, {"finishReason": "stop"}]
+        self.assertEqual(1, qualification.visible_budget_failure_count(run["samples"]))
+        result = self.qualify(reports)
+        self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        self.assertIsNone(result["runs"]["n"]["checks"]["visibleBudgetFailures"])
+        changed = copy.deepcopy(reports[1])
+        changed_speed = next(s for s in changed["runs"][0]["samples"] if s["testId"] == speed["testId"])
+        changed_speed["rounds"][0]["finishReason"] = "stop"
+        self.assertNotEqual(qualification.observed_qualification_digest(run),
+                            qualification.observed_qualification_digest(changed["runs"][0]))
 
     def test_summary_cannot_replace_workload_or_validator_binding(self):
         for field in ("workload", "validatorVersion"):

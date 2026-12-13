@@ -80,25 +80,43 @@ def terminal_dispatch_evidence(sample):
             and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
 
 
+def output_cutoff_observation(sample):
+    """Detect retained output cutoffs even if the final answer or failure wrapper changed."""
+    failure = sample.get("failure")
+    code = failure.get("code") if isinstance(failure, dict) else None
+    category = sample.get("failureCategory")
+    observed = "OUTPUT_BUDGET_EXHAUSTED" in (code, category)
+    uncertain = (failure is not None and not isinstance(failure, dict)
+                 or any(value is not None and not isinstance(value, str) for value in (code, category))
+                 or sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False)
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
+    if not isinstance(rounds, list):
+        uncertain = True
+        rounds = []
+    for receipt in [sample, *rounds]:
+        if not isinstance(receipt, dict):
+            uncertain = True
+            continue
+        reason = receipt.get("finishReason")
+        if isinstance(reason, str):
+            observed |= reason.strip().lower() in {"length", "max_tokens", "output_limit"}
+        elif reason is not None:
+            uncertain = True
+    return True if observed else None if uncertain else False
+
+
 def visible_budget_failure_count(samples):
-    """Do not let one failure field hide an explicit output exhaustion observation."""
+    """Do not let a later answer or failure field hide a retained output cutoff."""
     count = 0
     uncertain = False
     for sample in samples:
-        failure = sample.get("failure")
-        if failure is not None and not isinstance(failure, dict):
-            uncertain = True
-        code = failure.get("code") if isinstance(failure, dict) else None
-        category = sample.get("failureCategory")
-        if any(value is not None and not isinstance(value, str) for value in (code, category)):
-            uncertain = True
-        if "OUTPUT_BUDGET_EXHAUSTED" in (code, category):
+        cutoff = output_cutoff_observation(sample)
+        if cutoff is True:
             count += 1
-        elif (not terminal_dispatch_evidence(sample)
-              or sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR")
-              or sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False):
-            # A truncated retained answer does not prove provider exhaustion,
-            # but cannot independently support a zero-cutoff claim.
+        elif (cutoff is None or not terminal_dispatch_evidence(sample)
+              or sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR")):
             uncertain = True
     return None if uncertain and count == 0 else count
 
@@ -166,6 +184,7 @@ def qualified_speed_evidence(sample):
     total = sample.get("referenceTokens")
     return (sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True
             and terminal_dispatch_evidence(sample) and strict_grade_consistent(sample)
+            and output_cutoff_observation(sample) is False
             and sample.get("throughputExclusion") is None
             and all(type(value) is int for value in (first, last, chunks, units))
             and 0 <= first < last <= 2**63 - 1 and 1 < chunks <= 2**31 - 1 and 0 < units <= 2**31 - 1
@@ -1165,6 +1184,7 @@ def repeat_observation(run):
 
     def qualified_timing(sample, field):
         if (sample.get("outcome") != "PASSED" or cache_observation(sample) == "contradictory"
+                or output_cutoff_observation(sample) is not False
                 or sample.get("category") == "speed" and (
                     not qualified_speed_evidence(sample) or not scored_visible_envelope_evidence(run, [sample]))):
             return None
@@ -1331,7 +1351,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     repeat_exclusions = []
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v3",
+            "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v2",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
             "unitEvidencePolicy": "retained-semantic-observation-v2",

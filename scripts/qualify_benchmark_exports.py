@@ -891,6 +891,16 @@ def scored_visible_envelope_evidence(run, samples):
                for sample in [final[0].get("sample"), *samples])
 
 
+def fixture_partition_bound(fixture, sample):
+    """A measured/warmup partition is evidence, not a truthiness convention."""
+    warmup, sample_warmup = fixture.get("warmup", False), sample.get("warmup", False)
+    category = fixture.get("category")
+    return (type(warmup) is bool and type(sample_warmup) is bool
+            and warmup is sample_warmup
+            and isinstance(category, str) and bool(category.strip())
+            and sample.get("category") == category)
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -913,8 +923,7 @@ def inspect_run(run, targets):
              and run.get("setupMode") == "FULL_QUALIFICATION" and bool(measured)
              and len(set(fixture_ids)) == len(fixture_ids) == len(samples) == len(by_id)
              and set(fixture_ids) == set(by_id) and all(isinstance(i, str) and i for i in fixture_ids)
-             and all(by_id[f["id"]].get("warmup", False) == f.get("warmup", False) and
-                     by_id[f["id"]].get("category") == f.get("category") for f in fixtures))
+             and all(fixture_partition_bound(f, by_id[f["id"]]) for f in fixtures))
     # A retained summary cannot bind a sample scored for a different workload or
     # validator. These are the same explicit identity fields checked by the app.
     valid = valid and all(
@@ -1359,6 +1368,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "unitEvidencePolicy": "retained-semantic-observation-v2",
             "workflowEvidencePolicy": "retained-workflow-inventory-v3",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
+            "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",

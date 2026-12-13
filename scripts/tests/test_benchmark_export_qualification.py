@@ -101,6 +101,32 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_fixture_partition_requires_typed_warmup_and_nonblank_category(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, value, use_warmup in (
+                ("warmup", 0, False), ("warmup", 1, True), ("warmup", None, False),
+                ("warmup", "", False), ("category", "", False), ("category", None, False)):
+            with self.subTest(field=field, value=value, use_warmup=use_warmup):
+                reports = copy.deepcopy(self.three)
+                for report in reports[1:]:
+                    run = report["runs"][0]
+                    fixture = next(f for f in run["caseManifest"]
+                                   if f.get("warmup", False) is use_warmup
+                                   and f["category"] == ("speed" if use_warmup else "text"))
+                    sample = next(s for s in run["samples"] if s["testId"] == fixture["id"])
+                    fixture[field] = sample[field] = value
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["evidence"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        sample = reports[1]["runs"][0]["samples"][0]
+        sample["warmup"] = 0
+        self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["evidence"])
+        sample.pop("warmup")
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])

@@ -1469,7 +1469,10 @@ internal class GitHubEvidenceBook(
         val publishedProgressDigest = publishedChecklistDigest(previous)
         val criterionContracts = GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task, issueWork, semanticSteps())).associateBy { it.id }
         val requirements = if (GitHubTestChecklist.integration(task)) {
-            GitHubIntegrationAcceptance.requirements(task, receipts, tools, fixturePreflight = fixturePreflight)
+            // This checkpoint evaluated the same immutable receipt snapshot,
+            // tools and preflight. Reuse its requirements within this progress
+            // update instead of rebuilding the capability matrix a second time.
+            checkpoint.getValue("requirements") as JsonArray
         } else {
             JsonArray(
                 GitHubRequestCompletion.requirements(task, issueWork, semanticSteps()).map { requirement ->

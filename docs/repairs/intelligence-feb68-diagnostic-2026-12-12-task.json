@@ -40,5 +40,16 @@
   "concurrent_integration_history": [
     "f4bf9f8937e3ac3b06e342fb984895645916b7aa",
     "17cf8a4acb94cf2bacd31db069490fd68070a18e"
-  ]
+  ],
+  "followup": {
+    "parent_revision": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+    "state": "SCOPED_HOST_PASS_WITH_FULL_CHECKPOINT_EXECUTION_PENDING",
+    "evidence": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-qualification.json",
+    "positive_host_test_executions": 42,
+    "original_test_executions_not_rerun": 184,
+    "canonical_fast": "PASS:1540 run,9 skipped,0 failed",
+    "new_full_checkpoint_tests": "3 methods added; hosted execution pending",
+    "architecture_acceptance_promotions": 0,
+    "delivery": "Ready for expected-head non-force update; exact final source requires hosted checks"
+  }
 }

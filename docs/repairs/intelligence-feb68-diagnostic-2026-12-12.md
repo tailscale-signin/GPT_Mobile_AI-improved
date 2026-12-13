@@ -79,3 +79,41 @@ release publication or device performance pass is implied by host validation.
 ### Recorded local result
 
 184 focused JVM tests passed. The canonical fast gate passed with 1,540 Python tests run (9 skipped), generated-reference and policy checks, secret scan, regex and resource validation. All 32 changed Kotlin files pass pinned ktlint 1.3.1. See [qualification](evidence/intelligence-feb68-2026-12-12/qualification.json) for source bindings, negative controls and excluded integration boundaries.
+
+## Follow-up: progress evaluation and delivery qualification
+
+Continuation from published commit `65f6f5a98e7c847a895f1412c69b4119af2dc812`
+removes two instances of repeated work within a single GitHub checkpoint:
+
+- Integration progress reuses the requirements already evaluated in its newly
+  constructed checklist, using the same immutable receipts, task, tool catalog
+  and fixture preflight. The ordinary task assessment and final receipt epoch
+  and digest guards remain unchanged.
+- The checklist computes its authorized catalog once for its direct catalog and
+  conformance projections. Independent nested acceptance assessments remain
+  independent. Each later progress update evaluates its current inputs anew.
+
+Three regressions in `GitHubCheckpointCompactionTest` cover evaluation counts,
+fresh assessment after receipt and authorization changes, stable criterion
+identity and unchanged original receipts. These require the full Android JVM
+test runtime; source review and formatting do not constitute their execution.
+
+The focused app-search runner now executes three existing cache and budget
+integration methods with whole `AppAssistedSearch`, `AdaptiveWebSearch` and
+`ToolExecutionBudget` owners. Its unrelated Android, persistence and transport
+ports are explicit and guarded. Removing the actual dispatch-preparation calls
+from a generated compiler input makes the original admission-order assertion
+fail. The eight reservation cases are rerun, not eight additional unique tests.
+
+The first published head passed hosted production compilation. Its diagnostic
+preflight failed because five committed JUnit logs had an extra final blank
+line. This follow-up removes exactly those five newline bytes and retains the
+original and normalized hashes; no assertion or executed result is changed.
+The full diff from the actual PR base is checked after normalization.
+
+Reassembled tool timestamps contain 99 between-tool intervals totaling 1,115
+seconds, with a median of ten seconds. The later retained transaction timing
+records start after that tool window and cannot explain it. Removing duplicate
+evaluation is a source-level work reduction, not a measured handset speedup or
+proof of the historical delay's cause. Follow-up receipts and exact validation
+limits are retained in `followup-qualification.json` beside the original evidence.

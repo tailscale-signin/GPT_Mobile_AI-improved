@@ -1501,7 +1501,8 @@ internal object GitHubTestChecklist {
                     .eachCount().toSortedMap().forEach { (blocker, count) -> put(blocker, count) }
             }
         )
-        put("authorized_catalog", GitHubAuthorizedCatalog.snapshot(receipts, tools))
+        val authorizedCatalog = GitHubAuthorizedCatalog.snapshot(receipts, tools)
+        put("authorized_catalog", authorizedCatalog)
         put("runtime_binding", GitHubIntegrationAcceptance.binding(receipts.values))
         fixturePreflight?.let { put("fixture_approval_preflight", it) }
         put("evidence_classes", GitHubIntegrationAcceptance.evidenceClasses(receipts))
@@ -1549,7 +1550,7 @@ internal object GitHubTestChecklist {
         val fixtures = GitHubSelfTestFixtures.checkpoint(receipts)
         put("fixtures", fixtures)
         if (integrationCoverage) {
-            put("conformance_report", GitHubCapabilityConformance.snapshot(scopedTask, capabilities, receipts, fixtures, GitHubAuthorizedCatalog.snapshot(receipts, tools), pending))
+            put("conformance_report", GitHubCapabilityConformance.snapshot(scopedTask, capabilities, receipts, fixtures, authorizedCatalog, pending))
         }
         put("inventory_coverage", inventoryCoverage(receipts, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull))
         put("evidence_count", trusted(receipts).size)

@@ -1,0 +1,24 @@
+{
+  "base_commit": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "command": [
+    "build/lean-publication-python/bin/python",
+    "-I",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-p",
+    "test_gateway_publication_review.py",
+    "-v"
+  ],
+  "environment": "Fresh venv created by python3 -m venv --without-pip; no installed site packages; isolated mode",
+  "python": "Python 3.12.16",
+  "exit_code": 1,
+  "sources": {
+    "scripts/reconcile_gateway_publication.py": "18cb3ceebfb9e3d3eab73b337d0ce5606a4b17b74f60c19ec03c3fc6f24a5d30",
+    "scripts/tests/test_gateway_publication_review.py": "b00b5fecee088c10c67a2600dee4db7e6db7f318b7f6b2a40ceb4634a178177f",
+    "gateway/v14/engineering_operations.py": "b04bc940498fdd367647f25e15b3c63c694ef8e56ffb92db9241fc7a243d37cf",
+    "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "base_commit": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "lean_command": [
+    "build/lean-publication-python/bin/python",
+    "-I",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-p",
+    "test_gateway_publication_review.py",
+    "-v"
+  ],
+  "lean_exit_code": 0,
+  "lean_environment": "Fresh no-pip venv, isolated mode, no installed FastAPI; no import stubs",
+  "lean_tests_run": 4,
+  "canonical_gateway_suites": {
+    "test_gateway_publication_ownership.py": true,
+    "test_gateway_phone_publication.py": true
+  },
+  "canonical_gateway_tests_run": 12,
+  "diagnostic_context_command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+    "-m",
+    "unittest",
+    "test_gateway_v14_diagnostic_events.DiagnosticExecutionContextTests",
+    "-v"
+  ],
+  "diagnostic_context_exit_code": 0,
+  "diagnostic_context_tests_run": 5,
+  "save_body_unchanged_except_import": true,
+  "publication_scope_unchanged": true,
+  "before_sha256": {
+    "gateway/v14/engineering_operations.py": "f0c65de533661fd4f596039a5a6dcc7afe51238394f440a1f7a9c9c1d6478331",
+    "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f",
+    "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
+    "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
+    "gateway/tests/test_gateway_publication_ownership.py": "5d81332234d50e0682658d331ea1e17981dbb444a1819b65ef86226fd4764fc3",
+    "gateway/tests/test_gateway_phone_publication.py": "decfc12c2b5b4a16a1d4e3a0e2f12e0ba7f4f3f519c092ef32ac52a81da77440",
+    "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+    "scripts/reconcile_gateway_publication.py": "18cb3ceebfb9e3d3eab73b337d0ce5606a4b17b74f60c19ec03c3fc6f24a5d30",
+    "scripts/tests/test_gateway_publication_review.py": "089354792aa7be350d798ad7854632a91847375cf04405ec61d344ca8bde7625",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8"
+  },
+  "after_sha256": {
+    "gateway/v14/engineering_operations.py": "f0c65de533661fd4f596039a5a6dcc7afe51238394f440a1f7a9c9c1d6478331",
+    "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f",
+    "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
+    "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
+    "gateway/tests/test_gateway_publication_ownership.py": "5d81332234d50e0682658d331ea1e17981dbb444a1819b65ef86226fd4764fc3",
+    "gateway/tests/test_gateway_phone_publication.py": "decfc12c2b5b4a16a1d4e3a0e2f12e0ba7f4f3f519c092ef32ac52a81da77440",
+    "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+    "scripts/reconcile_gateway_publication.py": "18cb3ceebfb9e3d3eab73b337d0ce5606a4b17b74f60c19ec03c3fc6f24a5d30",
+    "scripts/tests/test_gateway_publication_review.py": "089354792aa7be350d798ad7854632a91847375cf04405ec61d344ca8bde7625",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8"
+  },
+  "source_mismatches": [],
+  "elapsed_seconds": 5.761,
+  "scope": "Real local publication journals and diagnostic export; provider responses and owner/profile fixtures remain controlled; not hosted or live GitHub qualification",
+  "canonical_gateway_runner": "gateway.check_gateway.run_suite(Path(\"gateway\").resolve(), pattern, timeout=suite_timeout(pattern))",
+  "diagnostic_context_environment": {
+    "PYTHONPATH": "/workspace/scratch/6605646682f6/publication-review-import/gateway/tests"
+  }
+}

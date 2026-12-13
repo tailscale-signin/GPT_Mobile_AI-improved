@@ -6,7 +6,6 @@ import time
 from urllib.parse import quote
 
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
-from v14.debug import diagnostic_execution_event
 
 
 def publication_targets(request, method, path, *, queued=False):
@@ -197,6 +196,8 @@ class EngineeringOperations:
         return record
 
     def save(self, job, record):
+        from v14.debug import diagnostic_execution_event
+
         def write(db):
             self.schema(db)
             previous = db.execute('SELECT payload FROM engineering_operations WHERE id=?', (record['operation_id'],)).fetchone()

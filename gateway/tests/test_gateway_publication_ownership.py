@@ -29,6 +29,39 @@ class PublicationOwnershipTests(unittest.TestCase):
                                                      {'sha': 'b' * 40, 'force': False})
         return job, intent
 
+    def test_operation_saves_keep_real_dispatch_and_uncertainty_diagnostics(self):
+        import hashlib
+        import io
+        from pathlib import Path
+        import zipfile
+        from v14.debug import DebugLogStore, execution_diagnostic_context
+
+        job, record = self.prepare('diagnostic-operation')
+        debug = DebugLogStore(Path(self.temp.name) / 'operation-debug.jsonl', True, lambda: self.time)
+        self.runtime.gateway_debug = debug
+        capture = {'schema_version': 2, 'session_id': 'a' * 32,
+                   'capture_started_at_utc': int(self.time * 1000),
+                   'principal_digest': hashlib.sha256(b'owner').hexdigest(),
+                   'trace_id': '1' * 32, 'parent_span_id': '2' * 16}
+        try:
+            with execution_diagnostic_context(capture, self.runtime, 'owner', lambda: True):
+                self.service.operations.dispatch(job, record)
+                self.service.operations.failed(job, record, TimeoutError('acknowledgement lost'))
+            debug.flush()
+            with zipfile.ZipFile(io.BytesIO(debug.export_session('owner', 'a' * 32))) as archive:
+                rows = [json.loads(line) for line in archive.read('events.jsonl').splitlines()]
+            self.assertEqual(['dispatched', 'unknown'], [row['dispatch_state'] for row in rows])
+            self.assertEqual(['NONE', 'DISPATCH_UNCERTAIN'], [row['error_code'] for row in rows])
+            self.assertEqual([record['operation_id']] * 2, [row['operation_id'] for row in rows])
+            self.assertEqual([job['id']] * 2, [row['job_id'] for row in rows])
+            self.assertEqual(['operation_dispatch'] * 2, [row['stage'] for row in rows])
+            self.assertEqual(['tool'] * 2, [row['category'] for row in rows])
+            self.assertEqual(['1' * 32] * 2, [row['trace_id'] for row in rows])
+            self.assertEqual('UNKNOWN_OUTCOME', self.service.operations.page(job)['operations'][0]['state'])
+            self.assertEqual(record, job['data']['latest_operation'])
+        finally:
+            debug.stop()
+
     def test_concurrent_creation_and_update_get_one_dispatch_across_store_connections(self):
         pairs = [self.prepare('writer-one'), self.prepare('writer-two', create=True)]
         barrier = threading.Barrier(2)

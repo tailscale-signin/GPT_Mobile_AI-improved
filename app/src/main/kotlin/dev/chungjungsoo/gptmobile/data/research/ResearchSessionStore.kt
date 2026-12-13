@@ -656,7 +656,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 limits = plan.limits,
                 logical = previous.usedLogical.toLong(),
                 physical = previous.physicalRequests.toLong(),
-                downloaded = previous.downloadedBytes.toLong()
+                downloaded = previous.downloadedBytes.toLong(),
+                legacyOptionalPlanningClosed = true
             )
             dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger(plan.fingerprint, plan.limits).restore(state)
             val manifestFile = file(session.runId)

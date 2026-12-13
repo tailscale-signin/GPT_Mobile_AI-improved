@@ -7,6 +7,105 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchRunLedgerTest {
+    @Test fun failedEffortBindingLeavesTheAcceptedLedgerUnchangedAndCannotAdmitPlanning() {
+        val ledger = ResearchRunLedger("accepted", ResearchUserLimits()) { error("disk full") }
+        val original = ledger.snapshot()
+        assertTrue(runCatching { ledger.bindIntelligenceEffort(IntelligenceEffort.PRO) }.isFailure)
+        assertEquals(original, ledger.snapshot())
+        assertTrue(runCatching { ledger.reserveOptionalPlanning("a".repeat(64)) }.isFailure)
+        assertEquals(original, ledger.snapshot())
+    }
+
+    @Test fun optionalPlanningAdmissionSurvivesRestartWithoutChangingRequiredAllowances() {
+        val writes = mutableListOf<ResearchRunLedger.State>()
+        val limits = ResearchUserLimits(maxRequests = 100)
+        val ledger = ResearchRunLedger("accepted-policy", limits, writes::add)
+        ledger.configureAcquisition(20)
+        ledger.bindIntelligenceEffort(IntelligenceEffort.FAST)
+        assertTrue(ledger.charge(physical = 5, logical = 3))
+        val before = ledger.snapshot()
+        val readAllowance = ledger.acquisitionAvailable(ResearchRunLedger.AcquisitionLane.READ)
+        assertTrue(ledger.reserveOptionalPlanning("a".repeat(64)))
+        assertFalse(ledger.reserveOptionalPlanning("a".repeat(64)))
+        assertFalse(ledger.reserveOptionalPlanning("b".repeat(64)))
+        assertEquals(readAllowance, ledger.acquisitionAvailable(ResearchRunLedger.AcquisitionLane.READ))
+        assertEquals(before.physical, ledger.snapshot().physical)
+        assertEquals(before.logical, ledger.snapshot().logical)
+        assertEquals(before.readingReservation, ledger.snapshot().readingReservation)
+        assertEquals(before.metadataReservation, ledger.snapshot().metadataReservation)
+        val restarted = ResearchRunLedger("accepted-policy", limits)
+        restarted.restore(writes.last())
+        restarted.bindIntelligenceEffort(IntelligenceEffort.FAST)
+        assertFalse(restarted.reserveOptionalPlanning("c".repeat(64)))
+        assertTrue(restarted.chargeAcquisition(ResearchRunLedger.AcquisitionLane.READ, 1))
+        assertTrue(restarted.charge(logical = 1))
+        assertTrue(runCatching { restarted.bindIntelligenceEffort(IntelligenceEffort.PRO) }.isFailure)
+        assertEquals(IntelligenceEffort.FAST, restarted.snapshot().intelligenceEffort)
+        assertEquals(limits, restarted.snapshot().limits)
+        assertEquals("accepted-policy", restarted.snapshot().fingerprint)
+    }
+
+    @Test fun everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork() {
+        for ((effort, expected) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8))) {
+            val ledger = ResearchRunLedger("accepted-$effort", ResearchUserLimits(maxRequests = 10))
+            ledger.bindIntelligenceEffort(effort)
+            repeat(expected) { assertTrue(ledger.reserveOptionalPlanning(it.toString(16).padStart(64, '0'))) }
+            assertFalse(ledger.reserveOptionalPlanning("f".repeat(64)))
+            assertEquals(expected, ledger.snapshot().optionalPlanningAttempts.size)
+            assertEquals(null, ledger.snapshot().limitReason)
+            assertTrue(ledger.charge(physical = 10, logical = 10))
+            assertFalse(ledger.charge(physical = 1))
+            assertEquals("user_request_limit", ledger.snapshot().limitReason)
+        }
+    }
+
+    @Test fun optionalPlanningPersistenceFailureCannotAuthorizeARequestOrConsumeInMemoryAllowance() {
+        var fail = false
+        val writes = mutableListOf<ResearchRunLedger.State>()
+        val ledger = ResearchRunLedger("accepted", ResearchUserLimits()) {
+            if (fail) error("disk full")
+            writes += it
+        }
+        ledger.bindIntelligenceEffort(IntelligenceEffort.FAST)
+        fail = true
+        assertTrue(runCatching { ledger.reserveOptionalPlanning("a".repeat(64)) }.isFailure)
+        assertTrue(ledger.snapshot().optionalPlanningAttempts.isEmpty())
+        assertTrue(writes.last().optionalPlanningAttempts.isEmpty())
+        fail = false
+        assertTrue(ledger.reserveOptionalPlanning("a".repeat(64)))
+        assertEquals(setOf("a".repeat(64)), writes.last().optionalPlanningAttempts)
+    }
+
+    @Test fun legacyUntrackedRunsCannotMintMeasuredOptionalAllowanceButUnsetBehaviorIsPreserved() {
+        val original = ResearchRunLedger.State(version = 5, fingerprint = "legacy", limits = ResearchUserLimits(), logical = 2)
+        val selected = ResearchRunLedger("legacy", ResearchUserLimits())
+        selected.restore(original)
+        selected.bindIntelligenceEffort(IntelligenceEffort.PRO)
+        assertFalse(selected.reserveOptionalPlanning("a".repeat(64)))
+        assertTrue(selected.charge(physical = 1, logical = 1))
+        val unset = ResearchRunLedger("legacy", ResearchUserLimits())
+        unset.restore(original)
+        unset.bindIntelligenceEffort(null)
+        repeat(12) { assertTrue(unset.reserveOptionalPlanning(it.toString(16).padStart(64, '0'))) }
+        assertTrue(unset.snapshot().optionalPlanningAttempts.isEmpty())
+        assertTrue(unset.charge(physical = 1))
+    }
+
+    @Test fun corruptedOptionalPlanningStateIsRejectedBeforeReplacingRetainedState() {
+        val ledger = ResearchRunLedger("accepted", ResearchUserLimits())
+        ledger.bindIntelligenceEffort(IntelligenceEffort.INSTANT)
+        val original = ledger.snapshot()
+        for (invalid in listOf(
+            original.copy(optionalPlanningAttempts = setOf("a".repeat(64))),
+            original.copy(intelligenceEffortBound = false, intelligenceEffort = IntelligenceEffort.PRO),
+            original.copy(intelligenceEffort = IntelligenceEffort.PRO, optionalPlanningAttempts = setOf("other-task")),
+            original.copy(version = 5)
+        )) {
+            assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+            assertEquals(original, ledger.snapshot())
+        }
+    }
+
     @Test fun sharedSafetyCeilingsSurviveRestoreAndReserveReview() {
         val ledger = ResearchRunLedger("policy", ResearchUserLimits())
         assertTrue(ledger.charge(physical = 1800))

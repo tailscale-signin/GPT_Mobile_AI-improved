@@ -1,0 +1,60 @@
+JUnit version 4.13.2
+.E..E.E....E.....E..E....
+Time: 0.172
+There were 6 failures:
+1) everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism(dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest)
+java.lang.AssertionError: expected:<1> but was:<6>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest$everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism$1.invokeSuspend(ResearchEffortAllocationTest.kt:56)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest.everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism(ResearchEffortAllocationTest.kt:39)
+2) explicitConcurrencyCeilingsAndLegacyUnsetBehaviorRemainAuthoritative(dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest)
+java.lang.AssertionError: expected:<[0, 1, 2, 4, 8]> but was:<[null, null, null, null, null]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest.explicitConcurrencyCeilingsAndLegacyUnsetBehaviorRemainAuthoritative(ResearchEffortAllocationTest.kt:70)
+3) optionalPlanningAdmissionSurvivesRestartWithoutChangingRequiredAllowances(dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest.optionalPlanningAdmissionSurvivesRestartWithoutChangingRequiredAllowances(ResearchRunLedgerTest.kt:29)
+4) legacyUntrackedRunsCannotMintMeasuredOptionalAllowanceButUnsetBehaviorIsPreserved(dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest.legacyUntrackedRunsCannotMintMeasuredOptionalAllowanceButUnsetBehaviorIsPreserved(ResearchRunLedgerTest.kt:84)
+5) optionalPlanningPersistenceFailureCannotAuthorizeARequestOrConsumeInMemoryAllowance(dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest.optionalPlanningPersistenceFailureCannotAuthorizeARequestOrConsumeInMemoryAllowance(ResearchRunLedgerTest.kt:71)
+6) everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork(dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest.everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork(ResearchRunLedgerTest.kt:53)
+
+FAILURES!!!
+Tests run: 19,  Failures: 6
+

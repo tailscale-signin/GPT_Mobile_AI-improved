@@ -1,0 +1,72 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
+import dev.chungjungsoo.gptmobile.data.model.ResearchUserLimits
+import dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan
+import dev.chungjungsoo.gptmobile.data.research.completionPool
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ResearchEffortAllocationTest {
+    @Test fun optionalAllocationKeepsAcceptedCollectionIdentityCoverageAndHardLimits() {
+        val settings = DeepResearchSettings(
+            schemaVersion = 3,
+            effort = 75,
+            customSourceTarget = 83,
+            concurrency = 3,
+            reviewEvidence = true,
+            userLimits = ResearchUserLimits(maxRequests = 260, maxDownloadedBytes = 8_000_000, maxActiveMillis = 300_000)
+        )
+        val plan = effectiveResearchPlan(settings)
+        val original = plan.fingerprint
+        val accepted = plan.settings
+        for (effort in IntelligenceEffort.entries) {
+            assertTrue(plan.allocation(effort).readerConcurrency in 1..3)
+            assertEquals(83, plan.sourceGoal)
+            assertEquals(accepted, plan.settings)
+            assertEquals(settings.userLimits, plan.limits)
+            assertEquals(original, plan.fingerprint)
+            assertTrue(plan.settings.reviewEvidence)
+        }
+    }
+
+    @Test fun everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism() = runBlocking {
+        val expectedReaders = listOf(1, 1, 2, 4, 6)
+        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            val allocation = ResearchEffortAllocation.forEffort(effort, 6)
+            val active = AtomicInteger()
+            val peak = AtomicInteger()
+            val completed = ConcurrentLinkedQueue<Int>()
+            completionPool((1..17).toList(), allocation.readerConcurrency) { source ->
+                peak.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+                try {
+                    delay(1)
+                    completed.add(source)
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+            assertEquals((1..17).toList(), completed.sorted())
+            assertEquals(expectedReaders[index], peak.get())
+            assertEquals(0, active.get())
+        }
+    }
+
+    @Test fun explicitConcurrencyCeilingsAndLegacyUnsetBehaviorRemainAuthoritative() {
+        for (configured in 1..6) {
+            for (effort in IntelligenceEffort.entries) {
+                assertTrue(ResearchEffortAllocation.forEffort(effort, configured).readerConcurrency in 1..configured)
+            }
+            val legacy = ResearchEffortAllocation.forEffort(null, configured)
+            assertEquals(configured, legacy.readerConcurrency)
+            assertNull(legacy.gapAnalysisCalls)
+        }
+        assertEquals(listOf(0, 1, 2, 4, 8), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
+    }
+}

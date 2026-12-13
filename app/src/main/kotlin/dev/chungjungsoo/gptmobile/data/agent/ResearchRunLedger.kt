@@ -11,7 +11,7 @@ class ResearchRunLedger(
 ) {
     @Serializable
     data class State(
-        val version: Int = 5,
+        val version: Int = 6,
         val fingerprint: String,
         val limits: ResearchUserLimits,
         val logical: Long = 0,
@@ -25,7 +25,11 @@ class ResearchRunLedger(
         val metadataReservation: Long = 0,
         val acquisitionConfigured: Boolean = false,
         val acquisitionUsed: Map<String, Long> = emptyMap(),
-        val acquisitionReservations: Map<String, Pair<String, Long>> = emptyMap()
+        val acquisitionReservations: Map<String, Pair<String, Long>> = emptyMap(),
+        val intelligenceEffortBound: Boolean = false,
+        val intelligenceEffort: IntelligenceEffort? = null,
+        val optionalPlanningAttempts: Set<String> = emptySet(),
+        val legacyOptionalPlanningClosed: Boolean = false
     )
     private var state = State(fingerprint = fingerprint, limits = limits)
     private var durable = state
@@ -134,7 +138,7 @@ class ResearchRunLedger(
     @Synchronized
     fun restore(saved: State) {
         require(saved.limitReason == null || saved.limitReason in setOf("user_request_limit", "user_download_limit", "user_time_limit", "safety_request_limit", "safety_download_limit", "safety_time_limit"))
-        require(saved.version in 3..5 && saved.fingerprint == fingerprint && saved.limits == limits)
+        require(saved.version in 3..6 && saved.fingerprint == fingerprint && saved.limits == limits)
         require(listOf(saved.logical, saved.physical, saved.downloaded, saved.activeMillis).all { it >= 0 })
         require(limits.maxRequests?.let { saved.physical <= it } != false)
         require(limits.maxDownloadedBytes?.let { saved.downloaded <= it } != false)
@@ -145,8 +149,44 @@ class ResearchRunLedger(
         require(saved.acquisitionUsed.values.sum() <= saved.physical)
         require(saved.acquisitionReservations.all { (id, reservation) -> id.length in 1..256 && reservation.first in AcquisitionLane.entries.map { it.name } && reservation.second > 0 })
         require(saved.readingReservation >= 0 && saved.metadataReservation >= 0 && saved.acquisitionUsed.all { (lane, used) -> lane in AcquisitionLane.entries.map { it.name } && used >= 0 })
-        state = saved.copy(version = 5)
+        require(saved.intelligenceEffortBound || saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
+        val optionalLimit = ResearchEffortAllocation.forEffort(saved.intelligenceEffort, 1).gapAnalysisCalls
+        require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))
+        require(saved.optionalPlanningAttempts.all { it.matches(Regex("[a-f0-9]{64}")) })
+        require(saved.version >= 6 || !saved.intelligenceEffortBound && saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
+        state = saved.copy(version = 6, legacyOptionalPlanningClosed = saved.legacyOptionalPlanningClosed || saved.version < 6)
         durable = state
+    }
+
+    /** Bind once to the accepted root's effort; a resumed composer cannot grant another allowance. */
+    @Synchronized fun bindIntelligenceEffort(effort: IntelligenceEffort?) {
+        if (state.intelligenceEffortBound) {
+            check(state.intelligenceEffort == effort) { "Research effort changed; resume requires the original accepted effort" }
+            return
+        }
+        val reserved = durable.copy(intelligenceEffortBound = true, intelligenceEffort = effort)
+        persist(reserved)
+        durable = reserved
+        state = state.copy(intelligenceEffortBound = true, intelligenceEffort = effort)
+    }
+
+    /**
+     * Reserve optional gap-planning before a model request. Required acquisition
+     * and verification never use this counter. A reserved ID cannot be dispatched
+     * again after a crash; the exact deferred stage owns its separate resume proof.
+     */
+    @Synchronized fun reserveOptionalPlanning(attemptId: String): Boolean {
+        require(attemptId.matches(Regex("[a-f0-9]{64}")))
+        check(state.intelligenceEffortBound) { "Research optional effort has not been accepted" }
+        if (state.limitReason != null) return false
+        val limit = ResearchEffortAllocation.forEffort(state.intelligenceEffort, 1).gapAnalysisCalls ?: return true
+        if (state.legacyOptionalPlanningClosed || attemptId in state.optionalPlanningAttempts || state.optionalPlanningAttempts.size >= limit) return false
+        val attempts = state.optionalPlanningAttempts + attemptId
+        val reserved = durable.copy(optionalPlanningAttempts = attempts)
+        persist(reserved)
+        durable = reserved
+        state = state.copy(optionalPlanningAttempts = attempts)
+        return true
     }
 
     enum class AcquisitionLane { SEARCH, METADATA, READ }

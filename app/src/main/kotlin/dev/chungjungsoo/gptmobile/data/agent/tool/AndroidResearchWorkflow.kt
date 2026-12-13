@@ -70,6 +70,8 @@ internal class AndroidResearchWorkflow(
     private val journal = journal?.scoped(researchHash(config.deepResearch.collectionPolicyKey() + tools.filterNot { it.realToolName == "read_recovery_context" }.map { it.selectionId() }.sorted().joinToString()), tools.all { it.connectionUid == null })
     private val plan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(config.deepResearch)
     private val options = plan.settings.copy(maxPages = plan.sourceGoal)
+    private var effortAllocation = plan.allocation(null)
+    private var readerClaimLimit = Int.MAX_VALUE
 
     // Charge each logical provider/tool operation once; internal physical retries remain
     // tracked by the attempt counters and do not consume another logical slot.
@@ -256,6 +258,13 @@ internal class AndroidResearchWorkflow(
     }
 
     suspend fun run(task: String, callId: String): LocalResearchResult {
+        val acceptedEffort = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort
+        // The ledger is owned by the accepted research root. Restoring a task
+        // cannot replace this bound policy with the current composer selection.
+        check(acceptedEffort == null || budget.ledger != null) { "Accepted research effort requires its owned execution ledger" }
+        budget.ledger?.bindIntelligenceEffort(acceptedEffort)
+        effortAllocation = plan.allocation(acceptedEffort)
+        readerClaimLimit = if (acceptedEffort == null) Int.MAX_VALUE else effortAllocation.readerConcurrency
         budget.ledger?.beginActive(monotonicMs())
         try {
             return journal?.withTaskLock(task) { runLocked(task, callId) } ?: runLocked(task, callId)
@@ -442,12 +451,30 @@ internal class AndroidResearchWorkflow(
                         break
                     }
                     checkpoint("Finding gaps")
-                    val assessment = model(
-                        "Compare the research questions with the quoted evidence. Return JSON {\"missing\":[\"unresolved question or contradiction\"],\"queries\":[\"targeted follow-up query\"]}. At most 2 queries. Search for counter-evidence when claims conflict. Use empty queries only when the questions are adequately covered. Model agreement is not proof.",
-                        state.questions.joinToString("\n") + "\n" + evidenceForReview(),
-                        dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.FIND_GAPS,
-                        workItemId = "gap-round:$round"
+                    val optionalAttempt = researchHash(
+                        buildJsonObject {
+                            put("root", state.rootWorkId)
+                            put("task", state.task)
+                            put("policy", plan.fingerprint)
+                            put("stage", "FIND_GAPS")
+                            put("round", round)
+                        }.toString()
                     )
+                    // A deferred packet already owns its model attempt. All new
+                    // optional planning is reserved durably before dispatch; the
+                    // deterministic required-query fallback below needs no grant.
+                    val planningAdmitted = resumingGaps || budget.ledger?.reserveOptionalPlanning(optionalAttempt) != false
+                    val assessment = if (planningAdmitted) {
+                        model(
+                            "Compare the research questions with the quoted evidence. Return JSON {\"missing\":[\"unresolved question or contradiction\"],\"queries\":[\"targeted follow-up query\"]}. At most 2 queries. Search for counter-evidence when claims conflict. Use empty queries only when the questions are adequately covered. Model agreement is not proof.",
+                            state.questions.joinToString("\n") + "\n" + evidenceForReview(),
+                            dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.FIND_GAPS,
+                            workItemId = "gap-round:$round"
+                        )
+                    } else {
+                        state = state.copy(notes = (state.notes + "Optional gap-analysis allowance reached; required research continues with targeted queries from the accepted questions.").distinct().take(20))
+                        null
+                    }
                     check(state.deferredStage == null) { "Saved Research gap analysis remains pending" }
                     nextQueries = assessment?.strings("queries").orEmpty().take(2)
                     state = state.copy(notes = (state.notes + assessment?.strings("missing").orEmpty().map { "Unresolved: ${it.take(240)}" }).distinct().take(20))
@@ -627,7 +654,7 @@ internal class AndroidResearchWorkflow(
         coroutineScope {
             val queue = kotlinx.coroutines.channels.Channel<ResearchSource>(64)
             val queued = mutableSetOf<String>()
-            val workers = List(if (reader == null) 0 else options.concurrency.coerceAtLeast(1)) {
+            val workers = List(if (reader == null) 0 else effortAllocation.readerConcurrency) {
                 launch { for (source in queue) readAcademicSource(source, callId, requireNotNull(reader)) }
             }
             suspend fun accept(papers: List<JsonObject>): List<String> {
@@ -733,7 +760,7 @@ internal class AndroidResearchWorkflow(
             // Drain persisted overflow after discovery, outside the search operation deadline.
             if (reader != null && !stopped() && collecting()) {
                 val pending = sourceUpdates.withLock { sources.values.filter { it.paperId.isNotBlank() && !it.readable && it.status == "Metadata only" && it.id !in queued }.toList() }
-                pending.chunked(options.concurrency.coerceAtLeast(1)).forEach { batch ->
+                pending.chunked(effortAllocation.readerConcurrency).forEach { batch ->
                     if (!stopped() && collecting()) {
                         coroutineScope {
                             batch.map { source -> launch { readAcademicSource(source, callId, reader) } }.forEach { it.join() }
@@ -817,7 +844,7 @@ internal class AndroidResearchWorkflow(
             val batch = sources.values.filter { it.paperId.isNotBlank() && it.status == "Metadata only" }
                 .take(remaining)
             if (batch.isEmpty()) return
-            dev.chungjungsoo.gptmobile.data.research.completionPool(batch, options.concurrency) { source -> readAcademicSource(source, callId, reader) }
+            dev.chungjungsoo.gptmobile.data.research.completionPool(batch, effortAllocation.readerConcurrency) { source -> readAcademicSource(source, callId, reader) }
             // Other profiles may own remaining leases; avoid spinning while they fetch.
             if (batch.all { it.status == sources.values.firstOrNull { saved -> saved.id == it.id }?.status }) return
         }
@@ -1006,16 +1033,20 @@ internal class AndroidResearchWorkflow(
             }
             val requirements = questions().map(::researchEvidenceRequirement)
             val preferPrimary = requirements.isNotEmpty() && requirements.none { requirement -> requirement.designs.any { it.uppercase() in setOf("SYSTEMATIC_REVIEW", "META_ANALYSIS") } }
+            // Claim only readers that can start in this admitted wave. Queued
+            // required sources stay discoverable instead of aging an unused lease.
             val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritize(relevant, sources.values, preferPrimary)
                 .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
-            val claimed = batch.filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }
+            val claimed = batch.asSequence()
+                .filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }
+                .take(readerClaimLimit).toList()
             if (claimed.isEmpty()) break
             checkpoint("Reading")
             val completedAttempts = java.util.concurrent.ConcurrentLinkedQueue<AgentToolResult>()
             val completedEvents = java.util.concurrent.ConcurrentLinkedQueue<ResearchToolEvent>()
             try {
                 operation {
-                    dev.chungjungsoo.gptmobile.data.research.completionPool(claimed, options.concurrency) { source ->
+                    dev.chungjungsoo.gptmobile.data.research.completionPool(claimed, effortAllocation.readerConcurrency) { source ->
                         if (stopped() || !collecting()) return@completionPool
                         var last: AgentToolResult? = null
                         var nativeReceipt = false

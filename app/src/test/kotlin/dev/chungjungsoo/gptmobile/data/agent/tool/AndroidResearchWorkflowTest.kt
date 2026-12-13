@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -13,6 +15,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,6 +32,160 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun acceptedEffortWithoutAnOwnedLedgerStopsBeforeAnyResearchDispatch() = runBlocking {
+        val journal = object : ResearchJournal {
+            override suspend fun load(): ResearchSnapshot? = null
+            override suspend fun save(snapshot: ResearchSnapshot) = error("No checkpoint should be written")
+            override fun stopRequested() = false
+            override fun goalBudget(plan: dev.chungjungsoo.gptmobile.data.model.EffectiveResearchPlan) = dev.chungjungsoo.gptmobile.data.agent.ResearchBudget(100)
+        }
+        var dispatched = 0
+        val failure = runCatching {
+            withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.FAST)) {
+                AndroidResearchWorkflow(
+                    config(1),
+                    listOf(
+                        tool("web_search") { _, _ ->
+                            dispatched++
+                            error("No tool should run")
+                        }
+                    ),
+                    generate = { _, _ ->
+                        dispatched++
+                        error("No model should run")
+                    },
+                    journal = journal
+                ).run("Research documented device limits", "missing-ledger")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals("Accepted research effort requires its owned execution ledger", failure?.message)
+        assertEquals(0, dispatched)
+    }
+
+    @Test fun instantEffortKeepsEveryRequiredSourceWhileSerializingOptionalReaderLanes() = runBlocking {
+        val claims = mutableSetOf<String>()
+        var peakClaims = 0
+        var occupiedLeaseObserved = false
+        val journal = object : Journal() {
+            override fun claimWork(key: String, leaseMillis: Long): Boolean {
+                if (!occupiedLeaseObserved) {
+                    occupiedLeaseObserved = true
+                    return false
+                }
+                claims += key
+                peakClaims = maxOf(peakClaims, claims.size)
+                return true
+            }
+            override fun releaseWork(key: String) {
+                claims -= key
+            }
+        }
+        var active = 0
+        var peak = 0
+        var reads = 0
+        val sources = tool("web_search") { id, _ ->
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put(
+                            "sources",
+                            JsonArray(
+                                (1..3).map { source ->
+                                    buildJsonObject {
+                                        put("url", "https://source-$source.example.org/device")
+                                        put("title", "Device documentation $source")
+                                    }
+                                }
+                            )
+                        )
+                    }
+                ),
+                false
+            )
+        }
+        val requiredReader = reader { id, args ->
+            active++
+            peak = maxOf(peak, active)
+            try {
+                delay(10)
+                reads++
+                AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Source ${args.getValue("url").jsonPrimitive.content}.") }), false)
+            } finally {
+                active--
+            }
+        }
+        val accepted = config(3).let { it.copy(deepResearch = it.deepResearch.copy(concurrency = 3, reviewEvidence = false)) }
+        val result = withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.INSTANT)) {
+            AndroidResearchWorkflow(accepted, listOf(sources, requiredReader), ::model, journal, memoryAvailable = { true })
+                .run("Research documented device limits", "instant-required-sources")
+        }
+        assertEquals(1, peak)
+        assertEquals(1, peakClaims)
+        assertTrue(occupiedLeaseObserved)
+        assertTrue(claims.isEmpty())
+        assertEquals(0, active)
+        assertEquals(3, reads)
+        assertEquals(3, result.pagesRead)
+        assertEquals(3, journal.snapshot!!.targetSources)
+        assertEquals(3, journal.snapshot!!.sources.count { it.readable })
+    }
+
+    @Test fun instantSkipsOptionalGapModelCallsButContinuesRequiredSearchAndReading() = runBlocking {
+        val journal = Journal()
+        var searches = 0
+        var gapCalls = 0
+        val sources = tool("web_search") { id, _ ->
+            searches++
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put(
+                            "sources",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("url", "https://source-$searches.example.org/device")
+                                        put("title", "Device documentation $searches")
+                                    }
+                                )
+                            )
+                        )
+                    }
+                ),
+                false
+            )
+        }
+        val requiredReader = reader { id, args ->
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Source ${args.getValue("url").jsonPrimitive.content}.") }), false)
+        }
+        val accepted = config(3).let { it.copy(deepResearch = it.deepResearch.copy(reviewEvidence = false)) }
+        val result = withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.INSTANT)) {
+            AndroidResearchWorkflow(
+                accepted,
+                listOf(sources, requiredReader),
+                generate = { prompt, tokens ->
+                    if (prompt.startsWith("Compare")) {
+                        gapCalls++
+                        """{"missing":["Additional accepted sources"],"queries":["documented device source $gapCalls"]}"""
+                    } else {
+                        model(prompt, tokens)
+                    }
+                },
+                journal = journal,
+                memoryAvailable = { true }
+            ).run("Research documented device limits", "instant-gap-fallback")
+        }
+        assertEquals(0, gapCalls)
+        assertEquals(3, searches)
+        assertEquals(3, result.pagesRead)
+        assertEquals(3, journal.snapshot!!.targetSources)
+        assertTrue(journal.snapshot!!.notes.any { it.startsWith("Optional gap-analysis allowance reached") })
+        assertFalse(journal.snapshot!!.complete) // Unreviewed evidence never becomes accepted coverage.
+    }
+
     @Test fun captureThatExpiresDuringAnalysisCannotBeReportedAsCurrentCompleteEvidence() = runBlocking {
         val journal = Journal()
         var now = 1_700_000_000_000L
@@ -425,7 +582,7 @@ class AndroidResearchWorkflowTest {
     }
 
     private val passage = "The research device supports two parallel page requests. This documented limit applies to all ordinary page retrieval operations."
-    private class Journal : ResearchJournal {
+    private open class Journal : ResearchJournal {
         var snapshot: ResearchSnapshot? = null
         var stop = false
         override suspend fun load() = snapshot

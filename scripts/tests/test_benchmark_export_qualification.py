@@ -689,6 +689,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIs(result["runs"]["n"]["checks"]["unexpectedUnits"], False)
         self.assertEqual("MISSED", result["benchmarkTargetStatus"])
 
+    def test_semantic_observation_requires_exact_positive_fixture_version(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for manifest_version, receipt_version in (
+                (5, 5), (6, 6), (1, 1), (2**31 - 1, 2**31 - 1),
+                (5, 5.0), (5.0, 5), (True, 1), (1, True), (True, True),
+                (False, False), (0, 0), (-1, -1), (2**31, 2**31),
+                (None, None), ("5", "5"), ([], []), ({}, {}), (5, 6)):
+            with self.subTest(manifest=manifest_version, receipt=receipt_version):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                fixture, sample = run["caseManifest"][0], run["samples"][0]
+                fixture["fixtureSetVersion"] = manifest_version
+                sample["intelligenceSemantics"]["fixtureVersion"] = receipt_version
+                original = copy.deepcopy(reports)
+                valid = (type(manifest_version) is int and type(receipt_version) is int
+                         and manifest_version == receipt_version and 0 < manifest_version <= 2**31 - 1)
+                self.assertEqual(0 if valid else None, qualification.unexpected_unit_observations(fixture, sample))
+                if not valid:
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["unexpectedUnits"])
+                    self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                self.assertEqual(original, reports)
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        fixture, sample = run["caseManifest"][0], run["samples"][0]
+        del fixture["fixtureSetVersion"]
+        del sample["intelligenceSemantics"]["fixtureVersion"]
+        self.assertIsNone(qualification.unexpected_unit_observations(fixture, sample))
+        self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
+        self.assertEqual("retained-semantic-observation-v3", self.qualify(self.three)["unitEvidencePolicy"])
+
     def test_completed_export_binds_optional_original_semantic_grade(self):
         reports = copy.deepcopy(self.three)
         changed = copy.deepcopy(reports[1])

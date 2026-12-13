@@ -791,7 +791,10 @@ def unexpected_unit_observations(fixture, sample):
             or (sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False)):
         return None
     evidence = sample.get("intelligenceSemantics")
-    if not isinstance(evidence, dict) or evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion"):
+    version = fixture.get("fixtureSetVersion")
+    if (not isinstance(evidence, dict) or evidence.get("status") != "GRADED"
+            or type(version) is not int or not 0 < version <= 2**31 - 1
+            or type(evidence.get("fixtureVersion")) is not int or evidence["fixtureVersion"] != version):
         return None
     answers = evidence.get("answerObservations")
     question_ids = fixture_question_ids(fixture)
@@ -1396,7 +1399,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v2",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
-            "unitEvidencePolicy": "retained-semantic-observation-v2",
+            "unitEvidencePolicy": "retained-semantic-observation-v3",
             "workflowEvidencePolicy": "retained-workflow-inventory-v3",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",

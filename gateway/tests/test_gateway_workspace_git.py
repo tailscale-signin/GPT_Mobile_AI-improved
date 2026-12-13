@@ -883,5 +883,67 @@ class NativeGitWorkspaceTests(unittest.TestCase):
         self.assertFalse(root.exists())
 
 
+# Keep the original test class and IDs, but give each bounded native lifecycle
+# cohort its own ordinary 120-second discovery process. No command deadline or
+# physical-owner assertion changes when Windows process startup is slower.
+WORKSPACE_GIT_PARTITIONS = {
+    'transformations': (
+        'test_merge_creates_private_candidate_and_preserves_mirror_and_remote_source',
+        'test_rebase_replays_linear_commits_on_exact_target_and_imports_unverified_changes',
+        'test_conflicted_merge_restores_owner_then_resolves_and_continues_exact_snapshot',
+        'test_conflicted_rebase_can_be_resolved_and_continued_without_restarting_it',
+        'test_abort_restores_exact_source_without_changing_mirror_refs',
+        'test_conflict_source_pages_preserve_exact_snapshot_and_complete_text',
+        'test_conflict_read_rechecks_authority_and_rejects_changed_worktree',
+        'test_waiting_job_can_observe_and_abort_retained_conflict_without_new_transformation',
+        'test_lost_merge_response_reconciles_ancestry_without_second_dispatch',
+        'test_rebase_lost_before_acknowledgement_stays_unknown_and_can_be_explicitly_aborted',
+    ),
+    'authority': (
+        'test_preparation_crash_retains_request_and_never_recreates_the_same_checkout',
+        'test_admitted_but_undispatched_merge_remains_unknown_until_explicit_abort',
+        'test_model_text_stale_heads_and_revoked_execution_cannot_start',
+        'test_revocation_after_preparation_prevents_the_physical_merge',
+        'test_operation_identity_conflict_and_unjournaled_source_changes_are_rejected',
+        'test_copied_config_hooks_and_shared_object_store_are_never_imported',
+        'test_tracked_gitconfig_cannot_become_the_child_global_configuration',
+        'test_repository_cannot_shorten_conflict_markers_to_bypass_resolution',
+        'test_admitted_primary_worker_uses_existing_host_workspace_authority_without_extra_command',
+        'test_nonportable_source_paths_fail_before_checkout',
+    ),
+    'ownership': (
+        'test_native_runner_retires_descendants_before_releasing_a_timed_out_owner',
+        'test_native_runner_retires_descendants_after_parent_reports_success',
+        'test_windows_launch_gate_cannot_start_git_before_job_attachment',
+        'test_windows_launch_gate_preserves_the_actual_git_exit_status',
+        'test_authenticated_workspace_queue_reaches_the_native_dispatcher',
+        'test_workspace_location_is_journaled_before_first_directory_creation',
+        'test_legacy_native_operation_cannot_be_deleted_without_original_location_proof',
+        'test_lost_original_process_retirement_receipt_cannot_be_cleared_by_a_retry',
+        'test_original_producer_can_retire_after_cancellation_but_cannot_dispatch_again',
+        'test_actual_producer_crash_leaves_live_child_fenced_after_os_lock_is_released',
+    ),
+    'retention': (
+        'test_terminal_removal_retires_only_original_native_root_after_policy_moves',
+        'test_failed_physical_cleanup_keeps_task_plan_and_original_retry_identity',
+        'test_crash_between_physical_cleanup_and_sql_purge_retries_durable_plan',
+        'test_deletion_refuses_native_physical_owner_even_when_os_lock_is_available',
+        'test_terminal_removal_refuses_uncertain_validation_and_live_native_lock',
+        'test_terminal_removal_rejects_root_symlink_but_unlinks_child_symlink_only',
+        'test_retention_hold_after_intent_commit_blocks_native_filesystem_deletion',
+        'test_retention_age_extension_after_intent_commit_blocks_native_filesystem_deletion',
+        'test_retention_hold_after_partial_cleanup_preserves_original_retry_plan',
+    ),
+}
+
+
+def workspace_git_tests(partition):
+    return unittest.TestSuite(NativeGitWorkspaceTests(name) for name in WORKSPACE_GIT_PARTITIONS[partition])
+
+
+def load_tests(_loader, _tests, _pattern):
+    return workspace_git_tests('transformations')
+
+
 if __name__ == '__main__':
     unittest.main()

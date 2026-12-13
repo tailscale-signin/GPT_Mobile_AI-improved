@@ -2253,3 +2253,32 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         targets["strictSuccess"]["minimumPercent"] = 95.0
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [duplicate])
+
+    def test_targeted_run_scope_rejects_type_aliases_and_invalid_identities(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, values in (
+            ("suiteVersion", (17.0, True, None, "17", [])),
+            ("finished", (1, "true", None, [])),
+            ("mode", (None, [])),
+            ("executionPolicy", (None, {})),
+            ("id", ("", " ", None, 1, [], {})),
+        ):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    reports[2]["runs"][0][field] = value
+                    with self.assertRaisesRegex(ValueError, "Malformed"):
+                        self.qualify(reports)
+        for value in ("", " ", None, 1, [], {}):
+            with self.subTest(metrics_identity=value):
+                reports = copy.deepcopy(self.three)
+                reports[2]["perRunMetrics"][0]["runId"] = value
+                with self.assertRaisesRegex(ValueError, "Malformed benchmark metrics"):
+                    self.qualify(reports)
+        for change in (dict(suiteVersion=18), dict(finished=False),
+                       dict(setupMode="QUICK_RETEST"), dict(targetedRetestOfRunId="old"),
+                       dict(profileUid="other", suiteVersion=None), dict(mode="SPEED")):
+            with self.subTest(excluded=change):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0].update(change)
+                self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])

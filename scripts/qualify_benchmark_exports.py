@@ -1321,6 +1321,29 @@ def matched_reliability(rows, exclusions=None):
     return result
 
 
+def target_run_selected(run, revision, apk, profile, suite_version):
+    """Select a completed run only within the exact typed release scope."""
+    if (run.get('appCommit'), run.get('installedApkSetSha256'), run.get('profileUid')) != (revision, apk, profile):
+        return False
+    suite = run.get('suiteVersion')
+    if type(suite) is not int:
+        raise ValueError('Malformed suite version in targeted benchmark run')
+    if suite != suite_version:
+        return False
+    mode, policy = run.get('mode'), run.get('executionPolicy')
+    if not isinstance(mode, str) or not isinstance(policy, str):
+        raise ValueError('Malformed mode or policy in targeted benchmark run')
+    if mode not in ('STANDARD', 'DIAGNOSTIC') or policy not in (NATIVE, ASSISTED):
+        return False
+    if type(run.get('finished')) is not bool:
+        raise ValueError('Malformed completion flag in targeted benchmark run')
+    if not run['finished'] or run.get('targetedRetestOfRunId') or run.get('setupMode') == 'QUICK_RETEST':
+        return False
+    if not case_identity_valid(run, 'id'):
+        raise ValueError('Malformed completed benchmark run identity')
+    return True
+
+
 def qualify(exports, revision, apk, profile, suite_version=17):
     immutable_sha(revision)
     if type(suite_version) is not int or suite_version not in SUPPORTED_SUITE_VERSIONS:
@@ -1333,18 +1356,16 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             raise ValueError("Expected a GPT Mobile benchmark export")
         metrics = {}
         for item in export.get("perRunMetrics", []):
+            if not isinstance(item, dict) or not case_identity_valid(item, "runId"):
+                raise ValueError("Malformed benchmark metrics run identity")
             key = item["runId"]
             if key in metrics:
                 raise ValueError(f"Duplicate metrics for {key}")
             metrics[key] = item.get("acceptanceTargets") or {}
         for run in export.get("runs", []):
-            if (run.get("appCommit"), run.get("installedApkSetSha256"), run.get("profileUid"), run.get("suiteVersion")) != (revision, apk, profile, suite_version):
+            if not target_run_selected(run, revision, apk, profile, suite_version):
                 continue
-            mode, policy = run.get("mode"), run.get("executionPolicy")
-            if mode not in {"STANDARD", "DIAGNOSTIC"} or policy not in {NATIVE, ASSISTED}:
-                continue
-            if not run.get("finished") or run.get("targetedRetestOfRunId") or run.get("setupMode") == "QUICK_RETEST":
-                continue
+            mode, policy = run["mode"], run["executionPolicy"]
             key = run["id"]
             checks = inspect_run(run, metrics.get(key, {}))
             # The app's evidenceBound flag requires successful readiness and actual
@@ -1412,6 +1433,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
+            "runScopeEvidencePolicy": "typed-release-run-scope-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
@@ -1502,8 +1524,9 @@ def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
     for export in exports:
         for run in export.get("runs", []):
             uid, key = run.get("profileUid"), run.get("id")
-            if (uid not in results or key not in results[uid]["runs"] or run.get("appCommit") != revision
-                    or run.get("installedApkSetSha256") != apk or run.get("suiteVersion") != suite_version or not run.get("finished")):
+            if not isinstance(uid, str) or uid not in results:
+                continue
+            if not target_run_selected(run, revision, apk, uid, suite_version) or key not in results[uid]["runs"]:
                 continue
             subject, identities = matrix_sample_evidence(run)
             if run_owners.setdefault(key, uid) != uid:

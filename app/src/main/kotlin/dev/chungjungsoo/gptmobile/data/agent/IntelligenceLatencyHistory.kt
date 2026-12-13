@@ -256,7 +256,7 @@ internal class IntelligenceLatencyHistory(
         val now = clockMillis()
         prune(now)
         val cohort = cohorts[admission.key] ?: return null
-        if (cohort.identity !== admission.identity || !admissionIsFresh(admission, now)) return null
+        if (admission.settled || admission.privacyReadsInFlight > 0 || cohort.identity !== admission.identity || !admissionIsFresh(admission, now)) return null
         return estimateCohort(cohort)
     }
 

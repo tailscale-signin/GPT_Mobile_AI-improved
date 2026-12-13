@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5a9ee7ce8b518192beb0a326a774a534e23f51b4c5139b038387fe58a03b7cf4",
+  "source_digest": "ab53daf4c97154681a7e503609c912c06b3965d0619cf4d1fbe66196642a75f0",
   "file_count": 3871,
   "indexed_line_count": 687218,
   "line_coverage_available": false,
@@ -2008,7 +2008,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "039f1955f94021edcaee8ff1a6dfac24a3aae7c7d2505e6a6bb6aa4931677be4",
+      "sha256": "70470d37e44188fe2f01908f27885c3d39360369c9b653effce8e8aaa0ed189f",
       "indexed_lines": 333
     },
     {

@@ -114,7 +114,8 @@ class IntelligenceLatencyHistoryTest {
         assertNull(history.estimate("A"))
         val current = history.begin("A")
         history.record(current, 5000L)
-        assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate(current))
+        assertNull(history.estimate(current))
+        assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate("A"))
         stale.forEach { history.record(it, 2000L) }
         assertNull(history.estimate(stale.first()))
         assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate("A"))
@@ -137,7 +138,8 @@ class IntelligenceLatencyHistoryTest {
         assertNull(history.estimate("A"))
         val fresh = history.begin("A")
         history.record(fresh, 300L)
-        assertEquals(IntelligenceLatencyEstimate(200L, 300L, 3), history.estimate(fresh))
+        assertNull(history.estimate(fresh))
+        assertEquals(IntelligenceLatencyEstimate(200L, 300L, 3), history.estimate("A"))
         assertNull(history.estimate(expired))
         assertNull(history.estimate(evicted))
     }
@@ -695,6 +697,34 @@ class IntelligenceLatencyHistoryTest {
         org.junit.Assert.assertFalse(WriterLatencyHint(forecast).compactInstantLookup())
         history.recordCommittedOutcome(admission, AgentRunStatus.COMPLETED, true, 9000L)
         assertEquals(IntelligenceLatencyEstimate(6000L, 6000L, 3), history.estimate("A"))
+    }
+
+    @Test
+    fun directAdmissionEstimateRequiresSettledPrivacyAndUnsettledExecution() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val independent = history.begin("A")
+        val admission = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        assertEquals(expected, history.estimate(admission))
+        org.junit.Assert.assertTrue(
+            history.revalidatePrivacy(admission) {
+                assertNull(history.estimate(admission))
+                assertEquals(expected, history.estimate(independent))
+                true
+            }
+        )
+        assertEquals(expected, history.estimate(admission))
+        org.junit.Assert.assertFalse(history.revalidatePrivacy(admission) { false })
+        assertNull(history.estimate(admission))
+        val abandoned = history.begin("A")
+        history.abandon(abandoned)
+        assertNull(history.estimate(abandoned))
+        val completed = history.begin("A")
+        history.record(completed, 7000L)
+        assertNull(history.estimate(completed))
+        assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 4), history.estimate(independent))
+        assertEquals(IntelligenceLatencyEstimate(6000L, 7000L, 4), history.estimate("A"))
     }
 
     @Test

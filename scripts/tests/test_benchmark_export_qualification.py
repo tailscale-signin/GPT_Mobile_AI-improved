@@ -1733,6 +1733,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"][target])
 
+    def test_first_pass_call_counters_bind_completed_workflow(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for attempted, successful in (
+                (0, 0), (1, 2), (-1, 0), (1, -1), (True, 1), (1, True),
+                (1.0, 1), (1, 1.0), (None, 1), (1, None), (2147483648, 1),
+                ([], 1), (1, {})):
+            with self.subTest(attempted=attempted, successful=successful):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+                sample["toolAssessment"].update(attemptedCalls=attempted, successfulCalls=successful)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["firstPassTools"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[1]["runs"][0]["samples"] if s["testId"] == "tool0")
+        # An expected-error workflow can complete without a successful call.
+        sample["toolAssessment"].update(attemptedCalls=1, successfulCalls=0)
+        self.assertIs(self.qualify(reports)["runs"]["n"]["checks"]["firstPassTools"], True)
+        sample["toolAssessment"].update(attemptedCalls=0, workflowCompleted=False, firstPassWorkflowCompleted=False)
+        reports[1]["perRunMetrics"][0]["acceptanceTargets"]["firstPassTools"].update(count=15, met=False)
+        self.assertIs(self.qualify(reports)["runs"]["n"]["checks"]["firstPassTools"], False)
+
     def test_first_pass_requires_consistent_terminal_workflow_evidence(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for group, field, value in (

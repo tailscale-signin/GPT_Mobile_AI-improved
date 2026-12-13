@@ -475,3 +475,7 @@ Advanced capability observations now use the existing unique executed terminal c
 ## Follow-up: typed scored outcome evidence
 
 Unknown, skipped, canceled and malformed outcomes cannot establish strict-score acceptance even when the remaining diagnostic percentage exceeds its threshold. Recognized PASSED/FAILED/PARTIAL/ERROR observations retain their original grades; tuple membership prevents unhashable JSON outcome values from crashing workflow and repeat qualification. Derived strict evidence v2. Added integrated regression test `test_unknown_outcomes_cannot_qualify_strict_metrics_or_crash_workflows`. Focused copied strict-grade predicate: 47 local assertions passed; integrated execution remains pending. Partial progress on 18, 20, 60, 78–80; source parent `55eb31833f07f07101b6f21817737dc04664690d`. No acceptance promotion.
+
+## Follow-up: first-pass call count consistency
+
+Independent first-pass qualification now rejects malformed, negative, overflowing or contradictory attempted/successful call counts and a completed tool workflow with no attempted calls. Expected-error workflows with zero successful calls and genuinely incomplete zero-call workflows remain representable. Historical strict grades, fixtures and thresholds remain unchanged. Added `test_first_pass_call_counters_bind_completed_workflow` regression source. Partial progress on 18, 20, 54, 69 and 80; focused copied predicate exercised 19 scenarios locally, not exact-commit integration. Source parent: `e620c2657a6a036409613eb7035d46028edf1a0f`. No acceptance row promoted.

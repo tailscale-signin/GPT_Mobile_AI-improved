@@ -718,6 +718,11 @@ def first_pass_workflow_evidence(sample):
     completed = assessment.get("workflowCompleted")
     if type(first_pass) is not bool or type(completed) is not bool or (first_pass and not completed):
         return None
+    attempted, successful = assessment.get("attemptedCalls"), assessment.get("successfulCalls")
+    if (type(attempted) is not int or type(successful) is not int
+            or not 0 <= successful <= attempted <= 2147483647
+            or (completed and attempted == 0)):
+        return None
     return first_pass
 
 

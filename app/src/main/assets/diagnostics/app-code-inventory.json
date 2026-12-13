@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ab53daf4c97154681a7e503609c912c06b3965d0619cf4d1fbe66196642a75f0",
+  "source_digest": "c6ab84d4f15892304d039a717e32ee34984ad8a67a6443ffe9b9d94debfd3538",
   "file_count": 3871,
-  "indexed_line_count": 687218,
+  "indexed_line_count": 687239,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 122,
-      "indexed_line_count": 29366
+      "indexed_line_count": 29370
     },
     {
       "id": "mcp_plugins",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 483,
-      "indexed_line_count": 91950
+      "indexed_line_count": 91967
     },
     {
       "id": "research",
@@ -3499,8 +3499,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "2b6ca76c54b1ebc47174e2d19fc8a04a05786a1318b3b28c131b57496b274e3b",
-      "indexed_lines": 2791
+      "sha256": "fd2f718eb0d16f322ce0b7ffc38b58d451459d3c5fc8531d3d1ab0f110825b1a",
+      "indexed_lines": 2795
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolErrorDiagnostics.kt",
@@ -10002,8 +10002,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationGate.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "68a939967bd1e0acf5bbb5689d113d632cbe8525463fca1fcf8a7eb354e689ea",
-      "indexed_lines": 58
+      "sha256": "40c04f7e9d8ee442a54283a302ff366a338032da4a01271decff76f535760cba",
+      "indexed_lines": 75
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt",

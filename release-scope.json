@@ -567,7 +567,8 @@
     "Bind development-environment preparation concurrency to the exact candidate head, profile and recipe so a delayed older recipe cannot replace a different pending candidate. Preserve bounded same-candidate deduplication, exact checkout, offline execution and artifact identities; add out-of-order admission controls.",
     "Integrate optional Windows service supervision through the existing runtime owner, protected Gateway-owned MCP settings, exact-approval merge-queue submission with destination confirmation, locally reviewed private-package administration, and request-time Android helper/reviewer grant, profile, memory and destination checks. Preserve separate advice and read consent and all live-environment qualification limits.",
     "Add repository publication reservations shared by configured Android native GitHub writes and engineering publication through the same Gateway. Bind attempts to their original owner and target, retain uncertain outcomes, prevent delayed acquisition from reviving withdrawn attempts, and support exact local operator reconciliation.",
-    "Filter recognized credentials from Android model responses and Gateway tool, agent and replay results. Recheck the managed GitHub credential policy across queued actions and completed batch reads."
+    "Filter recognized credentials from Android model responses and Gateway tool, agent and replay results. Recheck the managed GitHub credential policy across queued actions and completed batch reads.",
+    "Repair native GitHub publication recovery by releasing definitively rejected saved admissions without jobs or observed terminal jobs, and normalize same-repository owner-qualified pull-request heads for conflict checks. Preserve unknown-outcome fences, active-job ownership, fork distinction, branch case and actual request arguments."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -660,7 +661,8 @@
     "The December 12 issue and CI follow-up records corrective or verification action, not restoration of provider quota, device DNS or Android audio focus. Its historical host cases and modeled development-job admission do not establish current Android/device execution, complete integration acceptance or signed publication.",
     "The December 12 service, protected-key, package, merge-queue and inference-admission additions have scoped host evidence. Windows service registration, drain/reboot/uninstall, native DPAPI, live protected queues and private-package authority/retention, real Android/provider execution and signed assets require their corresponding live environments. Service registration and installer scripts are not qualified by the retained host receipts.",
     "The December 12 shared-publication control coordinates one configured Gateway and reserves the entire GitHub host/repository; separate installations and Android sessions without a configured Gateway remain independent. Configured phones require compatible Gateway support. Scoped SQLite and JVM policy evidence does not qualify Android HTTP transport, physical process-death recovery or simultaneous live GitHub writes. Local operator reconciliation retires only an exactly reviewed reservation and does not clear the Android execution journal.",
-    "Credential filtering covers recognized fields, patterns and configured Gateway values. Previously stored records are filtered at the covered replay boundaries. Managed host suspension does not revoke a token at its provider or recall an in-flight request."
+    "Credential filtering covers recognized fields, patterns and configured Gateway values. Previously stored records are filtered at the covered replay boundaries. Managed host suspension does not revoke a token at its provider or recall an in-flight request.",
+    "The December 12 publication-ownership repair has portable gate/route JVM regressions and reviewed caller wiring. Host canonical and Gateway regressions do not qualify full Android compilation or Room integration, physical process recovery, simultaneous live GitHub writes, native Windows behavior or signed publication. Historical runs retain their original source identities and counts; later reruns are not added to overlapping totals."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -6708,7 +6710,23 @@
     "docs/repairs/gateway20-model-credentials-2026-12-12.md",
     "gateway/tests/test_gateway_tool_credential_projection.py",
     "docs/repairs/evidence/gateway20-model-credentials-2026-12-12/integrated.json",
-    "docs/repairs/evidence/gateway20-model-credentials-2026-12-12/integrated.log"
+    "docs/repairs/evidence/gateway20-model-credentials-2026-12-12/integrated.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline-compile.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/final.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/final.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/baseline/canonical-fast.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/baseline/canonical-fast.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/candidate/canonical-fast.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/candidate/canonical-fast.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/at-9cb32d.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/at-9cb32d.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/latest.json",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/latest.log",
+    "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/validation.json",
+    "docs/repairs/open-issues-publication-recovery-2026-12-12-task.json",
+    "docs/repairs/open-issues-publication-recovery-2026-12-12.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

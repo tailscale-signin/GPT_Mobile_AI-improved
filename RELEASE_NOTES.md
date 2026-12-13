@@ -1,5 +1,11 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 12 publication ownership recovery
+
+- Repair native GitHub publication recovery by releasing definitively rejected saved admissions without jobs or observed terminal jobs, and normalize same-repository owner-qualified pull-request heads for conflict checks. Preserve unknown-outcome fences, active-job ownership, fork distinction, branch case and actual request arguments.
+
+The December 12 publication-ownership repair has portable gate/route JVM regressions and reviewed caller wiring. Host canonical and Gateway regressions do not qualify full Android compilation or Room integration, physical process recovery, simultaneous live GitHub writes, native Windows behavior or signed publication. Historical runs retain their original source identities and counts; later reruns are not added to overlapping totals.
+
 ## December 12 issue recovery and qualification follow-up
 
 - Filter recognized credentials from Android model responses and Gateway tool, agent and replay results. Recheck the managed GitHub credential policy across queued actions and completed batch reads.

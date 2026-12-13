@@ -19,6 +19,15 @@ internal object GitHubPublicationGate {
     private val branchActions = setOf("create_branch", "update_file", "commit_files", "commit_staged_patch", "delete_branch", "delete_fixture_branch", "create_pull_request")
     private val pullActions = setOf("merge_pull_request", "update_pull_request", "mark_ready_for_review", "convert_pull_request_to_draft", "agent_merge_enable", "agent_merge_update")
 
+    /** Consume the store's retained admission state, never a raw HTTP status.
+     * REJECTED records definitive non-dispatch; ambiguous responses retain OUTCOME_UNKNOWN.
+     * An observed active job keeps ownership even if an older submission state disagrees.
+     */
+    fun ownershipReleased(jobTerminal: Boolean?, admissionState: String?): Boolean =
+        jobTerminal == true ||
+            jobTerminal == null &&
+            admissionState?.takeIf { it.startsWith("REJECTED:") }?.substringAfter(':')?.toIntOrNull() in 400..599
+
     suspend fun <T> register(host: String, repository: String, save: suspend () -> T): T {
         val key = "${host.lowercase()}/${repository.lowercase()}"
         return locks[key.hashCode() and (locks.size - 1)].withLock { save() }
@@ -39,7 +48,15 @@ internal object GitHubPublicationGate {
     ): T {
         if (action !in branchActions && action !in pullActions) return dispatch()
         if (host.isBlank() || repository.split('/').let { it.size != 2 || it.any(String::isBlank) }) return blocked()
-        val target = branch?.trim()?.removePrefix("refs/heads/")
+        val target = branch?.trim()?.let { selector ->
+            // GitHub accepts owner:branch for a PR head in the same repository.
+            // Other fork owners do not identify this repository's saved branch.
+            if (action == "create_pull_request" && ':' in selector && selector.substringBefore(':').equals(repository.substringBefore('/'), ignoreCase = true)) {
+                selector.substringAfter(':')
+            } else {
+                selector
+            }
+        }?.removePrefix("refs/heads/")
         return register(host, repository) {
             val conflict = claims().any { claim ->
                 !claim.terminal &&

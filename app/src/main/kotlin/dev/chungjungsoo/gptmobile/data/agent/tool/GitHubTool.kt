@@ -719,7 +719,8 @@ class GitHubTool(
                         (arguments[branchKey] as? JsonPrimitive)?.content,
                         (arguments["pull_number"] as? JsonPrimitive)?.content?.toIntOrNull(),
                         claims = {
-                            gatewayPublicationStore.get().bindings(includeUpdates = false).map { binding ->
+                            val store = gatewayPublicationStore.get()
+                            store.bindings(includeUpdates = false).map { binding ->
                                 val request = binding.request
                                 dev.chungjungsoo.gptmobile.data.github.GitHubPublicationGate.Claim(
                                     dev.chungjungsoo.gptmobile.data.github.GatewayGitHubHostPolicy.identity(request.githubHost),
@@ -728,7 +729,10 @@ class GitHubTool(
                                     binding.job?.workingBranch ?: dev.chungjungsoo.gptmobile.data.github.gatewayDerivedWorkingBranch(request) ?: request.branch,
                                     request.base,
                                     binding.job?.pr,
-                                    binding.job?.terminal == true
+                                    dev.chungjungsoo.gptmobile.data.github.GitHubPublicationGate.ownershipReleased(
+                                        binding.job?.terminal,
+                                        if (binding.job == null) store.admissionState(request.requestId) else null
+                                    )
                                 )
                             }
                         },

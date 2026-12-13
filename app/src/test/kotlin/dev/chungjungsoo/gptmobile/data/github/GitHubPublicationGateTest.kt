@@ -50,4 +50,41 @@ class GitHubPublicationGateTest {
         writer.await()
         assertFalse(phone.await())
     }
+
+    @Test
+    fun confirmedRejectionsReleaseMissingJobsButUncertainAndActiveWorkKeepOwnership() = runBlocking {
+        suspend fun allowed(jobTerminal: Boolean?, admission: String?) =
+            GitHubPublicationGate.execute(
+                "github.com",
+                "owner/repo",
+                "commit_files",
+                "topic/A",
+                null,
+                { listOf(claim.copy(terminal = GitHubPublicationGate.ownershipReleased(jobTerminal, admission))) },
+                { false },
+                { true }
+            )
+        for (status in listOf(400, 403, 409, 412, 422, 429, 503)) {
+            // A retained 503 admission rejection proves non-dispatch; a raw 503 cannot.
+            assertTrue(allowed(null, "REJECTED:$status"))
+            assertFalse(allowed(false, "REJECTED:$status"))
+        }
+        for (admission in listOf(null, "PENDING", "DISPATCHING", "OUTCOME_UNKNOWN", "408", "499", "503", "HTTP:503", "REJECTED:", "REJECTED:200", "REJECTED:999")) {
+            assertFalse(allowed(null, admission))
+            assertFalse(allowed(false, admission))
+        }
+        assertTrue(allowed(true, "OUTCOME_UNKNOWN"))
+    }
+
+    @Test
+    fun sameRepositoryQualifiedPullHeadsCannotBypassSavedBranchOwnership() = runBlocking {
+        suspend fun allowed(head: String) =
+            GitHubPublicationGate.execute("github.com", "owner/repo", "create_pull_request", head, null, { listOf(claim) }, { false }, { true })
+        for (head in listOf("topic/A", "Owner:topic/A", "OWNER:refs/heads/topic/A", "owner:main")) {
+            assertFalse(allowed(head))
+        }
+        assertTrue(allowed("other:topic/A"))
+        assertTrue(allowed("owner:topic/a"))
+        assertTrue(allowed("owner:other"))
+    }
 }

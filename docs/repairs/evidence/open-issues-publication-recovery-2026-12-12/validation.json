@@ -1,0 +1,65 @@
+{
+  "schema": "issue-publication-recovery-validation.v1",
+  "source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+  "android": {
+    "passed": 9,
+    "receipt": "android/final.json",
+    "source_bindings_match_current": true,
+    "compiled": "Publication gate and portable route policy only; caller, repository, store and resolver inspected and hash-bound."
+  },
+  "negative_control": {
+    "tested": 4,
+    "expected_failures": 2,
+    "passed_controls": 2,
+    "receipt": "android/baseline.json",
+    "scope": "Historical gate source with original caller terminal projection; its test hash predates the final raw-status cases."
+  },
+  "gateway_previous": {
+    "passed": 131,
+    "receipt": "gateway/at-9cb32d.json",
+    "source_parent": "9cb32d86dfb5aab635e5a7921bd780cbeeebf5b7",
+    "scope": "Historical host result before later credential projection changes."
+  },
+  "baseline_canonical": {
+    "result": "passed",
+    "tests_run": 1523,
+    "passed": 1514,
+    "skipped": 9,
+    "receipt": "baseline/canonical-fast.json",
+    "source_parent": "2c7e6b904d495413145e8114bb2a818f089603cd"
+  },
+  "candidate_canonical": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests_run": 1525,
+    "passed": 1516,
+    "skipped": 9,
+    "source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+    "candidate_tree": "598777427686916cebebbbb6f0ccd5ab22efb401",
+    "receipt": "candidate/canonical-fast.json",
+    "changed_bound_inputs": [],
+    "scope": "Canonical host checks on the isolated staged repair candidate. Final execution-receipt metadata is recorded after this run; hosted Android and release qualification remain separate."
+  },
+  "log_normalizations": [
+    {
+      "path": "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline.log",
+      "original_sha256": "256ce695b61ac03f5e7ddaf9a708059c5f417f84e6a51bca1599d2bc5dcec8eb",
+      "retained_sha256": "7d7982c3d0733564c2c4fa736f8f94d99dbab388ce3056dac9f07f9207d1301f",
+      "transformation": "Remove one trailing blank line for repository whitespace policy; substantive log output unchanged."
+    }
+  ],
+  "qualification": "No complete Android, physical-device, live GitHub/provider, native Windows or signed-publication qualification is claimed.",
+  "gateway_current": {
+    "passed": 142,
+    "receipt": "gateway/latest.json",
+    "source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+    "scope": "Host regressions with substituted external boundaries; prior131 is included and must not be added."
+  },
+  "final_artifact_checks": {
+    "android_source_bindings_match": true,
+    "gateway_source_bindings_match": true,
+    "release_scope": "passed",
+    "secret_scan": "passed",
+    "whitespace": "passed"
+  }
+}

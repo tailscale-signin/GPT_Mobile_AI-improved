@@ -1,6 +1,14 @@
+import contextlib
 import importlib.util
+import io
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from scripts.tests.test_chat_method_size import executable_fixture
 
 SPEC = importlib.util.spec_from_file_location('dispatch_size', Path(__file__).parents[1] / 'check_research_dispatch_size.py')
 SIZE = importlib.util.module_from_spec(SPEC)
@@ -8,6 +16,48 @@ SPEC.loader.exec_module(SIZE)
 
 
 class CombinedDispatchSizeTest(unittest.TestCase):
+    def test_restored_task_policy_and_its_continuations_respect_packaged_limit(self):
+        repository = 'Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl'
+        required = {
+            repository + ';': {'executePreparedRequest': 8},
+            SIZE.COMBINED_PLANNER + ';': {'prepare': 8, 'freezeAndPersist': 8, 'persistFrozenHandoff': 8},
+            'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner;': {'executeLoop': 8},
+            'Ldev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver;': {'resolve': 8},
+            'Ldev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer;': {'index': 8},
+            'Ldev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner;': {'runOnce': 8},
+            'Ldev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution;': {'generate': 8, 'accept': 8, 'validate': 8},
+            'Ldev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter$openSession$3$streamPlannedRound$1;': {'invokeSuspend': 8},
+            SIZE.COMPATIBLE_ADAPTER + '$openSession$4$streamRound$1;': {'invokeSuspend': 8},
+            'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationLedger$wrap$2$streamRound$1;': {'invokeSuspend': 8},
+            'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting;': {'observe': 8, 'finish': 8},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / 'dispatch.apk'
+            for owner, method in (
+                (repository + ';', 'restoreGitHubTaskExecutionPolicy'),
+                (repository + ';', 'access$restoreGitHubTaskExecutionPolicy'),
+                (repository + '$restoreGitHubTaskExecutionPolicy$1;', 'invokeSuspend'),
+            ):
+                for units, rejected in ((16382, False), (16383, True)):
+                    with self.subTest(owner=owner, method=method, code_units=units):
+                        definitions = {descriptor: dict(methods) for descriptor, methods in required.items()}
+                        definitions.setdefault(owner, {})[method] = units
+                        with ZipFile(apk, 'w') as archive:
+                            archive.writestr('classes.dex', executable_fixture(definitions))
+                        output = io.StringIO()
+                        with patch('sys.argv', ['check_research_dispatch_size.py', str(apk)]), contextlib.redirect_stdout(output):
+                            if rejected:
+                                with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate'):
+                                    SIZE.main()
+                            else:
+                                SIZE.main()
+                        report = json.loads(output.getvalue())
+                        self.assertEqual(16383, report['max_code_units'])
+                        self.assertEqual({
+                            'dex': 'classes.dex', 'class': owner, 'method': method,
+                            'code_units': units, 'dex_instruction_bytes': units * 2,
+                        }, report['methods'][0])
+
     def test_real_invocation_accounting_stages_are_included_and_required(self):
         ledger = 'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationLedger$wrap$2$streamRound$1;'
         accounting = 'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting;'

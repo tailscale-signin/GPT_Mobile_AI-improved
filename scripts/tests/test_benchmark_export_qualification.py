@@ -123,6 +123,49 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [changed])
 
+    def test_native_cohort_rejects_assistance_and_contradictory_policy_receipts(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for key, value in (
+                ("settingsReceipt", {"executionPolicy": qualification.ASSISTED,
+                                     "observed": {"fields": {"servingProvider": "test-route"}}}),
+                ("assistedOutcome", {"correctedFormat": True}),
+                ("assistedOutcome", {"repair": {"requestDispatched": False}}),
+                ("assistedOutcome", {"correctedFormat": 1}),
+                ("assistedOutcome", {"repair": False}),
+                ("assistedOutcome", [])):
+            with self.subTest(key=key, value=value):
+                reports = copy.deepcopy(self.three)
+                sample = reports[1]["runs"][0]["samples"][0]
+                sample[key] = value
+                original = copy.deepcopy(sample)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["executionPolicyEvidence"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                self.assertEqual(original, sample)
+        reports = copy.deepcopy(self.three)
+        sample = reports[1]["runs"][0]["samples"][0]
+        sample["assistedOutcome"] = {"deliveredAnswerMatches": True, "correctedFormat": False}
+        sample["settingsReceipt"]["executionPolicy"] = qualification.NATIVE
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        reports[2]["runs"][0]["samples"][0]["assistedOutcome"] = {"correctedFormat": True}
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_policy_conflicts_bind_completed_exports_and_withhold_repeat_cohorts(self):
+        reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
+        self.assertEqual(1, len(self.qualify(reports)["matchedRepeatReliability"]))
+        changed = copy.deepcopy(reports[-1])
+        changed["runs"][0]["samples"][0]["assistedOutcome"] = {"correctedFormat": True}
+        result = self.qualify(self.three + [changed])
+        self.assertEqual([], result["matchedRepeatReliability"])
+        self.assertEqual(["r2"], result["incompleteRepeatCohorts"][0]["incompleteEvidenceRunIds"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+        changed = copy.deepcopy(reports[-1])
+        changed["runs"][0]["readiness"]["probes"][0]["sample"]["settingsReceipt"] = {
+            "executionPolicy": qualification.ASSISTED}
+        result = self.qualify(self.three + [changed])
+        self.assertIsNone(result["runs"]["r2"]["checks"]["executionPolicyEvidence"])
+
     def test_strict_pass_requires_consistent_optional_grade_without_rewriting_original_outcomes(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for receipt in ({"gradePassed": False}, {"gradePassed": 1}, {"gradePassed": "true"},

@@ -103,6 +103,28 @@ def visible_budget_failure_count(samples):
     return None if uncertain and count == 0 else count
 
 
+def sample_policy_consistent(sample, policy):
+    """Reject contradictory policy receipts and assistance in the native cohort."""
+    settings = sample.get("settingsReceipt")
+    if settings is not None:
+        if not isinstance(settings, dict):
+            return False
+        if "executionPolicy" in settings and settings["executionPolicy"] != policy:
+            return False
+    assisted = sample.get("assistedOutcome")
+    if assisted is None:
+        return True
+    if not isinstance(assisted, dict):
+        return False
+    corrected = assisted.get("correctedFormat", False)
+    if type(corrected) is not bool:
+        return False
+    repair = assisted.get("repair")
+    if repair is not None and not isinstance(repair, dict):
+        return False
+    return policy != NATIVE or (not corrected and repair is None)
+
+
 def strict_grade_consistent(sample):
     """Keep original strict grades separate from derived delivery observations."""
     validation = sample.get("validation")
@@ -1061,6 +1083,15 @@ def sample_qualification_projection(sample):
         receipt = sample.get(group)
         projection[group] = ({key: receipt.get(key) for key in keys}
                              if isinstance(receipt, dict) else receipt)
+    settings = sample.get("settingsReceipt")
+    assisted = sample.get("assistedOutcome")
+    projection["executionPolicyReceipt"] = (
+        {key: settings[key] for key in ("executionPolicy",) if key in settings}
+        if isinstance(settings, dict) else settings)
+    projection["assistanceReceipt"] = (
+        {"correctedFormat": assisted.get("correctedFormat", False),
+         "repair": (True if isinstance(assisted.get("repair"), dict) else assisted.get("repair"))}
+        if isinstance(assisted, dict) else assisted)
     projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
     projection["providerCache"] = provider_cache_projection(sample)
     # Inventory deduplication compares complete retained receipts. Bind that same
@@ -1191,7 +1222,8 @@ def matched_reliability(rows, exclusions=None):
             continue
         invalid = sorted(run_id for run_id, row in candidates.items()
                          if row["repeatObservation"] is None
-                         or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence")))
+                         or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence",
+                                                      "executionPolicyEvidence")))
         if unknown or invalid:
             if exclusions is not None:
                 exclusions.append({"runIds": run_ids, "policy": policy,
@@ -1255,6 +1287,9 @@ def qualify(exports, revision, apk, profile, suite_version=17):
                 checks["terminalEvidence"] = None
             probes = [probe["sample"] for probe in (run.get("readiness") or {}).get("probes", [])
                       if probe.get("sample")]
+            if any(not sample_policy_consistent(sample, policy)
+                   for sample in [*run.get("samples", []), *probes]):
+                checks["executionPolicyEvidence"] = None
             if any(missing_execution_identity(sample) or not execution_receipt_shape_valid(sample)
                for sample in [*run.get("samples", []), *probes]):
                 checks["independentExecution"] = None
@@ -1298,6 +1333,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v2",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v1",
+            "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
             "unitEvidencePolicy": "retained-semantic-observation-v2",
             "workflowEvidencePolicy": "retained-workflow-inventory-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",

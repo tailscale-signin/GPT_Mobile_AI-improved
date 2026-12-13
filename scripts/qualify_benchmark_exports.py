@@ -121,6 +121,59 @@ def visible_budget_failure_count(samples):
     return None if uncertain and count == 0 else count
 
 
+def assistance_receipt_consistent(assisted):
+    if not isinstance(assisted, dict):
+        return False
+    corrected = assisted.get("correctedFormat", False)
+    delivered = assisted.get("deliveredAnswerMatches")
+    verified = assisted.get("verifiedWorkflow")
+    validated = assisted.get("taskValidationPassed")
+    if type(corrected) is not bool or any(
+            key in assisted and type(assisted[key]) is not bool
+            for key in ("deliveredAnswerMatches", "verifiedWorkflow")):
+        return False
+    if validated is not None and (type(validated) is not bool or validated is not delivered):
+        return False
+    if corrected and delivered is False:
+        return False
+    repair = assisted.get("repair")
+    policy = assisted.get("policy")
+    if policy is not None and not isinstance(policy, str):
+        return False
+    digest = assisted.get("correctedAnswerDigest")
+    if digest is not None and (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)):
+        return False
+    if repair is not None:
+        if not isinstance(repair, dict) or policy == "benchmark-assisted-public-scalar-v2":
+            return False
+        kind, outcome = repair.get("kind"), repair.get("outcome")
+        if kind not in ("FORMAT", "LENGTH") or outcome not in ("PASSED", "FAILED", "TIMED_OUT", "CANCELED"):
+            return False
+        passed = outcome == "PASSED"
+        if delivered is not passed or validated is not passed or corrected is not (passed and kind == "FORMAT"):
+            return False
+        if passed:
+            reason = repair.get("finishReason")
+            return (repair.get("terminalReceived") is True and repair.get("requestDispatched") is True
+                    and (reason is None or isinstance(reason, str)
+                         and reason.strip().lower() not in ("length", "max_tokens", "output_limit"))
+                    and digest is not None and digest == repair.get("answerHash"))
+        return digest is None
+    if policy == "benchmark-assisted-public-scalar-v2":
+        ids = assisted.get("sourceReceiptIds", [])
+        field = assisted.get("publicField")
+        if (type(delivered) is not bool or type(verified) is not bool or validated is not delivered
+                or assisted.get("deliverySource") != "AUTHORIZED_PUBLIC_TOOL_RESULT"
+                or not isinstance(field, str) or not field.strip()
+                or not isinstance(ids, list)
+                or not all(isinstance(i, str) and i.strip() for i in ids)
+                or len(set(ids)) != len(ids)):
+            return False
+        return (verified is True and bool(ids) and digest is not None and assisted.get("failureCode") is None
+                if delivered else not corrected and digest is None)
+    return True
+
+
 def sample_policy_consistent(sample, policy):
     """Reject contradictory policy receipts and assistance in the native cohort."""
     settings = sample.get("settingsReceipt")
@@ -132,15 +185,11 @@ def sample_policy_consistent(sample, policy):
     assisted = sample.get("assistedOutcome")
     if assisted is None:
         return True
-    if not isinstance(assisted, dict):
+    if not assistance_receipt_consistent(assisted):
         return False
-    corrected = assisted.get("correctedFormat", False)
-    if type(corrected) is not bool:
-        return False
-    repair = assisted.get("repair")
-    if repair is not None and not isinstance(repair, dict):
-        return False
-    return policy != NATIVE or (not corrected and repair is None)
+    return policy != NATIVE or (not assisted.get("correctedFormat", False)
+                                and assisted.get("repair") is None
+                                and assisted.get("policy") != "benchmark-assisted-public-scalar-v2")
 
 
 def strict_grade_consistent(sample):
@@ -1158,8 +1207,13 @@ def sample_qualification_projection(sample):
         {key: settings[key] for key in ("executionPolicy",) if key in settings}
         if isinstance(settings, dict) else settings)
     projection["assistanceReceipt"] = (
-        {"correctedFormat": assisted.get("correctedFormat", False),
-         "repair": (True if isinstance(assisted.get("repair"), dict) else assisted.get("repair"))}
+        {**{key: assisted[key] for key in ("policy", "verifiedWorkflow", "deliveredAnswerMatches",
+                                          "taskValidationPassed", "correctedAnswerDigest", "deliverySource",
+                                          "publicField", "sourceReceiptIds", "failureCode") if key in assisted},
+         "correctedFormat": assisted.get("correctedFormat", False),
+         "repair": ({key: assisted["repair"].get(key) for key in
+                     ("kind", "outcome", "terminalReceived", "requestDispatched", "finishReason", "answerHash")}
+                    if isinstance(assisted.get("repair"), dict) else assisted.get("repair"))}
         if isinstance(assisted, dict) else assisted)
     projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
     projection["providerCache"] = provider_cache_projection(sample)
@@ -1426,7 +1480,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v3",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v2",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
-            "cohortPolicyEvidence": "retained-execution-policy-consistency-v1",
+            "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
             "workflowEvidencePolicy": "retained-workflow-inventory-v3",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",

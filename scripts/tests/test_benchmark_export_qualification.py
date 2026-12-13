@@ -219,6 +219,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[2]["runs"][0]["samples"][0]["assistedOutcome"] = {"correctedFormat": True}
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_current_assistance_receipts_bind_original_and_corrected_delivery(self):
+        digest = "a" * 64
+        public = dict(policy="benchmark-assisted-public-scalar-v2", verifiedWorkflow=True,
+                      deliveredAnswerMatches=True, correctedFormat=True, taskValidationPassed=True,
+                      correctedAnswerDigest=digest, deliverySource="AUTHORIZED_PUBLIC_TOOL_RESULT",
+                      publicField="FIXTURE_CODE", sourceReceiptIds=["receipt"])
+        repair = dict(verifiedWorkflow=True, deliveredAnswerMatches=True, correctedFormat=True,
+                      taskValidationPassed=True, correctedAnswerDigest=digest,
+                      repair=dict(kind="FORMAT", outcome="PASSED", terminalReceived=True,
+                                  requestDispatched=True, answerHash=digest))
+        for good in (public, repair):
+            self.assertTrue(qualification.sample_policy_consistent({"assistedOutcome": good}, qualification.ASSISTED))
+            self.assertFalse(qualification.sample_policy_consistent({"assistedOutcome": good}, qualification.NATIVE))
+            for field, value in (("deliveredAnswerMatches", 1), ("verifiedWorkflow", 1),
+                                 ("taskValidationPassed", 1), ("deliveredAnswerMatches", False),
+                                 ("correctedAnswerDigest", "bad")):
+                with self.subTest(field=field, value=value):
+                    self.assertFalse(qualification.assistance_receipt_consistent(dict(good, **{field: value})))
+        for field, value in (("sourceReceiptIds", []), ("sourceReceiptIds", ["receipt", "receipt"]),
+                             ("sourceReceiptIds", [{}]), ("publicField", " "), ("deliverySource", "other"),
+                             ("verifiedWorkflow", False), ("failureCode", "bad")):
+            self.assertFalse(qualification.assistance_receipt_consistent(dict(public, **{field: value})))
+        for field, value in (("terminalReceived", 1), ("requestDispatched", False),
+                             ("finishReason", "length"), ("finishReason", {}), ("answerHash", "b" * 64),
+                             ("kind", []), ("outcome", "CANCELED")):
+            bad = dict(repair, repair=dict(repair["repair"], **{field: value}))
+            self.assertFalse(qualification.assistance_receipt_consistent(bad))
+        failed = dict(repair, deliveredAnswerMatches=False, correctedFormat=False,
+                      taskValidationPassed=False, correctedAnswerDigest=None,
+                      repair=dict(kind="LENGTH", outcome="TIMED_OUT"))
+        self.assertTrue(qualification.assistance_receipt_consistent(failed))
+        reports = copy.deepcopy(self.three)
+        sample = reports[2]["runs"][0]["samples"][0]
+        sample["assistedOutcome"] = public
+        original = copy.deepcopy(sample)
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        self.assertEqual(original, sample)
+        changed = copy.deepcopy(reports[2])
+        changed["runs"][0]["samples"][0]["assistedOutcome"]["sourceReceiptIds"] = ["different"]
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+        changed["runs"][0]["samples"][0]["assistedOutcome"]["sourceReceiptIds"] = []
+        result = self.qualify(reports[:2] + [changed])
+        self.assertIsNone(result["runs"]["i"]["checks"]["executionPolicyEvidence"])
+        self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+
     def test_policy_conflicts_bind_completed_exports_and_withhold_repeat_cohorts(self):
         reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
         self.assertEqual(1, len(self.qualify(reports)["matchedRepeatReliability"]))

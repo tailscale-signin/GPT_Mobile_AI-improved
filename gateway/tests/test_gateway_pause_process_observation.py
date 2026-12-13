@@ -6,13 +6,14 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from v14.workspace_process import Processes, task_processes
 from v14.workspace_terminal import observe_quiescence
 
 
 class PauseProcessObservationTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'Real terminal processes run inside the isolated Linux container')
     def test_actual_process_is_observed_without_stop_or_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -34,6 +35,29 @@ class PauseProcessObservationTests(unittest.TestCase):
                     stop.assert_not_called()
             finally:
                 processes.close()
+
+    def test_inventory_read_preserves_active_and_retiring_process_ownership_without_polling(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            processes = Processes(root, root, time.time() + 15)
+            active, retired, retiring = Mock(pid=101), Mock(pid=102), Mock(pid=103)
+            processes.jobs = {
+                'active': {'proc': active, 'state': 'RUNNING', 'exit_code': None},
+                'retired': {'proc': retired, 'state': 'EXITED', 'exit_code': 0},
+                'retiring': {'proc': retiring, 'state': 'CANCELLED', 'exit_code': None}
+            }
+            before = {key: dict(row) for key, row in processes.jobs.items()}
+            with patch.object(processes, 'stop') as stop, patch('v14.workspace_process.subprocess.Popen') as start:
+                observed = processes.dispatch({'action': 'terminal_observation'})
+                stop.assert_not_called()
+                start.assert_not_called()
+            self.assertEqual(3, observed['process_count'])
+            self.assertEqual(2, observed['active_count'])
+            self.assertFalse(observed['namespace_observed'])
+            self.assertIsNone(observed['namespace_active_count'])
+            self.assertEqual(before, processes.jobs)
+            for proc in (active, retired, retiring):
+                proc.poll.assert_not_called()
 
     def test_namespace_read_includes_detached_descendants_and_excludes_zombies(self):
         with tempfile.TemporaryDirectory() as folder:

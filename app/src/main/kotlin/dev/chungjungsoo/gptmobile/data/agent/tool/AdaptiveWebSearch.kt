@@ -40,7 +40,26 @@ internal class AdaptiveWebSearch(
     val cacheHits: Int get() = reusedEvidence.get()
     val answeredFromCache = AtomicBoolean(false)
     private val avoidedEngineAttempts = AtomicInteger()
+
+    @Volatile private var effectiveEngineLimit: Int? = null
+
+    @Volatile private var effectivePageLimit: Int? = null
+
+    @Volatile private var evidence: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     val avoidedSearches: Int get() = avoidedEngineAttempts.get()
+
+    @Synchronized
+    fun plannedEngines(limit: Int) {
+        effectiveEngineLimit = maxOf(effectiveEngineLimit ?: 0, usedSearches + limit.coerceIn(0, dispatches)).coerceAtMost(dispatches)
+    }
+
+    @Synchronized
+    fun plannedPages(limit: Int) {
+        effectivePageLimit = maxOf(effectivePageLimit ?: 0, usedPages + limit.coerceIn(0, pages)).coerceAtMost(pages)
+    }
+    fun observedEvidence(receipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt) {
+        evidence = receipt
+    }
     fun reused(previousDispatches: Int = 0) {
         reusedEvidence.incrementAndGet()
         avoidedEngineAttempts.addAndGet(previousDispatches.coerceIn(0, dispatches))
@@ -54,7 +73,10 @@ internal class AdaptiveWebSearch(
         usedPages,
         cacheHits,
         avoidedSearches,
-        answeredFromCache.get()
+        answeredFromCache.get(),
+        effectiveEngineLimit?.let { maxOf(it, usedSearches).coerceAtMost(dispatches) },
+        effectivePageLimit?.let { maxOf(it, usedPages).coerceAtMost(pages) },
+        evidence
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)
@@ -209,7 +231,7 @@ internal object AuthoritativeSearchEvidence {
     fun conflicts(query: String, sources: List<JsonObject>): Boolean {
         if (!lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT))) return false
         val name = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in excludedWords }.toSet()
-        val relevant = sources.flatMap { listOf(text(it, "title"), text(it, "snippet")) }
+        val relevant = sources.flatMap { listOf(text(it, "title"), text(it, "snippet"), text(it, "pageText")) }
             .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
         // Mixed assertions in one passage remain ambiguous; a generic mention
         // of "death of" in a correction alone is not an affirmative assertion.

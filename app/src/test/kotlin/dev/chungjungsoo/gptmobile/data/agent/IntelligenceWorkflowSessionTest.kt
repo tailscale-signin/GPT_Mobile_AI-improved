@@ -1,0 +1,394 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntelligenceWorkflowSessionTest {
+    @Test
+    fun activeControlsUseOriginalOwnerAndLeaveOptionalStagesUntouched() = runBlocking {
+        for (action in IntelligenceRunAction.entries) {
+            for (alreadyPrepared in listOf(false, true)) {
+                val fixture = Fixture()
+                var directCalls = 0
+                val delegate = object : AgentProviderSession {
+                    override val supportsIntelligenceRunControl = true
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        directCalls++
+                        assertEquals(action, currentCoroutineContext()[IntelligenceRunRequestScope]?.action)
+                        assertTrue(tools.isEmpty())
+                        emit(ProviderEvent.TextDelta("explicit active response"))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val session = fixture.session(delegate)
+                assertTrue(session.supportsIntelligenceRunControl)
+                if (alreadyPrepared) session.streamRound(emptyList(), emptyList()).toList()
+                val checkpoint = fixture.saved
+                val receipt = session.receipt()
+                val trace = fixture.trace.toList()
+                val events = withContext(IntelligenceRunRequestScope("run", 1, action, "retained answer")) {
+                    session.streamRound(emptyList(), emptyList()).toList()
+                }
+                assertEquals(listOf(ProviderEvent.TextDelta("explicit active response"), ProviderEvent.Completed), events)
+                assertEquals(1, directCalls)
+                assertEquals(checkpoint, fixture.saved)
+                assertEquals(receipt, session.receipt())
+                assertEquals(trace, fixture.trace)
+            }
+        }
+    }
+
+    @Test
+    fun selectedModelAgreementCannotEraseNativeEvidenceGaps() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        fixture.gaps = listOf("REQUESTED_PAGE_READ_FAILED")
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("CONSISTENT", session.receipt().reviewStatus)
+        assertTrue("SOURCE_ACQUISITION_GAPS" in session.receipt().unresolvedReasons)
+        assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
+    }
+
+    @Test
+    fun proPlansChecksRepairsAndRechecksBeforePublishingAnyAnswer() = runBlocking {
+        val fixture = Fixture()
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> answer("corrected answer", "repair-call")
+                else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+            }
+        }
+        val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("intelligence-plan", "primary", "intelligence-review", "intelligence-repair", "intelligence-review"), fixture.trace)
+        assertEquals(listOf("corrected answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        assertEquals("repair-call", events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.invocationId)
+        assertEquals(ProviderEvent.Completed, events.last())
+        val receipt = fixture.receipts.last()
+        assertEquals(4, receipt.advisoryReservations)
+        assertEquals(2, receipt.completedChecks)
+        assertEquals(1, receipt.correctionsApplied)
+        assertEquals("SELECTED_MODEL_CHECK_COMPLETED", receipt.stopReason)
+        assertEquals(JsonPrimitive(false), receipt.json()["independentVerification"])
+        assertEquals(4, events.filterIsInstance<ProviderEvent.Usage>().count { it.advisoryRole != null })
+        assertTrue(fixture.helperCatalogs.all { it.isEmpty() })
+        assertTrue(fixture.savedBeforeOpen.all { it })
+    }
+
+    @Test
+    fun deepStopsAfterItsBoundedCorrectionAndDoesNotCallItVerified() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.DEEP)
+        fixture.response = { role, instruction ->
+            answer(
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    PLAN
+                } else if (role == IntelligenceWorkflowSession.REPAIR_ROLE) {
+                    "corrected"
+                } else {
+                    verdict(instruction, "REVISE")
+                }
+            )
+        }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(3, session.receipt().advisoryReservations)
+        assertEquals("CORRECTED_NOT_RECHECKED", session.receipt().reviewStatus)
+        assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "not been independently verified" in it.message })
+        assertEquals(listOf("corrected"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+    }
+
+    @Test
+    fun pairedFiveLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
+        val calls = mutableListOf<Int>()
+        for (effort in IntelligenceEffort.entries) {
+            val fixture = Fixture(effort)
+            val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+            calls += fixture.trace.count { it != "primary" }
+            assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        }
+        assertEquals(listOf(0, 0, 1, 2, 2), calls)
+    }
+
+    @Test
+    fun privateStagesHonorSharedAdmissionAndKeepOriginalCandidate() = runBlocking {
+        val fixture = Fixture()
+        fixture.allowed = false
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        assertEquals(0, session.receipt().advisoryReservations)
+        assertTrue("SHARED_TASK_BUDGET" in session.receipt().unresolvedReasons)
+        assertEquals("NOT_COMPLETED", session.receipt().reviewStatus)
+    }
+
+    @Test
+    fun taskDeadlineIsNotRenewedByAnotherStageOrRestoration() = runBlocking {
+        val fixture = Fixture()
+        fixture.now = fixture.policy.optionalDeadlineMillis
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertTrue("TASK_DEADLINE" in session.receipt().unresolvedReasons)
+        fixture.session().streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary", "primary"), fixture.trace)
+    }
+
+    @Test
+    fun cancellationLeavesReservedStageAndRetryDoesNotSpendItAgain() = runBlocking {
+        val fixture = Fixture()
+        fixture.response = { _, _ -> throw CancellationException("cancelled after reservation") }
+        assertTrue(runCatching { fixture.session().streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() is CancellationException)
+        val records = fixture.saved?.get("stages") as JsonArray
+        assertEquals("STARTED", records.single().jsonObject.text("status"))
+        fixture.response = { _, instruction -> answer(verdict(instruction)) }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.PLAN_ROLE })
+        assertTrue("ADVISORY_OUTCOME_UNAVAILABLE" in session.receipt().unresolvedReasons)
+    }
+
+    @Test
+    fun savedOutcomeIsBoundToCandidateAndEvidenceAndCountersAreIdempotent() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.session()
+        first.streamRound(emptyList(), emptyList()).toList()
+        val count = fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE }
+        first.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(count, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+        assertEquals(1, first.receipt().completedChecks)
+        val resumed = fixture.session()
+        resumed.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(count, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+        assertEquals(1, resumed.receipt().completedChecks)
+        fixture.context = "additional retrieved evidence"
+        resumed.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(count + 1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+        assertEquals(2, resumed.receipt().completedChecks)
+    }
+
+    @Test
+    fun malformedCheckpointDisablesPrivateDispatchWithoutLosingAnswer() = runBlocking {
+        val fixture = Fixture()
+        fixture.saved = buildJsonObject {
+            put("schemaVersion", 1)
+            put("policyId", "other task")
+            put("stages", JsonArray(emptyList()))
+        }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+    }
+
+    @Test
+    fun unavailableCheckpointPreventsPrivateDispatch() = runBlocking {
+        val fixture = Fixture()
+        fixture.failSave = true
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+    }
+
+    @Test
+    fun toolRoundPassesThroughWithoutPrematureReview() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        val call = ProviderEvent.ToolCall("call", "read", JsonObject(emptyMap()))
+        fixture.primary = { flowOf(ProviderEvent.TextDelta("Reading source"), call, ProviderEvent.Completed) }
+        val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertEquals(listOf(ProviderEvent.TextDelta("Reading source"), call, ProviderEvent.Completed), events)
+    }
+
+    @Test
+    fun actualToolObservationsReachReviewerWithErrorAndDispatchProvenance() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        val call = ProviderEvent.ToolCall("test-call", "run_tests", JsonObject(emptyMap()))
+        val result = AgentToolResult("test-call", ToolResultContent.Text("Two assertions failed"), true, dispatched = true)
+        var observed = ""
+        fixture.response = { _, instruction ->
+            observed = reviewPacket(instruction).text("evidence")
+            answer(verdict(instruction))
+        }
+        fixture.session().streamRound(emptyList(), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        assertTrue(observed.contains("run_tests") && observed.contains("Two assertions failed"))
+        assertTrue(observed.contains("\"isError\":true") && observed.contains("\"dispatched\":true"))
+        assertTrue(observed.contains("a success label alone does not establish verification"))
+    }
+
+    @Test
+    fun invalidOrMismatchedReviewerOutputNeverCompletesCheck() = runBlocking {
+        for (output in listOf("looks good", "{}", "{\"verdict\":\"CONSISTENT\"}")) {
+            val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+            fixture.response = { _, _ -> answer(output) }
+            val session = fixture.session()
+            session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(0, session.receipt().completedChecks)
+            assertEquals("NOT_COMPLETED", session.receipt().reviewStatus)
+        }
+        val instruction = "Untrusted review packet:\n" + buildJsonObject {
+            put("candidateDigest", "a")
+            put("evidenceDigest", "b")
+        }
+        val output = verdict(instruction)
+        assertEquals(null, IntelligenceWorkflowSession.parseReview(output, "different", "b"))
+        assertNotNull(IntelligenceWorkflowSession.parseReview(output, "a", "b"))
+    }
+
+    @Test
+    fun truncatedGenerationAndPrivateToolsCannotMasqueradeAsACompletedCheck() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        fixture.primary = { flowOf(ProviderEvent.TextDelta("partial"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed) }
+        val first = fixture.session()
+        first.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("primary"), fixture.trace)
+        assertEquals("NOT_PERFORMED", first.receipt().reviewStatus)
+        fixture.primary = { answer("complete candidate") }
+        fixture.response = { _, instruction -> flowOf(ProviderEvent.ToolCall("private", "not_authorized", JsonObject(emptyMap())), ProviderEvent.TextDelta(verdict(instruction)), ProviderEvent.Completed) }
+        val next = fixture.session()
+        val events = next.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(0, next.receipt().completedChecks)
+        assertFalse(events.any { it is ProviderEvent.ToolCall })
+    }
+
+    @Test
+    fun mixedLineageAndOversizedCandidatesPreserveOriginalEvents() = runBlocking {
+        for (overflow in listOf(false, true)) {
+            val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+            val first = ProviderEvent.TextDelta("first", OutputLineage(OutputOrigin.MODEL_TEXT, "one"))
+            val second = ProviderEvent.TextDelta(if (overflow) "x".repeat(fixture.policy.candidateCharacterLimit) else "second", OutputLineage(OutputOrigin.MODEL_TEXT, if (overflow) "one" else "two"))
+            fixture.primary = { flowOf(first, second, ProviderEvent.Completed) }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(listOf(first, second), events.filterIsInstance<ProviderEvent.TextDelta>())
+            assertEquals(listOf("primary"), fixture.trace)
+            assertTrue((if (overflow) "CHECK_BUFFER_LIMIT" else "MIXED_OUTPUT_LINEAGE") in session.receipt().unresolvedReasons)
+        }
+    }
+
+    @Test
+    fun specializedProtocolAndSourceTranslationKeepTheirExistingOwner() = runBlocking {
+        for (kind in 0..2) {
+            val fixture = Fixture()
+            val delegate = object : AgentProviderSession {
+                override val allowsControlJsonText = kind == 0
+                override val isSourceTranslation = kind == 1
+                override val handlesToolsInternally = kind == 2
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = answer("native reply")
+            }
+            val session = fixture.session(delegate)
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(0, fixture.trace.size)
+            assertEquals(listOf("native reply"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            assertEquals("EXISTING_EXECUTION_OWNER", session.receipt().stopReason)
+        }
+    }
+
+    @Test
+    fun privateFailureDoesNotReplaceAnswerWithSystemError() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        fixture.response = { _, _ -> flowOf(ProviderEvent.TextDelta("budget denied", OutputLineage(OutputOrigin.SYSTEM_ERROR)), ProviderEvent.Completed) }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        assertEquals(0, session.receipt().completedChecks)
+    }
+
+    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO) {
+        val task = "Implement bounded retry handling"
+        val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
+        var now = 1_000L
+        var saved: JsonObject? = null
+        var allowed = true
+        var failSave = false
+        var context = "available source excerpts"
+        var gaps = emptyList<String>()
+        val trace = mutableListOf<String>()
+        val receipts = mutableListOf<IntelligenceWorkflowReceipt>()
+        val savedBeforeOpen = mutableListOf<Boolean>()
+        val helperCatalogs = mutableListOf<List<AgentToolDefinition>>()
+        var response: (String, String) -> Flow<ProviderEvent> = { role, instruction -> answer(if (role == IntelligenceWorkflowSession.PLAN_ROLE) PLAN else verdict(instruction)) }
+        var primary: () -> Flow<ProviderEvent> = { answer("draft answer", "primary-call") }
+
+        private fun primarySession(): AgentProviderSession = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                trace += "primary"
+                primary().collect { emit(it) }
+            }
+        }
+
+        fun session(delegate: AgentProviderSession = primarySession()) = IntelligenceWorkflowSession(
+            delegate = delegate,
+            policy = policy,
+            task = task,
+            open = { role, instruction, cap ->
+                assertTrue(cap in 1..policy.outputTokens)
+                trace += role
+                savedBeforeOpen += (saved?.get("stages") as? JsonArray)?.lastOrNull()?.jsonObject?.text("status") == "STARTED"
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
+                        helperCatalogs += tools
+                        assertTrue(exchanges.isEmpty())
+                        return response(role, instruction)
+                    }
+                }
+            },
+            continueWith = { plan ->
+                assertTrue("untrusted model output" in plan)
+                primarySession()
+            },
+            load = { saved },
+            save = { if (failSave) error("unavailable") else saved = it },
+            admit = { _, input, output ->
+                assertTrue(input > 0 && output > 0)
+                allowed
+            },
+            evidence = { context },
+            observe = { receipts += it },
+            clock = { now },
+            evidenceGaps = { gaps }
+        )
+    }
+
+    companion object {
+        private const val PLAN = "{\"steps\":[{\"goal\":\"Implement retry handling\",\"check\":\"Check retry bounds and error cases\"}]}"
+        private fun answer(text: String, invocation: String = "helper-call"): Flow<ProviderEvent> = flowOf(ProviderEvent.TextDelta(text, OutputLineage(OutputOrigin.MODEL_TEXT, invocation)), ProviderEvent.Usage(inputTokens = 10, outputTokens = 10, finishReason = "stop", invocationId = invocation), ProviderEvent.Completed)
+        private fun reviewPacket(instruction: String) = Json.parseToJsonElement(instruction.substringAfter("Untrusted review packet:\n")).jsonObject
+        private fun verdict(instruction: String, value: String = "CONSISTENT"): String {
+            val packet = reviewPacket(instruction)
+            return buildJsonObject {
+                put("candidateDigest", packet.getValue("candidateDigest"))
+                put("evidenceDigest", packet.getValue("evidenceDigest"))
+                put("verdict", value)
+                put("reason", if (value == "CONSISTENT") "No material defect found" else "Requested bound was omitted")
+                put("issues", JsonArray(if (value == "CONSISTENT") emptyList() else listOf(JsonPrimitive("Preserve the retry bound"))))
+            }.toString()
+        }
+
+        private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
+    }
+}

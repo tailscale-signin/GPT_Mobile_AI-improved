@@ -120,19 +120,20 @@ class DeepSeekAdaptiveEffortTest {
         assertSame(unknown, DeepSeekAdaptiveEffort.apply(unknown, endpoint, true, pro))
     }
 
-    @Test fun explicitOnUsesNativeDefaultIndependentlyOfSliderWithoutExpandingCaps() {
+    @Test fun explicitOnUsesSliderIntensityWithoutExpandingCaps() {
         for (effort in IntelligenceEffort.entries) {
             val on = pro.copy(intelligenceEffort = effort, reasoningModeOverride = ReasoningMode.ON)
             for (profileReasoning in listOf(false, true)) {
                 for (original in listOf(request, request.copy(reasoningEffort = "none"))) {
                     val updated = DeepSeekAdaptiveEffort.apply(original, endpoint, profileReasoning, on)
-                    assertEquals(original.copy(reasoningEffort = "high"), updated)
+                    val expected = if (effort in setOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) "low" else "high"
+                    assertEquals(original.copy(reasoningEffort = expected), updated)
                     val receipt = ReasoningControlReceipt.fromPayload(
                         Json.encodeToString(ChatCompletionRequest.serializer(), updated),
                         ProviderRequestConfig(endpoint, null, reasoningMode = ReasoningMode.ON, requestedIntelligenceEffort = effort)
                     )
                     assertFalse(receipt.disableRequested)
-                    assertEquals("reasoning_effort=high", receipt.transmittedControl)
+                    assertEquals("reasoning_effort=$expected", receipt.transmittedControl)
                     assertEquals(JsonPrimitive(effort.name), receipt.evidence()["requested_intelligence_effort"])
                     assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
                 }

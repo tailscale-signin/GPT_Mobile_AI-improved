@@ -82,7 +82,7 @@ internal fun BenchmarkQueueCard(batch: BenchmarkBatch, active: Boolean, onSkip: 
                         if (stopped) "Stopped by you" else item.state.name.lowercase()
                     )
                     Column(Modifier.weight(1f)) {
-                        Text("${item.ordinal + 1}. ${item.profile.name}")
+                        Text("${item.ordinal + 1}. ${item.profile.name}" + item.effortTrial?.let { " · ${it.effort.title}" }.orEmpty())
                         Text(if (stopped) "Stopped by you" else failure?.code?.lowercase()?.replace('_', ' ') ?: item.state.name.lowercase(), style = MaterialTheme.typography.labelSmall)
                         Text("Planned ${progress.planned ?: "unknown"} · executed ${progress.executed ?: "unknown"} · passed ${progress.passed ?: "unknown"} · failed ${progress.failed ?: "unknown"} · skipped ${progress.skipped ?: "unknown"}", style = MaterialTheme.typography.labelSmall)
                         run?.let { BenchmarkPreparationDetails(it) }

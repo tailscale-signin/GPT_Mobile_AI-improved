@@ -212,6 +212,7 @@ class MultiEngineSearchTool(
             return@supervisorScope invalid("Use valid host names and a recency within the supported calendar range.")
         }
         val focused = effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
+        effort?.plannedEngines(minOf(selected.size, (effort.dispatches - effort.usedSearches).coerceAtLeast(0)))
         val target = minOf(totalResults ?: (selected.size * maxResults), effort?.sources ?: Int.MAX_VALUE)
         val fetchCount = if (focused) maxResults else policy.fetchLimitPerEngine
         val fetchRequest = JsonObject(arguments - "totalResults" + ("maxResults" to JsonPrimitive(fetchCount)))
@@ -382,7 +383,9 @@ class MultiEngineSearchTool(
         fun skipped(index: Int) = failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
         val initial = if (focused) {
             val responses = MutableList(selected.size, ::skipped)
-            val focusLimit = if (effort?.sequential == true) effort.dispatches else 2
+            // A focused question can finish on the first sufficient source at every
+            // level. Failed/empty sources must not collapse Deep/Pro to two attempts.
+            val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
             var dispatched = 0
             val evidence = mutableListOf<JsonObject>()
             val discovered = currentCoroutineContext()[OfficialDiscovery]?.domains.orEmpty()
@@ -557,7 +560,7 @@ class MultiEngineSearchTool(
             }
         }
         val crawlStarted = nanoTime()
-        val allowCrawl = effort == null || (!focused && currentCoroutineContext()[AppOwnsPageEnrichment] == null && effort.usedPages < effort.pages)
+        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
         val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
             try {
                 withTimeoutOrNull(30_000L) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")

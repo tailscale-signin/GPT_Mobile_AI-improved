@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
@@ -25,6 +26,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkFixtureRunnerV3Test {
+    @Test fun privateUsageIsMeteredWithoutReplacingPrimaryFinishOrTokens() = runBlocking {
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(ProviderEvent.TextDelta("BENCHMARK_READY"))
+                    emit(ProviderEvent.Usage(inputTokens = 10, outputTokens = 5, finishReason = "stop", invocationId = "answer", providerResponseTiming = ProviderResponseTiming(httpStatus = 200, serverRequestId = "primary", physicalAttemptIdHash = benchmarkHash("primary"))))
+                    emit(ProviderEvent.Usage(inputTokens = 100, outputTokens = 60, finishReason = "length", invocationId = "review", advisoryRole = "intelligence-review", providerResponseTiming = ProviderResponseTiming(httpStatus = 202, serverRequestId = "private", physicalAttemptIdHash = benchmarkHash("private"))))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val sample = withContext(BenchmarkRequestContext(intelligenceEffort = IntelligenceEffort.PRO)) {
+            runner.run(BenchmarkCase("instruction", "Instruction", "instruction", "Return BENCHMARK_READY"), false)
+        }.copy(physicalRequestIds = listOf("primary", "private"))
+        assertEquals(BenchmarkOutcome.PASSED, sample.outcome)
+        assertEquals("stop", sample.finishReason)
+        assertEquals("complete", sample.completionKind)
+        assertEquals(10, sample.inputTokens)
+        assertEquals(5, sample.outputTokens)
+        assertEquals(200, sample.providerHttpStatus)
+        assertEquals(benchmarkHash("primary"), sample.providerRequestIdHash)
+        assertEquals(110L, benchmarkInvocationTokenTotal(sample, input = true))
+        assertEquals(65L, benchmarkInvocationTokenTotal(sample, input = false))
+        assertEquals(2, sample.rounds.single().invocationUsage.size)
+    }
+
     @Test fun publicReceiptScalarDeliveryPreservesTheRawLiteralFieldFailure() = runBlocking {
         val test = BenchmarkCapabilitySuiteV2.cases(0).single { it.id == "diagnostic-call-limit" }.copy(fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY)
         var publicCode: String? = null

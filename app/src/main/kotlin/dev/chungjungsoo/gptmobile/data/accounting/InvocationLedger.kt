@@ -203,9 +203,7 @@ class InvocationLedger @Inject constructor(
         combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext? = null,
         taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null,
         onInvocation: (String) -> Unit = {}
-    ): AgentProviderSession = object : AgentProviderSession {
-        override val handlesToolsInternally = session.handlesToolsInternally
-        override val supportsIntelligenceRunControl = session.supportsIntelligenceRunControl
+    ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
             val researchTrace = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace]
             val objective = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]?.lineage ?: taskObjective

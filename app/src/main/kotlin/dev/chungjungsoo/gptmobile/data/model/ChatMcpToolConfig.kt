@@ -43,7 +43,13 @@ data class ChatMcpToolConfig(
     @kotlinx.serialization.Transient val githubPatchReviewAllowed: Boolean = false,
     /** Accepted turn preference; absent in legacy turns. Never conveys permissions. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    /** Answer length is independent of the accepted work effort. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null,
+    /** Accepted profile permissions, including their legacy provenance. Null identifies older turns. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,
@@ -56,6 +62,7 @@ data class ChatMcpToolConfig(
                 maxTools = 0,
                 maxToolCalls = 0,
                 reasoning = reasoning,
+                profileReasoningPreferences = profileReasoningPreferences,
                 delegation = ConversationDelegationSettings(enabled = false),
                 research = MultiSearchResearchSelection(),
                 voiceResponsePolicy = policy,

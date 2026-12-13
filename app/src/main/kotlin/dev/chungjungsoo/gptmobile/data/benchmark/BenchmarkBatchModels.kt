@@ -76,7 +76,8 @@ data class BenchmarkQueueItem(
     val engineeringRepeatIndex: Int? = null,
     val engineeringContextVariant: String? = null,
     /** Explicitly resumed only from a proven between-case checkpoint. */
-    val resumeCommittedCases: Boolean = false
+    val resumeCommittedCases: Boolean = false,
+    val effortTrial: BenchmarkEffortTrial? = null
 ) {
     val terminal: Boolean get() = state !in setOf(BenchmarkQueueState.QUEUED, BenchmarkQueueState.RUNNING)
 }

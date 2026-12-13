@@ -52,7 +52,7 @@ internal fun extractSearchSources(value: JsonElement?, depth: Int = 0): List<Jso
                         value.stringValue("publishedDate", "published_date", "published_at", "date")?.let { put("publishedDate", it) }
                         value.stringValue("engine")?.let { put("engine", it) }
                         (value["engines"] as? JsonArray)?.let { put("engines", it) }
-                        for (key in listOf("similarSources", "similarSourceCount", "publisher", "language", "date_source", "published_age", "retrieved_at")) value[key]?.let { put(key, it) }
+                        for (key in listOf("similarSources", "similarSourceCount", "publisher", "language", "date_source", "published_age", "retrieved_at", "originalUrl", "syndicatedFrom", "canonicalUrl")) value[key]?.let { put(key, it) }
                     }
                 )
             } else {

@@ -345,7 +345,7 @@ class BenchmarkBatchRunner @Inject constructor(
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
         benchmarkManifestIssue(plan)?.let { throw BenchmarkProviderFailureException(it, "FIXTURE_INVALID") }
         val outputPolicy = benchmarkOutputBudgetPolicy(batch.suiteVersion)
-        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet(), outputBudgetPolicy = outputPolicy)
+        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet(), outputBudgetPolicy = outputPolicy).withEffortTrial(item.effortTrial)
         // Persist the exact accepted suite before admission. A canceled 14-case smoke
         // audit must never be reconstructed as the default 114-action full audit.
         val previous = if (engineering != null || item.resumeCommittedCases) store.history.value.firstOrNull { it.id == item.runId } else null
@@ -416,7 +416,7 @@ class BenchmarkBatchRunner @Inject constructor(
                         withContext(preflightContext) { chats.validateBenchmarkProfile(primary) }
                         if (batch.mode == BenchmarkMode.DELEGATION) withContext(preflightContext) { chats.validateBenchmarkProfile(target) }
                         reviewer?.let { withContext(preflightContext) { chats.validateBenchmarkProfile(it) } }
-                        if (batch.mode == BenchmarkMode.DELEGATION) null else withContext(BenchmarkRequestContext(policy)) { chats.benchmarkContextTokens(primary) }
+                        if (batch.mode == BenchmarkMode.DELEGATION) null else withContext(preflightContext) { chats.benchmarkContextTokens(primary) }
                     }
                 } finally {
                     val cleanup = cleanupLocal(usesLocal, "benchmark:${run.id}:preflight")
@@ -427,7 +427,7 @@ class BenchmarkBatchRunner @Inject constructor(
             val preparationElapsed = preparationElapsedMs()
             run = run.copy(preflightDurationMs = preparationElapsed, preparation = requireNotNull(run.preparation).copy(status = "COMPLETED", endedAt = System.currentTimeMillis(), elapsedMs = preparationElapsed))
             checkpointAfterCleanup(batch.id, run, event = "PREPARATION_FINISHED")
-            val suite = if (engineering != null) {
+            val suite = if (engineering != null || item.effortTrial != null) {
                 plan
             } else {
                 when (batch.mode) {
@@ -463,10 +463,10 @@ class BenchmarkBatchRunner @Inject constructor(
                 val quick = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST) benchmarkQuickRetestSource(store.history.value, run, suite, System.currentTimeMillis()) else null
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_BINDING")
                 val readiness = BenchmarkReadinessRunner(
-                    metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true, outputBudgetPolicy = outputPolicy)) { chats.benchmarkReadiness(primary, tools, schema) } },
+                    metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true, outputBudgetPolicy = outputPolicy).withEffortTrial(item.effortTrial)) { chats.benchmarkReadiness(primary, tools, schema) } },
                     execute = { test, request, retained ->
                         progress(BenchmarkProgress(item.profile.name, test.label, item.ordinal * suite.size, batch.items.size * suite.size))
-                        executeReadinessProbe(batch, item, run.id, primary, test, request, supportsTools, usesLocal, retained)
+                        executeReadinessProbe(batch, item, run.id, primary, test, request.withEffortTrial(item.effortTrial), supportsTools, usesLocal, retained)
                     },
                     persist = { receipt ->
                         run = run.copy(readiness = receipt, structuredOutputMode = receipt.structuredOutputMode, structuredSchemaModes = receipt.schemaModes, verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys)
@@ -874,7 +874,7 @@ class BenchmarkBatchRunner @Inject constructor(
             verifiedStructuredCompatibilityKey = digest?.let(run.verifiedStructuredCompatibilityKeys::get),
             outputBudgetPolicy = run.outputBudgetPolicy ?: BENCHMARK_OUTPUT_FIXED_POLICY,
             outputBudget = run.readiness?.outputBudgets?.get(test.requestCategoryFor(policy))
-        )
+        ).withEffortTrial(run.effortTrial)
     }
 
     /** Probe evidence commits before admission is released, including cancellation and cleanup failure. */
@@ -1127,6 +1127,7 @@ class BenchmarkBatchRunner @Inject constructor(
             },
             reasoningComparisonKey = if (batch.suiteVersion >= 17 && batch.mode == BenchmarkMode.STANDARD) benchmarkReasoningComparisonKey(profile, batch.localEnvironment) else null,
             savedReasoningSetting = profile.reasoning,
+            effortTrial = item.effortTrial,
             installedApkSetSha256 = if (batch.suiteVersion >= 17) environmentCollector.capture().apkSetSha256 else null,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
             fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(batch.suiteVersion),

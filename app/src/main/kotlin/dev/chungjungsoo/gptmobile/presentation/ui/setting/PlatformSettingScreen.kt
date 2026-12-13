@@ -643,38 +643,23 @@ fun PlatformSettingScreen(
                                 }
                             )
                         }
-                        if (!isLocalPlatform && !isFreePlatform) {
-                            if (platformData.compatibleType == ClientType.LLAMA) {
-                                val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platformData.reasoning, features.llamaReasoningModes[platformData.uid])
-                                SettingItem(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    title = "Reasoning: ${mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                                    description = "Tap to cycle Auto, On, Off. Auto uses server defaults. On and Off require a verified template control; unsupported requests stop before inference.",
-                                    enabled = platformData.enabled,
-                                    onItemClick = settingViewModel::cycleLlamaReasoning,
-                                    showLeadingIcon = false,
-                                    showTrailingIcon = true
-                                )
-                                ReasoningCapabilityContent(
-                                    mode,
-                                    reasoningCapability,
-                                    onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
-                                    onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
-                                    enabled = platformData.enabled
-                                )
-                            } else {
-                                ExtendedThinkingSwitch(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    enabled = platformData.enabled,
-                                    isChecked = platformData.reasoning,
-                                    onCheckedChange = { settingViewModel.toggleReasoning() }
-                                )
-                                Text(
-                                    if (platformData.reasoning) "Task effort uses this route's supported reasoning controls. The request receipt shows what was serialized and what the provider acknowledged." else "Saved reasoning is Off. Deep task effort and recovery preserve Off; a supported explicit On request is a separate choice. Provider compliance remains unverified unless observed.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                        val reasoningPreference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                            platformData.reasoning,
+                            features.profileReasoningPreferences[platformData.uid],
+                            features.llamaReasoningModes[platformData.uid].takeIf { platformData.compatibleType == ClientType.LLAMA }
+                        )
+                        ProfileReasoningPreferenceControl(reasoningPreference, platformData.enabled, settingViewModel::setProfileReasoningMode)
+                        if (platformData.compatibleType == ClientType.LLAMA) {
+                            ReasoningCapabilityContent(
+                                reasoningPreference.mode,
+                                reasoningCapability,
+                                onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
+                                onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
+                                enabled = platformData.enabled
+                            )
+                        }
 
+                        if (!isLocalPlatform && !isFreePlatform) {
                             // Provider-specific OpenRouter batching lives exclusively in
                             // OpenRouter Provider Settings. Keep these legacy per-profile controls
                             // only for providers whose batch configuration is still profile-scoped.

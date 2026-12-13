@@ -3,6 +3,8 @@
 
 Changed pure owners are compiled whole. Source-exact declarations isolate schema validation,
 accepted-ledger consistency and benchmark DTOs from unused Android/provider boundaries.
+The real active-control scope and inherited physical request budget are compiled; their
+provider integration and semantic-policy classification retain separate integration tests.
 This does not qualify Android persistence, full session orchestration, provider behavior or
 the canonical suite manifest builders; those retain their separate integration tests.
 """
@@ -13,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from gateway_remaining_jvm import PINS
 
 
 def digest(raw):
@@ -32,7 +35,7 @@ def main():
     source.mkdir(parents=True, exist_ok=True)
     for stale in source.glob('*.kt'):
         stale.unlink()
-    pins = json.loads((args.dependencies / 'pinned-sha256.json').read_text())
+    pins = PINS
     jars = [args.dependencies / name for name in pins]
     for jar in jars:
         if digest(jar.read_bytes()) != pins[jar.name]:
@@ -62,6 +65,8 @@ def main():
     whole_owners = [
         'agent/RequestedFinalOutput.kt', 'agent/RequestedFiniteAnswer.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt', 'agent/AnswerValidationSession.kt',
         'agent/tool/FiniteReasoning.kt', 'agent/CompiledToolContract.kt', 'agent/ProviderUsageAccounting.kt', 'agent/ReplayJsonBytes.kt',
+        'agent/IntelligenceRunControl.kt', 'agent/IntelligenceEffort.kt', 'context/ProfileReasoningPreference.kt',
+        'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
         'github/GitHubFinalOutput.kt', 'github/GitHubRequestMaterial.kt', 'github/GitHubTaskContractJournal.kt', 'workspace/WorkspaceEvidenceConflict.kt', 'benchmark/BenchmarkAnswerContract.kt', 'benchmark/BenchmarkRainConcepts.kt',
         'benchmark/BenchmarkValidation.kt', 'benchmark/BenchmarkToolAssessment.kt', 'benchmark/BenchmarkFinalRepair.kt',
         'benchmark/IntelligenceBenchmark.kt', 'benchmark/BenchmarkIntelligenceFixtures.kt', 'benchmark/BenchmarkScorePopulation.kt'
@@ -80,7 +85,10 @@ def main():
         'AcceptanceWork.kt': header('github') + 'internal object GitHubAcceptanceWork {\n' + declaration('github/GitHubAcceptanceWork.kt', '    fun verifiedComplete(', '\n    /** Rehydrate', owner=runtime) + '\nprivate fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.content.orEmpty()\nprivate fun deferred(row: JsonObject) = false\n}\n',
         'BenchmarkHashes.kt': header('benchmark') + 'import java.security.MessageDigest\n' + declaration('benchmark/BenchmarkBatchModels.kt', 'internal fun benchmarkHash(', '\n') + '\n' +
             'import_placeholder',
-        'UsageConfidence.kt': header('benchmark') + 'import dev.chungjungsoo.gptmobile.data.agent.ProviderUsageCounter\nimport dev.chungjungsoo.gptmobile.data.agent.measuredUsageSource\n' + declaration('benchmark/BenchmarkMeasurement.kt', 'internal fun benchmarkUsageConfidence(', '\ninternal fun benchmarkCombinedTokenSource')
+        'UsageConfidence.kt': header('benchmark') + 'import dev.chungjungsoo.gptmobile.data.agent.ProviderUsageCounter\nimport dev.chungjungsoo.gptmobile.data.agent.measuredUsageSource\n' + declaration('benchmark/BenchmarkMeasurement.kt', 'internal fun benchmarkUsageConfidence(', '\ninternal fun benchmarkCombinedTokenSource'),
+        'InvocationUsage.kt': declaration('benchmark/BenchmarkInvocationUsage.kt', 'package ', '/** No last-frame'),
+        'ReasoningMode.kt':header('context')+declaration('context/ReasoningPolicy.kt','@Serializable\nenum class ReasoningMode','@Serializable\nenum class ReasoningTemplateControl'),
+        'OutputLineage.kt':header('diagnostics')+declaration('diagnostics/OutputFingerprint.kt','@Serializable\nenum class OutputOrigin', '\nprivate val modelIdentifier')
     }
     declarations['ScorePolicy.kt'] = header('benchmark') + declaration('benchmark/UnifiedProfileBenchmarkScore.kt', '@Serializable\nenum class UnifiedBenchmarkCategory', '\n/** Operational') + '\ninternal object UnifiedProfileBenchmarkSuite {\n' + declaration('benchmark/UnifiedProfileBenchmarkSuite.kt', '    val toolCaseIds', '\n    fun cases') + '\n}\n' + declaration('benchmark/BenchmarkCoverage.kt', 'internal fun benchmarkPlannedMeasuredTrials(', '\n/** Older runners')
     declarations['BenchmarkHashes.kt'] = declarations['BenchmarkHashes.kt'].replace('import_placeholder', '')
@@ -91,17 +99,18 @@ def main():
 import kotlinx.coroutines.flow.Flow
 enum class ProviderUsagePhase { INITIAL, INTERIM, FINAL }
 sealed interface ProviderEvent {
-    data class TextDelta(val text: String): ProviderEvent
+    data class TextDelta(val text: String,val lineage:dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage=dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()): ProviderEvent
     data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent
     data class ToolResult(val call: ToolCall, val result: AgentToolResult): ProviderEvent
     data class Failed(val message: String, val errorCode: String? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null): ProviderEvent
     data class Notice(val message: String, val persistent: Boolean = false): ProviderEvent
-    data class Usage(val inputTokens: Int? = null, val outputTokens: Int? = null, val reasoningTokens: Int? = null, val cumulative: Boolean = true, val inputSource: String = "provider_reported", val outputSource: String = "provider_reported", val phase: ProviderUsagePhase = ProviderUsagePhase.FINAL, val finishReason: String? = null): ProviderEvent
+    data class Usage(val inputTokens: Int? = null, val outputTokens: Int? = null, val reasoningTokens: Int? = null, val cumulative: Boolean = true, val inputSource: String = "provider_reported", val outputSource: String = "provider_reported", val phase: ProviderUsagePhase = ProviderUsagePhase.FINAL, val finishReason: String? = null, val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null): ProviderEvent
     data object RequestConfigured: ProviderEvent
     data object Completed: ProviderEvent
 }
 interface AgentProviderSession {
     val handlesToolsInternally: Boolean get() = false
+    val supportsIntelligenceRunControl: Boolean get() = false
     fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent>
 }
 data class AgentToolDefinition(val name: String, val description: String = "", val inputSchema: JsonObject)
@@ -109,7 +118,7 @@ interface AgentTool { val definition: AgentToolDefinition; suspend fun execute(c
 sealed interface ToolResultContent { data class Text(val text: String): ToolResultContent; data class Json(val value: JsonElement): ToolResultContent }
 data class AgentToolResult(val callId: String, val content: ToolResultContent, val isError: Boolean = false, val errorCode: String? = null, val dispatched: Boolean = true)
 data class AgentToolExchange(val calls: List<ProviderEvent.ToolCall>, val results: List<AgentToolResult>)
-class CombinedAnswerPolicy(val task: Task? = null) {
+class CombinedAnswerPolicy(val task: Task? = null,val requiredFormat:String?=null,val maximumWords:Int?=null,val minimumWords:Int?=null,val targetWords:Int?=null,val requestedItems:Int?=null,val singleExample:Boolean=false) {
     class Task(val action: String)
     fun violations(answer: String): List<String> = emptyList()
     companion object { fun from(request: String) = CombinedAnswerPolicy() }
@@ -120,6 +129,8 @@ object CombinedContentCoverage { fun sentences(answer: String): List<String> = a
         'Turns.kt': header('context') + 'import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2\ndata class ConversationTurn(val userMessage: MessageV2, val assistantMessage: MessageV2?, val isCurrentTurn: Boolean)\n',
         'ResearchHash.kt': header('research') + 'internal fun researchHash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }\n',
         'Attachment.kt': header('model') + '@Serializable data class ChatAttachment(val id: String = "")\n',
+        'Diagnostics.kt':header('diagnostics')+'object AppLogRecorder { fun record(tag:String,message:String,level:String="I") {} }\n',
+        'Network.kt':header('network')+'data class ReasoningControlReceipt(val physicalAttemptId:String?=null)\ndata class ProviderResponseTiming(val physicalAttemptIdHash:String?=null)\n',
         'CpuTrial.kt': header('localruntime') + '@Serializable data class CpuExperimentTrial(val id: String = "")\n',
         'EvidenceDigest.kt': header('github') + 'internal object GitHubEvidenceBook { fun digest(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) } }\n',
         'BenchmarkBoundaries.kt': header('benchmark') + '''
@@ -133,7 +144,7 @@ data class BenchmarkSample(val testId: String, val label: String, val category: 
     val canonicalAnswer: String? = null, val preview: String = "", val answerTruncated: Boolean = false, val outputCharacters: Int = 0,
     val answerLength: Int? = null, val answerHash: String? = null, val workload: String = "legacy", val intelligenceAnswers: Map<String, Boolean> = emptyMap(),
     val terminalReceived: Boolean? = null, val finishReason: String? = null, val validation: BenchmarkValidationResult? = null, val assistedOutcome: BenchmarkAssistedOutcome? = null,
-    val warmup: Boolean = false, val dispositionOnly: Boolean = false, val toolAssessment: BenchmarkToolAssessment? = null) {
+    val warmup: Boolean = false, val dispositionOnly: Boolean = false, val toolAssessment: BenchmarkToolAssessment? = null,val invocationUsageTracked:Boolean=false) {
     val completed: Boolean get() = outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)
 }
 internal object GitHubEngineeringBenchmarkSuite { const val WORKLOAD = "github_engineering_simulation" }

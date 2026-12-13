@@ -27,7 +27,7 @@ class GeminiAdaptiveEffortTest {
         assertNull(GeminiAdaptiveEffort.target("https://proxy.example", model, true, pro))
         assertNull(GeminiAdaptiveEffort.target(endpoint, "gemini-3-flash-preview", true, pro))
         assertNull(GeminiAdaptiveEffort.target(endpoint, model, false, pro))
-        assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(reasoningModeOverride = ReasoningMode.ON)))
+        assertEquals(8192, GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(reasoningModeOverride = ReasoningMode.ON)))
         assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(reasoningModeOverride = ReasoningMode.OFF)))
         assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(allowReasoning = false)))
         assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(maximizeReasoning = true)))
@@ -180,7 +180,7 @@ class GeminiAdaptiveEffortTest {
         val id = "gemini-3-flash-preview"
         assertNull(GeminiAdaptiveEffort.level("https://proxy.example", id, true, pro))
         assertNull(GeminiAdaptiveEffort.level(endpoint, id, false, pro))
-        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(reasoningModeOverride = ReasoningMode.ON)))
+        assertEquals("HIGH", GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(reasoningModeOverride = ReasoningMode.ON)))
         assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(reasoningModeOverride = ReasoningMode.OFF)))
         assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(allowReasoning = false)))
         assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(maximizeReasoning = true)))
@@ -203,7 +203,7 @@ class GeminiAdaptiveEffortTest {
             assertNull(GeminiAdaptiveEffort.level(endpoint, id, false, scoped))
             assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(allowReasoning = false)))
             assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(reasoningModeOverride = ReasoningMode.OFF)))
-            assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(reasoningModeOverride = ReasoningMode.ON)))
+            assertEquals("HIGH", GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(reasoningModeOverride = ReasoningMode.ON)))
             assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(maximizeReasoning = true)))
             assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, scoped.copy(intelligenceEffort = null)))
         }

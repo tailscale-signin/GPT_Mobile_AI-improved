@@ -103,6 +103,9 @@ data class AppFeatureSettings(
     val engineeringProfiles: Map<String, dev.chungjungsoo.gptmobile.data.context.EngineeringProfileSettings> = emptyMap(),
     val llamaReasoningModes: Map<String, dev.chungjungsoo.gptmobile.data.context.ReasoningMode> = emptyMap(),
     val llamaReasoningMigrationVersion: Int = 0,
+    /** Explicit reasoning permission; absent entries preserve their legacy saved value. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference> = emptyMap(),
     val conversationDelegation: Map<Int, ConversationDelegationSettings> = emptyMap(),
     val conversationCombined: Map<Int, ConversationCombinedSettings> = emptyMap(),
     val conversationIdentities: Map<Int, String> = emptyMap(),
@@ -110,12 +113,17 @@ data class AppFeatureSettings(
     /** Settings imported before their conversation; future effort names remain dormant. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val deferredConversationIntelligenceEffort: Map<String, String> = emptyMap(),
+    /** Answer detail imported before its conversation; unknown names remain dormant. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val deferredConversationAnswerDetail: Map<String, String> = emptyMap(),
     val combinedSettingsJournal: Map<Int, CombinedSettingsSaveOperation> = emptyMap(),
     val combinedSettingsDeletions: Map<Int, String> = emptyMap(),
     val spendBudget: dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings = dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings(),
     val tokenBudget: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings(),
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val conversationIntelligenceEffort: Map<Int, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort> = emptyMap()
+    val conversationIntelligenceEffort: Map<Int, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort> = emptyMap(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val conversationAnswerDetail: Map<Int, dev.chungjungsoo.gptmobile.data.agent.ResponseDetail> = emptyMap()
 ) {
     fun withFeature(feature: AppFeature, enabled: Boolean): AppFeatureSettings = when (feature) {
         AppFeature.NEW_CHAT_SCORES -> copy(newChatScores = enabled)

@@ -63,23 +63,34 @@ internal class ProviderSessionDispatcher(
         val objective = taskObjective ?: context[TaskObjectiveScope]
         // These child roles retain accepted-turn metadata for request receipts.
         // Their existing role-specific reasoning policy still owns wire controls.
-        val acceptedEffort = context[AcceptedIntelligenceEffortScope]?.effort
+        val accepted = context[AcceptedIntelligenceEffortScope]
+        val acceptedEffort = accepted?.effort
+        val withPreference = constraints.copy(
+            profileReasoningPreference = constraints.profileReasoningPreference ?: accepted?.profileReasoningPreferences?.get(platform.uid)
+        )
         val attributed = if (acceptedEffort != null &&
             constraints.intelligenceEffort == null &&
             !constraints.sourceTranslation &&
             constraints.requestRole in setOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
         ) {
-            constraints.copy(intelligenceEffort = acceptedEffort)
+            withPreference.copy(intelligenceEffort = acceptedEffort)
         } else {
-            constraints
+            withPreference
         }
-        // llama.cpp has an independent saved AUTO/ON/OFF preference, resolved by its adapter.
-        val explicitMode = attributed.reasoningModeOverride
-        val savedOff = platform.compatibleType != ClientType.LLAMA && !platform.reasoning && explicitMode != ReasoningMode.ON
-        val reasoning = if (attributed.allowReasoning && (savedOff || explicitMode == ReasoningMode.OFF)) {
-            attributed.copy(allowReasoning = false, maximizeReasoning = false, reasoningModeOverride = ReasoningMode.OFF)
-        } else {
+        // Older llama.cpp turns keep their original independently resolved template policy.
+        // Fresh accepted preferences apply to every provider without mutating profile identity.
+        val reasoning = if (platform.compatibleType == ClientType.LLAMA && attributed.profileReasoningPreference == null) {
             attributed
+        } else {
+            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(platform.reasoning, attributed.profileReasoningPreference)
+            val resolved = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.resolve(preference, attributed.reasoningModeOverride, attributed.allowReasoning)
+            attributed.copy(
+                profileReasoningPreference = preference,
+                reasoningModeOverride = resolved.mode,
+                reasoningPreferenceSource = resolved.source,
+                allowReasoning = attributed.allowReasoning && resolved.mode != ReasoningMode.OFF,
+                maximizeReasoning = attributed.maximizeReasoning && resolved.mode != ReasoningMode.OFF
+            )
         }
         val admitted = reasoning.forTaskObjective(objective)
         val restrictTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)

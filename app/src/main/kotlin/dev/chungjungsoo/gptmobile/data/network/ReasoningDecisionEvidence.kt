@@ -93,7 +93,12 @@ internal fun reasoningDecisionEvidence(root: JsonObject?, config: ProviderReques
     }
     return ReasoningDecisionEvidence(
         policy,
-        config.configuredProfileReasoning == false && config.reasoningMode != ReasoningMode.ON && policy == ResolvedReasoningPolicy.OFF,
+        policy == ResolvedReasoningPolicy.OFF &&
+            when (config.reasoningPreferenceSource) {
+                "PROFILE_DEFAULT", "PROFILE_USER", "PROFILE_LEGACY_PROFILE", "PROFILE_LEGACY_LLAMA" -> true
+                null -> config.configuredProfileReasoning == false && config.reasoningMode != ReasoningMode.ON
+                else -> false
+            },
         reason,
         provider,
         runCatching {

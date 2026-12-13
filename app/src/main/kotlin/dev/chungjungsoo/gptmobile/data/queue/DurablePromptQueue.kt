@@ -344,7 +344,7 @@ class DurablePromptQueue @Inject constructor(
                 dispatchTools.voiceResponsePolicy,
                 dispatchTools.voicePortuguesePlayback
             ),
-            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord) },
+            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
             chatPlatformModels = chats.fetchChatPlatformModels(chatId),
             queuedPromptId = prompt.id,
             queuedPausedProfiles = pausedProfiles

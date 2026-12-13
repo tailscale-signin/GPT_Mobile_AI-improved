@@ -119,7 +119,7 @@ class ProviderSessionDispatcherTest {
             seen.clear()
             val on = automatic.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON)
             dispatcher(seen).openSession(turns, profile, on)
-            assertEquals(on, seen.single().constraints)
+            assertEquals(on, seen.single().constraints.copy(profileReasoningPreference = null, reasoningPreferenceSource = null))
         }
     }
 
@@ -151,7 +151,7 @@ class ProviderSessionDispatcherTest {
             assertEquals(route, invocation.route)
             assertSame(turns, invocation.turns)
             assertSame(profile, invocation.profile)
-            assertSame(constraints, invocation.constraints)
+            assertEquals(constraints, invocation.constraints.copy(profileReasoningPreference = null, reasoningPreferenceSource = null, reasoningModeOverride = constraints.reasoningModeOverride))
         }
     }
 
@@ -168,7 +168,7 @@ class ProviderSessionDispatcherTest {
                     }
                     val admitted = seen.single()
                     assertSame(profile, admitted.profile)
-                    assertEquals(original.copy(intelligenceEffort = effort), admitted.constraints)
+                    assertEquals(original.copy(intelligenceEffort = effort), admitted.constraints.copy(profileReasoningPreference = null, reasoningPreferenceSource = null, reasoningModeOverride = original.reasoningModeOverride))
                     assertNull(admitted.constraints.preferredIntelligenceEffort())
                 }
             }

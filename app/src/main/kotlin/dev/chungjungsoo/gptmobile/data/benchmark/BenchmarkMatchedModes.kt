@@ -25,7 +25,7 @@ internal data class BenchmarkModeTrial(
 )
 
 internal fun benchmarkModeTrial(run: BenchmarkRun, effort: BenchmarkTaskEfficiency): BenchmarkModeTrial? =
-    if (run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) null else benchmarkExecutionTrial(run, effort)
+    if (run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 || run.effortTrial != null) null else benchmarkExecutionTrial(run, effort)
 
 /** Shared receipt admission; the caller decides whether execution policy itself is the experimental factor. */
 private fun benchmarkExecutionTrial(run: BenchmarkRun, effort: BenchmarkTaskEfficiency): BenchmarkModeTrial? {
@@ -118,7 +118,7 @@ private fun benchmarkExecutionTrial(run: BenchmarkRun, effort: BenchmarkTaskEffi
 internal fun benchmarkReasoningTrial(run: BenchmarkRun, effort: BenchmarkTaskEfficiency): BenchmarkModeTrial? {
     val key = run.reasoningComparisonKey?.takeIf(String::isNotBlank) ?: return null
     val setting = run.savedReasoningSetting ?: return null
-    if (run.local) return null
+    if (run.local || run.effortTrial != null) return null
     val trial = benchmarkExecutionTrial(run.copy(matchedProfileKey = key), effort) ?: return null
     val scored = run.samples.filterNot { it.warmup || it.dispositionOnly }
     val controlsObserved = scored.isNotEmpty() &&

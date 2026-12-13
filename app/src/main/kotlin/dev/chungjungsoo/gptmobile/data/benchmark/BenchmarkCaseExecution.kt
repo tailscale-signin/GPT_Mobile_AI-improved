@@ -24,7 +24,8 @@ internal class BenchmarkCaseExecution(
     private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt?,
     private val test: BenchmarkCase,
     private val assisted: Boolean = false,
-    private val allowAssistedFinalRepair: Boolean = false
+    private val allowAssistedFinalRepair: Boolean = false,
+    private val trackInvocationUsage: Boolean = false
 ) {
     private val started = now()
     private val phases = BenchmarkPhaseTimeline(started, now)
@@ -49,6 +50,7 @@ internal class BenchmarkCaseExecution(
     private var roundInputUsage = ProviderUsageCounter()
     private var roundOutputUsage = ProviderUsageCounter()
     private var roundReasoningUsage = ProviderUsageCounter()
+    private var roundInvocationUsage = BenchmarkInvocationUsageCollector()
     private var tokens = 0
     private var estimated = false
     private var roundTokens: Int? = null
@@ -269,7 +271,9 @@ internal class BenchmarkCaseExecution(
         reasoningControlsTruncated = roundReasoningControls.truncated,
         interimOutputTokensRemaining = interimOutputTokensRemaining,
         publicWorkflowPlan = publicWorkflowPlan,
-        settingsConfirmationOwner = roundSettingsOwner.takeUnless { roundSettingsOwnerConflict }
+        settingsConfirmationOwner = roundSettingsOwner.takeUnless { roundSettingsOwnerConflict },
+        invocationUsage = if (trackInvocationUsage) roundInvocationUsage.snapshot() else emptyList(),
+        invocationUsageTruncated = trackInvocationUsage && roundInvocationUsage.truncated
     )
 
     private fun sample(outcome: BenchmarkOutcome, error: String? = null): BenchmarkSample {
@@ -303,7 +307,7 @@ internal class BenchmarkCaseExecution(
                 else -> "unknown"
             },
             localSegments = segments.toList(),
-            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || roundReasoningControls.observations.isNotEmpty() || roundSettings.isNotEmpty() || roundProviderTiming.isNotEmpty() || text.length > roundStart || terminalReceived || fixtureCallReceipts.values.any { it.round == rounds.size })) {
+            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || trackInvocationUsage && roundInvocationUsage.snapshot().isNotEmpty() || roundReasoningControls.observations.isNotEmpty() || roundSettings.isNotEmpty() || roundProviderTiming.isNotEmpty() || text.length > roundStart || terminalReceived || fixtureCallReceipts.values.any { it.round == rounds.size })) {
                 listOf(roundMetrics())
             } else {
                 emptyList()
@@ -325,6 +329,7 @@ internal class BenchmarkCaseExecution(
             } else {
                 "no_visible_answer"
             },
+            invocationUsageTracked = trackInvocationUsage,
             inputTokenSource = benchmarkCombinedTokenSource(rounds.map { it.inputTokenSource } + if (roundAccounted) emptyList() else listOf(roundInputSource())),
             outputTokenSource = benchmarkCombinedTokenSource(rounds.map { it.outputTokenSource } + if (roundAccounted) emptyList() else listOf(roundOutputSource())),
             inputTokenConfidence = benchmarkCombinedConfidence(rounds.map { it.inputTokenConfidence } + if (roundAccounted) emptyList() else listOf(benchmarkUsageConfidence(roundInputUsage))),
@@ -535,6 +540,7 @@ internal class BenchmarkCaseExecution(
             roundInputUsage = ProviderUsageCounter()
             roundOutputUsage = ProviderUsageCounter()
             roundReasoningUsage = ProviderUsageCounter()
+            roundInvocationUsage = BenchmarkInvocationUsageCollector()
             roundAccounted = false
             roundCompleted = false
             fixtureRoundRetired = false
@@ -759,10 +765,13 @@ internal class BenchmarkCaseExecution(
                 event.metadata.takeIf { it.transportVerified }?.jobId?.let { gatewayJobIdHash = benchmarkHash(it) }
             }
             is ProviderEvent.Usage -> {
+                if (trackInvocationUsage) roundInvocationUsage.accept(event)
                 benchmarkReasoningControlEvidence(event)?.let(roundReasoningControls::accept)
                 event.providerResponseTiming?.let { timing ->
-                    timing.httpStatus?.takeIf { it in 100..599 }?.let { providerHttpStatus = it }
-                    timing.serverRequestId?.let { providerRequestIdHash = benchmarkHash(it) }
+                    if (event.advisoryRole == null) {
+                        timing.httpStatus?.takeIf { it in 100..599 }?.let { providerHttpStatus = it }
+                        timing.serverRequestId?.let { providerRequestIdHash = benchmarkHash(it) }
+                    }
                     val observation = BenchmarkProviderTimingReceipt(
                         event.invocationId?.let(::benchmarkHash),
                         timing.serverRequestId?.let(::benchmarkHash),
@@ -778,10 +787,12 @@ internal class BenchmarkCaseExecution(
                         if (roundProviderTiming.size < 32) roundProviderTiming.add(observation) else roundProviderTimingTruncated = true
                     }
                 }
-                event.decodeTokensPerSecond?.takeIf { it.isFinite() && it > 0 }?.let { providerDecodeTokensPerSecond = it }
-                event.gatewayTiming?.observedFields()?.takeIf { it.isNotEmpty() }?.let { gatewayBackendTimingMs = it }
+                if (event.advisoryRole == null) {
+                    event.decodeTokensPerSecond?.takeIf { it.isFinite() && it > 0 }?.let { providerDecodeTokensPerSecond = it }
+                    event.gatewayTiming?.observedFields()?.takeIf { it.isNotEmpty() }?.let { gatewayBackendTimingMs = it }
+                }
                 event.cachedPromptTokens?.takeIf { it >= 0 }?.let { count ->
-                    reportedCachedPromptTokens = count
+                    if (event.advisoryRole == null) reportedCachedPromptTokens = count
                     val observation = BenchmarkCacheObservation(event.invocationId?.let(::benchmarkHash), count, event.phase.name)
                     if (observation !in roundCache) {
                         if (roundCache.size < 32) roundCache.add(observation) else roundSettingsTruncated = true
@@ -789,7 +800,7 @@ internal class BenchmarkCaseExecution(
                 }
                 event.retryDurationMs?.let { retryDurationMs = maxOf(retryDurationMs, it) }
                 event.retryAttempts?.let { reconnectAttempts = maxOf(reconnectAttempts, it) }
-                if (event.finishReason != null) finishReason = event.finishReason
+                finishReason = benchmarkPrimaryFinishReason(finishReason, event)
                 if (event.effectiveSettingsConfirmed && event.advisoryRole == null) {
                     roundSettingsConfirmed = true
                     val invocation = benchmarkRequestIdentityHash(event.invocationId)
@@ -800,6 +811,7 @@ internal class BenchmarkCaseExecution(
                         roundSettingsOwner = owner
                     }
                 }
+                if (event.advisoryRole != null) return
                 roundInputUsage.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                 roundOutputUsage.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
                 val cap = configured?.effectiveOutputTokens

@@ -1,0 +1,38 @@
+{
+  "schema": "instant-pro-final-host-validation.v1",
+  "observed_at_utc": "2026-12-13T05:57:26.774792+00:00",
+  "integration_parent": "d33d8934d51d16b633d6bf4fdbadf2279fae13ec",
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "python_tests": {
+    "run": 1550,
+    "passed": 1541,
+    "skipped": 9,
+    "failures": 0,
+    "errors": 0
+  },
+  "kotlin_formatting": {
+    "files": 98,
+    "status": "PASSED",
+    "tool": "ktlint 1.3.1",
+    "final_policy_and_test_formatting": "PASSED after final short-task regression"
+  },
+  "regex": {
+    "literal_patterns": 2981,
+    "dynamic_patterns_skipped": 199,
+    "errors": 0
+  },
+  "resources": {
+    "xml_files": 40,
+    "status": "PASSED"
+  },
+  "reference_manifest_bytes": 524140,
+  "credential_scan": "PASSED for staged source/evidence during canonical gate; publication additions scanned before commit",
+  "scoped_source_verification": "integrated-source-verification.json",
+  "canonical_log_sha256": "cc291de78812ae2645b8a2db47b4d96d09a67f7ea5b301498ab634dc56543cb0",
+  "full_android_qualified": false,
+  "live_provider_quality_measured": false,
+  "physical_device_qualified": false,
+  "scope_note": "The canonical log includes synthetic fixtures that print APK, memory and model states; those are script-test cases, not an Android build, device run or signed release. All scoped Kotlin boundary exclusions remain in the individual receipts.",
+  "initial_validation_prerequisite": "Fetched SHA-verified historical Git objects required by the existing scanner-provenance tests in this shallow checkout. No scanner rule or test was relaxed."
+}

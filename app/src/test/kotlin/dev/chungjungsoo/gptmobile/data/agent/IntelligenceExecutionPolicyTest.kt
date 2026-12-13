@@ -1,0 +1,107 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntelligenceExecutionPolicyTest {
+    @Test
+    fun pairedFiveLevelPolicyKeepsTaskAndAnswerLengthFixed() {
+        val policies = IntelligenceEffort.entries.map { accept(it) }
+        assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
+        assertEquals(listOf(0, 0, 1, 1, 2), policies.map { it.reviewPasses })
+        assertEquals(listOf(2, 5, 16, 64, 256), policies.map { it.effectiveToolCalls })
+        assertEquals(1, policies.map { it.outputTokens }.distinct().size)
+        assertEquals(1, policies.map { it.taskDigest }.distinct().size)
+        assertEquals(1, policies.map { it.routeDigest }.distinct().size)
+        assertEquals(5, policies.map { it.id }.distinct().size)
+        assertTrue(policies.all { it.reasoningPreference == "OFF" })
+    }
+
+    @Test
+    fun directAnswersRemainFastAtEveryLevel() {
+        for (effort in IntelligenceEffort.entries) {
+            for (task in listOf("", "  ", "Hi", "Thanks!", "Who wrote Hamlet?", "What is the capital of France?")) {
+                val policy = accept(effort, task = task)
+                assertFalse(policy.active)
+                assertTrue("DIRECT_TASK_SUFFICIENT" in policy.limitReasons)
+                assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+            }
+        }
+    }
+
+    @Test
+    fun shortGeneralRequestsReceiveSelectedWorkWithoutNativeReasoning() {
+        for (task in listOf("Improve this", "Examine all issues")) {
+            assertShortTaskStages(task, IntelligenceTaskKind.GENERAL)
+        }
+    }
+
+    @Test
+    fun shortCompositionRequestsReceiveSelectedWorkWithoutNativeReasoning() {
+        for (task in listOf("Write a persuasive introduction", "Write a haiku about the moon")) {
+            assertShortTaskStages(task, IntelligenceTaskKind.COMPOSITION)
+        }
+    }
+
+    @Test
+    fun taskSensitiveChecksAddressActualWork() {
+        assertTrue(accept(task = "Solve this equation").completionCriteria.any { "Recompute" in it })
+        assertTrue(accept(task = "Investigate the sources").completionCriteria.any { "publisher diversity" in it })
+        assertTrue(accept(task = "Summarize the attached PDF").completionCriteria.any { "unread" in it })
+        assertTrue(accept(task = "Implement retry handling").completionCriteria.any { "actual tool observations" in it })
+    }
+
+    @Test
+    fun actualOwnerToolLimitIsDistinctFromNominalOptionalAllowance() {
+        val value = IntelligenceExecutionPolicy.accept("Implement retry handling", IntelligenceEffort.INSTANT, IntelligenceExecutionOwner.ORDINARY, "pinned", 100, 1_024, 4, 1_000L, effectiveToolCalls = 100)
+        assertEquals(100, value.effectiveToolCalls)
+        assertEquals(2, value.nominalOptionalToolCalls)
+        assertEquals(0, value.requiredToolCalls)
+        assertEquals(12, IntelligenceExecutionPolicy.accept("Implement retry handling", IntelligenceEffort.INSTANT, IntelligenceExecutionOwner.ORDINARY, "pinned", 100, 1_024, 4, 1_000L, requiredToolCalls = 10).effectiveToolCalls)
+    }
+
+    @Test
+    fun hardLimitsAndExistingExecutionOwnersCannotBeExpanded() {
+        val bounded = IntelligenceExecutionPolicy.accept("Implement retry handling", IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, "pinned", 3, 128, 100, 1_000L, hardDeadlineMillis = 1_005L)
+        assertEquals(3, bounded.effectiveToolCalls)
+        assertEquals(4, bounded.maxAdvisoryCalls)
+        assertEquals(1_005L, bounded.optionalDeadlineMillis)
+        assertFalse(bounded.active)
+        assertTrue(bounded.limitReasons.containsAll(listOf("TOOL_HARD_LIMIT", "OUTPUT_RESERVE_LIMIT", "TASK_DEADLINE")))
+        for (owner in IntelligenceExecutionOwner.entries.filter { it != IntelligenceExecutionOwner.ORDINARY }) {
+            val policy = accept(owner = owner)
+            assertFalse(policy.active)
+            assertTrue("SPECIALIZED_EXECUTION_OWNER" in policy.limitReasons)
+        }
+    }
+
+    @Test
+    fun acceptedIdentityRestoresWithoutRenewingTimeOrAllowance() {
+        val policy = accept()
+        val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
+        assertEquals(policy.receipt(), restored.receipt())
+        assertEquals(policy.optionalDeadlineMillis, restored.optionalDeadlineMillis)
+        assertNotEquals(policy.id, accept(task = "Implement a different behavior").id)
+        val mutated = JsonObject(policy.receipt() + ("nominalOptionalToolCalls" to JsonPrimitive(5)))
+        assertTrue(runCatching { IntelligenceExecutionPolicy.restore(mutated) }.isFailure)
+        val extra = JsonObject(policy.receipt() + ("newAuthority" to JsonPrimitive(true)))
+        assertTrue(runCatching { IntelligenceExecutionPolicy.restore(extra) }.isFailure)
+    }
+
+    private fun assertShortTaskStages(task: String, kind: IntelligenceTaskKind) {
+        val policies = IntelligenceEffort.entries.map { accept(it, task) }
+        assertTrue(policies.all { it.taskKind == kind && it.reasoningPreference == "OFF" })
+        assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
+        assertEquals(listOf(0, 0, 0, 1, 2), policies.map { it.reviewPasses })
+        assertEquals(policies.map { it.active }, IntelligenceEffort.entries.map { IntelligenceExecutionPolicy.shouldBufferAnswer(task, it, IntelligenceExecutionOwner.ORDINARY, 1_024, 4) })
+        assertTrue(policies.all { "DIRECT_TASK_SUFFICIENT" !in it.limitReasons })
+    }
+
+    private fun accept(effort: IntelligenceEffort = IntelligenceEffort.PRO, task: String = "Implement bounded retry handling", owner: IntelligenceExecutionOwner = IntelligenceExecutionOwner.ORDINARY): IntelligenceExecutionPolicy =
+        IntelligenceExecutionPolicy.accept(task, effort, owner, "selected-profile:pinned-model", 300, 1_024, 4, 1_000L, reasoningPreference = "OFF")
+}

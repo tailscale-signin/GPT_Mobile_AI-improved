@@ -34,7 +34,7 @@ internal val benchmarkExportJson = Json {
     encodeDefaults = true
 }
 
-internal val benchmarkExportMetadata = setOf("format", "schemaVersion", "storageSchemaVersion", "detail", "exportedAt", "snapshotState", "measurementPolicy", "measurementPolicies", "scoringPolicy", "units", "perRunMetrics", "matchedExecutionModes", "perRunScores", "scoringNotes", "scoreSelection", "policyDomains", "coverage", "nativeSegmentMeasurements", "runtimeEvidenceScope", "performanceComparisonMatrix", "intelligenceFixtureScope", "auditModelQualificationEvidence", "engineeringComparisons", "engineeringExperimentEffort", "contextComparisons", "unifiedProfileScores", "normalization")
+internal val benchmarkExportMetadata = setOf("format", "schemaVersion", "storageSchemaVersion", "detail", "exportedAt", "snapshotState", "measurementPolicy", "measurementPolicies", "scoringPolicy", "units", "perRunMetrics", "matchedExecutionModes", "perRunScores", "scoringNotes", "scoreSelection", "policyDomains", "coverage", "nativeSegmentMeasurements", "runtimeEvidenceScope", "performanceComparisonMatrix", "intelligenceFixtureScope", "auditModelQualificationEvidence", "engineeringComparisons", "effortComparisons", "engineeringExperimentEffort", "contextComparisons", "unifiedProfileScores", "normalization")
 
 /** Compatibility helper for retained JSON callers; app exports use the streaming store API. */
 internal fun benchmarkExport(raw: String, detailed: Boolean): String {
@@ -294,6 +294,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
         put("engineeringComparisons", benchmarkExportRecords(benchmarkEngineeringComparisons(runs).asSequence().map { json.encodeToJsonElement(BenchmarkEngineeringComparison.serializer(), it) }))
         put("contextComparisons", benchmarkExportRecords(benchmarkContextComparisons(runs).asSequence().map { json.encodeToJsonElement(BenchmarkContextComparison.serializer(), it) }))
         put("engineeringExperimentEffort", benchmarkExportRecords(batches.asSequence().mapNotNull { benchmarkEngineeringExperimentEffort(it, runs) }.map { json.encodeToJsonElement(BenchmarkEngineeringExperimentEffort.serializer(), it) }))
+        val effortTrials = mutableListOf<BenchmarkEffortRunProjection>()
         val matchedRuns = mutableListOf<BenchmarkModeTrial>()
         val reasoningTrials = mutableListOf<BenchmarkModeTrial>()
         put(
@@ -311,6 +312,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                             val acceptance = benchmarkAcceptanceTargets(run, outcomes)
                             acceptance?.let { put("acceptanceTargets", it) }
                             val effort = benchmarkTaskEfficiency(run)
+                            benchmarkEffortRunProjection(run, effort)?.let(effortTrials::add)
                             if (acceptance?.get("evidenceBound") == JsonPrimitive(true)) {
                                 benchmarkModeTrial(run, effort)?.let(matchedRuns::add)
                                 benchmarkReasoningTrial(run, effort)?.let(reasoningTrials::add)
@@ -342,6 +344,7 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                 }
             }
         )
+        put("effortComparisons", benchmarkExportRecords(benchmarkEffortComparisonsFromProjections(effortTrials).asSequence().map { json.encodeToJsonElement(BenchmarkEffortComparison.serializer(), it) }))
         put("matchedExecutionModes", benchmarkMatchedModes(matchedRuns))
         put("matchedReasoningSettings", benchmarkMatchedModes(reasoningTrials))
         put("normalization", normalized.descriptor())

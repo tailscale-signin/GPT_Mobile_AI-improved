@@ -1,0 +1,200 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import java.security.MessageDigest
+import java.util.Collections
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** The existing execution owner retains authorization, accounting and recovery. */
+internal enum class IntelligenceExecutionOwner { ORDINARY, COMBINED, RESEARCH, GITHUB, GATEWAY, TRANSLATION }
+
+/** Relevance hints for optional checking, never authority to fetch, share or mutate. */
+internal enum class IntelligenceTaskKind { CONVERSATION, FACT_LOOKUP, REASONING, RESEARCH, CODE, DOCUMENT, COMPOSITION, GENERAL }
+
+/**
+ * Immutable accepted work policy. Requested effort, effective bounds and observed work
+ * are different records. In particular this object never asserts provider reasoning,
+ * source inspection or successful verification.
+ */
+internal class IntelligenceExecutionPolicy private constructor(
+    val effort: IntelligenceEffort,
+    val owner: IntelligenceExecutionOwner,
+    val taskKind: IntelligenceTaskKind,
+    val taskDigest: String,
+    val routeDigest: String,
+    val reasoningPreference: String,
+    val hardToolCalls: Int,
+    val requiredToolCalls: Int,
+    val effectiveToolCalls: Int,
+    val outputTokens: Int,
+    val maxAdvisoryCalls: Int,
+    val planningEnabled: Boolean,
+    val reviewPasses: Int,
+    val acceptedAtMillis: Long,
+    val optionalDeadlineMillis: Long,
+    reasons: List<String>
+) {
+    val limitReasons: List<String> = Collections.unmodifiableList(reasons.toList())
+    val nominalOptionalToolCalls: Int get() = effort.optionalToolCalls
+    val completionCriteria: List<String> get() = when (taskKind) {
+        IntelligenceTaskKind.CODE -> listOf("Requested behavior and relevant failure cases are addressed.", "Claims about edits, execution and tests match actual tool observations; proposed code is distinguished from executed work.")
+        IntelligenceTaskKind.REASONING -> listOf("Assumptions, constraints and units match the question.", "Recompute the decisive calculation or test a counterexample; report only concrete defects, not private reasoning.")
+        IntelligenceTaskKind.RESEARCH -> listOf("Every research question is answered with appropriate evidence and relevant dates.", "Check source coverage, conflicts and missing page reads; distinguish publisher diversity from independent corroboration.")
+        IntelligenceTaskKind.DOCUMENT -> listOf("The requested document scope is covered and factual claims are grounded in the supplied material.", "Check decisive figures and omissions; identify unavailable or unread source material.")
+        IntelligenceTaskKind.COMPOSITION -> listOf("Required content, audience, format and requested length are satisfied.", "Preserve the user's chosen style; add no unrelated detail or unsupported factual claims.")
+        else -> listOf("Every requested deliverable and explicit constraint is addressed.", "Material uncertainty is retained and no execution or verification is invented.")
+    }
+    val id: String = digest(payload().toString())
+    val active: Boolean get() = owner == IntelligenceExecutionOwner.ORDINARY && (planningEnabled || reviewPasses > 0)
+    val candidateCharacterLimit: Int get() = (outputTokens.toLong() * 6L).coerceIn(4_096L, 65_536L).toInt()
+    val evidenceCharacterLimit: Int get() = if (effort == IntelligenceEffort.PRO) 16_000 else 8_000
+
+    init {
+        require(taskDigest.matches(HASH) && routeDigest.matches(HASH))
+        require(reasoningPreference.length in 1..80)
+        require(hardToolCalls >= 0 && requiredToolCalls >= 0 && effectiveToolCalls in 0..hardToolCalls)
+        require(outputTokens > 0 && maxAdvisoryCalls in 0..4 && reviewPasses in 0..2)
+        require(!planningEnabled || maxAdvisoryCalls >= 2)
+        require(reviewPasses + (if (planningEnabled) 1 else 0) <= maxAdvisoryCalls)
+        require(owner == IntelligenceExecutionOwner.ORDINARY || !planningEnabled && reviewPasses == 0)
+        require(acceptedAtMillis >= 0 && optionalDeadlineMillis >= acceptedAtMillis)
+        require(limitReasons.size <= 12 && limitReasons.all { it.matches(Regex("[A-Z_]{1,80}")) })
+    }
+
+    fun outputFor(role: String): Int = when (role) {
+        IntelligenceWorkflowSession.PLAN_ROLE -> minOf(outputTokens, if (effort == IntelligenceEffort.PRO) 768 else 512)
+        IntelligenceWorkflowSession.REVIEW_ROLE -> minOf(outputTokens, if (effort == IntelligenceEffort.PRO) 1_024 else 768)
+        IntelligenceWorkflowSession.REPAIR_ROLE -> outputTokens
+        else -> error("Unknown intelligence workflow role.")
+    }
+
+    fun receipt(): JsonObject = JsonObject(payload() + ("policyId" to JsonPrimitive(id)))
+
+    private fun payload(): JsonObject = buildJsonObject {
+        put("schemaVersion", VERSION)
+        put("requestedEffort", effort.name)
+        put("executionOwner", owner.name)
+        put("taskKind", taskKind.name)
+        put("completionCriteria", JsonArray(completionCriteria.map(::JsonPrimitive)))
+        put("taskDigest", taskDigest)
+        put("routeDigest", routeDigest)
+        put("reasoningPreference", reasoningPreference)
+        put("hardToolCalls", hardToolCalls)
+        put("requiredToolCalls", requiredToolCalls)
+        put("nominalOptionalToolCalls", nominalOptionalToolCalls)
+        put("effectiveToolCalls", effectiveToolCalls)
+        put("outputTokens", outputTokens)
+        put("maxAdvisoryCalls", maxAdvisoryCalls)
+        put("planningEnabled", planningEnabled)
+        put("reviewPasses", reviewPasses)
+        put("acceptedAtMillis", acceptedAtMillis)
+        put("optionalDeadlineMillis", optionalDeadlineMillis)
+        put("limitReasons", JsonArray(limitReasons.map(::JsonPrimitive)))
+    }
+
+    companion object {
+        const val VERSION = 1
+        private val HASH = Regex("[a-f0-9]{64}")
+        private val greeting = Regex("(?i)^(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening)|ok|okay)[!.\\s]*$")
+        private val code = Regex("(?i)\\b(?:debug|implement|refactor|compile|compiler|unit tests?|bug|stack trace|source code|pull request)\\b|```(?:kotlin|python|java|javascript|typescript|cpp|rust)")
+        private val document = Regex("(?i)\\b(?:attached|attachment|documents?|pdf|spreadsheet|contract clauses?|transcript)\\b")
+        private val research = Regex("(?i)\\b(?:research|investigate|sources|papers|studies|literature|cross.check|fact.check)\\b")
+        private val reasoning = Regex("(?i)\\b(?:solve|prove|calculate|derive|equation|compare|design|plan|evaluate|trade.offs?|pros and cons|constraints|logic)\\b")
+        private val composition = Regex("(?i)^(?:please\\s+)?(?:write|draft|compose|rewrite|translate|summari[sz]e)\\b")
+        private val fact = Regex("(?i)^(?:is|are|was|were|who|when|where|what|how many)\\b")
+
+        fun classify(task: String): IntelligenceTaskKind {
+            val text = task.trim()
+            return when {
+                text.isEmpty() || greeting.matches(text) -> IntelligenceTaskKind.CONVERSATION
+                code.containsMatchIn(text) -> IntelligenceTaskKind.CODE
+                document.containsMatchIn(text) -> IntelligenceTaskKind.DOCUMENT
+                research.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
+                reasoning.containsMatchIn(text) -> IntelligenceTaskKind.REASONING
+                composition.containsMatchIn(text) -> IntelligenceTaskKind.COMPOSITION
+                text.length <= 200 && fact.containsMatchIn(text) -> IntelligenceTaskKind.FACT_LOOKUP
+                else -> IntelligenceTaskKind.GENERAL
+            }
+        }
+
+        private fun complex(task: String, taskKind: IntelligenceTaskKind): Boolean = when (taskKind) {
+            IntelligenceTaskKind.CONVERSATION, IntelligenceTaskKind.FACT_LOOKUP -> false
+            IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION -> task.isNotBlank()
+            else -> true
+        }
+
+        private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
+            effort == IntelligenceEffort.PRO -> 2
+            effort == IntelligenceEffort.DEEP -> 1
+            effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT) -> 1
+            else -> 0
+        }
+
+        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int): Boolean {
+            val kind = classify(task)
+            return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
+        }
+
+        fun accept(
+            task: String,
+            effort: IntelligenceEffort,
+            owner: IntelligenceExecutionOwner,
+            routeKey: String,
+            hardToolCalls: Int,
+            outputTokens: Int,
+            maxAdvisoryCalls: Int,
+            acceptedAtMillis: Long,
+            requiredToolCalls: Int = 0,
+            effectiveToolCalls: Int? = null,
+            hardDeadlineMillis: Long? = null,
+            reasoningPreference: String = "FOLLOW_SLIDER",
+            taskKind: IntelligenceTaskKind = classify(task)
+        ): IntelligenceExecutionPolicy {
+            require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
+            require(outputTokens > 0 && acceptedAtMillis >= 0)
+            val reasons = mutableListOf<String>()
+            val complex = complex(task, taskKind)
+            val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
+            val callLimit = maxAdvisoryCalls.coerceAtMost(4)
+            val planning = eligible && effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) && callLimit >= 2
+            val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0
+            val reviews = minOf(desiredReviews, (callLimit - if (planning) 1 else 0).coerceAtLeast(0))
+            val effectiveTools = effectiveToolCalls ?: IntelligenceEffortController.toolAllowance(effort, hardToolCalls, requiredToolCalls)
+            require(effectiveTools in 0..hardToolCalls)
+            if (hardToolCalls.toLong() < effort.optionalToolCalls.toLong() + requiredToolCalls) reasons += "TOOL_HARD_LIMIT"
+            if (owner != IntelligenceExecutionOwner.ORDINARY) reasons += "SPECIALIZED_EXECUTION_OWNER"
+            if (!complex) reasons += "DIRECT_TASK_SUFFICIENT"
+            if (outputTokens < 256) reasons += "OUTPUT_RESERVE_LIMIT"
+            if (eligible && desiredReviews > reviews) reasons += "ADVISORY_CALL_LIMIT"
+            val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
+            val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)
+            if (deadline < target) reasons += "TASK_DEADLINE"
+            return IntelligenceExecutionPolicy(effort, owner, taskKind, digest(task), digest(routeKey), reasoningPreference, hardToolCalls, requiredToolCalls, effectiveTools, outputTokens, callLimit, planning, reviews, acceptedAtMillis, deadline, reasons)
+        }
+
+        /** Restore exactly the accepted allowance; callers still bind current authority and route. */
+        fun restore(value: JsonObject): IntelligenceExecutionPolicy {
+            fun text(key: String) = (value[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("Missing policy $key.")
+            fun integer(key: String) = (value[key] as? JsonPrimitive)?.intOrNull ?: error("Missing policy $key.")
+            fun long(key: String) = (value[key] as? JsonPrimitive)?.longOrNull ?: error("Missing policy $key.")
+            require(integer("schemaVersion") == VERSION)
+            val restored = IntelligenceExecutionPolicy(
+                IntelligenceEffort.valueOf(text("requestedEffort")), IntelligenceExecutionOwner.valueOf(text("executionOwner")), IntelligenceTaskKind.valueOf(text("taskKind")),
+                text("taskDigest"), text("routeDigest"), text("reasoningPreference"), integer("hardToolCalls"), integer("requiredToolCalls"), integer("effectiveToolCalls"), integer("outputTokens"), integer("maxAdvisoryCalls"),
+                (value["planningEnabled"] as? JsonPrimitive)?.booleanOrNull ?: error("Missing planning policy."), integer("reviewPasses"), long("acceptedAtMillis"), long("optionalDeadlineMillis"),
+                (value["limitReasons"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { item -> item.isString }?.contentOrNull ?: error("Invalid policy reason.") } ?: error("Missing policy reasons.")
+            )
+            require(value == restored.receipt() && text("policyId") == restored.id) { "Accepted intelligence policy identity changed." }
+            return restored
+        }
+
+        internal fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+}

@@ -24,6 +24,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InvocationLedgerTest {
+    @Test fun accountingPreservesSessionProtocolAndItsReceiptRecovery() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val native = object : AgentProviderSession {
+            override val allowsControlJsonText = true
+            override val hasPreparedSearchEvidence = true
+            override val isSourceTranslation = true
+            override val handlesToolsInternally = true
+            override val handlesToolResultRecovery = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = error("Receipt recovery must not dispatch")
+            override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>) = flowOf(ProviderEvent.TextDelta("retained receipt"), ProviderEvent.Completed)
+            override fun restoredLoopRounds() = 7
+        }
+        val wrapped = InvocationLedger(database).wrap(native, "run", "turn", "CUSTOM", "selected", "primary", 10, 100, 1_000)
+        assertTrue(wrapped.allowsControlJsonText && wrapped.hasPreparedSearchEvidence && wrapped.isSourceTranslation)
+        assertTrue(wrapped.handlesToolsInternally && wrapped.handlesToolResultRecovery)
+        assertEquals(7, wrapped.restoredLoopRounds())
+        assertEquals(listOf(ProviderEvent.TextDelta("retained receipt"), ProviderEvent.Completed), requireNotNull(wrapped.completeFromReceipts(emptyList())).toList())
+    }
+
     @Test fun activeReviewReservesItsRetainedPromptAndOutputUnderTheOriginalOwner() = runTest {
         val dao = mockk<InvocationDao>(relaxed = true)
         every { dao.recent() } returns flowOf(emptyList())

@@ -1515,6 +1515,29 @@ private fun ChatScreenContent(
                                 IntelligenceEffortControls(
                                     effort = chatToolConfig.intelligenceEffort,
                                     onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
+                                    answerDetail = chatToolConfig.answerDetail ?: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.NORMAL,
+                                    onApplySettings = { effort, detail -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort, detail) },
+                                    appliedReasoningSummary = run {
+                                        val profiles = appAllPlatforms.filter { it.uid in activePlatformUids && it.uid !in disabledPlatformUids }
+                                        val off = profiles.count { profile ->
+                                            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                                                profile.reasoning,
+                                                featureSettings.profileReasoningPreferences[profile.uid],
+                                                featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
+                                            )
+                                            dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.resolve(
+                                                preference,
+                                                chatToolConfig.reasoning?.let { if (it) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF },
+                                                chatToolConfig.reasoning != false
+                                            ).mode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+                                        }
+                                        when {
+                                            profiles.isEmpty() -> "Select a profile to see its reasoning permission."
+                                            off == profiles.size -> "Reasoning is off for the selected profiles. Search and checking can still vary. Choose Follow slider in profile settings to permit reasoning."
+                                            off > 0 -> "Reasoning is off for $off of ${profiles.size} profiles. Other profiles can follow effort where the route supports it."
+                                            else -> "Reasoning is permitted. The selected route determines which effort controls it supports."
+                                        }
+                                    },
                                     enabled = effortEnabled,
                                     leadingActions = leadingActions,
                                     trailingActions = trailingActions,

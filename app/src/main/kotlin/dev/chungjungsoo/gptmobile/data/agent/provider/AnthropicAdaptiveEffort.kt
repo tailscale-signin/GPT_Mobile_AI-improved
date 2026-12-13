@@ -34,20 +34,24 @@ internal object AnthropicAdaptiveEffort {
             outputTokens <= 1024 ||
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||
-            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.reasoningModeOverride == ReasoningMode.OFF ||
             constraints.preferredIntelligenceEffort() == null ||
             existing?.containsKey("effort") == true
         ) {
             return existing
         }
-        val effort = when (constraints.intelligenceEffort) {
-            IntelligenceEffort.INSTANT -> "low"
-            IntelligenceEffort.FAST -> "medium"
-            IntelligenceEffort.DEEP -> "high"
-            IntelligenceEffort.PRO -> {
-                if (model in extendedModels && outputTokens >= 65_536) "xhigh" else "high"
+        val effort = if (constraints.requestRole in setOf("intelligence-plan", "intelligence-review")) {
+            "low"
+        } else {
+            when (constraints.intelligenceEffort) {
+                IntelligenceEffort.INSTANT -> "low"
+                IntelligenceEffort.FAST -> "medium"
+                IntelligenceEffort.DEEP -> "high"
+                IntelligenceEffort.PRO -> {
+                    if (model in extendedModels && outputTokens >= 65_536) "xhigh" else "high"
+                }
+                else -> return existing
             }
-            else -> return existing
         }
         // Preserve structured response schema and all hard output/context limits.
         return JsonObject(existing.orEmpty() + ("effort" to JsonPrimitive(effort)))

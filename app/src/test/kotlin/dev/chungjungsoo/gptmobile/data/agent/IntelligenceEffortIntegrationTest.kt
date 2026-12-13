@@ -35,19 +35,19 @@ class IntelligenceEffortIntegrationTest {
     }
 
     @Test
-    fun optionalSliderCannotOverrideExplicitOrEngineeringReasoning() {
+    fun onKeepsSliderIntensityAndEngineeringKeepsItsOwnPolicy() {
         val automatic = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT)
         val explicitOn = automatic.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON)
         val engineering = automatic.copy(maximizeReasoning = true)
         val github = automatic.copy(gitHubEffort = GitHubReasoningEffort.HIGH)
         assertEquals(GitHubReasoningEffort.LOW, automatic.preferredIntelligenceEffort())
-        assertNull(explicitOn.preferredIntelligenceEffort())
+        assertEquals(GitHubReasoningEffort.LOW, explicitOn.preferredIntelligenceEffort())
         assertNull(engineering.preferredIntelligenceEffort())
         assertNull(github.preferredIntelligenceEffort())
         assertEquals(IntelligenceEffort.INSTANT, engineering.intelligenceEffort)
         assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", engineering))
         assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", github))
-        assertEquals("medium", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", explicitOn))
+        assertEquals("low", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", explicitOn))
     }
 
     @Test
@@ -80,7 +80,6 @@ class IntelligenceEffortIntegrationTest {
         for (restricted in listOf(
             instant.copy(allowReasoning = false),
             instant.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF),
-            instant.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON),
             instant.copy(maximizeReasoning = true),
             instant.copy(gitHubEffort = GitHubReasoningEffort.HIGH),
             instant.forRole("github-claim-extraction")

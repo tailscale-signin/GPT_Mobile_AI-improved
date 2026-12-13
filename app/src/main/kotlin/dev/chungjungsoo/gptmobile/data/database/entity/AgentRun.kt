@@ -112,7 +112,8 @@ data class AgentRunDraft(
     val createdAt: Long = System.currentTimeMillis() / 1000,
     val synthesisKey: String? = null,
     val synthesisSnapshot: String? = null,
-    val displayRole: String? = null
+    val displayRole: String? = null,
+    val acceptedIntelligenceSettings: dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings? = null
 )
 
 data class PersistAgentTurnRequest(

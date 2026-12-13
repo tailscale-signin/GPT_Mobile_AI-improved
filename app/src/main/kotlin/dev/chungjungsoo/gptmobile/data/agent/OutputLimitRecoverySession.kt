@@ -48,6 +48,9 @@ internal class OutputLimitRecoverySession(
     private var resumePending = initialDraft.isNotBlank()
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
+    override val allowsControlJsonText: Boolean get() = active.allowsControlJsonText
+    override val hasPreparedSearchEvidence: Boolean get() = active.hasPreparedSearchEvidence
+    override val isSourceTranslation: Boolean get() = active.isSourceTranslation
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]

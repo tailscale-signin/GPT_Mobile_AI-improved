@@ -15,10 +15,11 @@ internal class AnswerValidationSession(
     private val save: suspend (String, Boolean) -> Unit = { _, _ -> },
     private val replaceDraft: (suspend (String, String) -> Boolean)? = null,
     private val finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request),
+    private val bufferInitialDraft: Boolean = false,
     private val activeControlOwner: Boolean = true,
     private val validationPrefix: String = "",
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
-) : AgentProviderSession {
+) : AgentProviderSession by initial {
     private var visibleDraft = ""
     override val handlesToolsInternally: Boolean get() = initial.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
@@ -47,12 +48,13 @@ internal class AnswerValidationSession(
             emitAll(bounded.streamRound(emptyList(), exchanges))
             return@flow
         }
-        // Buffered tool-round prose is not a published revision of the next round.
+        // Initial buffering and ownership of later fenced revisions are independent.
+        val streamInitialDraft = replaceDraft != null && !bufferInitialDraft
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
-        suspend fun publish(text: String) {
+        suspend fun publish(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) {
             if (text.isBlank()) return
             if (publishedDraft.isEmpty()) {
-                emit(ProviderEvent.TextDelta(text))
+                emit(ProviderEvent.TextDelta(text, lineage))
             } else if (publishedDraft != text) {
                 check(replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text) == true) { "ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved." }
             }
@@ -61,12 +63,15 @@ internal class AnswerValidationSession(
         }
         var active = initial
         var retained = ""
+        var retainedLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
         for (attempt in 0..1) {
             val text = StringBuilder()
             var completed = false
             var failure: ProviderEvent.Failed? = null
             var toolRound = false
             var finish: String? = null
+            var candidateLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null
+            var mixedLineage = false
             try {
                 active.streamRound(if (attempt == 0) tools else emptyList(), if (attempt == 0) exchanges else emptyList()).catch { error ->
                     if (error is CancellationException) throw error
@@ -76,7 +81,12 @@ internal class AnswerValidationSession(
                         is ProviderEvent.TextDelta -> {
                             check(text.length.toLong() + event.text.length <= (maximumCharacters.takeIf { it > 0 }?.toLong() ?: 1_048_576L)) { "Answer exceeds the safe validation buffer." }
                             text.append(event.text)
-                            if (attempt == 0 && replaceDraft != null) {
+                            if (candidateLineage == null) {
+                                candidateLineage = event.lineage
+                            } else if (candidateLineage != event.lineage) {
+                                mixedLineage = true
+                            }
+                            if (attempt == 0 && streamInitialDraft) {
                                 emit(event)
                                 publishedDraft += event.text
                                 visibleDraft = publishedDraft
@@ -89,7 +99,7 @@ internal class AnswerValidationSession(
                             if (attempt == 0) emit(event) else failure = ProviderEvent.Failed("ANSWER_REWRITE_REQUESTED_TOOLS: No tool action was repeated.")
                         }
                         is ProviderEvent.Usage -> {
-                            finish = event.finishReason ?: finish
+                            if (event.advisoryRole == null) finish = event.finishReason ?: finish
                             emit(event)
                         }
                         else -> emit(event)
@@ -100,24 +110,34 @@ internal class AnswerValidationSession(
                 throw cancelled
             }
             if (toolRound && attempt == 0) {
-                if (replaceDraft == null && text.isNotEmpty()) emit(ProviderEvent.TextDelta(text.toString()))
+                if (!streamInitialDraft && text.isNotEmpty()) {
+                    emit(ProviderEvent.TextDelta(text.toString(), candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()))
+                    if (replaceDraft != null) {
+                        publishedDraft += text.toString()
+                        visibleDraft = publishedDraft
+                    }
+                }
                 failure?.let { emit(it) }
                 if (completed && failure == null) emit(ProviderEvent.Completed)
                 return@flow
             }
             val candidate = text.toString()
-            if (candidate.isNotBlank()) retained = candidate
+            val lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
+            if (candidate.isNotBlank()) {
+                retained = candidate
+                retainedLineage = lineage
+            }
             val defects = AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract)
             if (failure == null && completed && defects.isEmpty()) {
                 save(candidate, true)
-                if (attempt > 0 || replaceDraft == null) publish(candidate)
+                if (attempt > 0 || !streamInitialDraft) publish(candidate, lineage)
                 emit(ProviderEvent.Completed)
                 return@flow
             }
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
             if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null) {
                 save(retained, false)
-                if (attempt > 0 || replaceDraft == null) publish(retained)
+                if (attempt > 0 || !streamInitialDraft) publish(retained, retainedLineage)
                 emit(failure ?: ProviderEvent.Failed("ANSWER_REQUEST_UNSATISFIED: ${defects.ifEmpty { listOf("GENERATION_INCOMPLETE") }.joinToString()}. The draft is retained; completion was not validated."))
                 return@flow
             }
@@ -128,7 +148,7 @@ internal class AnswerValidationSession(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (replaceDraft == null) publish(candidate)
+                if (!streamInitialDraft) publish(candidate, lineage)
                 emit(ProviderEvent.Failed("ANSWER_REWRITE_UNAVAILABLE: ${error.message.orEmpty()}. The draft is retained."))
                 return@flow
             }

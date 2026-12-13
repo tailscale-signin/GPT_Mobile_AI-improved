@@ -19,6 +19,9 @@ data class RequestConstraints(
     val allowTools: Boolean = true,
     val allowReasoning: Boolean = true,
     val reasoningModeOverride: dev.chungjungsoo.gptmobile.data.context.ReasoningMode? = null,
+    val profileReasoningPreference: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference? = null,
+    /** Resolved at the provider boundary; carried into the admitted-request receipt. */
+    val reasoningPreferenceSource: String? = null,
     val maximizeReasoning: Boolean = false,
     val allowGatewayLocalTools: Boolean = false,
     val lockSelectedRoute: Boolean = false,
@@ -81,7 +84,7 @@ data class RequestConstraints(
             gitHubIntelligenceLevel in setOf(GitHubIntelligenceLevel.INSTANT, GitHubIntelligenceLevel.INTELLIGENT) &&
             gitHubEffort != null &&
             gitHubEffort != GitHubReasoningEffort.MAXIMUM
-        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary") || role.startsWith("github-review") && !role.endsWith("repair")
+        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
         return copy(
             requestRole = role,
             // Tool-capable review/research stages can own no Gateway job. The
@@ -121,15 +124,16 @@ data class RequestConstraints(
 
     /** Generic effort is used only by capability-aware serializers, not as a strict reasoning switch. */
     fun preferredIntelligenceEffort(): GitHubReasoningEffort? {
-        if (!allowReasoning ||
+        if (!reasoningEnabled(true) ||
             sourceTranslation ||
             maximizeReasoning ||
             gitHubEffort != null ||
-            reasoningModeOverride !in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) ||
-            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness")
+            reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF ||
+            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
         ) {
             return null
         }
+        if (intelligenceEffort != null && requestRole in setOf("intelligence-plan", "intelligence-review")) return GitHubReasoningEffort.LOW
         return when (intelligenceEffort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
@@ -138,6 +142,14 @@ data class RequestConstraints(
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
             null -> null
         }
+    }
+
+    /** Saved permissions and supported intensity are separate; no profile mutation is needed. */
+    fun reasoningEnabled(legacyEnabled: Boolean): Boolean = when {
+        !allowReasoning || reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> false
+        reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON -> true
+        profileReasoningPreference != null -> profileReasoningPreference.mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        else -> legacyEnabled
     }
 
     /** Text-only continuation changes tool access, never the accepted reasoning policy. */

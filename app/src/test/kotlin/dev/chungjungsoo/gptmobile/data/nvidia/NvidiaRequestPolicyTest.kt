@@ -79,7 +79,6 @@ class NvidiaRequestPolicyTest {
         assertEquals("low", NvidiaRequestPolicy.prepareForTurn(before, url, true, pro.copy(reasoningModeOverride = ReasoningMode.OFF)).reasoningEffort)
         assertEquals("low", NvidiaRequestPolicy.prepareForTurn(before, url, false, pro).reasoningEffort)
         for (restricted in listOf(
-            pro.copy(reasoningModeOverride = ReasoningMode.ON),
             pro.copy(maximizeReasoning = true),
             pro.copy(gitHubEffort = GitHubReasoningEffort.MAXIMUM),
             pro.copy(requestRole = "github-claim-extraction"),

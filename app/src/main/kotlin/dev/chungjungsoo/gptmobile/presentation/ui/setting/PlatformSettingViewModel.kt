@@ -346,8 +346,23 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleReasoning() {
         val platform = platformState.value ?: return
-        val updated = platform.copy(reasoning = !platform.reasoning)
-        updatePlatform(updated)
+        val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(platform.reasoning, featureSettings.value.profileReasoningPreferences[platform.uid])
+        setProfileReasoningMode(if (preference.mode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
+    }
+
+    fun setProfileReasoningMode(mode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode) {
+        val profile = platformState.value ?: return
+        viewModelScope.launch {
+            val permitted = mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+            if (profile.reasoning != permitted) settingRepository.updatePlatformV2(profile.copy(reasoning = permitted))
+            settingRepository.mutateFeatureSettings { current ->
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences +
+                        (profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(mode, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                    llamaReasoningModes = if (profile.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (profile.uid to mode) else current.llamaReasoningModes
+                )
+            }
+        }
     }
 
     fun cycleEngineeringMode() {
@@ -391,23 +406,14 @@ class PlatformSettingViewModel @Inject constructor(
     }
 
     fun switchLlamaReasoningToAuto() {
-        val profile = platformState.value?.takeIf { it.compatibleType == ClientType.LLAMA } ?: return
-        viewModelScope.launch {
-            settingRepository.mutateFeatureSettings { current ->
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO))
-            }
-        }
+        if (platformState.value?.compatibleType == ClientType.LLAMA) setProfileReasoningMode(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO)
     }
 
     fun cycleLlamaReasoning() {
         val platform = platformState.value ?: return
-        viewModelScope.launch {
-            settingRepository.mutateFeatureSettings { current ->
-                val modes = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.entries
-                val previous = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, current.llamaReasoningModes[platform.uid])
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (platform.uid to modes[(previous.ordinal + 1) % modes.size]))
-            }
-        }
+        val modes = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.entries
+        val previous = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(platform.reasoning, featureSettings.value.profileReasoningPreferences[platform.uid], featureSettings.value.llamaReasoningModes[platform.uid]).mode
+        setProfileReasoningMode(modes[(previous.ordinal + 1) % modes.size])
     }
 
     fun toggleDisableAllTools() {

@@ -29,7 +29,8 @@ data class BenchmarkReasoningControlEvidence(
     val requestedIntelligenceEffort: String? = null,
     val declaredDisableSupport: Boolean? = null,
     val acknowledgedEffort: String? = null,
-    val decision: dev.chungjungsoo.gptmobile.data.network.ReasoningDecisionEvidence? = null
+    val decision: dev.chungjungsoo.gptmobile.data.network.ReasoningDecisionEvidence? = null,
+    val reasoningPreferenceSource: String? = null
 )
 
 /** Explicit owner of a positive provider observation, distinct from serialized settings. */
@@ -97,7 +98,10 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
         requestedIntelligenceEffort = receipt.requestedIntelligenceEffort?.name,
         declaredDisableSupport = receipt.declaredDisableSupport,
         acknowledgedEffort = receipt.acknowledgedEffort?.takeIf { it in REASONING_WIRE_EFFORTS },
-        decision = receipt.decision
+        decision = receipt.decision,
+        reasoningPreferenceSource = receipt.reasoningPreferenceSource?.takeIf {
+            it in setOf("REQUEST_RESTRICTION", "CONVERSATION_OFF", "CONVERSATION_ON", "PROFILE_DEFAULT", "PROFILE_USER", "PROFILE_LEGACY_PROFILE", "PROFILE_LEGACY_LLAMA")
+        }
     )
 }
 

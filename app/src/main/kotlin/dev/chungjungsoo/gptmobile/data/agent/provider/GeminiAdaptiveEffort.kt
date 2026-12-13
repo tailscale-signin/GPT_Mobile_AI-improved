@@ -38,23 +38,24 @@ internal object GeminiAdaptiveEffort {
             model in (budgetModels + levelModels) &&
             (cap ?: 0) >= 1536 &&
             constraints.allowReasoning &&
-            constraints.reasoningModeOverride == ReasoningMode.ON &&
+            constraints.reasoningEnabled(false) &&
             !constraints.sourceTranslation &&
-            constraints.requestRole in setOf(null, "primary", "synthesis")
+            constraints.requestRole in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
 
     fun explicitOnBudget(apiUrl: String, model: String, cap: Int?, constraints: RequestConstraints): Int? =
         1024.takeIf { model in budgetModels && explicitOnForDisabledProfile(apiUrl, model, cap, constraints) }
 
     fun target(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): Int? {
         if (!supportsDisable(apiUrl, model) ||
-            !profileReasoning ||
+            !constraints.reasoningEnabled(profileReasoning) ||
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||
-            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.reasoningModeOverride == ReasoningMode.OFF ||
             constraints.preferredIntelligenceEffort() == null
         ) {
             return null
         }
+        if (constraints.intelligenceEffort != null && constraints.requestRole in setOf("intelligence-plan", "intelligence-review")) return 512
         return when (constraints.intelligenceEffort) {
             IntelligenceEffort.INSTANT -> 512
             IntelligenceEffort.FAST -> 1024
@@ -68,16 +69,17 @@ internal object GeminiAdaptiveEffort {
     fun level(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): String? {
         if (model !in levelModels ||
             !nativeEndpoint(apiUrl) ||
-            !profileReasoning ||
+            !constraints.reasoningEnabled(profileReasoning) ||
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||
-            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.reasoningModeOverride == ReasoningMode.OFF ||
             !constraints.allowReasoning ||
             constraints.sourceTranslation ||
-            constraints.requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness")
+            constraints.requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
         ) {
             return null
         }
+        if (constraints.intelligenceEffort != null && constraints.requestRole in setOf("intelligence-plan", "intelligence-review")) return "LOW"
         return when (constraints.intelligenceEffort) {
             IntelligenceEffort.INSTANT -> if (model in minimalModels) "MINIMAL" else "LOW"
             IntelligenceEffort.FAST -> "LOW"

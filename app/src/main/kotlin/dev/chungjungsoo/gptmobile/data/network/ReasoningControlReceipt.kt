@@ -31,7 +31,8 @@ data class ReasoningControlReceipt(
     val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     val declaredDisableSupport: Boolean? = null,
     val acknowledgedEffort: String? = null,
-    val decision: ReasoningDecisionEvidence? = null
+    val decision: ReasoningDecisionEvidence? = null,
+    val reasoningPreferenceSource: String? = null
 ) {
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
@@ -42,6 +43,9 @@ data class ReasoningControlReceipt(
         put("requested_allow_reasoning", requestedAllowReasoning?.let(::JsonPrimitive) ?: JsonNull)
         put("requested_maximize_reasoning", requestedMaximizeReasoning?.let(::JsonPrimitive) ?: JsonNull)
         requestedIntelligenceEffort?.let { put("requested_intelligence_effort", it.name) }
+        reasoningPreferenceSource?.takeIf {
+            it in setOf("REQUEST_RESTRICTION", "CONVERSATION_OFF", "CONVERSATION_ON", "PROFILE_DEFAULT", "PROFILE_USER", "PROFILE_LEGACY_PROFILE", "PROFILE_LEGACY_LLAMA")
+        }?.let { put("reasoning_preference_source", it) }
         put("disable_requested", disableRequested)
         put("serialized_control", transmittedControl?.let(::JsonPrimitive) ?: JsonNull)
         put("serialized_controls", serializedControls ?: JsonNull)
@@ -62,7 +66,12 @@ data class ReasoningControlReceipt(
         internal fun fromRequest(root: JsonObject?, config: ProviderRequestConfig, includeSourceRanges: Boolean): ReasoningControlReceipt {
             val support = ProviderReasoningCapabilities.disableSupport(root, config)
             val receipt = fromRequest(root, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning, includeSourceRanges)
-            return receipt.copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort, declaredDisableSupport = support, decision = reasoningDecisionEvidence(root, config, receipt))
+            return receipt.copy(
+                requestedIntelligenceEffort = config.requestedIntelligenceEffort,
+                reasoningPreferenceSource = config.reasoningPreferenceSource,
+                declaredDisableSupport = support,
+                decision = reasoningDecisionEvidence(root, config, receipt)
+            )
         }
 
         internal fun fromPayload(payload: String, allowReasoning: Boolean, requestedMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, profileRevision: String? = null, configuredProfileReasoning: Boolean? = null, maximizeReasoning: Boolean? = null): ReasoningControlReceipt =

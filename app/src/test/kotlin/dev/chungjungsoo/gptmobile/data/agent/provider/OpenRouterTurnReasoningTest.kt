@@ -1,0 +1,82 @@
+package dev.chungjungsoo.gptmobile.data.agent.provider
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
+import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoning
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class OpenRouterTurnReasoningTest {
+    private val advertised = OpenRouterCatalogLimits.Limits(32768, 8192, reasoningControlAdvertised = true, reasoningEfforts = setOf("minimal", "low", "medium", "high", "xhigh"))
+
+    @Test fun explicitOnAndFollowSliderSelectFiveSupportedIntensitiesEvenAfterLegacyOff() {
+        for (mode in listOf(ReasoningMode.AUTO, ReasoningMode.ON)) {
+            for (legacy in listOf(false, true)) {
+                val controls = IntelligenceEffort.entries.map { effort ->
+                    val constraints = RequestConstraints(
+                        intelligenceEffort = effort,
+                        reasoningModeOverride = mode,
+                        profileReasoningPreference = ProfileReasoningPreference(mode, ReasoningPreferenceOrigin.USER)
+                    )
+                    OpenRouterTurnReasoning.request(legacy, constraints, advertised, false)?.effort
+                }
+                assertEquals(listOf("low", "low", "medium", "high", "xhigh"), controls)
+            }
+        }
+    }
+
+    @Test fun noUnknownOrFallbackRouteAcquiresAnOptionalControl() {
+        val selected = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, reasoningModeOverride = ReasoningMode.ON)
+        assertNull(OpenRouterTurnReasoning.request(false, selected, null, false))
+        assertNull(OpenRouterTurnReasoning.request(false, selected, advertised, true))
+        assertNull(OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningControlAdvertised = false), false))
+        assertNull(OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningEfforts = setOf("medium")), false))
+        assertEquals("high", OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningEfforts = setOf("high")), false)?.effort)
+    }
+
+    @Test fun deliberateOffIsNeverEscalatedAndHelpersAreBounded() {
+        val selected = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER))
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, selected.copy(maximizeReasoning = true), advertised, false))
+        val on = selected.copy(reasoningModeOverride = ReasoningMode.ON)
+        for (role in listOf("intelligence-plan", "intelligence-review")) {
+            assertEquals("low", OpenRouterTurnReasoning.request(false, on.forRole(role), advertised, false)?.effort)
+        }
+        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-repair"), advertised, false)?.effort)
+    }
+
+    @Test fun serializedReceiptsRetainPermissionSourceAndNeverClaimEffectiveReasoning() {
+        val constraints = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, reasoningModeOverride = ReasoningMode.ON)
+        val control = OpenRouterTurnReasoning.request(false, constraints, advertised, false)!!
+        val payload = JsonObject(mapOf("reasoning" to Json.encodeToJsonElement(OpenRouterReasoning.serializer(), control)))
+        val receipt = ReasoningControlReceipt.fromPayload(
+            payload.toString(),
+            ProviderRequestConfig(
+                "https://openrouter.ai/api/v1",
+                null,
+                providerType = "OPENROUTER",
+                selectedModel = "test/model",
+                configuredProfileReasoning = false,
+                reasoningMode = ReasoningMode.ON,
+                requestedIntelligenceEffort = IntelligenceEffort.PRO,
+                reasoningPreferenceSource = "CONVERSATION_ON"
+            )
+        )
+        assertFalse(receipt.disableRequested)
+        assertEquals("reasoning.effort=xhigh", receipt.transmittedControl)
+        assertEquals(JsonPrimitive("CONVERSATION_ON"), receipt.evidence()["reasoning_preference_source"])
+        assertEquals(false, receipt.decision?.savedOffApplied)
+        assertEquals(JsonNull, receipt.evidence()["effective_reasoning"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+    }
+}

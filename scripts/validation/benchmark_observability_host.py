@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from gateway_remaining_jvm import PINS
 
 
 def sha(raw):
@@ -29,7 +30,7 @@ def main():
     generated.mkdir(parents=True, exist_ok=True)
     for old in generated.glob("*.kt"):
         old.unlink()
-    pins = json.loads((args.dependencies / "pinned-sha256.json").read_text())
+    pins = PINS
     jars = [args.dependencies / name for name in pins]
     for jar in jars:
         if sha(jar.read_bytes()) != pins[jar.name]:
@@ -65,7 +66,8 @@ def main():
         "network/ProviderRequestIdentity", "network/ProviderElapsedClock", "context/ExecutionRequestDetails",
         "network/ReasoningDecisionEvidence", "openrouter/OpenRouterCatalogLimits",
         "openrouter/OpenRouterModel", "agent/IntelligenceEffort", "benchmark/BenchmarkControlledReasoning",
-        "database/entity/PlatformV2", "model/ClientType"
+        "database/entity/PlatformV2", "model/ClientType", "context/ProfileReasoningPreference",
+        "benchmark/BenchmarkInvocationUsage", "agent/ProviderUsageAccounting"
     ]
     for owner in owners:
         whole(base + owner + ".kt")
@@ -101,8 +103,15 @@ def main():
     for name, body in declarations.items():
         (generated / name).write_text(body)
     version = re.search(r"const val VERSION = (\d+)", (root / base / "benchmark/BenchmarkSuiteRegistry.kt").read_text())[1]
+    timing_units = re.search(r"const val MIN_TIMING_REFERENCE_UNITS = (\d+)", (root / base / "benchmark/BenchmarkSuiteRegistry.kt").read_text())[1]
     receipt["declaration_slices"].append({"path": base + "benchmark/BenchmarkSuiteRegistry.kt", "source_sha256": sha((root / base / "benchmark/BenchmarkSuiteRegistry.kt").read_bytes()), "selected_constant": "VERSION", "value": int(version)})
     ports = {
+        "AgentUsage.kt": """package dev.chungjungsoo.gptmobile.data.agent
+enum class ProviderUsagePhase { INITIAL, INTERIM, FINAL }
+sealed interface ProviderEvent {
+ data class Usage(val inputTokens:Int?=null,val outputTokens:Int?=null,val reasoningTokens:Int?=null,val cumulative:Boolean=true,val inputSource:String="provider_reported",val outputSource:String="provider_reported",val phase:ProviderUsagePhase=ProviderUsagePhase.FINAL,val finishReason:String?=null,val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null):ProviderEvent
+}
+""",
         "Parcelable.kt": "package android.os\ninterface Parcelable\nobject SystemClock { fun elapsedRealtime():Long = error(\"Method elapsedRealtime not mocked\") }\n",
         "Parcelize.kt": "package kotlinx.parcelize\nannotation class Parcelize\n",
         "Room.kt": "package androidx.room\nannotation class Entity(val tableName:String)\nannotation class ColumnInfo(val name:String,val defaultValue:String=\"\")\nannotation class PrimaryKey(val autoGenerate:Boolean=false)\n",
@@ -111,7 +120,7 @@ def main():
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.serialization.json.*
-data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false)
+data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningPreferenceSource:String?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false)
 internal object ProviderReasoningCapabilities { fun disableSupport(root:JsonObject?, config:ProviderRequestConfig):Boolean? = null }
 internal object SerializedToolSourceRanges { fun from(root:JsonObject?):JsonArray? = null }
 """,
@@ -132,10 +141,10 @@ import java.security.MessageDigest
 data class BenchmarkFailure(val stage:String="")
 data class BenchmarkValidationResult(val gradePassed:Boolean)
 data class Delegation(val physicalRequests:Int=0)
-data class Repair(val inputTokens:Int?=null,val outputTokens:Int?=null,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val durationMs:Long?=null,val requestDispatched:Boolean?=null)
+data class Repair(val inputTokens:Int?=null,val outputTokens:Int?=null,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val durationMs:Long?=null,val requestDispatched:Boolean?=null,val invocationUsageTracked:Boolean=false,val invocationUsage:List<BenchmarkInvocationUsage> = emptyList(),val invocationUsageTruncated:Boolean=false)
 data class AssistedOutcome(val repair:Repair?=null)
 @Serializable data class BenchmarkOutputBudgetDecision(val unused:String="")
-data class BenchmarkCase(val id:String,val label:String="",val category:String="",val prompt:String="",val validatorVersion:String="validator")
+@Serializable data class BenchmarkCase(val id:String,val label:String="",val category:String="",val prompt:String="",val validatorVersion:String="validator",val expected:String?=null)
 data class Probe(val sample:BenchmarkSample?)
 data class Readiness(val probes:List<Probe> = emptyList(),val checks:List<Probe> = emptyList(),val reuse:String?=null)
 enum class BenchmarkEngineeringLane(val evidenceClass:String) { EXECUTABLE_CODING("VERIFIED_EXECUTABLE_CODING"), LIVE_GITHUB("VERIFIED_LIVE_GITHUB") }
@@ -146,7 +155,7 @@ class Verification {
 }
 data class BenchmarkSample(
  val testId:String,val label:String,val category:String,val outcome:BenchmarkOutcome,
- val durationMs:Long=0,val firstTextMs:Long?=null,val lastTextMs:Long?=null,val outputTokens:Int=0,val inputTokens:Int=0,val reasoningTokens:Int?=null,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val estimatedTokens:Boolean=true,val chunks:Int=0,val outputCharacters:Int=0,val toolAssessment:BenchmarkToolAssessment?=null,
+ val durationMs:Long=0,val firstTextMs:Long?=null,val lastTextMs:Long?=null,val outputTokens:Int=0,val inputTokens:Int=0,val reasoningTokens:Int?=null,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val estimatedTokens:Boolean=true,val chunks:Int=0,val outputCharacters:Int=0,val toolAssessment:BenchmarkToolAssessment?=null,val invocationUsageTracked:Boolean=false,val throughputExclusion:String?=null,val referenceTokens:Int?=null,
  val phaseIntervals:List<BenchmarkPhaseInterval> = emptyList(),val phaseIntervalsTruncated:Boolean=false,val measurementOffsetMs:Long?=null,val measurementStartedMonotonicMs:Long?=null,val enclosingPhaseIntervals:List<BenchmarkPhaseInterval> = emptyList(),val enclosingPhaseIntervalsTruncated:Boolean=false,val endToEndDurationMs:Long?=null,val endToEndScope:String="LEGACY_UNSPECIFIED",
  val runtimeExecutions:List<RuntimeExecutionReceipt> = emptyList(),val settingsReceipt:BenchmarkSettingsReceipt?=null,val physicalRequestIds:List<String> = emptyList(),val terminalReceived:Boolean?=null,val requestAdmitted:Boolean?=null,val requestDispatched:Boolean?=null,val providerHttpStatus:Int?=null,val warmup:Boolean=false,val dispositionOnly:Boolean=false,val workload:String="legacy",val failure:BenchmarkFailure?=null,val runtimeStage:String?=null,val cacheRegime:String="unknown",val reportedCachedPromptTokens:Int?=null,val rounds:List<BenchmarkRoundMetrics> = emptyList(),val attemptId:String?=null,val logicalRequestId:String?=null,val invocationIds:List<String> = emptyList(),val providerRequestIdHash:String?=null,val delegation:Delegation?=null,val assistedOutcome:AssistedOutcome?=null,val referenceDecodeTokens:Int?=null,val timingEligible:Boolean?=null,val validation:BenchmarkValidationResult?=null,val evidenceScope:String="LEGACY_UNCLASSIFIED",val engineeringVerification:Verification?=null,val repeatIndex:Int?=null
 ) {
@@ -155,15 +164,15 @@ REFERENCE_SPEED
 }
 data class BenchmarkRun(
  val id:String,val profileUid:String,val profileName:String,val provider:String,val model:String,val configKey:String,val local:Boolean,val mode:BenchmarkMode,val startedAt:Long,
- val suiteVersion:Int=1,val executionPolicy:BenchmarkExecutionPolicy?=null,val matchedProfileKey:String?=null,val fixtureManifestHash:String?=null,val fixtureRotationSeed:Long?=null,val installedApkSetSha256:String?=null,val appCommit:String="",val fixtureSetVersion:Int?=null,val measurementVersion:Int=1,val scoringVersion:Int=1,val fixtureExecutionPolicy:String?=null,val caseManifest:List<BenchmarkCase>?=null,val fixtureContextTokens:Int?=null,val outputBudgetPolicy:String?=null,val device:String="",val deviceBuild:String?=null,val thermalBefore:Int?=null,val powerPolicy:String="",val networkPolicy:String="",val loadRegime:String="unknown",val samples:List<BenchmarkSample> = emptyList(),val readiness:Readiness?=null,val finished:Boolean=true,val canceled:Boolean=false,val stoppedReason:String?=null,val resumedFromCheckpoint:Boolean=false,val targetedRetestOfRunId:String?=null,val setupMode:BenchmarkSetupMode=BenchmarkSetupMode.FULL_QUALIFICATION,val reasoningComparisonKey:String?=null,val savedReasoningSetting:Boolean?=null,val endedAt:Long?=null,val engineeringPlan:BenchmarkEngineeringPlan?=null
+ val suiteVersion:Int=1,val executionPolicy:BenchmarkExecutionPolicy?=null,val matchedProfileKey:String?=null,val fixtureManifestHash:String?=null,val fixtureRotationSeed:Long?=null,val installedApkSetSha256:String?=null,val appCommit:String="",val fixtureSetVersion:Int?=null,val measurementVersion:Int=1,val scoringVersion:Int=1,val fixtureExecutionPolicy:String?=null,val caseManifest:List<BenchmarkCase>?=null,val fixtureContextTokens:Int?=null,val outputBudgetPolicy:String?=null,val device:String="",val deviceBuild:String?=null,val thermalBefore:Int?=null,val powerPolicy:String="",val networkPolicy:String="",val loadRegime:String="unknown",val samples:List<BenchmarkSample> = emptyList(),val readiness:Readiness?=null,val finished:Boolean=true,val canceled:Boolean=false,val stoppedReason:String?=null,val resumedFromCheckpoint:Boolean=false,val targetedRetestOfRunId:String?=null,val setupMode:BenchmarkSetupMode=BenchmarkSetupMode.FULL_QUALIFICATION,val reasoningComparisonKey:String?=null,val savedReasoningSetting:Boolean?=null,val effortTrial:String?=null,val endedAt:Long?=null,val engineeringPlan:BenchmarkEngineeringPlan?=null
 )
-internal object BenchmarkSuiteRegistry { const val VERSION = SUITE_VERSION }
+internal object BenchmarkSuiteRegistry { const val VERSION = SUITE_VERSION; const val MIN_TIMING_REFERENCE_UNITS = TIMING_UNITS }
 internal fun benchmarkHash(text:String):String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 internal fun benchmarkNativeCacheRegime(sample:BenchmarkSample):String? { check(sample.runtimeExecutions.isEmpty()); return null }
 internal fun benchmarkBackendKind(value:String?):String? = error("Native qualification is outside this host scope")
 internal data class Accelerator(val status:String)
 internal fun benchmarkAcceleratorEvidence(run:BenchmarkRun,sample:BenchmarkSample):Accelerator = error("Device qualification is outside this host scope")
-""".replace("SUITE_VERSION", version).replace("REFERENCE_SPEED", declaration("benchmark/BenchmarkModels.kt", "    val referenceSpeed:", "    val timingExclusionReason:"))
+""".replace("SUITE_VERSION", version).replace("TIMING_UNITS", timing_units).replace("REFERENCE_SPEED", declaration("benchmark/BenchmarkModels.kt", "    val referenceSpeed:", "    val completed:"))
     }
     for name, body in ports.items():
         (generated / name).write_text(body)

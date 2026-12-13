@@ -57,7 +57,9 @@ class BenchmarkRequestContext(
     val verifiedStructuredCompatibilityKey: String? = null,
     val plannedRequestCategories: Set<String> = emptySet(),
     val outputBudgetPolicy: String = BENCHMARK_OUTPUT_FIXED_POLICY,
-    val outputBudget: BenchmarkOutputBudgetDecision? = null
+    val outputBudget: BenchmarkOutputBudgetDecision? = null,
+    val intelligenceEffort: IntelligenceEffort? = null,
+    val profileReasoningPreference: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference? = null
 ) : AbstractCoroutineContextElement(Key) {
     init {
         require(requestDeadlineMs == null || requestDeadlineMs > 0)

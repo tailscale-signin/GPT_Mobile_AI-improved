@@ -83,6 +83,40 @@ class BenchmarkTaskEfficiencyTest {
         assertEquals(1, result.costExclusions["reconnect_usage_incomplete"])
     }
 
+    @Test fun matchedEffortCostIncludesEveryMeasuredPrivateInvocation() {
+        val primary = BenchmarkInvocationUsage(benchmarkHash("answer"), benchmarkHash("primary"), null, 10, 20, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val privateUsage = BenchmarkInvocationUsage(benchmarkHash("review"), benchmarkHash("private"), "intelligence-review", 20, 5, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val measured = sample("matched").copy(
+            invocationUsageTracked = true,
+            physicalRequestIds = listOf("primary", "private"),
+            reconnectAttempts = 1,
+            rounds = listOf(BenchmarkRoundMetrics(0, 10, 20, false, "stop", true, invocationUsage = listOf(primary, privateUsage)))
+        )
+        val result = benchmarkTaskEfficiency(run(measured))
+        assertEquals(80L, result.apiCostEstimateMicros)
+        assertEquals(80L, result.allInApiCostEstimateMicros)
+        assertEquals(30L, result.allInInputTokens)
+        assertEquals(25L, result.allInOutputTokens)
+        assertEquals(10, measured.inputTokens)
+        assertEquals(20, measured.outputTokens)
+        assertTrue(result.costExclusions.isEmpty())
+    }
+
+    @Test fun missingPrivateUsageMakesAllInCostUnknownInsteadOfPricingOnlyThePrimary() {
+        val primary = BenchmarkInvocationUsage(benchmarkHash("answer"), benchmarkHash("primary"), null, 10, 20, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val measured = sample("matched").copy(
+            invocationUsageTracked = true,
+            physicalRequestIds = listOf("primary", "unmeasured-private"),
+            rounds = listOf(BenchmarkRoundMetrics(0, 10, 20, false, "stop", true, invocationUsage = listOf(primary)))
+        )
+        val result = benchmarkTaskEfficiency(run(measured))
+        assertNull(result.apiCostEstimateMicros)
+        assertNull(result.allInApiCostEstimateMicros)
+        assertNull(result.allInInputTokens)
+        assertEquals(1, result.costExclusions["multi_invocation_usage_incomplete"])
+        assertEquals(1, result.allInCostExclusions["multi_invocation_usage_incomplete"])
+    }
+
     @Test fun endToEndTimingIncludesAdmissionAndCleanupWhenRecorded() {
         val result = benchmarkTaskEfficiency(run(sample("pass").copy(endToEndDurationMs = 250)))
         assertEquals(250L, result.elapsedMs)

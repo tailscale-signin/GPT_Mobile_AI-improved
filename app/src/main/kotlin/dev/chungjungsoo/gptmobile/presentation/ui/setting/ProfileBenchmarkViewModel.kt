@@ -870,6 +870,41 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
 
     fun startStandardBatch(mode: BenchmarkMode, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) = startSelected(selectedBenchmarks.value, mode, executionPolicy = executionPolicy)
 
+    /** Five real runs reuse one immutable task corpus and one accepted profile permission. */
+    fun startEffortComparison() {
+        if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true || preparedAuditModelBinding != null) return
+        val profile = selected.value ?: return
+        benchmarkProfileConfigurationIssue(profile)?.let {
+            mutableError.value = it
+            return
+        }
+        viewModelScope.launch {
+            val features = settings.getFeatureSettings()
+            if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true || preparedAuditModelBinding != null || selected.value?.benchmarkSnapshot() != profile.benchmarkSnapshot()) return@launch
+            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                profile.reasoning,
+                features.profileReasoningPreferences[profile.uid],
+                features.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == ClientType.LLAMA }
+            )
+            val cases = benchmarkSuite(BenchmarkMode.STANDARD)
+            val previous = store.batches.value.count { it.items.any { item -> item.effortTrial != null && item.profile.uid == profile.uid } }
+            val batch = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEffortComparisonBatch(
+                profile,
+                preference,
+                localEnvironment.value,
+                cases,
+                System.currentTimeMillis(),
+                startAt = previous % dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.size
+            )
+            mutableError.value = null
+            mutableProgress.value = BenchmarkProgress(profile.name, "Saving five-level effort comparison", 0, cases.size * batch.items.size)
+            if (execution.startBatch(batch) == null) {
+                mutableProgress.value = null
+                mutableError.value = "Another benchmark owns execution. The effort comparison was not queued."
+            }
+        }
+    }
+
     private fun startSelected(targets: List<PlatformV2>, mode: BenchmarkMode, diagnostics: Boolean = false, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val auditBinding = preparedAuditModelBinding

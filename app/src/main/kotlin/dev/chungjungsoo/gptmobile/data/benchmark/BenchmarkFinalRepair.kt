@@ -34,7 +34,10 @@ data class BenchmarkFinalRepairReceipt(
     val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
     val reasoningControlsTruncated: Boolean = false,
     val failureCode: String? = null,
-    val answerChanged: Boolean? = null
+    val answerChanged: Boolean? = null,
+    val invocationUsageTracked: Boolean = false,
+    val invocationUsage: List<BenchmarkInvocationUsage> = emptyList(),
+    val invocationUsageTruncated: Boolean = false
 )
 
 internal fun benchmarkFinalRepairKind(test: BenchmarkCase, original: BenchmarkSample, verifiedWorkflow: Boolean): String? {
@@ -68,6 +71,7 @@ internal suspend fun benchmarkRepairFinalAnswer(
     val input = ProviderUsageCounter()
     val output = ProviderUsageCounter()
     val reasoning = ProviderUsageCounter()
+    val invocationUsage = BenchmarkInvocationUsageCollector()
     var terminal = false
     var finish: String? = null
     var rejected = false
@@ -105,7 +109,10 @@ internal suspend fun benchmarkRepairFinalAnswer(
             reasoningControls = reasoningControls.observations,
             reasoningControlsTruncated = reasoningControls.truncated,
             failureCode = "NO_PROGRESS_UNCHANGED_ANSWER".takeIf { clean && !passed && changed == false },
-            answerChanged = changed
+            answerChanged = changed,
+            invocationUsageTracked = original.invocationUsageTracked,
+            invocationUsage = if (original.invocationUsageTracked) invocationUsage.snapshot() else emptyList(),
+            invocationUsageTruncated = original.invocationUsageTracked && invocationUsage.truncated
         )
     }
     val instruction = benchmarkFinalRepairInstruction(kind, original.validation)
@@ -128,10 +135,13 @@ internal suspend fun benchmarkRepairFinalAnswer(
                     }
                     is ProviderEvent.Usage -> {
                         observed = true
-                        input.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
-                        output.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
-                        reasoning.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)
-                        finish = event.finishReason ?: finish
+                        if (original.invocationUsageTracked) invocationUsage.accept(event)
+                        if (event.advisoryRole == null) {
+                            input.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
+                            output.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
+                            reasoning.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)
+                        }
+                        finish = benchmarkPrimaryFinishReason(finish, event)
                         benchmarkReasoningControlEvidence(event)?.let(reasoningControls::accept)
                     }
                     is ProviderEvent.RequestConfigured -> benchmarkReasoningControlEvidence(event)?.let(reasoningControls::accept)

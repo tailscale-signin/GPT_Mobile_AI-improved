@@ -444,6 +444,20 @@ class SettingRepositoryImpl @Inject constructor(
 
     override suspend fun addPlatformV2(platform: PlatformV2) {
         platformV2Dao.addPlatform(securePlatform(platform.copy(enabled = platform.enabled && FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true && !providerActivationRequired(platform))))
+        settingDataSource.mutateFeatureSettings { current ->
+            if (platform.uid in current.profileReasoningPreferences) {
+                current
+            } else {
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences + (
+                        platform.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(
+                            if (platform.reasoning) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF,
+                            if (platform.reasoning) dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.DEFAULT else dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER
+                        )
+                        )
+                )
+            }
+        }
         invalidatePlatformCache()
     }
 
@@ -457,9 +471,13 @@ class SettingRepositoryImpl @Inject constructor(
         if (!platform.enabled) providerActivation?.revoke(platform.uid)
         val securedPlatform = securePlatform(platform.copy(enabled = platform.enabled && FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true && !providerActivationRequired(platform)))
         platformV2Dao.editPlatform(securedPlatform)
-        if (platform.compatibleType == ClientType.LLAMA && previous?.reasoning != platform.reasoning) {
+        if (previous != null && previous.reasoning != platform.reasoning) {
             settingDataSource.mutateFeatureSettings { current ->
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (platform.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)))
+                val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences + (platform.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(mode, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                    llamaReasoningModes = if (platform.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (platform.uid to mode) else current.llamaReasoningModes
+                )
             }
         }
         if ((securedPlatform.providerConnectionUid == null || securedPlatform.compatibleType == ClientType.FREE) &&
@@ -478,7 +496,7 @@ class SettingRepositoryImpl @Inject constructor(
         chatPlatformModelV2Dao.deleteByPlatformUid(platform.uid)
         platformV2Dao.deletePlatform(platform)
         invalidatePlatformCache()
-        mutateFeatureSettings { it }
+        mutateFeatureSettings { it.copy(profileReasoningPreferences = it.profileReasoningPreferences - platform.uid) }
         if (providerConnectionUid == null || platform.compatibleType == ClientType.FREE) {
             secretRef?.let { secretVault.delete(it) }
         }

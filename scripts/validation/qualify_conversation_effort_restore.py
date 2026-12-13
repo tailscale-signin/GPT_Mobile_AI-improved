@@ -39,6 +39,10 @@ def main() -> int:
     test_dir = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/"
     production = [
         main_dir + "agent/IntelligenceEffort.kt",
+        main_dir + "agent/ResponseDetail.kt",
+        main_dir + "context/ProfileReasoningPreference.kt",
+        main_dir + "context/ReasoningPolicy.kt",
+        main_dir + "github/GitHubRequestMaterial.kt",
         main_dir + "backup/ConversationCombinedPortable.kt",
         main_dir + "model/ConversationCombinedLifecycle.kt",
         main_dir + "model/ConversationCombinedSettings.kt",
@@ -59,7 +63,8 @@ def main() -> int:
     selected_fields = {
         "edgeFades", "settingsHome", "assistConfigVersion",
         "conversationIdentities", "conversationCombined", "conversationIntelligenceEffort",
-        "deferredConversationCombined", "deferredConversationIntelligenceEffort",
+        "conversationAnswerDetail", "profileReasoningPreferences",
+        "deferredConversationCombined", "deferredConversationIntelligenceEffort", "deferredConversationAnswerDetail",
         "combinedSettingsJournal", "combinedSettingsDeletions",
     }
     feature_source = (repo / feature_path).read_text()
@@ -95,10 +100,18 @@ def main() -> int:
         )
         compiled_source = source
         migration_only = path.endswith("/LocalAssistConfig.kt")
+        reasoning_mode_only = path.endswith("/ReasoningPolicy.kt")
         if migration_only:
             compiled_source = source[:source.index(b"\nfun dev.chungjungsoo.")] + b"\n"
+        if reasoning_mode_only:
+            start = source.index(b"@Serializable\nenum class ReasoningMode")
+            end = source.index(b"\n\n", start)
+            compiled_source = (
+                b"package dev.chungjungsoo.gptmobile.data.context\n\n"
+                b"import kotlinx.serialization.Serializable\n\n" + source[start:end] + b"\n"
+            )
         (output / Path(path).name).write_bytes(compiled_source)
-        records.append({"path": path, "sha256": digest(source), "compiled_sha256": digest(compiled_source), "migration_only": migration_only, "baseline": bool(args.baseline_ref and path in baseline_paths)})
+        records.append({"path": path, "sha256": digest(source), "compiled_sha256": digest(compiled_source), "migration_only": migration_only, "reasoning_mode_only": reasoning_mode_only, "baseline": bool(args.baseline_ref and path in baseline_paths)})
     worktree_before[feature_path] = digest(feature_source.encode())
     records.append({"path": feature_path, "sha256": digest(feature_source.encode()), "projection_only": True})
     dependencies = sorted(args.dependency_dir.glob("*.jar"))
@@ -144,6 +157,7 @@ def main() -> int:
         "exclusions": [
             "Full AppFeatureSettings serializer and unrelated feature dependency graph",
             "LocalAssistConfig extension functions; only the unchanged migration object is compiled",
+            "ReasoningPolicy behavior; only its source-exact ReasoningMode enum is compiled",
             "CompleteBackupManager and real Room/DataStore restore transaction",
             "Android process death, UI interactions and physical device behavior",
             "Current-head hosted Android build, instrumentation and signed publication",

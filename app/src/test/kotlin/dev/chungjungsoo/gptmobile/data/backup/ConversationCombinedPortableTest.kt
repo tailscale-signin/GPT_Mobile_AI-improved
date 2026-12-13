@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettingsSerializer
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
@@ -262,5 +263,109 @@ class ConversationCombinedPortableTest {
         val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, portable, mapOf(4 to 9), setOf(9), false))
         assertEquals(mapOf(9 to IntelligenceEffort.DEEP), restored.conversationIntelligenceEffort)
         assertEquals(mapOf("later" to "PRO"), restored.deferredConversationIntelligenceEffort)
+    }
+
+    @Test fun settingsFirstAnswerDetailSurvivesSerializationAndWinsTheLaterOlderPayload() {
+        for (detail in ResponseDetail.entries) {
+            val selected = snapshot().let { it.copy(conversations = it.conversations.map { record -> record.copy(answerDetail = detail) }) }
+            val deferred = ConversationCombinedPortable.restore(current, null, selected, null, setOf(4), false)
+            val decoded = FeatureSettingsJson.decode(deferred)
+            assertTrue(decoded.conversationAnswerDetail.isEmpty())
+            assertTrue(decoded.conversationIntelligenceEffort.isEmpty())
+            assertEquals(mapOf("remote" to detail.name), decoded.deferredConversationAnswerDetail)
+            val roundTripped = FeatureSettingsJson.merge(deferred, decoded, decoded.copy(edgeFades = true))
+            val olderDetail = if (detail == ResponseDetail.DETAILED) ResponseDetail.CONCISE else ResponseDetail.DETAILED
+            val older = snapshot(effort = 25).let { it.copy(conversations = it.conversations.map { record -> record.copy(answerDetail = olderDetail) }) }
+            val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(roundTripped, null, older, mapOf(4 to 19), setOf(19), false))
+            assertEquals(mapOf(19 to detail), restored.conversationAnswerDetail)
+            assertEquals("remote", restored.conversationIdentities[19])
+            assertTrue(restored.deferredConversationAnswerDetail.isEmpty())
+            assertTrue(restored.conversationIntelligenceEffort.isEmpty())
+            assertEquals(100, restored.conversationCombined.getValue(19).effort)
+            assertEquals(Json.parseToJsonElement("""{"keep":1}"""), Json.parseToJsonElement(roundTripped).jsonObject["futureGlobal"])
+        }
+    }
+
+    @Test fun legacyDetailOnlySettingsDeferByIdentityWithoutInventingAnEffortOrCombinedPolicy() {
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"DETAILED"}}"""
+        val deferred = ConversationCombinedPortable.restore(current, incoming, null, null, setOf(4), false)
+        val decoded = FeatureSettingsJson.decode(deferred)
+        assertEquals(mapOf("remote" to "DETAILED"), decoded.deferredConversationAnswerDetail)
+        assertTrue(decoded.conversationAnswerDetail.isEmpty())
+        assertTrue(decoded.conversationIntelligenceEffort.isEmpty())
+        assertTrue(decoded.deferredConversationCombined.isEmpty())
+        val older = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"CONCISE"}}"""
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, older, null, mapOf(4 to 9), setOf(9), false))
+        assertEquals(mapOf(9 to ResponseDetail.DETAILED), restored.conversationAnswerDetail)
+        assertTrue(restored.deferredConversationAnswerDetail.isEmpty())
+    }
+
+    @Test fun deferredAnswerDetailNeverAttachesToReusedIntegersOrDuplicateLiveIdentities() {
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"DETAILED"}}"""
+        val local = """{"conversationIdentities":{"4":"local"},"conversationAnswerDetail":{"4":"CONCISE"}}"""
+        val deferred = ConversationCombinedPortable.restore(local, incoming, null, null, setOf(4), false)
+        assertEquals(mapOf(4 to ResponseDetail.CONCISE), FeatureSettingsJson.decode(deferred).conversationAnswerDetail)
+        val unrelated = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(deferred, null, snapshot(identity = "replacement"), mapOf(4 to 4), setOf(4), false))
+        assertTrue(unrelated.conversationAnswerDetail.isEmpty())
+        assertEquals(mapOf("remote" to "DETAILED"), unrelated.deferredConversationAnswerDetail)
+        val duplicate = """{"conversationIdentities":{"9":"remote","10":"remote"},"conversationAnswerDetail":{"9":"CONCISE","10":"NORMAL"}}"""
+        val ambiguous = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(duplicate, incoming, null, null, setOf(9, 10), false))
+        assertEquals(mapOf(9 to ResponseDetail.CONCISE, 10 to ResponseDetail.NORMAL), ambiguous.conversationAnswerDetail)
+        assertEquals(mapOf("remote" to "DETAILED"), ambiguous.deferredConversationAnswerDetail)
+    }
+
+    @Test fun matchingDetailOnlySettingsConsumeOlderDeferredDetailAndPreserveEffort() {
+        val local = """{"conversationIdentities":{"9":"remote"},"conversationIntelligenceEffort":{"9":"DEEP"},"conversationAnswerDetail":{"9":"NORMAL"},"deferredConversationAnswerDetail":{"remote":"CONCISE","other":"DETAILED"}}"""
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"DETAILED"}}"""
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, null, null, setOf(9), false))
+        assertEquals(mapOf(9 to ResponseDetail.DETAILED), restored.conversationAnswerDetail)
+        assertEquals(mapOf(9 to IntelligenceEffort.DEEP), restored.conversationIntelligenceEffort)
+        assertEquals(mapOf("other" to "DETAILED"), restored.deferredConversationAnswerDetail)
+    }
+
+    @Test fun partialRestorePreservesTheNewerDetailForAnUnrestoredConversation() {
+        val local = """{"deferredConversationAnswerDetail":{"later":"DETAILED"}}"""
+        val portable = ConversationCombinedPortableSnapshot(
+            conversations = listOf(
+                PortableConversationCombinedSettings("remote", 4, ConversationCombinedSettings(), answerDetail = ResponseDetail.CONCISE),
+                PortableConversationCombinedSettings("later", 5, ConversationCombinedSettings(), answerDetail = ResponseDetail.NORMAL)
+            )
+        )
+        val first = ConversationCombinedPortable.restore(local, null, portable, mapOf(4 to 9), setOf(9), false)
+        val decoded = FeatureSettingsJson.decode(first)
+        assertEquals(mapOf(9 to ResponseDetail.CONCISE), decoded.conversationAnswerDetail)
+        assertEquals(mapOf("later" to "DETAILED"), decoded.deferredConversationAnswerDetail)
+        val second = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(first, null, portable, mapOf(5 to 12), setOf(12), false))
+        assertEquals(mapOf(12 to ResponseDetail.DETAILED), second.conversationAnswerDetail)
+        assertFalse("later" in second.deferredConversationAnswerDetail)
+    }
+
+    @Test fun pendingDeletionPreventsDeferredDetailPromotionAndExport() {
+        val local = """{"conversationIdentities":{"9":"remote"},"conversationAnswerDetail":{"9":"CONCISE"},"combinedSettingsDeletions":{"9":"remote"},"deferredConversationAnswerDetail":{"remote":"DETAILED","other":"NORMAL"}}"""
+        val incoming = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"DETAILED"},"deferredConversationAnswerDetail":{"remote":"DETAILED"}}"""
+        val settingsOnly = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, null, null, setOf(9), false))
+        assertEquals(mapOf(9 to ResponseDetail.CONCISE), settingsOnly.conversationAnswerDetail)
+        assertEquals(mapOf("other" to "NORMAL"), settingsOnly.deferredConversationAnswerDetail)
+        val full = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, snapshot(), mapOf(4 to 12), setOf(12), false))
+        assertTrue(full.conversationAnswerDetail.isEmpty())
+        assertEquals(mapOf("other" to "NORMAL"), full.deferredConversationAnswerDetail)
+        val deletingIncoming = """{"conversationIdentities":{"4":"remote"},"conversationAnswerDetail":{"4":"DETAILED"},"combinedSettingsDeletions":{"4":"remote"},"deferredConversationAnswerDetail":{"remote":"DETAILED"}}"""
+        assertEquals(null, ConversationCombinedPortable.capture(deletingIncoming, setOf(4)).conversations.single().answerDetail)
+        val deferred = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(current, deletingIncoming, snapshot(), null, setOf(4), false))
+        assertTrue(deferred.deferredConversationAnswerDetail.isEmpty())
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(current, deletingIncoming, snapshot(), mapOf(4 to 12), setOf(12), false))
+        assertTrue(restored.conversationAnswerDetail.isEmpty())
+    }
+
+    @Test fun futureDeferredAnswerDetailRemainsDormantAndRoundTrippable() {
+        val incoming = """{"deferredConversationAnswerDetail":{"remote":"FUTURE_DETAIL"},"futureGlobal":{"keep":2}}"""
+        val deferred = ConversationCombinedPortable.restore(current, incoming, null, null, setOf(4), true)
+        val restoredRaw = ConversationCombinedPortable.restore(deferred, null, snapshot(), mapOf(4 to 19), setOf(19), false)
+        val restored = FeatureSettingsJson.decode(restoredRaw)
+        assertTrue(restored.conversationAnswerDetail.isEmpty())
+        assertEquals(mapOf("remote" to "FUTURE_DETAIL"), restored.deferredConversationAnswerDetail)
+        val roundTripped = FeatureSettingsJson.merge(restoredRaw, restored, restored.copy(edgeFades = false))
+        assertEquals(mapOf("remote" to "FUTURE_DETAIL"), FeatureSettingsJson.decode(roundTripped).deferredConversationAnswerDetail)
+        assertEquals(Json.parseToJsonElement("""{"keep":2}"""), Json.parseToJsonElement(roundTripped).jsonObject["futureGlobal"])
     }
 }

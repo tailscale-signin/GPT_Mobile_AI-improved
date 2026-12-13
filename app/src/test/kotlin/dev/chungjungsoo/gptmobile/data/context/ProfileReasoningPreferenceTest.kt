@@ -1,0 +1,65 @@
+package dev.chungjungsoo.gptmobile.data.context
+
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileReasoningPreferenceTest {
+    @Test fun legacyOffIsPreservedAndDistinguishedFromUserChoice() {
+        val legacy = ProfileReasoningPolicy.capture(false, null)
+        assertEquals(ReasoningMode.OFF, legacy.mode)
+        assertEquals(ReasoningPreferenceOrigin.LEGACY_PROFILE, legacy.origin)
+        assertTrue(legacy.explanation.contains("older saved setting"))
+        val user = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
+        assertEquals(user, ProfileReasoningPolicy.capture(true, user, ReasoningMode.ON))
+        assertFalse(user.explanation.contains("older saved setting"))
+        assertEquals(ReasoningPreferenceOrigin.LEGACY_LLAMA, ProfileReasoningPolicy.capture(false, null, ReasoningMode.AUTO).origin)
+    }
+
+    @Test fun followSliderAndAlwaysOnHaveIntensityWhileOffAlwaysWins() {
+        for (mode in ReasoningMode.entries) {
+            val preference = ProfileReasoningPreference(mode, ReasoningPreferenceOrigin.USER)
+            for (effort in IntelligenceEffort.entries) {
+                val selected = RequestConstraints(intelligenceEffort = effort, profileReasoningPreference = preference)
+                assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(false))
+                assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(true))
+                assertFalse(selected.copy(allowReasoning = false, maximizeReasoning = true).reasoningEnabled(true))
+                assertFalse(selected.copy(reasoningModeOverride = ReasoningMode.OFF).reasoningEnabled(true))
+                assertTrue(selected.copy(reasoningModeOverride = ReasoningMode.ON).reasoningEnabled(false))
+            }
+        }
+        assertFalse(RequestConstraints(maximizeReasoning = true).reasoningEnabled(false))
+    }
+
+    @Test fun previewAndFinalDispatchResolveTheSameFrozenPreference() {
+        val follow = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
+        assertEquals(ReasoningMode.AUTO, ProfileReasoningPolicy.forRequest(false, follow, ReasoningMode.OFF))
+        assertEquals(ReasoningMode.OFF, ProfileReasoningPolicy.forRequest(true, follow, ReasoningMode.ON, false))
+        assertEquals(ReasoningMode.ON, ProfileReasoningPolicy.forRequest(false, null, ReasoningMode.OFF, true))
+        assertEquals(ReasoningMode.OFF, ProfileReasoningPolicy.forRequest(false, null))
+        assertEquals(ReasoningMode.AUTO, ProfileReasoningPolicy.forRequest(false, null, ReasoningMode.AUTO))
+    }
+
+    @Test fun conversationOverrideAndHardRestrictionHaveDistinctSources() {
+        val off = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
+        assertEquals(ResolvedProfileReasoning(ReasoningMode.OFF, "PROFILE_USER"), ProfileReasoningPolicy.resolve(off, null, true))
+        assertEquals(ResolvedProfileReasoning(ReasoningMode.ON, "CONVERSATION_ON"), ProfileReasoningPolicy.resolve(off, ReasoningMode.ON, true))
+        assertEquals(ResolvedProfileReasoning(ReasoningMode.OFF, "CONVERSATION_OFF"), ProfileReasoningPolicy.resolve(off, ReasoningMode.OFF, true))
+        assertEquals(ResolvedProfileReasoning(ReasoningMode.OFF, "REQUEST_RESTRICTION"), ProfileReasoningPolicy.resolve(off, ReasoningMode.ON, false))
+    }
+
+    @Test fun acceptedPreferencesRoundTripAndScopeCannotFollowSubsequentChanges() {
+        val chosen = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
+        assertEquals(chosen, Json.decodeFromString(ProfileReasoningPreference.serializer(), Json.encodeToString(ProfileReasoningPreference.serializer(), chosen)))
+        val saved = mutableMapOf("profile" to chosen)
+        val accepted = AcceptedIntelligenceEffortScope(IntelligenceEffort.PRO, saved)
+        saved["profile"] = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
+        assertEquals(chosen, accepted.profileReasoningPreferences?.get("profile"))
+        assertEquals(IntelligenceEffort.PRO, accepted.effort)
+    }
+}

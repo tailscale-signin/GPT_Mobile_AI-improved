@@ -189,15 +189,24 @@ private fun benchmarkSampleApiCost(run: BenchmarkRun, sample: BenchmarkSample): 
     if (benchmarkCurrency(snapshot.currency) == null || price.currency != snapshot.currency) return null to "currency_unknown"
     if (price.model != snapshot.requestModel || price.provider != snapshot.billingOrigin || !price.valid() || price.freshness(snapshot.capturedAt) == PriceFreshness.EXPIRED || snapshot.sourceKind != price.source.name || snapshot.sourceDigest?.matches(Regex("[0-9a-f]{64}")) != true) return null to "price_evidence_invalid"
     if (price.routingReference || price.conditionalPricing) return null to "route_or_conditional_price_unconfirmed"
-    if (sample.reconnectAttempts > 0) return null to "reconnect_usage_incomplete"
-    if (sample.estimatedTokens || sample.inputTokenConfidence != "final_reported" || sample.outputTokenConfidence != "final_reported" || sample.inputTokens < 0 || sample.outputTokens < 0) return null to "final_usage_missing"
+    if (sample.reconnectAttempts > 0 && !sample.invocationUsageTracked) return null to "reconnect_usage_incomplete"
     val repair = sample.assistedOutcome?.repair
-    if (repair != null && (repair.inputTokenConfidence != "final_reported" || repair.outputTokenConfidence != "final_reported" || repair.inputTokens == null || repair.outputTokens == null || repair.inputTokens < 0 || repair.outputTokens < 0)) return null to "assisted_repair_usage_incomplete"
+    val measuredInput: Long
+    val measuredOutput: Long
+    if (sample.invocationUsageTracked) {
+        measuredInput = benchmarkInvocationTokenTotal(sample, input = true) ?: return null to "multi_invocation_usage_incomplete"
+        measuredOutput = benchmarkInvocationTokenTotal(sample, input = false) ?: return null to "multi_invocation_usage_incomplete"
+    } else {
+        if (sample.estimatedTokens || sample.inputTokenConfidence != "final_reported" || sample.outputTokenConfidence != "final_reported" || sample.inputTokens < 0 || sample.outputTokens < 0) return null to "final_usage_missing"
+        if (repair != null && (repair.inputTokenConfidence != "final_reported" || repair.outputTokenConfidence != "final_reported" || repair.inputTokens == null || repair.outputTokens == null || repair.inputTokens < 0 || repair.outputTokens < 0)) return null to "assisted_repair_usage_incomplete"
+        measuredInput = sample.inputTokens.toLong() + (repair?.inputTokens ?: 0)
+        measuredOutput = sample.outputTokens.toLong() + (repair?.outputTokens ?: 0)
+    }
     // Currency per million tokens × tokens is already micro-currency. Round only
     // once after both token lanes; preserve decimal precision until the final bound.
     val cost = runCatching {
-        requireNotNull(decimalRate(price.inputPerMillion)).multiply((sample.inputTokens.toLong() + (repair?.inputTokens ?: 0)).toBigDecimal())
-            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply((sample.outputTokens.toLong() + (repair?.outputTokens ?: 0)).toBigDecimal()))
+        requireNotNull(decimalRate(price.inputPerMillion)).multiply(measuredInput.toBigDecimal())
+            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply(measuredOutput.toBigDecimal()))
             .setScale(0, RoundingMode.CEILING).longValueExact()
     }.getOrNull()?.takeIf { it >= 0 }
     return if (cost != null) cost to null else null to "cost_out_of_range"
@@ -270,6 +279,7 @@ internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: 
     if (benchmarkAmbiguousEffortIdentity(unique)) return null
     return exactNonnegativeSum(
         unique.map { sample ->
+            if (sample.invocationUsageTracked) return@map benchmarkInvocationTokenTotal(sample, input)
             val count = if (input) sample.inputTokens else sample.outputTokens
             val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
             val repair = sample.assistedOutcome?.repair

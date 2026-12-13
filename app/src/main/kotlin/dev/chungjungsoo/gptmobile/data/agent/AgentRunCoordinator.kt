@@ -465,7 +465,8 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 val memoryResume = request.localMemoryResume?.let(::LocalMemoryResumeContext) ?: kotlin.coroutines.EmptyCoroutineContext
                 val acceptedEffort = AcceptedIntelligenceEffortScope(
-                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort
+                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
+                    request.chatToolConfig?.profileReasoningPreferences
                 )
                 val activeControl = createIntelligenceControl(request, savedAuthority)
                 val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + acceptedEffort + (activeControl ?: kotlin.coroutines.EmptyCoroutineContext), start = CoroutineStart.LAZY) {

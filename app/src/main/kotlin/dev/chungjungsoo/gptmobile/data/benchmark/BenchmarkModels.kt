@@ -122,7 +122,9 @@ data class BenchmarkRoundMetrics(
     val reasoningControlsTruncated: Boolean = false,
     val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null,
     val interimOutputTokensRemaining: Int? = null,
-    val publicWorkflowPlan: BenchmarkPublicWorkflowPlan? = null
+    val publicWorkflowPlan: BenchmarkPublicWorkflowPlan? = null,
+    val invocationUsage: List<BenchmarkInvocationUsage> = emptyList(),
+    val invocationUsageTruncated: Boolean = false
 )
 
 @Serializable
@@ -265,7 +267,8 @@ data class BenchmarkSample(
     val measurementOffsetMs: Long? = null,
     val enclosingPhaseIntervals: List<BenchmarkPhaseInterval> = emptyList(),
     val enclosingPhaseIntervalsTruncated: Boolean = false,
-    val endToEndScope: String = "LEGACY_UNSPECIFIED"
+    val endToEndScope: String = "LEGACY_UNSPECIFIED",
+    val invocationUsageTracked: Boolean = false
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->
@@ -403,7 +406,8 @@ data class BenchmarkRun(
     /** Shared input identity before either benchmark policy changes request settings. */
     val matchedProfileKey: String? = null,
     val reasoningComparisonKey: String? = null,
-    val savedReasoningSetting: Boolean? = null
+    val savedReasoningSetting: Boolean? = null,
+    val effortTrial: BenchmarkEffortTrial? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

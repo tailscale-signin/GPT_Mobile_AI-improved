@@ -838,6 +838,7 @@ class ChatViewModel @Inject constructor(
     val reasoningRecoveries = _reasoningRecoveries.asStateFlow()
     private val reasoningRecoveryJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
     private val reasoningRecoveryGenerations = mutableMapOf<String, String>()
+    private val acceptedReasoningRecoverySettings = mutableMapOf<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
 
     private val _combinedFailures = MutableStateFlow<List<CombinedProfileFailure>>(emptyList())
     private val combinedFailureCache = CombinedProfileFailureCache()
@@ -943,7 +944,7 @@ class ChatViewModel @Inject constructor(
             }.combine(_voiceRoomReady) { profiles, restored -> if (restored) profiles else emptyList() }
                 .combine(_chatToolConfig) { profiles, tools -> profiles to tools.reasoning }
                 .combine(featureSettings) { (profiles, conversationReasoning), settings ->
-                    profiles to profiles.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(it.reasoning, settings.llamaReasoningModes[it.uid], conversationReasoning) }
+                    profiles to profiles.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(it.reasoning, settings.profileReasoningPreferences[it.uid], settings.llamaReasoningModes[it.uid], conversationReasoning) }
                 }.distinctUntilChanged().collect { (profiles, modes) ->
                     if (!leavingConversation) selectedGatewayModels.update(profiles, modes)
                 }
@@ -1187,11 +1188,21 @@ class ChatViewModel @Inject constructor(
             return
         }
         val acceptedTools = try {
-            if (attempt.voiceResponsePolicy?.translationOnly == true) {
+            val tools = if (attempt.voiceResponsePolicy?.translationOnly == true) {
                 _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             } else {
                 captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             }
+            val settings = featureSettings.value
+            tools.copy(
+                profileReasoningPreferences = _platformsInApp.value.associate { profile ->
+                    profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                        profile.reasoning,
+                        settings.profileReasoningPreferences[profile.uid],
+                        settings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == ClientType.LLAMA }
+                    )
+                }
+            )
         } catch (error: IllegalArgumentException) {
             _attachmentNotice.value = error.message ?: "Could not accept the Combined setup. Your draft is kept."
             attempt.finish("VALIDATION_REJECTED")
@@ -1232,7 +1243,7 @@ class ChatViewModel @Inject constructor(
             val selected = _platformsInApp.value.filter { it.enabled && it.uid in acceptedProfiles && (acceptedTools.combined != null || it.uid !in _disabledPlatformUids.value) }
                 .map { it.copy(model = acceptedModels[it.uid] ?: it.model) }
                 .filter { it.compatibleType == ClientType.LLAMA }
-                .map { profile -> ReasoningRecoveryRequest(profile, dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(profile.reasoning, featureSettings.value.llamaReasoningModes[profile.uid], acceptedTools.reasoning)) }
+                .map { profile -> ReasoningRecoveryRequest(profile, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(profile.reasoning, acceptedTools.profileReasoningPreferences?.get(profile.uid), featureSettings.value.llamaReasoningModes[profile.uid], acceptedTools.reasoning)) }
                 .filter { it.mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO || dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.supportsSavedJobs(it.profile) || reasoningCapabilities.recognizesGateway(it.profile) }
             if (selected.isNotEmpty()) {
                 if (reasoningSendChecking) {
@@ -2176,10 +2187,12 @@ class ChatViewModel @Inject constructor(
     /** Reject a stale dialog callback before changing the current composer or its saved settings. */
     internal fun applyComposerIntelligenceEffort(
         owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner,
-        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort,
+        answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null
     ) {
         if (!composerIntelligenceOwnerMatches(owner)) return
         setConversationIntelligenceEffort(effort)
+        answerDetail?.let(::setConversationAnswerDetail)
     }
 
     private fun composerIntelligenceOwnerMatches(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner): Boolean {
@@ -2258,6 +2271,31 @@ class ChatViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 _attachmentNotice.value = "Could not save intelligence effort for this conversation. Your current selection is kept."
+            }
+        }
+    }
+
+    fun setConversationAnswerDetail(detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail) {
+        if (!_voiceRoomReady.value || _roomLoadError.value != null) return
+        _chatToolConfig.update { it.copy(answerDetail = detail) }
+        val room = _chatRoom.value
+        if (room.isTemporary) return
+        if (room.id <= 0) {
+            savedStateHandle["draftAnswerDetail"] = detail.name
+            return
+        }
+        val expectedIdentity = _combinedConversationIdentity.value
+        viewModelScope.launch {
+            try {
+                conversationDelegationMutex.withLock {
+                    settingRepository.mutateFeatureSettings { latest ->
+                        dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveAnswerDetail(latest, room.id, expectedIdentity, detail)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not save answer length for this conversation. Your current selection is kept."
             }
         }
     }
@@ -2743,13 +2781,19 @@ class ChatViewModel @Inject constructor(
         // Old retained failures do not record a full settings identity. Never replace a frozen mode with today's preference.
         if (frozen && (accepted == null || failedMode == null && accepted.tools.reasoning == null)) return null
         val resolved = resolvePlatformModel(profile).let { current -> current.copy(model = accepted?.context?.requested?.requestedModels?.get(profile.uid) ?: current.model) }
-        val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(
-            profile.reasoning,
-            featureSettings.value.llamaReasoningModes[profile.uid],
-            accepted?.tools?.reasoning ?: _chatToolConfig.value.reasoning
-        )
+        val mode = if (frozen) {
+            dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(
+                profile.reasoning,
+                accepted?.tools?.profileReasoningPreferences?.get(profile.uid) ?: featureSettings.value.profileReasoningPreferences[profile.uid],
+                featureSettings.value.llamaReasoningModes[profile.uid],
+                accepted?.tools?.reasoning ?: _chatToolConfig.value.reasoning
+            )
+        } else {
+            if (run.profileUid != profile.uid || resolved.model != run.modelSnapshot) return null
+            acceptedReasoningRecoverySettings[run.runId]?.reasoningModeFor(profile.uid) ?: return null
+        }
         // A profile edit is for new requests. Do not qualify old Off, then let a retry send today's Auto.
-        if (frozen && failedMode != null && mode != failedMode) return null
+        if (failedMode != null && mode != failedMode) return null
         return ReasoningRecoveryRequest(resolved, mode, requireRouteReady = kind == ProfileRecoveryKind.MODEL)
     }
 
@@ -2762,19 +2806,32 @@ class ChatViewModel @Inject constructor(
     fun recheckReasoningResponse(turnIndex: Int, platformIndex: Int) {
         val message = _groupedMessages.value.assistantMessages.getOrNull(turnIndex)?.getOrNull(platformIndex) ?: return
         val attempt = message.currentRunId ?: return
-        val request = reasoningRecoveryRequest(turnIndex, platformIndex)
-        if (request == null) {
+        val frozen = _chatRoom.value.conversationMode == ConversationMode.COMBINED
+        val initialRequest = if (frozen) reasoningRecoveryRequest(turnIndex, platformIndex) else null
+        if (frozen && initialRequest == null) {
             _attachmentNotice.value = "The original model configuration could not be verified. Restore its settings and recheck, or start a new request."
             return
         }
+        var requestedMode = initialRequest?.mode
         val generation = UUID.randomUUID().toString()
         reasoningRecoveryGenerations[attempt] = generation
         reasoningRecoveryJobs.remove(attempt)?.cancel()
         reasoningRecoveryGate.invalidate(attempt)
-        val frozen = _chatRoom.value.conversationMode == ConversationMode.COMBINED
-        _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(checking = true, requested = request.mode, frozenRequest = frozen)) }
+        if (!frozen) acceptedReasoningRecoverySettings.remove(attempt)
+        _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(checking = true, requested = requestedMode, frozenRequest = true)) }
         reasoningRecoveryJobs[attempt] = viewModelScope.launch {
             try {
+                if (!frozen) {
+                    val retained = checkNotNull(chatRepository.acceptedIntelligenceSettings(attempt)) { "The accepted reasoning settings are unavailable." }
+                    val current = _groupedMessages.value.assistantMessages.getOrNull(turnIndex)?.getOrNull(platformIndex)
+                    if (leavingConversation || reasoningRecoveryGenerations[attempt] != generation || _chatRoom.value.id != message.chatId || current == null || current.id != message.id || current.currentRunId != attempt || current.platformType != message.platformType) {
+                        throw CancellationException("The saved reasoning recovery owner changed.")
+                    }
+                    acceptedReasoningRecoverySettings[attempt] = retained
+                }
+                val request = initialRequest ?: checkNotNull(reasoningRecoveryRequest(turnIndex, platformIndex)) { "The accepted model and reasoning setting cannot be restored. Start a new turn to use changed settings." }
+                requestedMode = request.mode
+                _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(checking = true, requested = request.mode, frozenRequest = true)) }
                 suspend fun validateRecoverySelection() {
                     val current = _groupedMessages.value.assistantMessages.getOrNull(turnIndex)?.getOrNull(platformIndex)
                     if (leavingConversation || reasoningRecoveryGenerations[attempt] != generation || current?.currentRunId != attempt || reasoningRecoveryRequest(turnIndex, platformIndex) != request) {
@@ -2790,7 +2847,7 @@ class ChatViewModel @Inject constructor(
                         suspend {
                             repository.prepareSelectedWhile(request.profile, request.mode, forceRefresh = true, validateSelection = ::validateRecoverySelection) { state ->
                                 if (reasoningRecoveryGenerations[attempt] == generation) {
-                                    _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(checking = true, requested = request.mode, frozenRequest = frozen, detailMessage = state?.message)) }
+                                    _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(checking = true, requested = request.mode, frozenRequest = true, detailMessage = state?.message)) }
                                 }
                             }
                             Unit
@@ -2804,7 +2861,7 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
                 val permitted = result?.let { reasoningRecoveryGate.record(attempt, request, it) } == true
-                _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(requested = request.mode, status = result?.status ?: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus.UNVERIFIED, qualified = permitted, frozenRequest = frozen, qualifiedAtMillis = result?.observedAtMillis, routeVerified = result?.routeVerified, detailMessage = result?.detailMessage)) }
+                _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(requested = request.mode, status = result?.status ?: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus.UNVERIFIED, qualified = permitted, frozenRequest = true, qualifiedAtMillis = result?.observedAtMillis, routeVerified = result?.routeVerified, detailMessage = result?.detailMessage)) }
                 refreshCombinedFailures()
             } catch (cancelled: CancellationException) {
                 if (reasoningRecoveryGenerations[attempt] == generation) {
@@ -2815,7 +2872,8 @@ class ChatViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 if (reasoningRecoveryGenerations[attempt] != generation) return@launch
-                _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(requested = request.mode, status = dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus.UNVERIFIED, frozenRequest = frozen)) }
+                reasoningRecoveryGate.invalidate(attempt)
+                _reasoningRecoveries.update { it + (attempt to ReasoningRecoveryUiState(requested = requestedMode, status = dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus.UNVERIFIED, frozenRequest = true, detailMessage = "The accepted model and reasoning setting could not be verified. Restore the original settings and recheck, or start a new turn to use changed settings.")) }
             }
         }
     }
@@ -2823,16 +2881,26 @@ class ChatViewModel @Inject constructor(
     fun switchProfileReasoningToAuto(profileUid: String) {
         val profile = _platformsInApp.value.firstOrNull { it.uid == profileUid && it.enabled && it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA } ?: return
         viewModelScope.launch {
-            settingRepository.mutateFeatureSettings { current ->
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO))
-            }
-            if (_reasoningAdmissionNotice.value?.profileUid == profileUid) dismissReasoningAdmission()
-            _attachmentNotice.value = if (_chatToolConfig.value.reasoning != null) {
-                "${profile.name} is set to Auto. To use it for new requests here, choose Use profile settings under Conversation reasoning."
-            } else if (_chatRoom.value.conversationMode == ConversationMode.COMBINED) {
-                "${profile.name} now uses Auto for new requests. This turn keeps its accepted reasoning setting and saved replies."
-            } else {
-                "${profile.name} now uses Auto. Recheck this profile before retrying."
+            try {
+                val latest = checkNotNull(settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profile.uid && it.enabled && it.compatibleType == ClientType.LLAMA }) { "The selected profile is unavailable." }
+                if (!latest.reasoning) settingRepository.updatePlatformV2(latest.copy(reasoning = true))
+                settingRepository.mutateFeatureSettings { current ->
+                    current.copy(
+                        profileReasoningPreferences = current.profileReasoningPreferences +
+                            (profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                        llamaReasoningModes = current.llamaReasoningModes + (profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO)
+                    )
+                }
+                if (_reasoningAdmissionNotice.value?.profileUid == profileUid) dismissReasoningAdmission()
+                _attachmentNotice.value = if (_chatToolConfig.value.reasoning != null) {
+                    "${profile.name} is set to Auto for new requests. Choose Use profile settings under Conversation reasoning to use it here. Saved turns retain their accepted setting."
+                } else {
+                    "${profile.name} now uses Auto for new requests. Saved turns retain their accepted reasoning setting; start a new turn to use Auto."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not finish saving Auto for this profile. Check its current settings before starting a new turn."
             }
         }
     }
@@ -3285,7 +3353,32 @@ class ChatViewModel @Inject constructor(
                     _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
                     return@withChatGate
                 }
-                val retryTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: _chatToolConfig.value).let { tools ->
+                val acceptedIntelligence = try {
+                    previousRun?.runId?.takeIf { accepted == null }?.let { chatRepository.acceptedIntelligenceSettings(it) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _attachmentNotice.value = "The accepted intelligence settings could not be restored. The saved reply is kept; start a new turn to use the current settings."
+                    _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
+                    return@withChatGate
+                }
+                if (accepted == null && recoveryKind.requiresModelRecheck) {
+                    val attempt = previousRun?.runId
+                    val checked = reasoningRecoveryRequest(turnIndex, platformIndex)
+                    if (attempt == null ||
+                        acceptedIntelligence == null ||
+                        acceptedReasoningRecoverySettings[attempt] != acceptedIntelligence ||
+                        checked == null ||
+                        checked.profile != platformWithChatModel ||
+                        checked.mode != acceptedIntelligence.reasoningModeFor(platform.uid) ||
+                        !reasoningRecoveryGate.permits(attempt, checked)
+                    ) {
+                        _attachmentNotice.value = "The support check no longer matches this turn's accepted model and reasoning setting. Recheck the original configuration, or start a new turn to use changed settings."
+                        _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
+                        return@withChatGate
+                    }
+                }
+                val retryTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: acceptedIntelligence?.applyTo(_chatToolConfig.value) ?: _chatToolConfig.value).let { tools ->
                     tools.copy(
                         voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(contextMessages.userMessages, tools.voiceResponsePolicy),
                         voicePortuguesePlayback = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolvePortuguesePlayback(contextMessages.userMessages, tools.voiceResponsePolicy, tools.voicePortuguesePlayback)
@@ -3341,6 +3434,7 @@ class ChatViewModel @Inject constructor(
                                     providerSnapshot = platformWithChatModel.compatibleType.name,
                                     modelSnapshot = platformWithChatModel.model,
                                     synthesisSnapshot = accepted?.copy(recoveredProviderAnswer = reconciledAnswer, sourceQueueRunId = if (reconciledAnswer != null) accepted.sourceQueueRunId ?: previousRun?.runId else null)?.encode(),
+                                    acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(retryTools),
                                     createdAt = currentTimeStamp
                                 )
                             )
@@ -4031,7 +4125,8 @@ class ChatViewModel @Inject constructor(
                         providerSnapshot = platform.compatibleType.name,
                         modelSnapshot = platform.model,
                         createdAt = timestamp,
-                        synthesisSnapshot = acceptedRecord
+                        synthesisSnapshot = acceptedRecord,
+                        acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)
                     )
                 }
                 val chatRoom = _chatRoom.value.copy(
@@ -4097,6 +4192,8 @@ class ChatViewModel @Inject constructor(
                         if (wasNewConversation) {
                             _chatToolConfig.value.intelligenceEffort?.let(::setConversationIntelligenceEffort)
                             savedStateHandle.remove<String>("draftIntelligenceEffort")
+                            _chatToolConfig.value.answerDetail?.let(::setConversationAnswerDetail)
+                            savedStateHandle.remove<String>("draftAnswerDetail")
                         }
                         if (wasNewConversation && _chatToolConfig.value.delegation != null) {
                             setConversationDelegation(_chatToolConfig.value.delegation)
@@ -4593,6 +4690,12 @@ class ChatViewModel @Inject constructor(
                         room.id,
                         room.isTemporary,
                         savedStateHandle.get<String>("draftIntelligenceEffort")
+                    ),
+                    answerDetail = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreAnswerDetail(
+                        features,
+                        room.id,
+                        room.isTemporary,
+                        savedStateHandle.get<String>("draftAnswerDetail")
                     ),
                     research = features.conversationResearch[room.id],
                     // A GitHub conversation retains the user's ordinary tool selection.

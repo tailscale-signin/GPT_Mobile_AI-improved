@@ -60,4 +60,39 @@ class ChatRouteChoiceTest {
         val offline = mapOf(remote.uid to GatewayAvailability(GatewayAvailabilityStatus.OFFLINE))
         assertEquals(local, recommendedChatProfile(ChatRouteChoice.THINK, candidates, emptyMap(), offline) { true })
     }
+
+    @Test fun qualityRanksObservedScoresOnlyAmongCurrentlyPermittedProfiles() {
+        val observations = mapOf(remote.uid to qualityInsight(remote, 91.0), local.uid to qualityInsight(local, 72.0))
+        assertEquals(remote, recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(local, remote), observations, emptyMap()) { true })
+        assertEquals(local, recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(local, remote), observations, emptyMap(), profileAllowed = { it == local }) { true })
+        assertNull(recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(local, remote), observations, emptyMap(), profileAllowed = { false }) { true })
+    }
+
+    @Test fun qualityDoesNotInventAWinnerFromMissingStaleOrMismatchedObservations() {
+        val expired = qualityInsight(remote, 99.0, now = 31L * 24 * 60 * 60_000)
+        assertNull(recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(remote), mapOf(remote.uid to expired), emptyMap()) { true })
+        assertNull(recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(remote), emptyMap(), emptyMap()) { true })
+        val changed = remote.copy(model = "another-model")
+        assertNull(recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(changed), mapOf(remote.uid to qualityInsight(remote, 99.0)), emptyMap()) { true })
+        assertNull(qualityRouteEvidence(remote, qualityInsight(remote, Double.NaN)))
+    }
+
+    @Test fun qualityPreservesProtocolBoundariesAndEvidenceProvenance() {
+        val first = qualityInsight(remote, 91.0)
+        val otherProtocol = qualityInsight(local, 98.0).let { insight ->
+            insight.copy(score = requireNotNull(insight.score).let { it.copy(submission = it.submission.copy(suiteVersion = 2)) })
+        }
+        assertNull(recommendedChatProfile(ChatRouteChoice.QUALITY, listOf(local, remote), mapOf(remote.uid to first, local.uid to otherProtocol), emptyMap()) { true })
+        val evidence = qualityRouteEvidence(remote, first.copy(community = true))
+        assertEquals(true, evidence?.community)
+        assertEquals(1, evidence?.successfulTrials)
+        assertEquals(1, evidence?.observedTrials)
+        assertEquals(91.0, evidence?.score)
+    }
+
+    private fun qualityInsight(profile: PlatformV2, score: Double, now: Long = 1000): ProfileInsight {
+        val trial = ScoreboardTrial("quality", BenchmarkOutcome.PASSED, 2000, firstTextMs = 500)
+        val run = ScoreboardSubmission(id = "quality", kind = ScoreboardKind.MODEL, plan = BenchmarkMode.FULL, suiteVersion = 1, startedAt = 1, provider = "test", model = profile.model, trials = listOf(trial))
+        return ProfileInsight(profile, ScoreboardEntry(run, score, emptyList()), false, null, AppFeatureSettings(), now)
+    }
 }

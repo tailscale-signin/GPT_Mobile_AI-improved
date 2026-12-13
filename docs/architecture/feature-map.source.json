@@ -5647,16 +5647,19 @@
     },
     {
       "id": "adaptive-intelligence-controls",
-      "title": "Active controls and accepted effort",
+      "title": "Active controls and effort",
       "terms": [
         "Instant to Pro",
         "Finish now",
-        "Think deeper"
+        "Think deeper",
+        "follow slider",
+        "answer length"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecution.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt"
@@ -5666,16 +5669,17 @@
         "docs/repairs/adaptive-intelligence-effort-2026-12-09.md"
       ],
       "invariants": [
-        "Accepted single-profile STANDARD runs require supported prose routes and live identity, privacy and revision CAS.",
-        "Reuse original limits and at most one no-tools physical request. Pending pages and uncertain writes block completion; refused review retains the validated answer.",
-        "Research persists accepted effort and optional admissions; required reads, verification and original limits remain authoritative."
+        "Active controls require the accepted single-profile STANDARD owner, supported route, live authority and revision CAS.",
+        "Review uses original limits and one no-tools request; unread pages and uncertain writes prevent completion.",
+        "Research effort preserves required reads, verification and original limits.",
+        "Ordinary planning/checks retain accepted controls, shared budgets and final validation; answer detail is separate."
       ],
       "routing": {
         "role": "user_control",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
-        "proof": "Exact owned revision and separate execution outcome",
-        "admission": "Accepted single-profile run, live authority and original remaining allowance",
-        "decline": "Retain original answer and unfinished obligations when review cannot proceed",
+        "proof": "Owned revision and observed outcome",
+        "admission": "Original owner, authority and remaining allowance",
+        "decline": "Retain answer and obligations on refusal",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt#acceptedRevisionIsDurableBeforeActivationAndDoesNotReplaceOriginalEffort",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt#staleIdentityAndRevisionCannotControlAnotherRunOrApplyTwice",
         "plugins": [],

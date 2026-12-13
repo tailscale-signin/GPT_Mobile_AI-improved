@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -46,6 +49,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunControlSnapshot
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import kotlin.math.roundToInt
@@ -72,6 +76,7 @@ internal fun ChatComposerActionRow(
 
 /** Both the selector and its range stay inside the input surface; only Apply changes future turns. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun IntelligenceEffortControls(
     effort: IntelligenceEffort?,
     onSelect: (IntelligenceEffort) -> Unit,
@@ -79,12 +84,16 @@ internal fun IntelligenceEffortControls(
     trailingActions: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    onDeepenLastAnswer: (() -> Unit)? = null
+    onDeepenLastAnswer: (() -> Unit)? = null,
+    answerDetail: ResponseDetail = ResponseDetail.NORMAL,
+    onApplySettings: ((IntelligenceEffort, ResponseDetail) -> Unit)? = null,
+    appliedReasoningSummary: String? = null
 ) {
     // Reopening, receiving a committed preference, or losing admission discards edits.
     // The caller additionally keys this control to the conversation owner.
     var open by rememberSaveable(effort, enabled) { mutableStateOf(false) }
     var pending by rememberSaveable(open, effort, enabled) { mutableStateOf(effort ?: IntelligenceEffort.BALANCED) }
+    var pendingDetail by rememberSaveable(open, answerDetail, enabled) { mutableStateOf(answerDetail) }
     val label = effort?.let { if (it == IntelligenceEffort.PRO) "PRO" else it.title }
         ?: stringResource(R.string.composer_profile_default)
     val controlDescription = stringResource(R.string.composer_effort_description, label)
@@ -134,7 +143,37 @@ internal fun IntelligenceEffortControls(
                         Text("PRO", style = MaterialTheme.typography.labelMedium)
                     }
                     Text(pending.description, style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.composer_effort_time, pending.targetLabel), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        when (pending) {
+                            IntelligenceEffort.INSTANT -> "Direct answer with minimum necessary lookup."
+                            IntelligenceEffort.FAST -> "Quick answer with focused checks."
+                            IntelligenceEffort.BALANCED -> "Task-sized search and evidence checks."
+                            IntelligenceEffort.DEEP -> "Read supporting sources; plan and check substantive work."
+                            IntelligenceEffort.PRO -> "Investigate evidence gaps and review substantive work within the accepted limits."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    appliedReasoningSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("Answer length", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ResponseDetail.entries.forEach { detail ->
+                            FilterChip(
+                                selected = pendingDetail == detail,
+                                onClick = { pendingDetail = detail },
+                                label = {
+                                    Text(
+                                        when (detail) {
+                                            ResponseDetail.CONCISE -> "Concise"
+                                            ResponseDetail.NORMAL -> "Standard"
+                                            ResponseDetail.DETAILED -> "Detailed"
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.testTag("chat_answer_detail_${detail.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Text("Checking depth and answer length are independent. Explicit instructions in your message take priority.", style = MaterialTheme.typography.bodySmall)
                     if (effort == null) Text(stringResource(R.string.composer_effort_default_note), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.composer_effort_next_messages), style = MaterialTheme.typography.bodySmall)
                     if (onDeepenLastAnswer != null) {
@@ -149,8 +188,9 @@ internal fun IntelligenceEffortControls(
                     TextButton(
                         onClick = {
                             val selected = pending
+                            val selectedDetail = pendingDetail
                             open = false
-                            onSelect(selected)
+                            if (onApplySettings != null) onApplySettings(selected, selectedDetail) else onSelect(selected)
                         },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("chat_intelligence_apply")

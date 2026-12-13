@@ -424,6 +424,17 @@ fun ProfileBenchmarkScreen(
                 item(key = "standard_execution_policy") {
                     BenchmarkPolicyPicker(executionPolicy, enabled = session == null && progress == null) { executionPolicy = it }
                 }
+                item(key = "five_level_effort_comparison") {
+                    val comparison = remember(history, selected?.uid) {
+                        val latest = history.filter { it.profileUid == selected?.uid && it.effortTrial != null }.maxByOrNull { it.startedAt }?.effortTrial?.comparisonId
+                        dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEffortComparisons(history.filter { it.effortTrial?.comparisonId == latest && latest != null }).firstOrNull()
+                    }
+                    BenchmarkEffortComparisonCard(
+                        comparison,
+                        enabled = selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true,
+                        onRun = viewModel::startEffortComparison
+                    )
+                }
                 item(key = "standard_profile_benchmark") {
                     val policyHistory = standardHistory.filter { it.executionPolicy == executionPolicy }
                     val currentKey = selected?.let { benchmarkConfigKey(it, localEnvironment, executionPolicy) }

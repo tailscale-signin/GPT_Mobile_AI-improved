@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
-import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
 
 /** Official Responses endpoint and exact published model IDs. Custom proxies need their own qualification. */
@@ -21,8 +20,7 @@ internal object OpenAiResponsesReasoning {
     }
 
     fun request(apiUrl: String, model: String, enabled: Boolean, constraints: RequestConstraints, mechanical: Boolean): ReasoningConfig? {
-        val profileDisabled = !enabled && constraints.reasoningModeOverride != ReasoningMode.ON
-        if (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF || profileDisabled) {
+        if (!constraints.reasoningEnabled(enabled)) {
             return if (disableSupport(apiUrl, model) == true) ReasoningConfig(effort = "none") else null
         }
         val effort = if (mechanical) "low" else GitHubReasoningPolicy.requestedOpenAiEffort(model, constraints)

@@ -201,6 +201,7 @@ interface ChatRepository {
     ): ChatRoomV2 = error("Atomic Combined settings are unavailable")
     suspend fun persistAgentTurn(request: PersistAgentTurnRequest): PersistAgentTurnResult
     suspend fun persistAgentRetry(request: PersistAgentRetryRequest): PersistAgentRetryResult
+    suspend fun acceptedIntelligenceSettings(runId: String): dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings? = null
     suspend fun markAgentRunRunning(runId: String, startedAt: Long): Boolean
     suspend fun finishAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun finishQueuedAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean

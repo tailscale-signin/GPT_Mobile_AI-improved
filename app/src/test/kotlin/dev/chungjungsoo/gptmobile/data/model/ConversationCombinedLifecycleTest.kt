@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.model
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -153,5 +154,43 @@ class ConversationCombinedLifecycleTest {
         val merged = FeatureSettingsJson.merge(raw, previous, deleted)
         assertEquals(mapOf("unrelated" to "DEEP"), FeatureSettingsJson.decode(merged).deferredConversationIntelligenceEffort)
         assertTrue(merged.contains("\"futureGlobal\":{\"keep\":1}"))
+    }
+
+    @Test fun explicitDetailSelectionRetiresOnlyItsOwnDeferredChoice() {
+        val pending = original.copy(deferredConversationAnswerDetail = mapOf("source" to "FUTURE_DETAIL", "other" to "DETAILED"))
+        val saved = ConversationCombinedLifecycle.saveAnswerDetail(pending, 4, "source", ResponseDetail.CONCISE)
+        assertEquals(mapOf(4 to ResponseDetail.CONCISE), saved.conversationAnswerDetail)
+        assertEquals(mapOf("other" to "DETAILED"), saved.deferredConversationAnswerDetail)
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(pending, 4, "other", ResponseDetail.DETAILED) }.isFailure)
+        val deleting = ConversationCombinedLifecycle.prepareDeletion(saved, 4)
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(deleting, 4, "source", ResponseDetail.DETAILED) }.isFailure)
+    }
+
+    @Test fun deletionCleansDeferredDetailWithoutErasingAReusedConversationsPreference() {
+        val configured = original.copy(
+            conversationAnswerDetail = mapOf(4 to ResponseDetail.DETAILED),
+            deferredConversationAnswerDetail = mapOf("source" to "DETAILED", "replacement" to "CONCISE")
+        )
+        val pending = ConversationCombinedLifecycle.prepareDeletion(configured, 4)
+        val deleted = ConversationCombinedLifecycle.delete(pending, 4)
+        assertTrue(deleted.conversationAnswerDetail.isEmpty())
+        assertEquals(mapOf("replacement" to "CONCISE"), deleted.deferredConversationAnswerDetail)
+        val reused = pending.copy(conversationIdentities = mapOf(4 to "replacement"), conversationAnswerDetail = mapOf(4 to ResponseDetail.NORMAL))
+        val recovered = ConversationCombinedLifecycle.delete(reused, 4)
+        assertEquals(reused.conversationAnswerDetail, recovered.conversationAnswerDetail)
+        assertEquals(reused.deferredConversationAnswerDetail, recovered.deferredConversationAnswerDetail)
+        assertTrue(recovered.combinedSettingsDeletions.isEmpty())
+    }
+
+    @Test fun deferredDetailCleanupSurvivesFeatureJsonMergeAndPreservesUnrelatedFutureFields() {
+        for (other in listOf("", ",\"other\":\"DETAILED\"")) {
+            val raw = """{"conversationIdentities":{"4":"source"},"deferredConversationAnswerDetail":{"source":"FUTURE_DETAIL"$other},"futureGlobal":{"keep":1}}"""
+            val previous = FeatureSettingsJson.decode(raw)
+            val deleted = ConversationCombinedLifecycle.delete(ConversationCombinedLifecycle.prepareDeletion(previous, 4), 4)
+            val merged = FeatureSettingsJson.merge(raw, previous, deleted)
+            val expected = if (other.isEmpty()) emptyMap() else mapOf("other" to "DETAILED")
+            assertEquals(expected, FeatureSettingsJson.decode(merged).deferredConversationAnswerDetail)
+            assertTrue(merged.contains("\"futureGlobal\":{\"keep\":1}"))
+        }
     }
 }

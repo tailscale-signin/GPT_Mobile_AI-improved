@@ -59,6 +59,7 @@ data class ProviderRequestConfig(
     internal val gatewayReadRoute: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection? = null,
     /** Accepted turn preference, independent of actual serialized controls. */
     val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val reasoningPreferenceSource: String? = null,
     /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */
     internal val geminiAdaptiveBudget: Int? = null,
     /** Soft Instant preference; never a new strict Off admission or a capability probe. */

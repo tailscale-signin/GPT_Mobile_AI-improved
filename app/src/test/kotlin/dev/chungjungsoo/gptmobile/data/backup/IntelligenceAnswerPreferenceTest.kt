@@ -1,0 +1,131 @@
+package dev.chungjungsoo.gptmobile.data.backup
+
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntelligenceAnswerPreferenceTest {
+    @Test fun recoveryChecksTheSameFrozenReasoningModeThatRetryRestores() {
+        for (mode in ReasoningMode.entries) {
+            for (conversation in listOf(null, true, false)) {
+                val accepted = AcceptedIntelligenceSettings.capture(
+                    ChatMcpToolConfig(reasoning = conversation, profileReasoningPreferences = mapOf("original" to ProfileReasoningPreference(mode, ReasoningPreferenceOrigin.USER)))
+                )
+                val current = ChatMcpToolConfig(reasoning = conversation != true, profileReasoningPreferences = mapOf("original" to ProfileReasoningPreference(ReasoningMode.ON)))
+                val retried = accepted.applyTo(current)
+                val actual = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(false, retried.profileReasoningPreferences?.get("original"), conversationOverride = retried.reasoning)
+                assertEquals(actual, accepted.reasoningModeFor("original"))
+                assertEquals(null, accepted.reasoningModeFor("different-profile"))
+            }
+        }
+        assertEquals(null, AcceptedIntelligenceSettings(conversationReasoning = true).reasoningModeFor("original"))
+    }
+
+    @Test fun retryRestoresEveryAcceptedLevelWithoutRestoringOldToolGrants() {
+        for (effort in IntelligenceEffort.entries) {
+            val permissions = mutableMapOf("profile" to ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER))
+            val accepted = AcceptedIntelligenceSettings.capture(ChatMcpToolConfig(intelligenceEffort = effort, answerDetail = ResponseDetail.CONCISE, profileReasoningPreferences = permissions))
+            permissions["profile"] = ProfileReasoningPreference(ReasoningMode.ON, ReasoningPreferenceOrigin.USER)
+            val restored = requireNotNull(AcceptedIntelligenceSettings.decode(accepted.json())).applyTo(ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT, answerDetail = ResponseDetail.DETAILED, allToolsDisabled = true, maxToolCalls = 2))
+            assertEquals(effort, restored.intelligenceEffort)
+            assertEquals(ResponseDetail.CONCISE, restored.answerDetail)
+            assertEquals(ReasoningMode.OFF, restored.profileReasoningPreferences?.get("profile")?.mode)
+            assertTrue(restored.allToolsDisabled)
+            assertEquals(2, restored.maxToolCalls)
+        }
+    }
+
+    @Test fun unrelatedOrFutureSnapshotsCannotBecomeAcceptedControls() {
+        assertEquals(null, AcceptedIntelligenceSettings.decode(null))
+        assertTrue(runCatching { AcceptedIntelligenceSettings.decode(JsonObject(emptyMap())) }.isFailure)
+        assertTrue(runCatching { AcceptedIntelligenceSettings.decode(AcceptedIntelligenceSettings(schemaVersion = 2).json()) }.isFailure)
+    }
+
+    @Test fun savedLengthCannotOverrideTheCurrentAnswerRequest() {
+        assertEquals("", ResponseDetail.DETAILED.preferenceInstruction("Be concise."))
+        assertEquals("", ResponseDetail.CONCISE.preferenceInstruction("Give a detailed explanation."))
+        assertTrue(ResponseDetail.CONCISE.preferenceInstruction("Check the attached contract.").contains("Do not reduce the depth of checking"))
+        assertEquals("", ResponseDetail.NORMAL.preferenceInstruction("Check it."))
+    }
+
+    @Test fun lengthAndEffortRemainIndependentThroughCopyAdoptionAndDeletion() {
+        val initial = AppFeatureSettings(conversationIdentities = mapOf(4 to "source"), conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.PRO))
+        val saved = ConversationCombinedLifecycle.saveAnswerDetail(initial, 4, "source", ResponseDetail.CONCISE)
+        assertEquals(IntelligenceEffort.PRO, saved.conversationIntelligenceEffort[4])
+        val copied = ConversationCombinedLifecycle.copy(saved, 4, 5)
+        assertEquals(ResponseDetail.CONCISE, copied.conversationAnswerDetail[5])
+        assertNotEquals(copied.conversationIdentities[4], copied.conversationIdentities[5])
+        val changed = copied.copy(conversationAnswerDetail = copied.conversationAnswerDetail + (5 to ResponseDetail.DETAILED))
+        assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.copy(changed, 4, 5).conversationAnswerDetail[5])
+        val adopted = ConversationCombinedLifecycle.adopt(saved, 4, 9, "source")
+        assertEquals(ResponseDetail.CONCISE, adopted.conversationAnswerDetail[9])
+        assertFalse(4 in adopted.conversationAnswerDetail)
+        assertTrue(ConversationCombinedLifecycle.delete(adopted, 9).conversationAnswerDetail.isEmpty())
+    }
+
+    @Test fun staleCallbacksAndTemporaryRoomsCannotRestoreAnotherRoomsLength() {
+        val initial = AppFeatureSettings(conversationIdentities = mapOf(4 to "source"), conversationAnswerDetail = mapOf(4 to ResponseDetail.DETAILED))
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(initial, 4, "other", ResponseDetail.CONCISE) }.isFailure)
+        val pending = ConversationCombinedLifecycle.prepareDeletion(initial, 4)
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(pending, 4, "source", ResponseDetail.CONCISE) }.isFailure)
+        assertEquals(ResponseDetail.NORMAL, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 4, true, "DETAILED"))
+        assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 0, false, "DETAILED"))
+        assertEquals(ResponseDetail.NORMAL, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 0, false, "future-value"))
+    }
+
+    @Test fun backupRestoresLengthByStableIdentityAndRemapsImportedChatIds() {
+        val incoming = """{"conversationIdentities":{"4":"source"},"conversationAnswerDetail":{"4":"CONCISE"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val snapshot = ConversationCombinedPortable.capture(incoming, setOf(4))
+        assertEquals(ResponseDetail.CONCISE, snapshot.conversations.single().answerDetail)
+        val current = """{"conversationIdentities":{"4":"unrelated","9":"source"},"conversationAnswerDetail":{"4":"DETAILED"}}"""
+        val restored = Json.parseToJsonElement(ConversationCombinedPortable.restore(current, incoming, snapshot, null, setOf(4, 9), true)) as JsonObject
+        assertEquals("\"DETAILED\"", (restored["conversationAnswerDetail"] as JsonObject)["4"].toString())
+        assertEquals("\"CONCISE\"", (restored["conversationAnswerDetail"] as JsonObject)["9"].toString())
+        val imported = Json.parseToJsonElement(ConversationCombinedPortable.restore(current, incoming, snapshot, mapOf(4 to 12), setOf(12), true)) as JsonObject
+        assertEquals(setOf("12"), (imported["conversationAnswerDetail"] as JsonObject).keys)
+        assertEquals("\"CONCISE\"", (imported["conversationAnswerDetail"] as JsonObject)["12"].toString())
+    }
+
+    @Test fun aSettingsOnlyImportWithoutMatchingIdentityCannotApplyLength() {
+        val restored = Json.parseToJsonElement(
+            ConversationCombinedPortable.restore(
+                """{"conversationIdentities":{"4":"current"},"conversationAnswerDetail":{"4":"DETAILED"}}""",
+                """{"conversationAnswerDetail":{"4":"CONCISE"}}""",
+                null,
+                null,
+                setOf(4),
+                true
+            )
+        ) as JsonObject
+        assertEquals("\"DETAILED\"", (restored["conversationAnswerDetail"] as JsonObject)["4"].toString())
+    }
+
+    @Test fun detailOnlySettingsImportUsesMatchingIdentityAndRetainsDestinationEffort() {
+        val restored = Json.parseToJsonElement(
+            ConversationCombinedPortable.restore(
+                """{"conversationIdentities":{"4":"unrelated","9":"source"},"conversationAnswerDetail":{"4":"DETAILED","9":"NORMAL"},"conversationIntelligenceEffort":{"9":"DEEP"}}""",
+                """{"conversationIdentities":{"4":"source"},"conversationAnswerDetail":{"4":"CONCISE"}}""",
+                null,
+                null,
+                setOf(4, 9),
+                true
+            )
+        ) as JsonObject
+        assertEquals("\"DETAILED\"", (restored["conversationAnswerDetail"] as JsonObject)["4"].toString())
+        assertEquals("\"CONCISE\"", (restored["conversationAnswerDetail"] as JsonObject)["9"].toString())
+        assertEquals("\"DEEP\"", (restored["conversationIntelligenceEffort"] as JsonObject)["9"].toString())
+    }
+}

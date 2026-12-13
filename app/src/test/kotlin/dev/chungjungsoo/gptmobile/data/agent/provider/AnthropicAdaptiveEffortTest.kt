@@ -31,12 +31,11 @@ class AnthropicAdaptiveEffortTest {
         assertNull(config(IntelligenceEffort.PRO, 1024))
     }
 
-    @Test fun softEffortCannotOverrideExplicitReasoningOrEngineeringAndDoesNotReachHelpers() {
+    @Test fun offAndEngineeringKeepPrecedenceAndUnrelatedHelpersKeepTheirPolicy() {
         val preference = constraints(IntelligenceEffort.INSTANT)
         for (restricted in listOf(
             preference.copy(allowReasoning = false),
             preference.copy(reasoningModeOverride = ReasoningMode.OFF),
-            preference.copy(reasoningModeOverride = ReasoningMode.ON),
             preference.copy(maximizeReasoning = true),
             preference.copy(gitHubEffort = GitHubReasoningEffort.MAXIMUM),
             preference.copy(requestRole = "github-claim-extraction"),

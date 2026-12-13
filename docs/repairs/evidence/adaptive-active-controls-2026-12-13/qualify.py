@@ -42,6 +42,9 @@ class AgentToolExchange
 interface AgentProviderSession {
  val supportsIntelligenceRunControl: Boolean get() = false
  val handlesToolsInternally: Boolean get() = false
+ val allowsControlJsonText: Boolean get() = false
+ val hasPreparedSearchEvidence: Boolean get() = false
+ val isSourceTranslation: Boolean get() = false
  fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent>
 }
 class CombinedExecutionContext
@@ -76,6 +79,7 @@ class OutputLineageAccumulator { var lineage = OutputLineage(); fun append(value
 ''',
  'Context.kt': '''package dev.chungjungsoo.gptmobile.data.context
 object ContextBudgetService { fun estimate(value: String) = (value.length + 2) / 3 }
+class ProfileReasoningPreference
 ''',
  'Research.kt': '''package dev.chungjungsoo.gptmobile.data.research
 fun researchHash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }

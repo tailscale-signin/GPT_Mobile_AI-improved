@@ -13,5 +13,10 @@ data class SearchEffortReceipt(
     val pageAttempts: Int,
     val cacheHits: Int,
     val previousDispatchesAvoided: Int,
-    val answeredFromCache: Boolean = false
+    val answeredFromCache: Boolean = false,
+    /** Cumulative planned stage ceiling for this run, including observed child transport attempts. */
+    val effectiveEngineLimit: Int? = null,
+    /** Cumulative planned page ceiling; remains within pageLimit and never below pageAttempts. */
+    val effectivePageLimit: Int? = null,
+    val evidence: SearchEvidenceReceipt? = null
 )

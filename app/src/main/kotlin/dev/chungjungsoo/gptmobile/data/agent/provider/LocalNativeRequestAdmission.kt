@@ -107,7 +107,7 @@ internal fun nativeThinkingEnabled(
     constraints.finalResponseSchemaJson != null || !constraints.allowReasoning -> false
     constraints.reasoningModeOverride == ReasoningMode.OFF -> false
     constraints.reasoningModeOverride == ReasoningMode.ON -> advertisedSupport == true
-    else -> (configured || constraints.maximizeReasoning) && advertisedSupport != false
+    else -> constraints.reasoningEnabled(configured) && advertisedSupport != false
 }
 
 /** The native admission envelope records this Boolean, not observed model computation. */
@@ -131,6 +131,7 @@ internal fun nativeReasoningControlReceipt(
         requestedMaximizeReasoning = constraints.maximizeReasoning,
         serializedControls = buildJsonObject { put("native_config.thinking", thinkingEnabled) },
         physicalAttemptId = attemptId,
-        requestedIntelligenceEffort = constraints.intelligenceEffort
+        requestedIntelligenceEffort = constraints.intelligenceEffort,
+        reasoningPreferenceSource = constraints.reasoningPreferenceSource
     )
 }

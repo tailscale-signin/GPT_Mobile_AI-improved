@@ -38,7 +38,7 @@ enum class IntelligenceEffort(
             FAST -> "Use lightweight reasoning and targeted checks."
             BALANCED -> "Adapt effort to the task."
             DEEP -> "Allow more planning, evidence and review."
-            PRO -> "Allow extended planning, evidence and independent review."
+            PRO -> "Allow extended planning, evidence and answer checking. Independent review requires a configured reviewer."
         }
 
     companion object {
@@ -83,6 +83,11 @@ internal object IntelligenceEffortController {
 }
 
 /** Immutable metadata of this accepted run, not the mutable composer preference or an authority grant. */
-internal class AcceptedIntelligenceEffortScope(val effort: IntelligenceEffort?) : AbstractCoroutineContextElement(Key) {
+internal class AcceptedIntelligenceEffortScope(
+    val effort: IntelligenceEffort?,
+    profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null
+) : AbstractCoroutineContextElement(Key) {
+    val profileReasoningPreferences = profileReasoningPreferences?.toMap()
+
     companion object Key : CoroutineContext.Key<AcceptedIntelligenceEffortScope>
 }

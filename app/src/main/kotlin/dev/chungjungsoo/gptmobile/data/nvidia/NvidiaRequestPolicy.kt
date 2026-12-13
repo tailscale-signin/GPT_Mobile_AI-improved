@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.nvidia
 
-import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
@@ -42,11 +41,11 @@ object NvidiaRequestPolicy {
         constraints: RequestConstraints
     ): ChatCompletionRequest {
         val allowed = constraints.allowReasoning && constraints.reasoningModeOverride != ReasoningMode.OFF
-        val requested = profileReasoning || constraints.maximizeReasoning || constraints.reasoningModeOverride == ReasoningMode.ON
+        val requested = constraints.reasoningEnabled(profileReasoning)
         val base = prepare(request, requested, allowed)
         if (!allowed ||
             !requested ||
-            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.reasoningModeOverride == ReasoningMode.OFF ||
             constraints.maximizeReasoning ||
             constraints.gitHubEffort != null ||
             constraints.preferredIntelligenceEffort() == null ||
@@ -58,9 +57,10 @@ object NvidiaRequestPolicy {
         ) {
             return base
         }
-        val effort = when (constraints.intelligenceEffort) {
-            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> "low"
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> "high"
+        val effort = when (constraints.preferredIntelligenceEffort()) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> "low"
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> "high"
             else -> return base
         }
         // A soft effort control cannot promise visible-token headroom. No cap is raised.

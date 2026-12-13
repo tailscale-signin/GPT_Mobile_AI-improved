@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
-import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.dto.openai.common.Role
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
@@ -43,10 +42,7 @@ internal object DeepSeekAdaptiveEffort {
         if (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF) {
             return disabledRequest(request)
         }
-        if (!profileReasoning &&
-            !constraints.maximizeReasoning &&
-            constraints.reasoningModeOverride != ReasoningMode.ON
-        ) {
+        if (!constraints.reasoningEnabled(profileReasoning)) {
             return disabledRequest(request)
         }
         // This adapter does not yet retain DeepSeek's complete reasoning_content tool replay.
@@ -61,24 +57,26 @@ internal object DeepSeekAdaptiveEffort {
         ) {
             return request
         }
-        // Explicit On uses the documented native default, independently of the
-        // slider. Preserve existing positive controls and other role ownership.
+        // On permits the selected intensity; without a slider keep the native default.
         if (constraints.reasoningModeOverride == ReasoningMode.ON &&
+            constraints.preferredIntelligenceEffort() == null &&
             !constraints.sourceTranslation &&
             constraints.requestRole in setOf(null, "primary", "synthesis") &&
             request.reasoningEffort in setOf(null, "none")
         ) {
             return request.copy(reasoningEffort = "high")
         }
-        if (request.reasoningEffort != null ||
-            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+        if (request.reasoningEffort != null &&
+            !(constraints.reasoningModeOverride == ReasoningMode.ON && request.reasoningEffort == "none") ||
+            constraints.reasoningModeOverride == ReasoningMode.OFF ||
             constraints.preferredIntelligenceEffort() == null
         ) {
             return request
         }
-        val effort = when (constraints.intelligenceEffort) {
-            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> "low"
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> "high"
+        val effort = when (constraints.preferredIntelligenceEffort()) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> "low"
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> "high"
             else -> return request
         }
         // Low/high are soft provider controls, not a guaranteed visible-token reserve.

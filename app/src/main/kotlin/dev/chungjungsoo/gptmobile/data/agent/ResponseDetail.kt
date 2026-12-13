@@ -16,6 +16,17 @@ enum class ResponseDetail {
         NORMAL -> ""
     }
 
+    /** Effort buys checking, not verbosity; explicit instructions in the turn still win. */
+    fun preferenceInstruction(request: String): String = if (from(request) != NORMAL) {
+        ""
+    } else {
+        when (this) {
+            CONCISE -> "The saved answer-length preference is concise. Keep the final answer brief while preserving requested scope, evidence and qualifications. Do not reduce the depth of checking because the answer is short. Explicit turn instructions take precedence."
+            DETAILED -> "The saved answer-length preference is detailed. Explain useful reasoning and evidence without repetition. Additional length must not stand in for checking. Explicit turn instructions take precedence."
+            NORMAL -> ""
+        }
+    }
+
     companion object {
         private const val ANSWER = "(?:answers?|responses?|explanations?|summar(?:y|ies)|overviews?|analys(?:is|es)|comparisons?|guides?|reports?|discussions?|accounts?|reasoning)"
         private val concise = Regex("(?iu)\\b(?:(?:concise|brief|succinct|short)(?=\\s+$ANSWER\\b)|(?:be|stay|keep (?:it|this|the answer|your answer)|make (?:it|the answer)) (?:concise|brief|succinct|short)|briefly|concisely|succinctly|resposta (?:breve|concisa)|de forma (?:breve|concisa)|r[eé]ponse (?:courte|concise)|respuesta (?:breve|concisa)|kurz(?:e Antwort)?)\\b")

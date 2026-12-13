@@ -1,4 +1,5 @@
 import copy
+from contextlib import closing
 import json
 import re
 import sqlite3
@@ -77,7 +78,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual([2, 1, 0], [row['new_fact_count'] for row in operations])
             self.assertEqual([first['receipt_id'], second['receipt_id'], third['receipt_id']],
                              [row['receipt_id'] for row in operations])
-            with sqlite3.connect(Path(folder) / 'jobs.db') as db:
+            with closing(sqlite3.connect(Path(folder) / 'jobs.db')) as db, db:
                 hashes = [row[0] for row in db.execute('SELECT fact_hash FROM engineering_evidence_fact_index')]
             self.assertEqual(3, len(hashes))
             self.assertTrue(all(re.fullmatch(r'[a-f0-9]{64}', value) for value in hashes))

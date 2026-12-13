@@ -168,7 +168,7 @@ class ScheduledEngineeringTests(unittest.TestCase):
             self.assertTrue(row['finished'])
         # Admission and evidence-export authorization both retain physical-read
         # timing under the existing desktop installation owner.
-        with sqlite3.connect(self.root / 'data' / 'jobs.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'data' / 'jobs.sqlite3')) as db, db:
             requests = db.execute('SELECT installation_id,request_id,receipt FROM desktop_github_request_receipts ORDER BY rowid').fetchall()
             self.assertEqual(2, len(requests))
             for installation_id, request_id, envelope in requests:
@@ -503,7 +503,9 @@ class ScheduledEngineeringTests(unittest.TestCase):
             self.container_calls.append(name)
             # Docker is the external fixture; the known host fixture command
             # still produces actual elapsed time and output-digest evidence.
-            return original([sys.executable, '-c', 'print("approved schedule fixture")'], cwd, timeout)
+            # Binary output keeps the fixture's exact LF bytes on Windows too.
+            output_command = 'import sys; sys.stdout.buffer.write(b"approved schedule fixture\\n")'
+            return original([sys.executable, '-c', output_command], cwd, timeout)
         def cleanup(name, identity):
             self.cleanup_calls.append((name, identity))
             self.assertEqual('gpt-validation-' + identity, name)

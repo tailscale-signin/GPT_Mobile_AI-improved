@@ -1,5 +1,5 @@
 """Desktop suspension behavior through durable owners; external dispatch is mocked."""
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -158,7 +158,7 @@ class DesktopCredentialSuspensionTests(unittest.TestCase):
             result = github_setup.test_connection(
                 None, 'owner/repo', root=self.root, request_id=request_id)
         self.assertEqual('Public access to owner/repo confirmed.', result)
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             row = db.execute(
                 'SELECT installation_id,request_id,receipt FROM desktop_github_request_receipts'
             ).fetchone()

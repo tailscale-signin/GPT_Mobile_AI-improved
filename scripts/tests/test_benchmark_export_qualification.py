@@ -670,11 +670,55 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
         result = self.qualify(reports)
         self.assertEqual("MET", result["benchmarkTargetStatus"])
-        self.assertEqual("retained-round-model-observation-v1", result["observedSubjectEvidencePolicy"])
+        self.assertEqual("retained-route-runtime-observation-v2", result["observedSubjectEvidencePolicy"])
         changed = copy.deepcopy(reports[2])
         changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(reports + [changed])
+
+    def test_route_aliases_cannot_hide_malformed_or_conflicting_observations(self):
+        for value in ("", " ", 0, True, [], {}, "another-route", " test-route "):
+            with self.subTest(value=value):
+                reports = copy.deepcopy(self.three)
+                sample = reports[2]["runs"][0]["samples"][0]
+                sample["settingsReceipt"]["observed"]["fields"]["providerRouteId"] = value
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["observedSubject"])
+        reports = copy.deepcopy(self.three)
+        fields = reports[2]["runs"][0]["samples"][0]["settingsReceipt"]["observed"]["fields"]
+        fields["providerRouteId"] = "test-route"
+        fields["observedProviderRoute"] = None
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [reports[2]])
+
+    def test_native_entry_receipts_must_not_hide_unknown_or_mixed_execution_subjects(self):
+        for receipt in ({}, {"nativeEntered": None}, {"nativeEntered": 1},
+                        {"nativeEntered": False, "nativeReturned": True},
+                        {"nativeEntered": False, "nativeReturned": 0},
+                        {"nativeEntered": True, "nativeReturned": True}):
+            with self.subTest(remote_receipt=receipt):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0]["samples"][0]["runtimeExecutions"] = [receipt]
+                result = self.qualify(reports)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["observedSubject"])
+        reports = self.matrix_exports()[3:]
+        for receipt in ({}, {"nativeEntered": 1}, {"nativeEntered": False, "nativeReturned": True},
+                        {"nativeEntered": True, "nativeReturned": False}):
+            with self.subTest(local_receipt=receipt):
+                changed = copy.deepcopy(reports)
+                changed[2]["runs"][0]["samples"][0]["runtimeExecutions"].append(receipt)
+                result = qualification.qualify(changed, self.sha, self.apk, "local")
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        # An explicitly rejected pre-entry attempt is not a native generation.
+        changed = copy.deepcopy(reports)
+        changed[2]["runs"][0]["samples"][0]["runtimeExecutions"].append(
+            {"nativeEntered": False, "nativeReturned": False})
+        self.assertEqual("MET", qualification.qualify(changed, self.sha, self.apk, "local")["benchmarkTargetStatus"])
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            qualification.qualify(reports + [changed[2]], self.sha, self.apk, "local")
 
     def test_single_local_profile_rejects_malformed_observed_subject(self):
         reports = self.matrix_exports()[3:]

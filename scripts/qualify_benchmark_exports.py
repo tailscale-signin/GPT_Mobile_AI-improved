@@ -1222,6 +1222,21 @@ def sample_qualification_projection(sample):
         projection[group] = ({key: receipt.get(key) for key in keys}
                              if isinstance(receipt, dict) else receipt)
     settings = sample.get("settingsReceipt")
+    observed = settings.get("observed") if isinstance(settings, dict) else None
+    fields = observed.get("fields") if isinstance(observed, dict) else None
+    projection["observedRouteAliases"] = (
+        {key: fields.get(key) for key in ("observedProviderRoute", "servingProvider", "providerRouteId")}
+        if isinstance(fields, dict) else fields)
+    runtime = sample.get("runtimeExecutions")
+    def project_native(receipt):
+        if not isinstance(receipt, dict):
+            return receipt
+        load = receipt.get("engineLoad")
+        return {**{key: receipt.get(key) for key in ("nativeEntered", "nativeReturned", "physicalAttemptId")},
+                "engineLoad": ({key: load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend")}
+                               if isinstance(load, dict) else load)}
+    projection["nativeSubjectReceipts"] = (
+        [project_native(receipt) for receipt in runtime] if isinstance(runtime, list) else runtime)
     assisted = sample.get("assistedOutcome")
     projection["executionPolicyReceipt"] = (
         {key: settings[key] for key in ("executionPolicy",) if key in settings}
@@ -1513,7 +1528,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
-            "observedSubjectEvidencePolicy": "retained-round-model-observation-v1",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1538,6 +1553,25 @@ def observed_round_model(rounds):
     return next(iter(models)) if len(models) == 1 else None
 
 
+def observed_provider_route(fields):
+    """A route alias must be observed, nonblank and consistent with every other alias."""
+    values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
+              if fields.get(key) is not None]
+    if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+        return None
+    routes = set(values)
+    return next(iter(routes)) if len(routes) == 1 else None
+
+
+def observed_native_entry(receipt):
+    """Distinguish observed pre-entry rejection from unknown or contradictory native entry."""
+    entered, returned = receipt.get("nativeEntered"), receipt.get("nativeReturned")
+    if (type(entered) is not bool or (returned is not None and type(returned) is not bool)
+            or (returned is True and entered is False)):
+        return None
+    return entered
+
+
 def matrix_sample_evidence(run):
     """Bind the observed execution subject and collect identities shared by nested exports."""
     local = run.get("local")
@@ -1547,7 +1581,9 @@ def matrix_sample_evidence(run):
     for index, sample in enumerate([*run.get("samples", []), *probes]):
         identity = (run["profileUid"], run["id"], index)
         rounds = retained_objects(sample.get("rounds"))
-        receipts = [r for r in retained_objects(sample.get("runtimeExecutions")) if r.get("nativeEntered") is True]
+        runtime_receipts = retained_objects(sample.get("runtimeExecutions"))
+        entries = [observed_native_entry(receipt) for receipt in runtime_receipts]
+        receipts = [receipt for receipt, entry in zip(runtime_receipts, entries) if entry is True]
         named = sample_execution_identities(sample)
         if not execution_receipt_shape_valid(sample):
             complete = False
@@ -1559,7 +1595,7 @@ def matrix_sample_evidence(run):
         if not any(kind == "physical" for kind, _ in named) or not terminal_dispatch_evidence(sample):
             complete = False
         if local is True:
-            if not receipts:
+            if not receipts or None in entries:
                 complete = False
             for receipt in receipts:
                 load = receipt.get("engineLoad")
@@ -1574,6 +1610,10 @@ def matrix_sample_evidence(run):
                 else:
                     complete = False
         else:
+            # Remote generation cannot be qualified by a mixture of observed
+            # remote and native executions, or ambiguous native entry receipts.
+            if any(entry is not False for entry in entries):
+                complete = False
             model = observed_round_model(rounds)
             if model is None:
                 complete = False
@@ -1584,14 +1624,9 @@ def matrix_sample_evidence(run):
             if not isinstance(fields, dict):
                 complete = False
                 continue
-            route_values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
-                            if fields.get(key) is not None]
-            if any(not isinstance(value, str) for value in route_values):
-                complete = False
-                continue
-            routes = {value for value in route_values if value.strip()}
-            if len(routes) == 1:
-                subjects.add(("remote", model, hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
+            route = observed_provider_route(fields)
+            if route is not None:
+                subjects.add(("remote", model, hashlib.sha256(route.encode()).hexdigest()))
             else:
                 complete = False
     return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners

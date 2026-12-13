@@ -11,86 +11,166 @@
   "issues": [
     {
       "number": 3657,
-      "title": "[Debug] tools \u00b7 SOURCE_ACCESS_BLOCKED \u00b7 precheck",
-      "observed_state": "open"
+      "title": "[Debug] tools · SOURCE_ACCESS_BLOCKED · precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:19:58Z",
+      "resolution_comment_id": 7663523664,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3657#issuecomment-7663523664"
     },
     {
       "number": 3658,
-      "title": "[Debug] chat \u00b7 SOURCE_PAYMENT_REQUIRED \u00b7 response_stream",
-      "observed_state": "open"
+      "title": "[Debug] chat · SOURCE_PAYMENT_REQUIRED · response_stream",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:19:59Z",
+      "resolution_comment_id": 7663524001,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3658#issuecomment-7663524001"
     },
     {
       "number": 3659,
-      "title": "[Debug] chat \u00b7 GITHUB_RUN_INTERRUPTED \u00b7 unknown",
-      "observed_state": "open"
+      "title": "[Debug] chat · GITHUB_RUN_INTERRUPTED · unknown",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:01Z",
+      "resolution_comment_id": 7663524326,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3659#issuecomment-7663524326"
     },
     {
       "number": 3660,
-      "title": "[Debug] voice \u00b7 VOICE_PLAYBACK_FAILED \u00b7 voice_playback",
-      "observed_state": "open"
+      "title": "[Debug] voice · VOICE_PLAYBACK_FAILED · voice_playback",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:02Z",
+      "resolution_comment_id": 7663524652,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3660#issuecomment-7663524652"
     },
     {
       "number": 3661,
-      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 unknown",
-      "observed_state": "open"
+      "title": "[Debug] chat · CHAT_FAILED · unknown",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:04Z",
+      "resolution_comment_id": 7663525006,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3661#issuecomment-7663525006"
     },
     {
       "number": 3662,
-      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:06Z",
+      "resolution_comment_id": 7663525379,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3662#issuecomment-7663525379"
     },
     {
       "number": 3663,
-      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:08Z",
+      "resolution_comment_id": 7663525732,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3663#issuecomment-7663525732"
     },
     {
       "number": 3664,
-      "title": "[Debug] tools \u00b7 GITHUB_CIRCUIT_OPEN \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_CIRCUIT_OPEN · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:09Z",
+      "resolution_comment_id": 7663526177,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3664#issuecomment-7663526177"
     },
     {
       "number": 3665,
-      "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_precheck",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:11Z",
+      "resolution_comment_id": 7663526573,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3665#issuecomment-7663526573"
     },
     {
       "number": 3666,
-      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:13Z",
+      "resolution_comment_id": 7663526974,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3666#issuecomment-7663526974"
     },
     {
       "number": 3667,
-      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:15Z",
+      "resolution_comment_id": 7663527350,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3667#issuecomment-7663527350"
     },
     {
       "number": 3668,
-      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:16Z",
+      "resolution_comment_id": 7663527668,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3668#issuecomment-7663527668"
     },
     {
       "number": 3669,
-      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
-      "observed_state": "open"
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:18Z",
+      "resolution_comment_id": 7663528056,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3669#issuecomment-7663528056"
     },
     {
       "number": 3670,
-      "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_precheck",
-      "observed_state": "open"
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:20Z",
+      "resolution_comment_id": 7663528401,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3670#issuecomment-7663528401"
     },
     {
       "number": 3671,
-      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
-      "observed_state": "open"
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:21Z",
+      "resolution_comment_id": 7663528724,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3671#issuecomment-7663528724"
     },
     {
       "number": 3672,
-      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE",
-      "observed_state": "open"
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:23Z",
+      "resolution_comment_id": 7663529084,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3672#issuecomment-7663529084"
     }
   ],
-  "status": "verified_candidate_ready_for_branch_publication",
+  "status": "completed",
   "workstreams": [
     "source access and provider quota handling",
     "saved-page receipt retention",
@@ -137,9 +217,13 @@
     }
   ],
   "publication": {
-    "state": "pending",
+    "state": "published",
+    "implementation_commit": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+    "implementation_tree": "478f47b9a38f606baa5b8a229476fcb350d31159",
     "target_branch": "feature/windows-native-benchmark-kit",
-    "requires_expected_head_update": true
+    "pull_request": 2651,
+    "draft": true,
+    "remote_tree_verified_equal_to_local": true
   },
   "concurrent_head_observed": "fb4a613bd106ee152ce486f899c1784f7df47840",
   "concurrent_changes": [
@@ -225,5 +309,17 @@
     "tests": 84,
     "result": "passed",
     "exit_code": 0
+  },
+  "completed_action": "Published repairs to the existing draft PR branch and closed all 16 reviewed issues under the user-authorized action-taken policy.",
+  "issue_queue_verification": {
+    "observed_at_utc": "2026-12-13 01:21:25 UTC",
+    "remaining_open_issues": 0,
+    "pull_requests_excluded": true
+  },
+  "hosted_validation_at_closure": {
+    "commit": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+    "state": "in_progress_or_pending",
+    "full_android_and_device_qualification": "not_claimed",
+    "note": "Implementation and issue closure are complete. This does not mark the entire draft PR or release as qualified."
   }
 }

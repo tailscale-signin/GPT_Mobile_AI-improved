@@ -57,6 +57,15 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
         if (!result.dispatched) continue
         if (result.outputBudgetExhausted) return null
         val op = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in actions } ?: return null
+        // Dispatched writes cannot be replayed merely because later observations are inconclusive.
+        if (
+            (op == "create" && session != null) ||
+            (op == "send" && taskSent) ||
+            (op == "dispatch" && uncertainJob != null)
+        ) {
+            return null
+        }
+        if (uncertainJob != null && !dispatchReconciled && op != "reconcile") return null
         val text = (result.content as? ToolResultContent.Text)?.text?.takeIf { it.length <= 8192 } ?: return null
         val fields = mutableMapOf<String, String>()
         for (field in publicField.findAll(text)) {
@@ -72,8 +81,8 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                     // A rejected reconciliation cannot erase the original uncertain
                     // write or advertise dispatch again. Its issued ID survives.
                     suggestion("UNCERTAIN_DISPATCH", "reconcile", mapOf("job_id" to requireNotNull(uncertainJob)))
-                } else if (op == "dispatch" && uncertainJob == null && result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN" && fields["job_id"] != null) {
-                    uncertainJob = fields["job_id"]
+                } else if (op == "dispatch" && result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN") {
+                    uncertainJob = fields["job_id"] ?: return null
                     suggestion("UNCERTAIN_DISPATCH", "reconcile", mapOf("job_id" to requireNotNull(uncertainJob)))
                 } else {
                     null
@@ -87,11 +96,17 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
             }
             op == "status" && !scope.isNullOrBlank() && scope == session -> {
                 val returnedSession = fields["session_id"]
-                ready = text.startsWith("session.start ") &&
-                    (returnedSession == null || returnedSession == session) &&
-                    fields["worker"] == "READY" &&
-                    fields["producer"] == "copilot-agent"
-                suggestion(if (ready) "WORKER_READY" else "WAITING_FOR_WORKER", if (ready) "send" else "status", mapOf("session_id" to scope))
+                if (taskSent) {
+                    if (returnedSession != null && returnedSession != session) return null
+                    // Polling a worker after acceptance must not advertise another send.
+                    suggestion("TASK_SENT", "result", mapOf("session_id" to scope))
+                } else {
+                    ready = text.startsWith("session.start ") &&
+                        (returnedSession == null || returnedSession == session) &&
+                        fields["worker"] == "READY" &&
+                        fields["producer"] == "copilot-agent"
+                    suggestion(if (ready) "WORKER_READY" else "WAITING_FOR_WORKER", if (ready) "send" else "status", mapOf("session_id" to scope))
+                }
             }
             op == "send" &&
                 ready &&
@@ -101,6 +116,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                 taskSent = true
                 suggestion("TASK_SENT", "result", mapOf("session_id" to requireNotNull(session)))
             }
+            op == "send" || op == "dispatch" -> return null
             op == "result" &&
                 taskSent &&
                 scope == session &&

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceParent": "1ed2f5a8b84016a9348b990746c83a259ba3a2c7",
+  "sourceParent": "4f2a6564c6365c4996728fc979aab771429803e5",
   "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
   "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
   "acceptance": "NOT_ACCEPTED",
@@ -399,11 +399,16 @@
         52,
         68
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::acceptedHandshakeCannotRegressToAnotherWrite",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::uncertainDispatchCannotBeReplayedOrSkipReconciliation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: the existing advisory public-workflow planner now retains task acceptance across later status polling; it refuses replay of a dispatched create/send/uncertain dispatch, a successful send lacking the accepted handshake, and intervening operations before reconciliation. Unknown dispatch without a job ID cannot establish a retry suggestion. Rejected reconciliation can still suggest the original read-back. No new dispatch authority, durable persistence, live Copilot/Gateway support or host transition guarantee is claimed. Nineteen local assertions passed in a copied Kotlin branch harness; the checked-in integrated tests, exact-commit Android and authorized live qualification remain pending."
     },
     {
       "id": 21,
@@ -413,11 +418,16 @@
         52,
         67
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::acceptedHandshakeCannotRegressToAnotherWrite",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::uncertainDispatchCannotBeReplayedOrSkipReconciliation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: the existing advisory public-workflow planner now retains task acceptance across later status polling; it refuses replay of a dispatched create/send/uncertain dispatch, a successful send lacking the accepted handshake, and intervening operations before reconciliation. Unknown dispatch without a job ID cannot establish a retry suggestion. Rejected reconciliation can still suggest the original read-back. No new dispatch authority, durable persistence, live Copilot/Gateway support or host transition guarantee is claimed. Nineteen local assertions passed in a copied Kotlin branch harness; the checked-in integrated tests, exact-commit Android and authorized live qualification remain pending."
     },
     {
       "id": 22,
@@ -427,11 +437,16 @@
         67,
         68
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::acceptedHandshakeCannotRegressToAnotherWrite",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt::uncertainDispatchCannotBeReplayedOrSkipReconciliation"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 13: the existing advisory public-workflow planner now retains task acceptance across later status polling; it refuses replay of a dispatched create/send/uncertain dispatch, a successful send lacking the accepted handshake, and intervening operations before reconciliation. Unknown dispatch without a job ID cannot establish a retry suggestion. Rejected reconciliation can still suggest the original read-back. No new dispatch authority, durable persistence, live Copilot/Gateway support or host transition guarantee is claimed. Nineteen local assertions passed in a copied Kotlin branch harness; the checked-in integrated tests, exact-commit Android and authorized live qualification remain pending."
     },
     {
       "id": 23,

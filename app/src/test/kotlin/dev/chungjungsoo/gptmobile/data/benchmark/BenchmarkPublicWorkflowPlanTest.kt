@@ -136,6 +136,46 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(result("owned", "job_id=owned; remote_accepted=true", dispatch))
     }
 
+    @Test fun acceptedHandshakeCannotRegressToAnotherWrite() {
+        val created = event("create", "create", "session_id=owned; worker=STARTING")
+        val ready = event("ready", "status", "session.start producer=copilot-agent; worker=READY", "owned")
+        val sent = event("send", "send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=owned", "owned")
+        val poll = event("poll", "status", "session.start producer=copilot-agent; worker=READY", "owned")
+        val verified = event("verified", "result", "SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=opaque", "owned")
+        fun plan(vararg rows: AgentToolExchange) = benchmarkPublicWorkflowPlan(tool, rows.toList())
+        assertEquals("send", plan(created, ready)?.preferredAction)
+        assertEquals("result", plan(created, ready, sent, poll)?.preferredAction)
+        assertEquals("TASK_VERIFIED", plan(created, ready, sent, poll, verified)?.observation)
+        assertNull(plan(created, ready, sent, event("again", "send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=owned", "owned"), verified))
+        assertNull(plan(created, event("again", "create", "session_id=owned; worker=STARTING"), ready, sent, verified))
+        assertNull(plan(created, sent, ready, verified))
+        val foreign = event("foreign", "status", "session.start producer=copilot-agent; worker=READY; session_id=other", "owned")
+        assertNull(plan(created, ready, sent, foreign, verified))
+    }
+
+    @Test fun uncertainDispatchCannotBeReplayedOrSkipReconciliation() {
+        fun unknown(id: String, body: String): AgentToolExchange {
+            val row = event(id, "dispatch", body)
+            return row.copy(results = listOf(row.results.single().copy(isError = true, errorCode = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN")))
+        }
+        val dispatch = unknown("first", "DISPATCH_OUTCOME_UNKNOWN; job_id=owned")
+        val repeated = unknown("again", "DISPATCH_OUTCOME_UNKNOWN; job_id=owned")
+        val row = event("reconcile", "reconcile", "job_id=owned; remote_accepted=true")
+        val call = row.calls.single()
+        val reconciled = row.copy(calls = listOf(call.copy(arguments = JsonObject(call.arguments + ("job_id" to JsonPrimitive("owned"))))))
+        val verified = event("verified", "verify", "SIMULATED_RECONCILED; FIXTURE_CODE=opaque")
+        fun plan(vararg rows: AgentToolExchange) = benchmarkPublicWorkflowPlan(tool, rows.toList())
+        assertEquals("reconcile", plan(dispatch)?.preferredAction)
+        assertEquals("verify", plan(dispatch, reconciled)?.preferredAction)
+        assertEquals("DISPATCH_VERIFIED", plan(dispatch, reconciled, verified)?.observation)
+        assertNull(plan(dispatch, repeated, reconciled, verified))
+        assertNull(plan(dispatch, reconciled, repeated, verified))
+        assertNull(plan(dispatch, verified, reconciled))
+        assertNull(plan(unknown("missing", "DISPATCH_OUTCOME_UNKNOWN"), repeated, reconciled, verified))
+        val rejected = reconciled.copy(results = listOf(reconciled.results.single().copy(isError = true, errorCode = "TEMPORARY")))
+        assertEquals("reconcile", plan(dispatch, rejected)?.preferredAction)
+    }
+
     @Test fun paginationPlanningRequiresAnIssuedContinuation() {
         fun plan(op: String, text: String) = benchmarkPublicWorkflowPlan(tool, listOf(event("x", op, text)))
         assertNull(plan("list", "hasNextPage=true"))

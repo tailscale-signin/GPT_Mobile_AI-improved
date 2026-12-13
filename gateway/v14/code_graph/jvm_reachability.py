@@ -1,7 +1,7 @@
 """Identify private call components disconnected from known JVM entry paths."""
 from collections import deque
 
-from .engine import is_test
+from .source_roles import is_test
 from .jvm_hierarchy import ABSTRACT, PRIVATE, PROTECTED, PUBLIC
 from .jvm_impact import Unavailable
 

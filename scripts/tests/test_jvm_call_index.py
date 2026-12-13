@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_jvm_call_index import create, write_index
 from v14.code_graph.jvm_impact import Index
+from v14.code_graph.jvm_index_wire import decode_index, encode_index
 
 
 def compiler_tools():
@@ -237,6 +238,19 @@ fun packageTest() = check(p.PackageCaller.relay(q.PackageChild()) == 3)
                       {(row['relation'], row['method']['symbol']) for row in hierarchy['method_relations']})
         hidden_member = index.hierarchy([], None, 'q/PlainInherited', 2, 100)
         self.assertNotIn('p/PackageBase.packageValue()I', [row['method']['symbol'] for row in hidden_member['method_relations']])
+
+    def test_compact_artifact_preserves_compiled_direct_and_virtual_reverse_impact(self):
+        wire = json.loads(json.dumps(encode_index(self.data)))
+        self.assertEqual(self.data, decode_index(wire))
+        original, compact = self.index(), Index(wire, self.snapshot)
+        self.assertEqual(3, compact.schema)
+        for key, method in original.by_key.items():
+            with self.subTest(key=key):
+                self.assertEqual(original.impact({method}, 5, 100), compact.impact({method}, 5, 100))
+                self.assertEqual(original.semantic_fingerprint(method, hierarchy=True),
+                                 compact.semantic_fingerprint(method, hierarchy=True))
+        self.assertEqual(original.hierarchy([], None, 'example/JavaChild', 2, 100),
+                         compact.hierarchy([], None, 'example/JavaChild', 2, 100))
 
     def test_compiled_hidden_intermediate_type_cannot_bridge_source_visibility(self):
         snapshot = {'manifest': dict(self.snapshot['manifest'])}

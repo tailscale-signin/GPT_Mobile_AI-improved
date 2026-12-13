@@ -7,10 +7,9 @@ import re
 import threading
 import zipfile
 
-import requests
-
-from .engine import is_test
+from .source_roles import is_test
 from .jvm_index_limits import ARCHIVE_LIMIT, JSON_LIMIT
+from .jvm_index_wire import decode_index
 from .jvm_hierarchy import Hierarchy, SearchLimit, INTERFACE, PRIVATE, STATIC, PUBLIC, PROTECTED
 
 SHA = re.compile(r'[0-9a-f]{40}')
@@ -64,13 +63,18 @@ def unpack(raw, receipt):
 
 class Index:
     def __init__(self, data, snapshot):
+        schema = data.get('schema') if isinstance(data, dict) else None
+        try:
+            data = decode_index(data)
+        except (ValueError, TypeError, KeyError, IndexError) as error:
+            raise Unavailable('INVALID_INDEX_WIRE') from error
         files, methods, calls = (data[key] for key in ('files', 'methods', 'calls'))
         if (type(data['schema']) is not int or data['schema'] not in {1, 2} or not isinstance(files, list) or len(files) > 16000
                 or not isinstance(methods, list) or len(methods) > 350000 or not isinstance(calls, list) or len(calls) > 1200000):
             raise Unavailable('INVALID_INDEX_BOUNDS')
         self.files = files
         self.methods = methods
-        self.schema = data['schema']
+        self.schema = schema
         self.artifact_identity = {key: data[key] for key in ('analyzed_sha', 'tree_sha') if key in data}
         self.by_key = {}
         self.by_path = defaultdict(list)
@@ -179,7 +183,7 @@ class Index:
             if methods[caller][1] in visible and methods[target][1] in visible:
                 self.incoming[target].append((caller, line))
         self.type_graph = None
-        if self.schema == 2:
+        if self.schema in {2, 3}:
             try:
                 self.type_graph = Hierarchy(data, files, methods, visible)
             except (ValueError, TypeError, KeyError, IndexError) as error:
@@ -553,7 +557,7 @@ class CompilerEvidence:
             raise
         except Unavailable as error:
             reason = str(error)
-        except (requests.RequestException, TimeoutError, ValueError, TypeError, KeyError, IndexError,
+        except (OSError, ValueError, TypeError, KeyError, IndexError,
                 AttributeError, zipfile.BadZipFile, NotImplementedError, RecursionError):
             reason = 'COMPILER_EVIDENCE_UNAVAILABLE'
         return {'status': 'LEXICAL_FALLBACK', 'confidence': 'SOURCE_CANDIDATE', 'reason': reason,
@@ -568,7 +572,7 @@ class CompilerEvidence:
             raise
         except Unavailable as error:
             reason = str(error)
-        except (requests.RequestException, TimeoutError, ValueError, TypeError, KeyError, IndexError,
+        except (OSError, ValueError, TypeError, KeyError, IndexError,
                 AttributeError, zipfile.BadZipFile, NotImplementedError, RecursionError):
             reason = 'COMPILER_EVIDENCE_UNAVAILABLE'
         return dict(receipt, status='LEXICAL_FALLBACK', confidence='SOURCE_CANDIDATE', reason=reason,
@@ -583,7 +587,7 @@ class CompilerEvidence:
             raise
         except Unavailable as error:
             reason = str(error)
-        except (requests.RequestException, TimeoutError, ValueError, TypeError, KeyError, IndexError,
+        except (OSError, ValueError, TypeError, KeyError, IndexError,
                 AttributeError, zipfile.BadZipFile, NotImplementedError, RecursionError):
             reason = 'COMPILER_EVIDENCE_UNAVAILABLE'
         return dict(receipt, status='LEXICAL_FALLBACK', confidence='SOURCE_CANDIDATE', reason=reason,

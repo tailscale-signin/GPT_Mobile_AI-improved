@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_jvm_call_index import add_runtime_coverage, create, generated_sources, git_blob
 from v14.code_graph.jvm_impact import Index
+from v14.code_graph.jvm_index_wire import decode_index, encode_index
 
 
 class RealGeneratedSourceTest(unittest.TestCase):
@@ -92,6 +93,21 @@ class RealGeneratedSourceTest(unittest.TestCase):
         self.assertEqual(5, measured['lines'][0]['executed_instructions'])
         self.assertEqual(self.index['commit_sha'], self.index['runtime_coverage']['source_sha'])
         self.assertEqual('UNOBSERVED', measured['runtime_receiver'])
+
+    def test_compact_artifact_retains_generated_origins_and_runtime_augmentation(self):
+        compact = decode_index(json.loads(json.dumps(encode_index(self.index))))
+        self.assertEqual(self.index, compact)
+        add_runtime_coverage(compact, self.report, self.started, self.root)
+        add_runtime_coverage(self.index, self.report, self.started, self.root)
+        wire = json.loads(json.dumps(encode_index(compact)))
+        self.assertEqual(self.index, decode_index(wire))
+        for key in ('commit_sha', 'analyzed_sha', 'tree_sha', 'run_id', 'run_attempt',
+                    'compiled_class_files', 'generated_origins', 'generation_tasks', 'runtime_coverage'):
+            self.assertEqual(self.index[key], wire[key])
+        original, actual = Index(self.index, self.snapshot), Index(wire, self.snapshot)
+        self.assertEqual(original.runtime([self.generated], 10), actual.runtime([self.generated], 10))
+        observed = self.execute('java', '-cp', str(self.classes), 'demo.Main').stderr
+        self.assertEqual(original.diagnose(observed, 20), actual.diagnose(observed, 20))
 
     def test_same_commit_compiler_output_change_cannot_reuse_earlier_runtime_mapping(self):
         bytecode = self.classes / 'demo/Generated.class'

@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
 from v14.code_graph.jvm_index_limits import JSON_LIMIT
+from v14.code_graph.jvm_index_wire import decode_index, encode_index
 
 
 def git(repo, *args):
@@ -321,7 +322,7 @@ def write_index(index, output):
     with tempfile.TemporaryDirectory(dir=output.parent) as staging:
         candidate = Path(staging) / output.name
         with candidate.open('w', encoding='utf-8') as stream:
-            json.dump(index, stream, separators=(',', ':'))
+            json.dump(encode_index(index), stream, separators=(',', ':'))
         size = candidate.stat().st_size
         if size > JSON_LIMIT:
             raise ValueError(f'Compiled JVM call index uses {size} bytes and exceeds the {JSON_LIMIT}-byte Gateway limit')
@@ -343,7 +344,7 @@ def main():
     if args.coverage:
         if not args.started_at_file or args.output.stat().st_size > JSON_LIMIT:
             parser.error('Coverage requires an existing bounded index and --started-at-file')
-        index = json.loads(args.output.read_text())
+        index = decode_index(json.loads(args.output.read_text()))
         if (index['analyzed_sha'] != git(args.repo, 'rev-parse', 'HEAD').decode().strip()
                 or index['run_id'] != os.getenv('GITHUB_RUN_ID', '')
                 or index['run_attempt'] != os.getenv('GITHUB_RUN_ATTEMPT', '')):

@@ -18,6 +18,7 @@ from . import SCHEMA_VERSION, EXTRACTOR_VERSION
 from .extract import identity
 from . import fragments as fragment_storage
 from .hierarchy import CODEOWNERS_FILES, summarize
+from .source_roles import is_test
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
 MAX_PULL_INVENTORY_BYTES = 16 * 1024 * 1024
@@ -1027,10 +1028,6 @@ class Graph:
             rows.append(row)
             result = candidate
         return result
-
-
-def is_test(path):
-    return bool(re.search(r'(^|/)(tests?|androidTest|testHost)/|(^|/)(test_|Test)|(?:Test|Tests|Spec)\.|\.(?:test|spec)\.|_test\.(?:c|cc|cpp|cxx)$', path))
 
 
 def python_import_target(source_path, imported):

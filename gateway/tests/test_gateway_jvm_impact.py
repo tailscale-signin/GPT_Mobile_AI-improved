@@ -9,6 +9,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.jvm_impact import CompilerEvidence
+from v14.code_graph.jvm_index_wire import encode_index
 from v14.code_graph.engine import bounded
 from v14.code_graph.service import GraphService
 from v14.code_graph.extract import extract
@@ -178,6 +179,31 @@ class CompilerEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result['removed_method_count'])
         self.assertEqual(base['sha'], result['base_sha'])
         self.assertEqual([CHECK, 'demo/Api.removed()V'], result['base_tests'][0]['chain'])
+
+    def test_compact_workflow_artifact_preserves_removed_method_impact_and_provenance_gates(self):
+        def base_hierarchy(data):
+            with_hierarchy(data)
+            data['methods'].append(['demo/Api.removed()V', 0, 11, '8' * 64])
+            data['method_access'].append(1)
+            data['calls'].append([3, 5, 9])
+            data['invocations'].append([3, 'demo/Api.removed()V', 182, 9])
+        self.head = self.api.fixture('a' * 40, 12, change=with_hierarchy)
+        base = self.api.fixture('b' * 40, 11, change=base_hierarchy)
+        original = self.query(previous=base)
+        def compact(data, prepare):
+            prepare(data)
+            data.update(encode_index(data))
+        self.head = self.api.fixture('a' * 40, 12, change=lambda data: compact(data, with_hierarchy))
+        base = self.api.fixture('b' * 40, 11, change=lambda data: compact(data, base_hierarchy))
+        self.service = CompilerEvidence(self.api)
+        actual = self.query(previous=base)
+        self.assertEqual(3, actual['index_schema'])
+        for key in ('status', 'removed_method_count', 'base_tests', 'base_callers', 'source_sha',
+                    'analyzed_sha', 'tree_sha', 'run_id', 'run_attempt', 'base_sha',
+                    'base_analyzed_sha', 'base_tree_sha', 'base_run_id', 'base_run_attempt'):
+            self.assertEqual(original[key], actual[key])
+        self.api.rows[self.head['sha']][1]['run_attempt'] = 2
+        self.assertEqual('LEXICAL_FALLBACK', self.query()['status'])
 
     def test_rejects_wrong_attempt_fork_digest_blob_tree_and_absent_artifact(self):
         for field in ('attempt', 'fork', 'digest', 'blob', 'tree', 'missing', 'foreign_run', 'bad_call'):

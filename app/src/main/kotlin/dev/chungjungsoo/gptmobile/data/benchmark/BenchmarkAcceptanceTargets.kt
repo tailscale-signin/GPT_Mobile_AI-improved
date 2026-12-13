@@ -16,11 +16,26 @@ internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean 
     return sample.outcome == BenchmarkOutcome.PASSED &&
         sample.timingEligible == true &&
         benchmarkAcceptanceTerminalDispatch(sample) &&
+        benchmarkAcceptanceOutputCutoff(sample) == false &&
         sample.validation?.gradePassed != false &&
         sample.timingExclusionReason == null &&
         (sample.firstTextMs ?: -1L) >= 0L &&
         sample.referenceTokens?.let { it >= units } != false &&
         sample.referenceSpeed != null
+}
+
+private val benchmarkOutputCutoffReasons = setOf("length", "max_tokens", "output_limit")
+
+/** A later successful answer cannot erase a retained generation's output cutoff. */
+internal fun benchmarkAcceptanceOutputCutoff(sample: BenchmarkSample): Boolean? {
+    if (sample.failure?.code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
+        sample.failureCategory == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
+        sample.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons ||
+        sample.rounds.any { it.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons }
+    ) {
+        return true
+    }
+    return if (sample.answerTruncated) null else false
 }
 
 internal data class BenchmarkAcceptanceBudgetEvidence(val observedFailures: Int, val qualifiedFailures: Int?)
@@ -29,11 +44,11 @@ internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>): 
     var observed = 0
     var uncertain = false
     for (sample in samples) {
-        if (sample.failure?.code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED || sample.failureCategory == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED) {
+        val cutoff = benchmarkAcceptanceOutputCutoff(sample)
+        if (cutoff == true) {
             observed++
-        } else if (!benchmarkAcceptanceTerminalDispatch(sample) ||
-            sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR) ||
-            sample.answerTruncated
+        } else if (cutoff == null || !benchmarkAcceptanceTerminalDispatch(sample) ||
+            sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR)
         ) {
             uncertain = true
         }

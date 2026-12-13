@@ -77,6 +77,37 @@ class BenchmarkDecemberContractsTest {
         assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(dual, sample.copy(answerTruncated = true))))
     }
 
+    @Test fun acceptanceRetainsOutputCutoffsAcrossSuccessfulRecoveryRounds() {
+        val sample = BenchmarkSample(
+            "speed", "Speed", "speed", BenchmarkOutcome.PASSED,
+            firstTextMs = 0, lastTextMs = 1_000, chunks = 2,
+            referenceTokens = 150, referenceDecodeTokens = 100,
+            timingEligible = true, requestDispatched = true, terminalReceived = true,
+            finishReason = "stop"
+        )
+        assertTrue(benchmarkAcceptanceSpeedMeasured(sample))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(0, 0), benchmarkAcceptanceBudgetEvidence(listOf(sample)))
+        val first = BenchmarkRoundMetrics(0, 10, 768, false, "output_limit", true)
+        val second = BenchmarkRoundMetrics(1, 10, 768, false, "stop", true)
+        val invalid = listOf(
+            sample.copy(finishReason = "length"),
+            sample.copy(finishReason = " MAX_TOKENS "),
+            sample.copy(rounds = listOf(first, second)),
+            sample.copy(rounds = listOf(first), failureCategory = BENCHMARK_OUTPUT_BUDGET_EXHAUSTED),
+            sample.copy(finishReason = "length", answerTruncated = true)
+        )
+        invalid.forEach {
+            assertFalse(benchmarkAcceptanceSpeedMeasured(it))
+            assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(it)))
+            assertEquals(BenchmarkOutcome.PASSED, it.outcome)
+        }
+        val truncated = sample.copy(answerTruncated = true)
+        assertFalse(benchmarkAcceptanceSpeedMeasured(truncated))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(0, null), benchmarkAcceptanceBudgetEvidence(listOf(truncated)))
+        assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(invalid.first(), truncated)))
+        assertTrue(benchmarkAcceptanceSpeedMeasured(sample.copy(rounds = listOf(first.copy(finishReason = "tool_calls"), second))))
+    }
+
     @Test fun acceptanceUnitTargetRequiresSettledConsistentOriginalGradeAndReason() {
         val fixture = BenchmarkIntelligenceFixtures.batches(0).first().withTypedIntelligenceFields()
         val evidence = requireNotNull(benchmarkIntelligenceEvidence(fixture, requireNotNull(fixture.expected), true))

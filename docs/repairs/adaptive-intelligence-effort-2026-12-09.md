@@ -18,11 +18,11 @@ Requested 2026-12-09. Target the existing draft PR #2651 (feature/windows-native
 | 2. Early completion | Pure policy present; connect to actual optional-work owners; required work always wins. |
 | 3. Finish now | Add an explicit active-run action that settles safe optional work and presents the best verified available result, preserving pending writes and verification obligations. |
 | 4. Think deeper | Extend existing accepted task evidence with a new explicit effort revision; never replay unknown side effects. |
-| 5. Dynamic allocation | Combined mapping present; integrate optional tools, specialists, research and review across Single, Multi, GitHub, Research and Gateway without spending above configured hard limits. |
+| 5. Dynamic allocation | Combined mapping and durable Android Research optional-gap allocation are implemented in scoped owners. Research keeps required sources and verification unchanged; 19 focused policy/ledger/queue tests pass. Qualify the actual Android workflow and integrate the remaining Single, Multi, GitHub and Gateway owners without increasing configured hard limits. |
 | 6. Final-answer reserve | Existing reserves must survive every effort level; add exact regression evidence across provider routes. |
 | 7. Persistent execution | Turn/queue/Combined snapshots carry the selection. Qualify non-Combined retry, restart, Gateway reconnect and accepted task lineage; do not substitute current UI preference for a frozen run. |
 | 8. Intelligent routing | Add explicit opt-in selection among already authorized profiles using observed capability, privacy, cost and latency; never silently route to cloud or grant new access. |
-| 9. Per-chat preference | Initial setting, new-chat default, restore and deletion/branch code present; test lifecycle, backup/import, races, legacy and temporary chats. |
+| 9. Per-chat preference | Stable-identity preference restore now retains settings-first imports, legacy remaps and deferred choices while fencing deletion and ID reuse; 37 focused restore/lifecycle tests pass. Full settings serialization, CompleteBackupManager transactions, Android UI/process recovery and all-mode qualification remain open. |
 | 10. Live progress | Connect truthful stage/status/ETA display to existing execution and recovery receipts; distinguish queued, thinking, tool and finalizing phases. |
 | 11. Cost and battery awareness | Existing hard ceilings remain. Connect adaptive choices to measured cost and device power/thermal constraints. |
 | 12. Complexity detection | GitHub strategy mapping present; add generalized request-complexity qualification and prevent unnecessary effort for simple prompts. |
@@ -214,3 +214,39 @@ Direct Git checkout was unavailable in the initiating session. Connected GitHub 
 - Direct admission estimate privacy fence (requirements 1, 10, 11 and 14, partial), exact source parent `045bcae8cd574adb60d8b8c26b16e596f48f823a`: IntelligenceLatencyHistory.estimate(admission) now rejects settled admissions and unresolved privacy reads, matching the existing forecast fence. Independent active admissions and the cohort-level observation API retain their original behavior. Added IntelligenceLatencyHistoryTest.directAdmissionEstimateRequiresSettledPrivacyAndUnsettledExecution (pending privacy, positive revalidation, denial, abandonment, completion and independent cohort controls); two older post-completion assertions now distinguish retired admission access from cohort observation without weakening the expected sample counts. Regression source only; actual JVM/Android execution outstanding. Production SHA-256 `70470d37e44188fe2f01908f27885c3d39360369c9b653effce8e8aaa0ed189f`. Verified exact parent production and canonical inventory digest, updated the affected inventory entry and Kotlin projection only, not a complete rescan. Thirteen intervening commits inspected since d14cc4f7; active related task inventory and main ruleset 27005122 inspected, no exclusive worker lock. All fifteen acceptance items and shared release holds remain open.
 
 - Frozen direct timing accessor (requirements 1, 10 and 11, partial), exact source parent `f4bf9f8937e3ac3b06e342fb984895645916b7aa`: once a forecast decision has been made, the direct admission estimate returns that same live-qualified frozen decision, including an initially insufficient cohort or one later widened/evicted. The separate current-cohort accessor is private and used only to evaluate or requalify the forecast, avoiding recursion; raw cohort observation remains available for diagnostics. Extended IntelligenceLatencyHistoryTest.localExecutionForecastCannotBorrowSamplesArrivingAfterAdmission with six direct-access assertions. Source regression only, not executed. Production SHA-256 `18e56795eb5935e745f933d8f9b159237735bfbdff88ad95fee41e26401c01db`; verified parent source and canonical inventory digest, updated affected inventory entry and Kotlin projection only. Concurrent changes inspected, active related tasks observed, main ruleset retained; no exclusive ownership claimed. All fifteen acceptance items and shared release holds remain open.
+
+
+## December 12 qualification follow-through
+
+The scoped implementations below advance acceptance without closing any of the
+fifteen full acceptance items or the shared signed-publication hold. The retained
+reports distinguish compiled production behavior from Android, provider and
+physical-device qualification.
+
+- **Preference restore, item 9:** settings-first imports retain an unmatched
+  effort by stable conversation identity until an explicit later conversation
+  remap. Newer deferred choices survive partial imports; settings-only imports
+  never adopt integer-ID coincidence or ambiguous identity ownership. Explicit
+  preference changes and deletion consume only the exact owner's stale deferred
+  value. Unknown future enum names remain dormant and round-trippable. This
+  supersedes the earlier historical checkpoint that deliberately discarded
+  unmatched settings-only preferences. The actual restore/lifecycle test classes
+  pass 37 focused JUnit tests; substituting the earlier implementations produces
+  11 expected behavioral failures. The harness projects selected exact
+  AppFeatureSettings fields and does not qualify its full serializer or
+  CompleteBackupManager/Room/DataStore integration. See
+  [the restore report](adaptive-effort-restore-2026-12-12.md).
+- **Android Research allocation, item 5:** the research-root ledger freezes the
+  accepted effort, reserves optional FIND_GAPS identities before dispatch and
+  prevents restart, duplicate admission or legacy migration from refilling the
+  allowance. Instant/Fast/Balanced/Deep/Pro admit 0/1/2/4/8 new optional gap stages
+  and at most 1/1/2/4/6 reader lanes, still bounded by configured concurrency.
+  Required reads, source targets, reservations, verification and deadlines retain
+  their existing policies. Nineteen focused production policy/ledger/queue tests
+  pass; the enforcement-disabled control produces six expected failures. Added
+  Android workflow and real-store migration/deferred-resume tests still require
+  Android execution. See [the Research report](adaptive-research-allocation-2026-12-13.md).
+
+These test populations overlap the checked-in suites. They are neither additive
+coverage counts nor evidence that the entire accepted task, all execution modes,
+all eighteen end-to-end scenarios, or the release has been qualified.

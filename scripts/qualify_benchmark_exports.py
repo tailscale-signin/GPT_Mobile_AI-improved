@@ -769,6 +769,22 @@ def fixture_content_bound(fixture, sample):
             and sample.get("fixtureContentHash") == digest)
 
 
+def fixture_question_ids(fixture):
+    """Require a typed, unambiguous question inventory before counting evidence."""
+    questions = fixture.get("intelligenceQuestions", [])
+    if not isinstance(questions, list):
+        return None
+    ids = []
+    for question in questions:
+        if not isinstance(question, dict):
+            return None
+        identity = question.get("id")
+        if not isinstance(identity, str) or not identity.strip():
+            return None
+        ids.append(identity)
+    return ids if len(ids) == len(set(ids)) else None
+
+
 def unexpected_unit_observations(fixture, sample):
     """Count only settled, consistent observations from the owned diagnostic vocabulary."""
     if (not terminal_dispatch_evidence(sample) or sample.get("outcome") not in ("PASSED", "FAILED")
@@ -778,7 +794,8 @@ def unexpected_unit_observations(fixture, sample):
     if not isinstance(evidence, dict) or evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion"):
         return None
     answers = evidence.get("answerObservations")
-    if not isinstance(answers, dict) or set(answers) != {q["id"] for q in fixture["intelligenceQuestions"]}:
+    question_ids = fixture_question_ids(fixture)
+    if question_ids is None or not isinstance(answers, dict) or set(answers) != set(question_ids):
         return None
     matching_reasons = (None, "UNEXPECTED_JSON_TYPE", "BOX_LABEL_REPRESENTATION_MISMATCH",
                         "NUMERIC_REPRESENTATION_MISMATCH", "UNEXPECTED_UNIT",
@@ -908,7 +925,11 @@ def inspect_run(run, targets):
     by_id = {s.get("testId"): s for s in samples}
     fixture_ids = [f.get("id") for f in fixtures]
     measured = [f for f in fixtures if not f.get("warmup")]
-    questions = [q.get("id") for fixture in measured for q in fixture.get("intelligenceQuestions", [])]
+    question_inventory = [fixture_question_ids(fixture) for fixture in fixtures]
+    if any(ids is None for ids in question_inventory):
+        return {"evidence": None}
+    questions = [identity for fixture, ids in zip(fixtures, question_inventory)
+                 if not fixture.get("warmup") for identity in ids]
     engineering_ids = {f.get("id") for f in measured if f.get("workload") == "github_engineering_fixture_v1"}
     expected_engineering = {"github-engineering-v1:" + key for key in
                             ("release-gate", "security-review", "pagination", "copilot-handshake",
@@ -1369,6 +1390,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "workflowEvidencePolicy": "retained-workflow-inventory-v3",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
+            "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",

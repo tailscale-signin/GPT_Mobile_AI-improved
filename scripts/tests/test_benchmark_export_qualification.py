@@ -127,6 +127,30 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
 
+    def test_fixture_question_inventory_rejects_malformed_or_ambiguous_identities(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        invalid = (None, False, 0, "", {}, "q", [None], ["q"], [{}],
+                   [{"id": None}], [{"id": 1}], [{"id": True}], [{"id": []}],
+                   [{"id": {}}], [{"id": " "}], [{"id": "q"}, {"id": "q"}])
+        for questions in invalid:
+            with self.subTest(questions=questions):
+                reports = copy.deepcopy(self.three)
+                for report in reports[1:]:
+                    report["runs"][0]["caseManifest"][0]["intelligenceQuestions"] = questions
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+                self.assertIsNone(result["runs"]["i"]["checks"]["evidence"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        reports = copy.deepcopy(self.three)
+        for report in reports[1:]:
+            fixtures = report["runs"][0]["caseManifest"]
+            fixtures[1]["intelligenceQuestions"][0]["id"] = fixtures[0]["intelligenceQuestions"][0]["id"]
+        self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        self.assertEqual([], qualification.fixture_question_ids({}))
+        self.assertEqual([], qualification.fixture_question_ids({"intelligenceQuestions": []}))
+        self.assertEqual("typed-question-inventory-v1", self.qualify(self.three)["fixtureQuestionEvidencePolicy"])
+
+
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])

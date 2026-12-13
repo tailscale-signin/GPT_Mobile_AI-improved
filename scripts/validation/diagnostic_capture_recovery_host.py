@@ -51,6 +51,7 @@ paths = [base + name + '.kt' for name in (
 )] + [
     'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt',
+    'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureContinuationTest.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt'
 ]
 port = out / 'CapturedProviderAuthority.kt'
@@ -81,6 +82,7 @@ if compiled.returncode == 0:
     tested = subprocess.run([
         'java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + classpath, 'org.junit.runner.JUnitCore',
         'dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureTest',
+        'dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureContinuationTest',
         'dev.chungjungsoo.gptmobile.presentation.ui.chat.DiagnosticExportSummaryTest'
     ], capture_output=True, text=True)
     (out / 'junit.log').write_text(tested.stdout + tested.stderr)

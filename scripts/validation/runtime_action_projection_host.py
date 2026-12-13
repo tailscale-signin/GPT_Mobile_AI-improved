@@ -138,6 +138,11 @@ partial(path, header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.git
 path = base + 'agent/tool/GitHubOperationArguments.kt'
 partial(path, header('agent.tool') + 'internal object GitHubOperationArguments {\n' + block(read(path), '    fun exclusiveSavedViewAlternatives(') + '\n}\n')
 
+path = base + 'agent/tool/RepositoryGraphTool.kt'
+value = read(path)
+partial(path, header('agent.tool') + 'internal object RepositoryGraphTool {\n' +
+        between(value, '        val schema = Json.parseToJsonElement(', '\n\n        /** Run before current-ref refresh') + '\n}\n')
+
 path = base + 'benchmark/BenchmarkBatchModels.kt'
 partial(path, header('benchmark') + 'import java.security.MessageDigest\n' + line(read(path), 'internal fun benchmarkHash(') + '\n')
 
@@ -155,7 +160,7 @@ for name, code in ports.items():
     manifest['ports'][name] = {'sha256': digest(code.encode()), 'purpose': 'Unused data types referenced by exact DTO declarations; no policy behavior.'}
 
 testnames = ['benchmark/BenchmarkPublicWorkflowPlanTest', 'benchmark/BenchmarkWorkflowStateProjectionTest',
-             'agent/ToolSchemaProjectionCacheTest', 'agent/ToolArgumentRepairStateTest',
+             'agent/ToolSchemaProjectionCacheTest', 'agent/GitHubDiagnosticActionSchemaTest', 'agent/ToolArgumentRepairStateTest',
              'github/GitHubAcceptanceStateProjectionTest']
 for name in testnames:
     path = testbase + name + '.kt'

@@ -65,16 +65,23 @@ class ProviderWaitRecoveryTest {
             coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
             fixture.initialize()
             val github = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "p")
-            val request = fixture.request.copy(chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(github = github))
+            // startUnlocked supplies the owner even for an ordinary single-profile
+            // run. A queued/restored run retains that same participant metadata.
+            val request = fixture.request.copy(chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(github = github), researchParticipantUids = listOf(fixture.request.platform.uid))
             val scope = LocalMemoryWaitScope("run").also {
                 it.taskDeadlineMillis = System.currentTimeMillis() + 120_000
                 it.toolCheckpoint = ToolBatchCheckpoint.forTurn(fixture.context.filesDir, 1, "1:1:p:memory-original-${java.util.UUID.randomUUID()}", persistent = true)
             }
             val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+            val research = fixture.store.deferMemory(request.copy(researchParticipantUids = listOf(request.platform.uid, "another-profile")), failure, scope)
+            assertFalse(research.waiting)
+            assertEquals(ProviderWaitSchedulingResult.NoWaitReason.RESEARCH_MEMORY_CHECKPOINT_REQUIRED, research.noWaitReason)
+            assertNull(fixture.dao.rawProviderWait("run"))
             assertTrue(fixture.store.deferMemory(request, failure, scope).waiting)
             val parked = requireNotNull(fixture.dao.rawProviderWait("run")).copy(retryAt = 1)
             fixture.dao.saveProviderWait(parked)
             val claimed = requireNotNull(fixture.store.resumeMemory(fixture.store.readyActions(parked.scope).single()))
+            assertEquals(request.researchParticipantUids, claimed.researchParticipantUids)
             val config = dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig(fixture.original.apiUrl, fixture.original.token)
             dev.chungjungsoo.gptmobile.data.network.ProviderCooldown.defer(config, "60")
             assertTrue(fixture.store.deferResult(claimed).waiting)

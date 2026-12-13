@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -527,6 +528,9 @@ class StagedDiagnosticCaptureTest {
                 available
             )
             assertFalse(result.complete)
+            assertFalse(result.retryRecommended)
+            assertEquals(JsonPrimitive(true), result.manifest["needsAttention"])
+            assertTrue(result.file.name.startsWith("partial-diagnostics-"))
             assertEquals(JsonPrimitive(false), result.manifest["resumable"])
             assertEquals(JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED), result.manifest["recoveryAction"])
             val guidance = result.manifest.getValue("recovery").jsonPrimitive.content
@@ -534,6 +538,96 @@ class StagedDiagnosticCaptureTest {
             assertFalse(guidance.contains("Enable the relevant recorder"))
             assertFalse(guidance.contains("start a new capture"))
             assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
+            assertNull(StagedDiagnosticCapture.findResumableSession(directory, "protected-source-limit"))
+        }
+    }
+
+    @Test fun protectedSourceOnlySessionRemainsAvailableForHandoffAndExplicitCapture() = temporary { directory ->
+        runBlocking {
+            val source = stage("workspace") { sink ->
+                sink.record("retained summary")
+                sink.omit("PROTECTED_PAYLOAD_BYTE_LIMIT")
+            }
+            val first = StagedDiagnosticCapture.capture(directory, "protected-handoff", listOf(source), available.copy(deferArchiveHandoff = true))
+            assertFalse(first.retryRecommended)
+            assertEquals(first.sessionId, StagedDiagnosticCapture.findResumableSession(directory, "protected-handoff"))
+            assertNotNull(StagedDiagnosticCapture.pendingArchive(directory, "protected-handoff", first.sessionId))
+            first.file.copyTo(File(directory, "delivered.zip"))
+            StagedDiagnosticCapture.acknowledgeArchiveHandoff(directory, first)
+            assertNull(StagedDiagnosticCapture.findResumableSession(directory, "protected-handoff"))
+            val sessionFile = File(directory, "diagnostic-capture-checkpoints/${first.sessionId}/session.json")
+            val saved = Json.parseToJsonElement(sessionFile.readText()).jsonObject
+            val legacy = JsonObject(saved - setOf("resumable", "recoveryAction", "needsAttention") + ("retryRecommended" to JsonPrimitive(true)))
+            sessionFile.writeText(legacy.toString())
+            assertEquals(first.sessionId, StagedDiagnosticCapture.findResumableSession(directory, "protected-handoff"))
+            sessionFile.writeText(saved.toString())
+
+            val explicit = StagedDiagnosticCapture.capture(directory, "protected-handoff", listOf(source), available, first.sessionId)
+            assertFalse(explicit.complete)
+            assertFalse(explicit.retryRecommended)
+            assertEquals(JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED), explicit.manifest["recoveryAction"])
+            assertEquals(explicit.manifest, StagedDiagnosticCapture.verify(explicit.file))
+        }
+    }
+
+    @Test fun protectedOmissionsDoNotHideAnIndependentUnfinishedCollector() = temporary { directory ->
+        runBlocking {
+            var failed = false
+            val stages = listOf(
+                stage("workspace") { sink ->
+                    sink.record("retained protected summary")
+                    sink.omit("PROTECTED_PAYLOAD_BYTE_LIMIT")
+                },
+                stage("recent_logs") { sink ->
+                    if (!failed) {
+                        failed = true
+                        throw IOException("retained log source temporarily unavailable")
+                    }
+                    sink.record("retained log")
+                }
+            )
+            val first = StagedDiagnosticCapture.capture(directory, "mixed-recovery", stages, available)
+            assertTrue(first.retryRecommended)
+            assertEquals(JsonPrimitive(true), first.manifest["needsAttention"])
+            assertEquals(JsonPrimitive(true), first.manifest["resumable"])
+            assertEquals(first.sessionId, StagedDiagnosticCapture.findResumableSession(directory, "mixed-recovery"))
+            val recovered = StagedDiagnosticCapture.capture(directory, "mixed-recovery", stages, available, first.sessionId)
+            assertFalse(recovered.complete)
+            assertFalse(recovered.retryRecommended)
+            assertEquals(JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED), recovered.manifest["recoveryAction"])
+            assertNull(StagedDiagnosticCapture.findResumableSession(directory, "mixed-recovery"))
+            assertEquals(recovered.manifest, StagedDiagnosticCapture.verify(recovered.file))
+        }
+    }
+
+    @Test fun legacySourceLimitRetryFlagsRemainReadableButNewAttentionClaimsAreVerified() = temporary { directory ->
+        runBlocking {
+            val result = StagedDiagnosticCapture.capture(
+                directory,
+                "legacy-source-limit",
+                listOf(
+                    stage("workspace") { sink ->
+                        sink.record("retained summary")
+                        sink.omit("PROTECTED_PAYLOAD_BYTE_LIMIT")
+                    }
+                ),
+                available
+            )
+            fun archive(name: String, manifest: JsonObject): File = File(directory, name).also { destination ->
+                ZipFile(result.file).use { source ->
+                    ZipOutputStream(destination.outputStream()).use { output ->
+                        source.entries().asSequence().forEach { entry ->
+                            output.putNextEntry(ZipEntry(entry.name))
+                            if (entry.name == "manifest.json") output.write(manifest.toString().toByteArray()) else source.getInputStream(entry).use { it.copyTo(output) }
+                            output.closeEntry()
+                        }
+                    }
+                }
+            }
+            val legacy = JsonObject(result.manifest - "needsAttention" + ("retryRecommended" to JsonPrimitive(true)))
+            assertEquals(legacy, StagedDiagnosticCapture.verify(archive("legacy.zip", legacy)))
+            val misleading = JsonObject(result.manifest + ("needsAttention" to JsonPrimitive(false)))
+            assertTrue(runCatching { StagedDiagnosticCapture.verify(archive("misleading.zip", misleading)) }.isFailure)
         }
     }
 

@@ -3212,7 +3212,10 @@ class ChatRepositoryImpl(
                                 if (instantSearch) 3600 else 6000,
                                 ::emit,
                                 adaptiveSearch,
-                                evidenceCache
+                                evidenceCache,
+                                beforeSearchDispatch = {
+                                    contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
+                                }
                             ) {
                                 AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
                             } ?: return@preparedDispatch
@@ -3775,6 +3778,24 @@ class ChatRepositoryImpl(
         if (users.any { it.attachments.isNotEmpty() } || assistants.any { turn -> turn.any { it.attachments.isNotEmpty() } }) {
             throw dev.chungjungsoo.gptmobile.data.network.FreeAttachmentsRejected()
         }
+    }
+
+    /** Keep late app-owned acquisition admission out of the large dispatch continuation. */
+    private fun admitAppSearchResultReservation(
+        plan: dev.chungjungsoo.gptmobile.data.context.ContextPlan,
+        limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings,
+        budget: ToolExecutionBudget,
+        runId: String
+    ): dev.chungjungsoo.gptmobile.data.context.ContextPlan {
+        // A provider with no advertised tools can still use app-owned search.
+        // Reserve only unused accepted context, after a cache miss and before
+        // the bound tool closes budget admission.
+        if (budget.snapshot().resultBytesLimit != 0) return plan
+        val bytes = dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.bytes(plan, limits)
+        if (!budget.admitPlannedOutputAllowance(bytes)) return plan
+        val admitted = plan.copy(toolResultBytes = bytes)
+        AppLogRecorder.record("ToolBudget", "APP_SEARCH_RESULT_RESERVATION · run=$runId · resultBytes=$bytes · contextTokens=${admitted.capacity?.tokens} · outputTokens=${admitted.outputTokens}")
+        return admitted
     }
 
     private fun finalRequestTools(tools: List<ResolvedAgentTool>, plan: dev.chungjungsoo.gptmobile.data.context.ContextPlan, delegated: Boolean, coordinator: LocalDelegationCoordinator, task: String): List<ResolvedAgentTool> {
@@ -9748,7 +9769,7 @@ class ChatRepositoryImpl(
                     "visibleCharacters" to message.content.length,
                     "reasoningCharacters" to message.thoughts.length,
                     "ownershipFence" to message.ownershipFence
-                )
+                ) + terminal.memoryWaitFields
             )
             acceptance?.let {
                 it.evidenceProvenance?.let { provenance ->

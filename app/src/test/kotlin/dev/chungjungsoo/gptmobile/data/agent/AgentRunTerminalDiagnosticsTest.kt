@@ -5,6 +5,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AgentRunTerminalDiagnosticsTest {
+    @Test fun memoryWaitRefusalRemainsVisibleWithoutGrantingRetryOrDispatch() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"memory_wait_no_wait_reason":"RESEARCH_MEMORY_CHECKPOINT_REQUIRED","memory_wait_scheduler_state":"NOT_SCHEDULED","memory_wait_persisted":false,"message":"private failure text"}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord("LOCAL_MEMORY_WAIT", false, phase = "tool_replay", recoveryDetails = details)
+        val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure)
+        assertEquals("RESEARCH_MEMORY_CHECKPOINT_REQUIRED", terminal.memoryWaitFields["memory_wait_no_wait_reason"])
+        assertEquals("NOT_SCHEDULED", terminal.memoryWaitFields["memory_wait_scheduler_state"])
+        assertEquals(false, terminal.memoryWaitFields["memory_wait_persisted"])
+        assertEquals(3, terminal.memoryWaitFields.size)
+        assertEquals(false, terminal.retryable)
+        assertEquals(null, terminal.dispatched)
+        assertEquals(RemoteRequestAcceptance.UNKNOWN, terminal.remoteAcceptance)
+        assertEquals(emptyMap<String, Any>(), AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, failure).memoryWaitFields)
+    }
+
     @Test fun internalVerificationFailureKeepsItsOwnTerminalReasonAndInspectionAction() {
         val failure = ProfileFailureRecord.classify("GITHUB_VERIFICATION_INTERNAL_ERROR")
         val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, failure)

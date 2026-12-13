@@ -1,0 +1,27 @@
+package dev.chungjungsoo.gptmobile.data.context
+
+/** App-owned acquisition needs result space even when the writer advertises no tools. */
+internal object AppSearchResultReservation {
+    fun bytes(plan: ContextPlan, settings: TokenBudgetSettings): Int {
+        // This is initial admission, never a second allowance or a new capacity claim.
+        if (plan.toolResultBytes != 0 || plan.multipass != null) return 0
+        val capacity = plan.capacity ?: return 0
+        val safety = plan.planningSafetyTokens?.takeIf { it >= 0 } ?: return 0
+        val admitted = capacity.applyTo(settings)
+        val ceiling = admitted.contextTokens
+        if (ceiling !in 1 until Int.MAX_VALUE) return 0
+        // Repository preparation freezes a positive output allowance. Standalone
+        // planner callers can retain null, whose reserve has this same definition.
+        val output = plan.outputTokens?.takeIf { it > 0 }
+            ?: admitted.outputTokens.takeIf { it > 0 }
+            ?: minOf(4096, ceiling / 4)
+        val measured = ContextBudgetService.breakdown(plan.turns, plan.system, plan.tools).total.toLong()
+        val input = maxOf(measured, plan.promptTokens.toLong())
+        val available = ceiling.toLong() - output
+        // Preserve the accepted fixed safety floor as well as the larger safety
+        // estimate for the future input. Neither reply nor history is borrowed.
+        val promptCeiling = minOf(RequestAdmission.maximumEstimatedPrompt(available), available - safety)
+        val tokens = minOf(ceiling / 8L, 8192L, (promptCeiling - input).coerceAtLeast(0L))
+        return (tokens * 3).toInt()
+    }
+}

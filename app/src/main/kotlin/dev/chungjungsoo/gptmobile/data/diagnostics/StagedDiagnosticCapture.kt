@@ -43,7 +43,9 @@ data class DiagnosticCaptureOptions(
     val bufferBytes: Int = 8192,
     val maxRecordBytes: Int = if (reducedMemory) 64 * 1024 else 512 * 1024,
     val maxStageBytes: Long = if (reducedMemory) 2L * 1024 * 1024 else 16L * 1024 * 1024,
-    val maxArchiveBytes: Long = if (reducedMemory) 8L * 1024 * 1024 else 64L * 1024 * 1024,
+    // Archive bytes stream to disk. Lower heap pressure must not invalidate an
+    // unpublished cursor prefix captured with the normal memory policy.
+    val maxArchiveBytes: Long = 64L * 1024 * 1024,
     val minimumHeadroomBytes: Long = if (reducedMemory) 1024L * 1024 else 4L * 1024 * 1024,
     val memorySampler: () -> DiagnosticExportMemory = DiagnosticExportMemory::sample,
     val guard: () -> Unit = {},
@@ -407,11 +409,23 @@ object StagedDiagnosticCapture {
                     }
                 }
         )
+        val retainedPrefixes = if (resumeSessionId != null && !nextPart) {
+            ordered.associate { stage -> stage.id to (readProgress(session, stage, archivePart)?.long("bytes") ?: 0L) }
+        } else {
+            emptyMap()
+        }
+        var pendingPrefixBytes = retainedPrefixes.values.sum()
+        // These bytes have durable cursors but no delivered archive to reference.
+        // Reserve all of them before a refreshed latest-state section or another
+        // earlier collector can consume their space. Explicit smaller archive
+        // limits still fail before any source collector is entered.
+        require(pendingPrefixBytes <= options.maxArchiveBytes - MANIFEST_LIMIT) { "DIAGNOSTIC_RESUME_BUDGET_TOO_SMALL" }
         var parkedAfterStage: String? = null
         for (stage in ordered) {
             currentCoroutineContext().ensureActive()
             options.guard()
-            val available = options.maxArchiveBytes - MANIFEST_LIMIT - receipts.sumOf { it.long("bytes") ?: 0 }
+            pendingPrefixBytes -= retainedPrefixes[stage.id] ?: 0L
+            val available = options.maxArchiveBytes - MANIFEST_LIMIT - receipts.sumOf { it.long("bytes") ?: 0 } - pendingPrefixBytes
             val stageStarted = System.nanoTime()
             val receipt = captureStage(
                 session,
@@ -512,7 +526,9 @@ object StagedDiagnosticCapture {
         val complete = receipts.all { it.text("status") in setOf("COMPLETED", "EMPTY") }
         val usefulRecords = receipts.sumOf { it.long("evidenceRecords") ?: 0 }
         val emptyCritical = receipts.any { it["critical"] == JsonPrimitive(true) && (it.long("evidenceRecords") ?: 0) == 0L }
-        val retry = !complete || emptyCritical || usefulRecords == 0L
+        val needsAttention = !complete || emptyCritical || usefulRecords == 0L
+        val sourceLimitReview = DiagnosticCaptureRecovery.onlySourceLimits(receipts)
+        val retry = needsAttention && !sourceLimitReview
         val continuationAvailable = options.resumable && receipts.any { it["resumableRecords"] == JsonPrimitive(true) && it["collectionCompleted"] != JsonPrimitive(true) && it["cursor"] is JsonObject }
         val retryableCollectionFailure = options.resumable && receipts.any { it["collectionCompleted"] == JsonPrimitive(false) && it.text("omissionReason") in setOf("SOURCE_IO_FAILURE", "SOURCE_CAPTURE_FAILURE", "CAPTURE_CANCELLED", "JAVA_HEAP_PRESSURE") }
         val manifest = buildJsonObject {
@@ -530,6 +546,7 @@ object StagedDiagnosticCapture {
                 }
             )
             put("captureCompleted", complete)
+            put("needsAttention", needsAttention)
             put("archivePart", archivePart)
             put("previousArchive", previousArchive ?: JsonNull)
             put("externalPartsRequired", archivePart > 1)
@@ -569,7 +586,7 @@ object StagedDiagnosticCapture {
                 "recoveryAction",
                 if (canResume) {
                     "RESUME_UNFINISHED_COLLECTION"
-                } else if (retry && DiagnosticCaptureRecovery.onlySourceLimits(receipts)) {
+                } else if (sourceLimitReview) {
                     DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED
                 } else if (retry) {
                     "NEW_CAPTURE_REQUIRED"
@@ -582,7 +599,7 @@ object StagedDiagnosticCapture {
                 when {
                     retry && continuationAvailable -> "Resume with this sessionId and unchanged source identity. Cursor-backed stages export the next tail without repeating an earlier part; keep earlier archives identified by previousArchive and continuedFrom digests. Reduced-memory retry is available."
                     retry && retryableCollectionFailure -> "Resume this session to retry failed collectors; completed stages remain referenced. Source evidence that was never recorded still requires a new capture after reproduction."
-                    retry && DiagnosticCaptureRecovery.onlySourceLimits(receipts) -> "No unfinished cursor is available."
+                    sourceLimitReview -> "No unfinished cursor is available."
                     retry -> "No unfinished cursor is available. Missing or disabled source evidence cannot be recovered by resuming this snapshot. Enable the relevant recorder, reproduce the issue, then start a new capture. Retain this archive as evidence of what was available."
                     else -> "All requested stages reached a recorded terminal state; source completeness remains bounded by retention."
                 } + if (DiagnosticCaptureRecovery.hasSourceLimits(receipts)) " ${DiagnosticCaptureRecovery.SOURCE_LIMIT_GUIDANCE}" else ""
@@ -599,7 +616,7 @@ object StagedDiagnosticCapture {
         }
         val manifestFile = File(session, "manifest.json")
         atomicJson(manifestFile, manifest, MANIFEST_LIMIT)
-        val output = File(directory, "${if (retry) "partial-diagnostics" else "diagnostics"}-$sessionId-part-$archivePart-${UUID.randomUUID()}.zip")
+        val output = File(directory, "${if (needsAttention) "partial-diagnostics" else "diagnostics"}-$sessionId-part-$archivePart-${UUID.randomUUID()}.zip")
         val zipPart = File(directory, "${output.name}.partial")
         try {
             ZipOutputStream(zipPart.outputStream().buffered(options.bufferBytes)).use { zip ->
@@ -638,8 +655,11 @@ object StagedDiagnosticCapture {
                 put("startedAtMillis", start)
                 put("updatedAtMillis", System.currentTimeMillis())
                 put("captureCompleted", complete)
+                put("needsAttention", needsAttention)
                 put("cooperativeHeapRecovery", effectiveOptions.cooperativeHeapRecovery)
                 put("retryRecommended", retry)
+                put("resumable", manifest.getValue("resumable"))
+                put("recoveryAction", manifest.getValue("recoveryAction"))
                 put("archivePart", archivePart)
                 put("previousArchive", previousArchive ?: JsonNull)
                 put(
@@ -697,16 +717,7 @@ object StagedDiagnosticCapture {
         val receiptFile = File(session, "${stage.id}.receipt.json")
         val part = File(session, "${stage.fileName}.partial")
         val destination = File(session, stage.fileName)
-        val progress = if (stage.resumableRecords && !stage.refreshOnResume) {
-            runCatching { readObject(progressFile, CHECKPOINT_LIMIT) }.getOrNull()?.takeIf {
-                it.long("archivePart") == archivePart &&
-                    it.text("id") == stage.id &&
-                    it["cursor"] is JsonObject &&
-                    validProgressFile(if (part.isFile) part else destination, it)
-            }
-        } else {
-            null
-        }
+        val progress = readProgress(session, stage, archivePart)
         // An unpublished committed prefix has no external archive to reference yet.
         // Preserve it when a smaller retry cannot hold it, rather than restarting its source.
         require(progress == null || (progress.long("bytes") ?: Long.MAX_VALUE) <= limit) { "DIAGNOSTIC_RESUME_BUDGET_TOO_SMALL" }
@@ -950,8 +961,12 @@ object StagedDiagnosticCapture {
             .mapNotNull { folder ->
                 runCatching { readObject(File(folder, "session.json"), CHECKPOINT_LIMIT) }.getOrNull()
                     ?.takeIf {
+                        val handoffPending = (it["publishedArchive"] as? JsonObject)?.get("handedOff") == JsonPrimitive(false)
+                        val sourceReviewOnly = it["resumable"] == JsonPrimitive(false) &&
+                            it["retryRecommended"] == JsonPrimitive(false) &&
+                            it["recoveryAction"] == JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED)
                         it.text("sourceIdentityHash") == expected &&
-                            (it["captureCompleted"] != JsonPrimitive(true) || it["retryRecommended"] == JsonPrimitive(true) || (it["publishedArchive"] as? JsonObject)?.get("handedOff") == JsonPrimitive(false))
+                            (handoffPending || !sourceReviewOnly && (it["captureCompleted"] != JsonPrimitive(true) || it["retryRecommended"] == JsonPrimitive(true)))
                     }
                     ?.let { folder.name to (it.long("updatedAtMillis") ?: 0) }
             }.maxByOrNull { it.second }?.first
@@ -1011,7 +1026,14 @@ object StagedDiagnosticCapture {
         // Archives written before this additive field remain readable. When present,
         // its counts and availability must match the immutable section receipts.
         saved["invocationCoverage"]?.let { require(it == DiagnosticInvocationCoverage.stage(rows.firstOrNull { row -> row.text("id") == "invocations" })) { "DIAGNOSTIC_INVOCATION_COVERAGE_MISMATCH" } }
-        require(saved["retryRecommended"] == JsonPrimitive(!complete || emptyCritical || count == 0L))
+        val needsAttention = !complete || emptyCritical || count == 0L
+        saved["needsAttention"]?.let { require(it == JsonPrimitive(needsAttention)) { "DIAGNOSTIC_ATTENTION_STATE_MISMATCH" } }
+        val expectedRetry = needsAttention && !DiagnosticCaptureRecovery.onlySourceLimits(rows)
+        // Legacy v1 archives used retryRecommended for every incomplete section,
+        // including source omissions that collection cannot recover. Keep those
+        // archives readable while new manifests distinguish review from retry.
+        val legacyRetry = saved["needsAttention"] == null && saved["retryRecommended"] == JsonPrimitive(needsAttention)
+        require(saved["retryRecommended"] == JsonPrimitive(expectedRetry) || legacyRetry)
         return saved
     }
 
@@ -1058,6 +1080,18 @@ object StagedDiagnosticCapture {
     private fun readReceipt(session: File, stage: DiagnosticCaptureStage): JsonObject? = runCatching {
         readObject(File(session, "${stage.id}.receipt.json"), CHECKPOINT_LIMIT).takeIf { it.text("id") == stage.id && it.text("fileName") == stage.fileName }
     }.getOrNull()
+
+    private fun readProgress(session: File, stage: DiagnosticCaptureStage, archivePart: Long): JsonObject? {
+        if (!stage.resumableRecords || stage.refreshOnResume) return null
+        val part = File(session, "${stage.fileName}.partial")
+        val destination = File(session, stage.fileName)
+        return runCatching { readObject(File(session, "${stage.id}.progress.json"), CHECKPOINT_LIMIT) }.getOrNull()?.takeIf {
+            it.long("archivePart") == archivePart &&
+                it.text("id") == stage.id &&
+                it["cursor"] is JsonObject &&
+                validProgressFile(if (part.isFile) part else destination, it)
+        }
+    }
 
     private fun validStageFile(session: File, row: JsonObject): Boolean = runCatching {
         val name = requireNotNull(row.text("fileName"))

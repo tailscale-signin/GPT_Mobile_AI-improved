@@ -93,7 +93,7 @@ class GitHubInteractionAuditTest {
             json("""{"source_run_id":"r","success":false,"tool":"github_pr","call_id":"call","receipt_id":"last","arguments":{"action":"context","body":"private input"},"error_code":"APP_ERROR","execution":{"pr_read_stage":"FILES","http_status":200,"observed_pr_head_sha":"${"a".repeat(40)}"}}"""),
             json("""{"source_run_id":"other","success":false,"error_code":"WRONG_RUN"}""")
         )
-        val summary = GitHubRunIncident.project("r", 100, rows, json("""{"task_outcome":"PARTIAL"}"""))
+        val summary = GitHubRunIncident.project("r", 100, rows, json("""{"task_outcome":"PARTIAL","stop_reason":{"code":"RECORDED_OPERATION_BLOCKERS","blocking_capabilities":[{"receipt_ids":["last"]}]}}"""))
         assertEquals(JsonPrimitive("FILES"), summary["pr_read_stage"])
         assertEquals(JsonPrimitive(200), summary["http_status"])
         assertNotNull(summary["last_successful_receipt_sha256"])

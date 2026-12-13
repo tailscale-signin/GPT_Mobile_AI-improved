@@ -18,6 +18,7 @@ parser.add_argument("--repo", type=Path, required=True)
 parser.add_argument("--tools", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
 parser.add_argument("--gateway-recovery", action="store_true", help="Include saved Gateway failures and presentation")
+parser.add_argument("--terminal-projection", action="store_true", help="Include original terminal tests that depend only on the exact failure DTO, not provider classification")
 parser.add_argument("--mutation", choices=["remove-input-prerequisite", "drop-accepted-criteria", "drop-terminal-cause", "ignore-current-deadline-stop"])
 args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
@@ -99,7 +100,7 @@ def part(path, transform, scope):
     write(path, transform(read(path)), "declaration_slices", scope)
 
 
-for owner in ["github/GitHubVerificationCheckpoint", "github/GitHubCausalFailure", "github/GitHubEffectiveRecovery", "github/GitHubAcceptanceExplanation", "github/GitHubAcceptancePublicationEvidence", "agent/AgentRunTerminalDiagnostics", "agent/ReplayUtf8"]:
+for owner in ["github/GitHubVerificationCheckpoint", "github/GitHubCausalFailure", "github/GitHubEffectiveRecovery", "github/GitHubAcceptanceExplanation", "github/GitHubAcceptancePublicationEvidence", "agent/AgentRunTerminalDiagnostics", "agent/LocalMemoryWaitDiagnostics", "agent/ReplayUtf8"]:
     whole(base + owner + ".kt")
 whole(tests + "github/GitHubVerificationCheckpointTest.kt")
 whole(tests + "github/GitHubDeadlineRecoveryTest.kt")
@@ -111,6 +112,7 @@ part(base + "github/GitHubReviewComparison.kt", lambda value: header("github") +
 part(base + "github/GitHubOperationFamily.kt", lambda value: header("github") + block(value, "internal fun String.githubOperationFamily()"), "Exact native read facade family classifier")
 part(base + "github/GitHubTransportRecovery.kt", lambda value: header("github") + "internal object GitHubTransportRecovery {\n" + between(value, "    val codes =", "    fun waitBlocker(") + "}\n", "Exact typed transport vocabulary")
 part(base + "agent/ProviderRecoveryFailure.kt", lambda value: header("agent") + "internal object ProviderRecoveryFailure {\n" + line(value, "val CODES =") + "\n}\n", "Exact typed saved-provider recovery vocabulary")
+part(base + "agent/ProviderWaitSchedulingResult.kt", lambda value: header("agent") + "internal object ProviderWaitSchedulingResult {\n" + block(value, "enum class NoWaitReason {") + "\n" + line(value, "val noWaitReasons =") + "\n" + line(value, "val schedulerStates =") + "\n}\n", "Exact closed local-wait reason and scheduler vocabularies; persistence remains hosted qualification")
 part(base + "github/GitHubRunAcceptance.kt", lambda value: header("github") + "internal object GitHubRunAcceptance {\n" + between(value, "    data class Assessment(", "    data class CommitEvidence(") + "}\n", "Exact assessment DTO; capture/assessment persistence remains hosted qualification")
 part(base + "agent/ProfileFailureRecord.kt", lambda value: header("agent") + "import kotlinx.serialization.Serializable\n" + between(value, "@Serializable\ndata class ProfileFailureRecord(", ") {\n    val isUserInputRequired") + ")\n" + line(value, "enum class RemoteRequestAcceptance"), "Exact complete failure DTO and remote-acceptance enum; classification excluded")
 part(base + "agent/AdaptiveProgressPolicy.kt", lambda value: header("agent") + line(value, "enum class ObservedProgressStage"), "Exact observed-stage enum")
@@ -121,6 +123,17 @@ port = header("permissions") + 'internal object GitHubAuthorizationBoundary { fu
 manifest["ports"].append({"name": "UnusedPublicationPort.kt", "source": port, "scope": "Throwing unused dependency of publicationText; no authorization qualification"})
 
 extra_tests = []
+if args.terminal_projection:
+    test_path = tests + "agent/AgentRunTerminalDiagnosticsTest.kt"
+    original = read(test_path)
+    methods = [(match.group(1), block(original, match.group(0))) for match in re.finditer(r'@Test fun (\w+)\(', original)]
+    selected = [(name, code) for name, code in methods if 'ProfileFailureRecord.classify(' not in code and 'ProfileFailureRecord.fromProvider(' not in code]
+    excluded = [name for name, code in methods if (name, code) not in selected]
+    compiled_test = original[:original.index('class AgentRunTerminalDiagnosticsTest {')] + 'class AgentRunTerminalDiagnosticsTest {\n' + '\n\n'.join(code for _, code in selected) + '\n}\n'
+    write(test_path, compiled_test, "declaration_slices", "Exact original terminal test methods using the complete current failure DTO; provider-classifier-coupled methods excluded")
+    manifest['terminal_test_methods'] = [name for name, _ in selected]
+    manifest['terminal_test_methods_outside_scope'] = excluded
+    extra_tests.append('dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnosticsTest')
 if args.gateway_recovery:
     whole(base + 'network/gateway/GatewayReadRouteHandoff.kt')
     for owner in ('GitHubApiOrigins', 'GatewayGitHubHostPolicy', 'ExecutionRecoveryGuidance', 'GitHubFailurePresentation', 'GatewayEngineeringControlPolicy',

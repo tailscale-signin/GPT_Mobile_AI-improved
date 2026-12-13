@@ -1,10 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
+import dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation
+import dev.chungjungsoo.gptmobile.data.context.ContextBudgetService
+import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
@@ -28,6 +37,7 @@ class AppAssistedSearchBudgetTest {
     @Test fun overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence() = runBlocking {
         val question = "Is Orion Example dead?"
         val calls = java.util.concurrent.atomic.AtomicInteger()
+        val dispatchPreparations = java.util.concurrent.atomic.AtomicInteger()
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         var now = 0L
@@ -37,7 +47,7 @@ class AppAssistedSearchBudgetTest {
             override val coordinatesChildWork = true
             override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                calls.incrementAndGet()
+                assertEquals(dispatchPreparations.get(), calls.incrementAndGet())
                 entered.complete(Unit)
                 release.await()
                 return AgentToolResult(
@@ -59,7 +69,17 @@ class AppAssistedSearchBudgetTest {
             val state = AppSearchContext()
             val policy = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT))
             withContext(state + policy) {
-                val evidence = AppAssistedSearch.prepare(listOf(MessageV2(content = question, platformType = null)), listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")), trace, id, 3500, {}, policy, access)
+                val evidence = AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = question, platformType = null)),
+                    listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
+                    trace,
+                    id,
+                    3500,
+                    {},
+                    policy,
+                    access,
+                    beforeSearchDispatch = { dispatchPreparations.incrementAndGet() }
+                )
                 assertTrue(requireNotNull(evidence).contains("https://apnews.com/one"))
             }
             return state
@@ -71,14 +91,96 @@ class AppAssistedSearchBudgetTest {
         assertEquals(null, first.await().cachedStatus)
         assertTrue(requireNotNull(concurrent.await().cachedStatus).startsWith("Yes. Orion Example has died."))
         assertEquals(1, calls.get())
+        assertEquals(1, dispatchPreparations.get())
         now = 299_999_999_999L
         assertTrue(lookup("warm").cachedStatus != null)
+        assertEquals(1, dispatchPreparations.get())
         now++
         assertEquals(null, lookup("expired").cachedStatus)
         assertEquals(2, calls.get())
+        assertEquals(2, dispatchPreparations.get())
         allowed = false
         assertEquals(null, lookup("revoked").cachedStatus)
         assertEquals(3, calls.get())
+        assertEquals(3, dispatchPreparations.get())
+    }
+
+    @Test fun initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission() = runBlocking {
+        for (effort in listOf(null, IntelligenceEffort.BALANCED)) {
+            val settings = TokenBudgetSettings(contextTokens = 8192, outputTokens = 1024)
+            val plan = ContextBudgetService.plan(emptyList(), "Preserve the task.", emptyList(), settings)
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = plan.toolResultBytes), initialCalls = 1)
+            val order = mutableListOf<String>()
+            val search = budget.bind(
+                searchTool {
+                    order += "engine"
+                    assertTrue(budget.remainingOutputBytes() > 0)
+                }
+            )
+            val events = mutableListOf<ApiState>()
+            assertEquals(0, budget.remainingOutputBytes())
+            val evidence = AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for updates", platformType = null)),
+                listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search")),
+                searchTrace("admitted"),
+                "admitted",
+                2200,
+                events::add,
+                AdaptiveWebSearch.forEffort(effort),
+                beforeSearchDispatch = {
+                    order += "admission"
+                    assertEquals(1, budget.usedCalls())
+                    assertTrue(budget.admitPlannedOutputAllowance(AppSearchResultReservation.bytes(plan, settings)))
+                }
+            )
+            assertEquals(listOf("admission", "engine"), order)
+            assertTrue(requireNotNull(evidence).contains("Retained search snippet."))
+            assertEquals(2, budget.usedCalls())
+            assertEquals(AppSearchResultReservation.bytes(plan, settings), budget.snapshot().resultBytesLimit)
+            assertFalse(budget.admitPlannedOutputAllowance(8192))
+            assertFalse(events.any { it is ApiState.Error })
+        }
+    }
+
+    @Test fun dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets() = runBlocking {
+        val settings = TokenBudgetSettings(contextTokens = 8192, outputTokens = 1024)
+        val plan = ContextBudgetService.plan(emptyList(), "Preserve the task.", emptyList(), settings)
+        val saturated = plan.copy(promptTokens = RequestAdmission.maximumEstimatedPrompt(8192L - 1024).toInt())
+        data class Case(val name: String, val initialBytes: Int, val initialCalls: Int = 0, val attempted: Boolean = false, val noCapacity: Boolean = false)
+        val cases = listOf(
+            Case("no-capacity", 0, noCapacity = true),
+            Case("already-attempted", 0, attempted = true),
+            Case("existing-small-allowance", 48),
+            Case("spent-calls", 0, initialCalls = 2)
+        )
+        for (case in cases) {
+            var physicalDispatches = 0
+            var preparations = 0
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2, maxToolOutputBytes = case.initialBytes), initialCalls = case.initialCalls)
+            val search = budget.bind(searchTool { physicalDispatches++ })
+            if (case.attempted) assertTrue(search.execute("earlier", buildJsonObject {}).outputBudgetExhausted)
+            val events = mutableListOf<ApiState>()
+            val evidence = AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for updates", platformType = null)),
+                listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search")),
+                searchTrace(case.name),
+                case.name,
+                2200,
+                events::add,
+                beforeSearchDispatch = {
+                    preparations++
+                    val proposed = AppSearchResultReservation.bytes(if (case.noCapacity) saturated else plan, settings)
+                    val admitted = budget.admitPlannedOutputAllowance(proposed)
+                    assertEquals(case.name == "spent-calls", admitted)
+                }
+            )
+            assertEquals(case.name, 1, preparations)
+            assertEquals(case.name, 0, physicalDispatches)
+            assertEquals(case.name, case.initialCalls, budget.usedCalls())
+            assertEquals(null, evidence)
+            assertTrue(events.any { it is ApiState.Error })
+            assertFalse(budget.admitPlannedOutputAllowance(8192))
+        }
     }
 
     @Test fun cacheExpiryDuringLiveAuthorityCheckCannotDeliverStaleEvidence() = runBlocking {
@@ -397,5 +499,27 @@ class AppAssistedSearchBudgetTest {
             assertFalse(evidence.contains("Page excerpt:"))
             assertFalse(events.any { it is ApiState.Error || it is ApiState.Done })
         }
+    }
+
+    private fun searchTool(dispatched: () -> Unit) = object : AgentTool {
+        override val definition = AgentToolDefinition("web_search", "Authorized search", buildJsonObject {}, capabilities = setOf(AgentToolCapability.WEB_SEARCH))
+        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+            dispatched()
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(Json.parseToJsonElement("""{"results":[{"title":"First","url":"https://example.org/first","snippet":"Retained search snippet."}]}""")),
+                false
+            )
+        }
+    }
+
+    private fun searchTrace(runId: String): ToolTraceSession {
+        val trace = mockk<ToolTraceSession>()
+        val started = mockk<ToolEvent>(relaxed = true)
+        every { started.callId } returns "$runId:app-search"
+        every { started.modelToolName } returns "web_search"
+        coEvery { trace.start(any()) } returns started
+        coEvery { trace.finish(any(), any()) } returns null
+        return trace
     }
 }

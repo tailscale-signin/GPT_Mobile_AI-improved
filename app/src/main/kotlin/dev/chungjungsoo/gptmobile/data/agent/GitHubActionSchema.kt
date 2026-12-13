@@ -112,7 +112,7 @@ internal object GitHubActionSchema {
             "add_dependency", "remove_dependency" -> "expected_repository_id issue_number expected_issue_id expected_updated_at blocking_issue_number expected_blocking_issue_id expected_blocking_updated_at expected_dependencies_sha256"
             "list" -> if (operation == "github_issue") "state sort direction page per_page after" else "state head base sort direction page per_page"
             "headers", "context" -> "pull_number issue_number expected_head_sha expected_base_sha include_health include_files include_checks include_patches review_inventory inventory_after_page check_page page per_page"
-            "comments", "reviews", "history" -> "pull_number issue_number page per_page after"
+            "comments", "reviews", "history" -> "pull_number issue_number page per_page after expected_head_sha"
             "threads" -> "pull_number issue_number page per_page after expected_head_sha"
             "agent_merge_status" -> "pull_number"
             "agent_merge_enable", "agent_merge_update" -> "pull_number expected_head_sha allowed_actions"
@@ -161,6 +161,7 @@ internal object GitHubActionSchema {
     }
 
     fun project(tool: AgentToolDefinition, action: String): AgentToolDefinition? {
+        if (tool.name.substringBefore("__") == "repository_graph") return projectGraph(tool, action)
         val operation = GitHubOperationTool.operationName(tool.name) ?: return null
         if (action == "saved_query") return savedQuery(tool)
         val tool = initialRead(tool)
@@ -212,6 +213,24 @@ internal object GitHubActionSchema {
                 }
                 put("anyOf", JsonArray(listOf(buildJsonObject { put("required", JsonArray(listOf(JsonPrimitive("view_cursor")))) }) + selected))
             }
+        )
+    }
+
+    /** Narrow the map action without dropping conditional selectors or adding native GitHub fields. */
+    private fun projectGraph(tool: AgentToolDefinition, action: String): AgentToolDefinition? {
+        val original = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(tool.inputSchema)
+        val properties = original["properties"] as? JsonObject ?: return null
+        val selector = properties["action"] as? JsonObject ?: return null
+        if (JsonPrimitive(action) !in (selector["enum"] as? JsonArray).orEmpty()) return null
+        return tool.copy(
+            description = "Inspect the selected repository map with action=$action. Preserve revision assertions, map_source and issued cursors. Indexing retains its checkpoint; reconcile uncertain outcomes with status before another index call. Coverage and relationships remain limited to the observed source.",
+            inputSchema = JsonObject(
+                original + (
+                    "properties" to JsonObject(
+                        properties + ("action" to JsonObject(selector + ("enum" to JsonArray(listOf(JsonPrimitive(action))))))
+                    )
+                    )
+            )
         )
     }
 }

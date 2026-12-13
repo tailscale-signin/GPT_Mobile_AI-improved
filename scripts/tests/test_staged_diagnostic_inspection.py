@@ -69,6 +69,60 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
             replay.load_snapshot(self.write(directory, manifest, body))
 
+    def source_limit_fixture(self):
+        manifest, body = self.fixture()
+        manifest.update(captureCompleted=False, needsAttention=True, retryRecommended=False)
+        manifest["stages"][0].update(status="PARTIAL", collectionCompleted=True,
+                                     omissionReason="RETAINED_SOURCE_OMISSIONS",
+                                     omissions={"PROTECTED_PAYLOAD_BYTE_LIMIT": 2})
+        return manifest, body
+
+    def test_source_only_review_does_not_recommend_retry_or_claim_capture_is_complete(self):
+        manifest, body = self.source_limit_fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            summary = replay.inspect_snapshot(replay.load_snapshot(self.write(directory, manifest, body)))
+        self.assertEqual("partial", summary["result"])
+        self.assertTrue(summary["needsAttention"])
+        self.assertFalse(summary["retryRecommended"])
+        self.assertFalse(summary["captureCompleted"])
+
+    def test_legacy_source_only_retry_flag_remains_readable(self):
+        manifest, body = self.source_limit_fixture()
+        manifest.pop("needsAttention")
+        manifest["retryRecommended"] = True
+        with tempfile.TemporaryDirectory() as directory:
+            summary = replay.inspect_snapshot(replay.load_snapshot(self.write(directory, manifest, body)))
+        self.assertEqual("partial", summary["result"])
+        self.assertTrue(summary["needsAttention"])
+        self.assertTrue(summary["retryRecommended"])
+
+    def test_source_only_retry_and_attention_claims_require_matching_evidence(self):
+        manifest, body = self.source_limit_fixture()
+        changes = (
+            lambda root: root.update(needsAttention=False),
+            lambda root: root.update(needsAttention=1),
+            lambda root: root.update(retryRecommended=True),
+            lambda root: root["stages"][0].update(collectionCompleted=False),
+            lambda root: root["stages"][0].pop("collectionCompleted"),
+            lambda root: root["stages"][0].update(omissionReason="COLLECTOR_FAILURE"),
+            lambda root: root["stages"][0].update(omissionReason=[]),
+            lambda root: root["stages"][0].update(omissions={}),
+            lambda root: root["stages"][0].update(omissions={"PROTECTED_PAYLOAD_BYTE_LIMIT": 0}),
+            lambda root: root["stages"][0]["omissions"].update(COLLECTOR_FAILURE=1),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, change in enumerate(changes):
+                broken = copy.deepcopy(manifest)
+                change(broken)
+                with self.subTest(change=index), self.assertRaisesRegex(ValueError, "completeness"):
+                    replay.load_snapshot(self.write(directory, broken, body))
+            ordinary = copy.deepcopy(manifest)
+            ordinary.update(retryRecommended=True)
+            ordinary["stages"][0].update(collectionCompleted=False, omissionReason="COLLECTOR_FAILURE")
+            summary = replay.inspect_snapshot(replay.load_snapshot(self.write(directory, ordinary, body)))
+            self.assertEqual("partial", summary["result"])
+            self.assertTrue(summary["retryRecommended"])
+
     def test_critical_availability_counts_and_source_names_are_verified(self):
         manifest, body = self.fixture()
         manifest["evidenceAvailability"] = dict(
@@ -250,6 +304,23 @@ class DiagnosticBundleInspectionTest(unittest.TestCase):
         self.assertEqual(1, summary["verifiedPartCount"])
         self.assertEqual(self.first_name, summary["unresolvedDependencies"][0]["fileName"])
         self.assertIn("Obtain the missing", summary["recoveryAction"])
+
+    def test_complete_dependency_closure_does_not_hide_source_only_omissions(self):
+        def source_limits(root):
+            root.update(captureCompleted=False, needsAttention=True, retryRecommended=False)
+            root["stages"][0].update(status="PARTIAL", collectionCompleted=True,
+                                     omissionReason="PROTECTED_PAYLOAD_BYTE_LIMIT",
+                                     omissions={"PROTECTED_PAYLOAD_BYTE_LIMIT": 1})
+
+        parts = self.changed_part(self.fixture(), self.latest_name, source_limits)
+        with tempfile.TemporaryDirectory() as directory:
+            summary = replay.load_snapshot(self.write(directory, parts,
+                manifest_change=lambda root: root.update(captureCompleted=False, shareComplete=False)))
+        self.assertTrue(summary["dependencyClosureComplete"])
+        self.assertEqual("partial", summary["result"])
+        self.assertFalse(summary["captureCompleted"])
+        self.assertTrue(summary["needsAttention"])
+        self.assertFalse(summary["retryRecommended"])
 
     def test_unreported_missing_part_cannot_claim_dependency_closure(self):
         parts = self.fixture()

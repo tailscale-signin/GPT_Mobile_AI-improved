@@ -19,7 +19,8 @@ internal data class AgentRunTerminalDiagnostics(
     val approvalState: String? = null,
     val taskOutcome: String? = null,
     val lastObservedStage: ObservedProgressStage? = null,
-    val retryable: Boolean = false
+    val retryable: Boolean = false,
+    val memoryWaitFields: Map<String, Any> = emptyMap()
 ) {
     companion object {
         fun from(status: String, failure: ProfileFailureRecord?, acceptance: GitHubRunAcceptance.Assessment? = null, lastObservedStage: ObservedProgressStage? = null): AgentRunTerminalDiagnostics {
@@ -50,6 +51,7 @@ internal data class AgentRunTerminalDiagnostics(
             }
             return AgentRunTerminalDiagnostics(
                 lastObservedStage = lastObservedStage,
+                memoryWaitFields = if (settledResponse) emptyMap() else localMemoryWaitDiagnosticFields(failure?.recoveryDetails),
                 retryable = !settledResponse &&
                     !unknown &&
                     causalFailure?.get("retryable") != kotlinx.serialization.json.JsonPrimitive(false) &&

@@ -49,6 +49,17 @@ internal object GitHubChecklistSchedule {
                     )
         }
         fun executable(call: ProviderEvent.ToolCall) = advertised.any { it.modelVisible && it.name == call.name && GitHubSelfTestReads.valid(it, call.arguments) }
+
+        // The graph planner supplies preparation only after its revision/checkpoint
+        // gates. Giving an already admitted candidate a turn does not make indexing
+        // replayable or authorize another write or an uncertain prior attempt.
+        fun graphPreparation(call: ProviderEvent.ToolCall) = call.name.githubOperationFamily() == "repository_graph" &&
+            GitHubAuthorizationBoundary.isLocalGraphIndexing(call.name, call.arguments)
+        fun samePreparationScope(first: JsonObject, second: JsonObject) =
+            first["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                second["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                listOf("binding", "repository", "branch").all { first.text(it).isNotBlank() && first[it] == second[it] }
+        fun sameConnection(first: String, second: String) = first.substringAfter("__", "") == second.substringAfter("__", "")
         fun advertisedRead(call: ProviderEvent.ToolCall): ProviderEvent.ToolCall {
             if (executable(call) || !authorizedCall(call) || !GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)) return call
             val facade = advertised.firstOrNull { tool ->
@@ -98,17 +109,23 @@ internal object GitHubChecklistSchedule {
         // Bind that reacquisition to the observed progress so the evidence store records a new call exactly once.
         val consumedAt = unique.associateWith { call ->
             val previous = lastScoped[call] ?: return@associateWith null
-            if (previous.value["success"] != JsonPrimitive(true) || !GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)) return@associateWith null
+            if (previous.value["success"] != JsonPrimitive(true) || !GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) && !graphPreparation(call)) return@associateWith null
             receipts.entries.asSequence().dropWhile { it.key != previous.key }.drop(1).lastOrNull { (_, receipt) ->
                 val args = receipt["arguments"] as? JsonObject
                 receipt["trusted"] == JsonPrimitive(true) &&
                     receipt["success"] == JsonPrimitive(true) &&
                     receipt["verification_eligible"] != JsonPrimitive(false) &&
-                    (receipt.text("tool") == call.name || call.name.githubReadFacadeMatches(receipt.text("tool"))) &&
                     args != null &&
-                    args != call.arguments &&
                     GitHubAuthorizationBoundary.isReplayableRead(receipt.text("tool"), args) &&
-                    !GitHubActionIdentity.matches(receipt.text("tool"), call.arguments, receipt)
+                    if (graphPreparation(call)) {
+                        samePreparationScope(previous.value, receipt) &&
+                            sameConnection(call.name, receipt.text("tool")) &&
+                            authorized.any { it.modelVisible && it.name == receipt.text("tool") }
+                    } else {
+                        (receipt.text("tool") == call.name || call.name.githubReadFacadeMatches(receipt.text("tool"))) &&
+                            args != call.arguments &&
+                            !GitHubActionIdentity.matches(receipt.text("tool"), call.arguments, receipt)
+                    }
             }?.key
         }
         fun scopedAttempted(call: ProviderEvent.ToolCall) = lastScoped[call] != null && consumedAt[call] == null
@@ -126,7 +143,20 @@ internal object GitHubChecklistSchedule {
         val reasons = unique.associateWith { call ->
             val prior = attempted(call)
             val priorNames = (prior?.get("arguments") as? JsonObject)?.get("names") as? JsonArray
-            val targetedRecovery = (priorNames?.size ?: 0) > 1 || consumedAt[call] != null
+            val displacedPreparation = graphPreparation(call) &&
+                supportsAction &&
+                scopedArguments.getValue(call).containsKey("action") &&
+                prior?.get("success") == JsonPrimitive(true) &&
+                (prior["arguments"] as? JsonObject)?.text("action").orEmpty().isBlank() &&
+                attempts.entries.asSequence().dropWhile { it.value !== prior }.drop(1).any { (_, later) ->
+                    later["success"] == JsonPrimitive(true) &&
+                        samePreparationScope(prior, later) &&
+                        ((later["arguments"] as? JsonObject)?.get("names") as? JsonArray).orEmpty().any { name ->
+                            val value = (name as? JsonPrimitive)?.contentOrNull.orEmpty()
+                            value != call.name && sameConnection(call.name, value) && authorized.any { it.modelVisible && it.name == value }
+                        }
+                }
+            val targetedRecovery = (priorNames?.size ?: 0) > 1 || consumedAt[call] != null || displacedPreparation
             val projectedElsewhere = attemptsFor(call.name).lastOrNull()?.value?.let { receipt ->
                 val action = (receipt["arguments"] as? JsonObject)?.text("action").orEmpty()
                 receipt["success"] == JsonPrimitive(true) && action.isNotBlank() && action != call.arguments.text("action")
@@ -230,11 +260,19 @@ internal object GitHubChecklistSchedule {
         }.sortedBy { expiry(it) ?: Long.MAX_VALUE }
         val urgentPage = pendingReads.firstOrNull { expiry(it)?.let { deadline -> deadline <= nowMillis || deadline - nowMillis <= 30_000L } == true }
         val unconsumedSchema = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }
-        val acquiredRead = unconsumedSchema?.let { receipt ->
+        val acquiredOperation = unconsumedSchema?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
             val acquiredNames = (args["names"] as JsonArray).filterIsInstance<JsonPrimitive>().map { it.content }
             ready.firstOrNull { call ->
-                GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) &&
+                (
+                    GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) ||
+                        graphPreparation(call) &&
+                        observations.asSequence().dropWhile { it !== receipt }.drop(1).none { used ->
+                            used.text("tool") == call.name &&
+                                (used["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("index") &&
+                                samePreparationScope(receipt, used)
+                        }
+                    ) &&
                     acquiredNames.any { it.githubReadFacadeMatches(call.name) } &&
                     (args.text("action").isBlank() || args["action"] == call.arguments["action"])
             }
@@ -274,7 +312,7 @@ internal object GitHubChecklistSchedule {
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
             localPage != null -> localPage to "SAVED_LOCAL_PAGE"
             urgentPage != null -> urgentPage to if (requireNotNull(expiry(urgentPage)) <= nowMillis) "EXPIRED_PAGE_RECOVERY" else "EXPIRING_PENDING_PAGE"
-            acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
+            acquiredOperation != null -> acquiredOperation to if (graphPreparation(acquiredOperation)) "ACQUIRED_SCHEMA_PREPARATION" else "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
             independentAfterPages != null -> independentAfterPages to "INDEPENDENT_READ_AFTER_PAGINATION"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"

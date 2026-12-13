@@ -249,7 +249,7 @@ internal object AppAssistedSearch {
         }
     )
 
-    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
+    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         state?.attempted = true
         state?.cachedStatus = null
@@ -273,11 +273,16 @@ internal object AppAssistedSearch {
         val retrievalStarted = System.nanoTime()
         val result = try {
             if (policy == null) {
+                beforeSearchDispatch()
                 search.tool.execute(call.callId, arguments)
             } else {
                 withContext(policy + AppOwnsPageEnrichment()) {
                     withTimeoutOrNull(policy.timeoutMillis) {
-                        executeWithEvidenceCache(cacheAccess, task, call.callId) { search.tool.execute(call.callId, arguments) }
+                        executeWithEvidenceCache(cacheAccess, task, call.callId) {
+                            // Cached or shared evidence bypasses physical-dispatch admission.
+                            beforeSearchDispatch()
+                            search.tool.execute(call.callId, arguments)
+                        }
                     }
                 } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
             }

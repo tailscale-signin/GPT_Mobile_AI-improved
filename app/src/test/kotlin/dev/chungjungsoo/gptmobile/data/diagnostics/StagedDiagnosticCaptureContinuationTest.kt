@@ -255,6 +255,108 @@ class StagedDiagnosticCaptureContinuationTest {
         }
     }
 
+    @Test fun refreshedLatestStateCannotConsumeAnUnpublishedHistoryPrefixReservation() = temporary { directory ->
+        runBlocking {
+            var interrupted = false
+            var latestCharacters = 1024
+            val starts = mutableListOf<Int>()
+            val latest = DiagnosticCaptureStage(
+                "latest_state",
+                "latest-state.jsonl",
+                critical = true,
+                resumableRecords = true,
+                refreshOnResume = true
+            ) { sink ->
+                sink.logicalRecord { sink.record("{\"index\":0,\"status\":\"retained\"}") }
+                sink.checkpoint(cursor(1))
+                sink.logicalRecord {
+                    sink.record(
+                        buildJsonObject {
+                            put("index", 1)
+                            put("content", "x".repeat(latestCharacters))
+                        }.toString()
+                    )
+                }
+                sink.checkpoint(cursor(2))
+            }
+            val history = DiagnosticCaptureStage("workspace", "workspace.jsonl", resumableRecords = true) { sink ->
+                val start = sink.resumeCursor?.get("nextRow")?.jsonPrimitive?.int ?: 0
+                starts += start
+                for (index in start until 12) {
+                    sink.logicalRecord {
+                        val row = buildJsonObject {
+                            put("index", index)
+                            put("content", "x".repeat(64 * 1024))
+                        }.toString()
+                        DiagnosticRecordChunks.encode(row, 12 * 1024).forEach { sink.record(it.toString()) }
+                    }
+                    sink.checkpoint(cursor(index + 1))
+                    if (index == 7 && !interrupted) {
+                        interrupted = true
+                        throw CancellationException("retain unpublished history")
+                    }
+                }
+            }
+            val stages = listOf(latest, history)
+            val bounded = options.copy(maxArchiveBytes = 1024 * 1024L)
+            assertTrue(runCatching { StagedDiagnosticCapture.capture(directory, "growing-latest", stages, bounded) }.exceptionOrNull() is CancellationException)
+            val session = requireNotNull(StagedDiagnosticCapture.findResumableSession(directory, "growing-latest"))
+
+            latestCharacters = 256 * 1024
+            val resumed = StagedDiagnosticCapture.capture(directory, "growing-latest", stages, bounded, session)
+            assertFalse(resumed.complete)
+            assertEquals(listOf(0, 8), starts)
+            val prefix = rows(resumed.file)
+            assertTrue((0 until 8).all { it in prefix })
+            assertEquals(setOf(0), rows(resumed.file, "latest-state.jsonl").keys)
+            assertEquals(resumed.manifest, StagedDiagnosticCapture.verify(resumed.file, bounded.maxArchiveBytes))
+
+            val completed = StagedDiagnosticCapture.capture(directory, "growing-latest", stages, bounded, session)
+            val tail = rows(completed.file)
+            assertTrue(completed.complete)
+            assertTrue(prefix.keys.intersect(tail.keys).isEmpty())
+            assertEquals((0 until 12).toSet(), prefix.keys + tail.keys)
+            assertEquals(setOf(0, 1), rows(completed.file, "latest-state.jsonl").keys)
+            assertEquals(completed.manifest, StagedDiagnosticCapture.verify(completed.file, bounded.maxArchiveBytes))
+        }
+    }
+
+    @Test fun reducedMemoryResumeKeepsTheDiskBudgetForAPrefixLargerThanEightMiB() = temporary { directory ->
+        runBlocking {
+            var interrupted = false
+            val starts = mutableListOf<Int>()
+            val stage = DiagnosticCaptureStage("workspace", "workspace.jsonl", resumableRecords = true) { sink ->
+                val start = sink.resumeCursor?.get("nextRow")?.jsonPrimitive?.int ?: 0
+                starts += start
+                for (index in start until 142) {
+                    sink.logicalRecord {
+                        val row = buildJsonObject {
+                            put("index", index)
+                            put("content", "x".repeat(64 * 1024))
+                        }.toString()
+                        DiagnosticRecordChunks.encode(row, 12 * 1024).forEach { sink.record(it.toString()) }
+                    }
+                    sink.checkpoint(cursor(index + 1))
+                    if (index == 139 && !interrupted) {
+                        interrupted = true
+                        throw CancellationException("retain prefix above former reduced archive limit")
+                    }
+                }
+            }
+            assertTrue(runCatching { StagedDiagnosticCapture.capture(directory, "reduced-memory-prefix", listOf(stage), options) }.exceptionOrNull() is CancellationException)
+            val session = requireNotNull(StagedDiagnosticCapture.findResumableSession(directory, "reduced-memory-prefix"))
+            val prefix = File(directory, "diagnostic-capture-checkpoints/$session/workspace.jsonl")
+            assertTrue(prefix.length() > 8L * 1024 * 1024)
+            val reduced = DiagnosticCaptureOptions(reducedMemory = true, minimumHeadroomBytes = 0)
+            val resumed = StagedDiagnosticCapture.capture(directory, "reduced-memory-prefix", listOf(stage), reduced, session)
+            assertEquals(listOf(0, 140), starts)
+            assertTrue(resumed.complete)
+            assertEquals((0 until 142).toSet(), rows(resumed.file).keys)
+            assertEquals(JsonPrimitive(true), resumed.manifest["reducedMemory"])
+            assertEquals(resumed.manifest, StagedDiagnosticCapture.verify(resumed.file, reduced.maxArchiveBytes))
+        }
+    }
+
     @Test fun sourceOmissionsRemainExplicitAfterFollowingArchivePartCompletes() = temporary { directory ->
         runBlocking {
             val producer = cursorStage(20, 64 * 1024)

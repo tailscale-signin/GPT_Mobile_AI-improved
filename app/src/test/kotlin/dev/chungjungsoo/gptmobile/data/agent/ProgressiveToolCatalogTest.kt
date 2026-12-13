@@ -24,6 +24,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun discoveredGraphIndexKeepsItsExactOfferUntilItsOwnExecution() = runTest {
+        val graph = AgentToolDefinition("repository_graph__selected", "Selected repository map", dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool.schema)
+        val catalog = ProgressiveToolCatalog(listOf(graph), "Test all GitHub tools", githubMode = true, contextCeilingTokens = 8192)
+        val allowed = listOf(graph, catalog.definition)
+        val discovery = catalog.execute(
+            "graph-discovery",
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(graph.name))))
+                put("action", "index")
+            }
+        )
+        assertFalse(discovery.isError)
+        assertFalse(discovery.dispatched)
+        val projected = requireNotNull(GitHubActionSchema.project(graph, "index"))
+        assertEquals(projected, catalog.selected(allowed).single { it.name == graph.name })
+        assertEquals(graph.name, catalog.focusedOperation(catalog.selected(allowed)))
+        val observed = AgentToolResult("graph-status", ToolResultContent.Text("Observed graph"), false, dispatched = true)
+        catalog.recordObservation(graph.name, observed, arguments = buildJsonObject { put("action", "status") })
+        assertEquals(graph.name, catalog.focusedOperation(allowed))
+        catalog.recordObservation(graph.name, observed.copy(callId = "index-not-dispatched", dispatched = false), arguments = buildJsonObject { put("action", "index") })
+        assertEquals(graph.name, catalog.focusedOperation(allowed))
+        catalog.recordObservation(graph.name, observed.copy(callId = "index-dispatched"), arguments = buildJsonObject { put("action", "index") })
+        assertNull(catalog.focusedOperation(allowed))
+        assertFalse(catalog.selected(allowed - graph).any { it.name == graph.name })
+    }
+
     @Test fun ambiguousFacadeSelectionCannotAcquireAnotherConnectionOrChangeTheActiveWindow() = runTest {
         val names = listOf("reader__first", "reader__second")
         val definitions = names.map { AgentToolDefinition(it, "Current authorized reader", JsonObject(emptyMap())) }

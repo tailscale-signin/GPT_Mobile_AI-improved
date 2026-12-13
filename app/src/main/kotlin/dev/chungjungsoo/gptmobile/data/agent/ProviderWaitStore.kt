@@ -213,7 +213,7 @@ class ProviderWaitStore @Inject constructor(
         // These protocols have distinct durable continuation owners. An allocation
         // refusal cannot manufacture a safe provider/stage replay grant for them.
         if (request.chatToolConfig?.combined != null) return@prepareWait refused(NoWaitReason.COMBINED_MEMORY_CHECKPOINT_REQUIRED)
-        if (request.stage != null || request.researchParticipantUids.isNotEmpty() || request.chatToolConfig?.research != null) return@prepareWait refused(NoWaitReason.RESEARCH_MEMORY_CHECKPOINT_REQUIRED)
+        if (localMemoryWaitNeedsResearchCheckpoint(request.platform.uid, request.researchParticipantUids, request.stage != null, request.chatToolConfig?.research != null)) return@prepareWait refused(NoWaitReason.RESEARCH_MEMORY_CHECKPOINT_REQUIRED)
         val authority = failure.authority ?: return@prepareWait refused(NoWaitReason.AUTHORITY_UNAVAILABLE)
         if (!authority.matches(request.platform)) return@prepareWait refused(NoWaitReason.AUTHORITY_CHANGED)
         authority.validate(settings)

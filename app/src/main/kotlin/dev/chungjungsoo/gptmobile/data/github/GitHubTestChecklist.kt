@@ -1082,6 +1082,8 @@ internal object GitHubTestChecklist {
                     conditionalDecision -> "Conditional user-decision behavior has no genuine decision in this task. It remains untested; test it in the interaction harness."
                     capability.tool == "github_watch_checks" -> "Requires an observed pull request, workflow run, or exact commit in the selected repository. A bounded inline check can run without a background subscription; persistent subscription behavior requires a saved chat and a separate observation."
                     !readOnly(capability) -> GitHubSelfTestFixtures.prerequisite(capability.tool, capability.action)
+                    capability.tool == "github_issue" && capability.action == "milestone" -> "No milestone identifier observed from the milestone inventory; an issue or pull request number cannot satisfy this dependency."
+                    capability.tool == "github_issue" && capability.action == "milestones" -> "The repository milestone inventory still needs an eligible invocation under its current tool schema; no issue identifier is required."
                     capability.tool == "github_issue" -> "No issue identifier observed from the issue inventory; a pull request number cannot satisfy this dependency."
                     capability.tool == "github_pr" && capability.action == "copilot_task_status" -> "Requires a task ID from the selected Copilot task inventory or a saved creation receipt."
                     capability.tool == "github_pr" && knownPull != null -> "Pull request #${knownPull.content} is recorded. This action still needs an eligible invocation under its current tool schema."
@@ -1132,6 +1134,8 @@ internal object GitHubTestChecklist {
                     capability.tool == "github_decide" -> GitHubCriterionBlocker.USER_DECISION_REQUIRED
                     capability.tool == "github_watch_checks" -> GitHubCriterionBlocker.CHECK_SUBSCRIPTION_REQUIRED
                     !readOnly(capability) -> GitHubCriterionBlocker.OWNED_FIXTURE_REQUIRED
+                    capability.tool == "github_issue" && capability.action == "milestone" -> GitHubCriterionBlocker.MILESTONE_ID_REQUIRED
+                    capability.tool == "github_issue" && capability.action == "milestones" -> GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED
                     capability.tool == "github_issue" -> GitHubCriterionBlocker.ISSUE_ID_REQUIRED
                     capability.tool == "github_pr" && capability.action == "copilot_task_status" -> GitHubCriterionBlocker.OPERATION_IDENTITY_REQUIRED
                     capability.tool == "github_pr" && knownPull != null -> GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED

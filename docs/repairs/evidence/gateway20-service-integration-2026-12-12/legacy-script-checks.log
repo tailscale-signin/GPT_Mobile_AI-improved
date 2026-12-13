@@ -1,0 +1,10 @@
+test_changed_source_invalidates_generated_reference_without_changing_feature_names (test_repository_reference.RepositoryReferenceTests.test_changed_source_invalidates_generated_reference_without_changing_feature_names) ... ok
+test_pagination_retains_package_identity (test_locked_dependency_audit.LockedDependencyAuditTest.test_pagination_retains_package_identity) ... ok
+test_reviewed_version_pair_triggers_once_on_main_and_requires_both_versions (test_release_trigger.ReleaseTriggerTests.test_reviewed_version_pair_triggers_once_on_main_and_requires_both_versions) ... ok
+test_joint_release_rejects_ambiguous_gateway_version_and_noninteger_build_codes (test_release_trigger.ReleaseTriggerTests.test_joint_release_rejects_ambiguous_gateway_version_and_noninteger_build_codes) ... ok
+test_reads_same_task_before_while_stopped_and_after_reopening (test_android_engineering_restart.AndroidEngineeringRestartTest.test_reads_same_task_before_while_stopped_and_after_reopening) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.060s
+
+OK

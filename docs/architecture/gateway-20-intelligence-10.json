@@ -877,6 +877,10 @@
     "package-operator": {
       "source": "scripts/github_package_admin.py",
       "test_suite": "gateway/tests/test_gateway_package_admin.py"
+    },
+    "github-inference-admission": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt"
     }
   },
   "areas": {
@@ -3762,12 +3766,20 @@
         {
           "id": "Q08",
           "criterion": "Coordinate explicitly authorized local and cloud inference.",
-          "component": "routing",
+          "component": "github-inference-admission",
           "depends_on": [
             "B01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "github-inference-cloud",
+            "github-inference-local-memory",
+            "github-inference-profile",
+            "github-inference-advice",
+            "github-inference-read",
+            "github-inference-revocation"
+          ],
+          "implementation_scope": "Android coordinates the explicit GitHub team, patch reviewer and recovery grants. Each request checks the current profile and workspace, role, cloud permission and local-only memory. Recovery advice is one on-device generation with no tools. The Gateway remains selected-only and never substitutes an upstream cloud provider. Native mixed-provider execution and latency require qualification."
         },
         {
           "id": "Q09",
@@ -7928,7 +7940,12 @@
       "scope": "Changing a referenced source invalidates the generated feature map, and regeneration updates its exact blob identity while preserving the reviewed feature definition.",
       "sha256": {
         "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
-        "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
+        "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-script-checks.json",
+        "sha256": "6379969b1c98dad0fb149902a7b89d8494b3a2160ac0c3a2104ea32be6845560"
       }
     },
     "file-resume": {
@@ -8561,7 +8578,12 @@
         "scripts/tests/test_locked_dependency_audit.py": "78d430b562f2b267efde3f26a5daa27044a5b2e62df83a8a21e12b1ce6780ad5",
         ".github/workflows/dependency-audit.yml": "7866ed7234f17112d0ee6e78cd4ec1bb4453f73b184be0a51ed8f75cffeec0b0",
         "scripts/audit_locked_dependencies.py": "20379132b554b54f003636243c23bd8a9ac3bbbbbb03080d387e393a7d6a1626",
-        ".github/dependabot.yml": "6577685d41c4899d0fbd1dd7f9d67414bbd3f215f0e82170345b4a911102f82b"
+        ".github/dependabot.yml": "6577685d41c4899d0fbd1dd7f9d67414bbd3f215f0e82170345b4a911102f82b",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-script-checks.json",
+        "sha256": "6379969b1c98dad0fb149902a7b89d8494b3a2160ac0c3a2104ea32be6845560"
       }
     },
     "apk-signer-identity": {
@@ -8999,7 +9021,12 @@
       "scope": "Exit ranges account for finally, handlers and an exhaustive match while preserving fallthrough after guarded matches and recovering handlers.",
       "sha256": {
         "gateway/tests/test_gateway_python_control_flow.py": "bf35ca459eb62fe3d59112c60fbefeb21a75a2927046dc84ee8fd954394b9788",
-        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee"
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "python-loop-targets": {
@@ -9009,7 +9036,12 @@
       "scope": "Dead bodies and loop else suites distinguish break targets inside nested loops. Earlier analyzer result cursors cannot address the changed finding set.",
       "sha256": {
         "gateway/tests/test_gateway_python_control_flow.py": "bf35ca459eb62fe3d59112c60fbefeb21a75a2927046dc84ee8fd954394b9788",
-        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee"
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "kernel-detached": {
@@ -9128,7 +9160,12 @@
       "scope": "Repeated observations qualify the same successful main push run after twenty seconds. A replacement attempt restarts the interval. A failed, unrelated or unreachable revision cannot certify completion.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
-        "gateway/v14/engineering_post_merge.py": "0480c7807f0284e421a8c1c2facc4224e9cd55a538634b2f10de5c41d8cf0b59"
+        "gateway/v14/engineering_post_merge.py": "0480c7807f0284e421a8c1c2facc4224e9cd55a538634b2f10de5c41d8cf0b59",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "restart-read": {
@@ -9472,7 +9509,12 @@
       "scope": "Normal and emergency chat compaction retain all fourteen user instructions in order with the original content, roles and named multimodal message. If none fits, the input remains intact and generation is refused.",
       "sha256": {
         "gateway/tests/test_gateway_v13.py": "e3cbf0afad2242d50d9ec53c64d2f84f0b299fdf64305374ef1c5cd29263f411",
-        "gateway/gateway_v13_runtime.py": "9493ff9fa7f68777f0202ed966668a5f2a0251e0c34db3f626fc5b3eb66ec2bf"
+        "gateway/gateway_v13_runtime.py": "9493ff9fa7f68777f0202ed966668a5f2a0251e0c34db3f626fc5b3eb66ec2bf",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "ci-verified-job-count": {
@@ -9674,7 +9716,12 @@
       "scope": "The publisher entry point reads the requested Android version, build code and Gateway version and checks the main push and prior Git revision in a temporary repository.",
       "sha256": {
         "scripts/tests/test_release_trigger.py": "4ecf792dd9892fda5cd322223355a88e1dc9d58947fd84e544917c6782865d5a",
-        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756"
+        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-script-checks.json",
+        "sha256": "6379969b1c98dad0fb149902a7b89d8494b3a2160ac0c3a2104ea32be6845560"
       }
     },
     "ambiguous-joint-release": {
@@ -9684,7 +9731,12 @@
       "scope": "Duplicate, conditional and computed replacements of the Gateway version, and noninteger manifest or request build codes, cannot authorize joint publication.",
       "sha256": {
         "scripts/tests/test_release_trigger.py": "4ecf792dd9892fda5cd322223355a88e1dc9d58947fd84e544917c6782865d5a",
-        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756"
+        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-script-checks.json",
+        "sha256": "6379969b1c98dad0fb149902a7b89d8494b3a2160ac0c3a2104ea32be6845560"
       }
     },
     "published-release-readback": {
@@ -9838,7 +9890,12 @@
         "scripts/tests/test_android_engineering_restart.py": "0e993bd66420dbe9b71194731b159b038352aa9a75df6a9dd10dbe0205a9680b",
         "scripts/validation/qualify_android_engineering_restart.py": "57a1ce3d02f2ba0f4b119c4e620d6b4c7b298be81a623540454242bd9ff802f7",
         "scripts/qualify_device_performance.py": "d7777dd0cd8cf79e0528ef49d8cc9dfa6b8d5a0d045e92e6ccc425f1fcc712b7",
-        "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
+        "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-script-checks.json",
+        "sha256": "6379969b1c98dad0fb149902a7b89d8494b3a2160ac0c3a2104ea32be6845560"
       }
     },
     "unchanged-verification-without-inference": {
@@ -9895,7 +9952,12 @@
       "scope": "The diagnostic ZIP groups recorded failures by their typed causal reference and retains individual event IDs, missing causes and counts. A reused value in another ID field remains a separate incident.",
       "sha256": {
         "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
-        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "diagnostic-snapshot-consistency": {
@@ -9905,7 +9967,12 @@
       "scope": "A concurrent writer cannot change the committed event sequence, coverage and digest of a snapshot already being exported.",
       "sha256": {
         "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
-        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "diagnostic-download-chunks": {
@@ -9916,7 +9983,12 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
         "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f",
-        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "diagnostic-download-cancellation": {
@@ -9926,7 +9998,12 @@
       "scope": "Cancelling an HTTP request during physical preparation retains the download slot and file until the writer exits, then disposes of both.",
       "sha256": {
         "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
-        "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f"
+        "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "engineering-phase-timing": {
@@ -10102,7 +10179,12 @@
       "scope": "The preferred and bypassed requests use a single measured snapshot per decision. Queue diagnostics use the same snapshot, while subsequent decisions obtain new measurements.",
       "sha256": {
         "gateway/tests/test_gateway_scalability_admission.py": "21d9c870e6250832d08abef2abf027f4f95a9ac4ee089c12c8151a4199ef53e1",
-        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "inference-workload-lanes": {
@@ -10112,7 +10194,12 @@
       "scope": "The production inference scheduler retains separate interactive, verification, background and maintenance queues, admits foreground work first and exposes exact per-lane occupancy.",
       "sha256": {
         "gateway/tests/test_gateway_inference_resources.py": "41021e86288e6ee64bc9aa1f4cfe9a5d6fd3292272ddab7ad70ad72e825fb90a",
-        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "typed-engineering-failure-replay": {
@@ -10339,10 +10426,14 @@
       "case": "backgroundGetsAnAdmissionAfterBoundedBypassesWhileForegroundStaysActive",
       "scope": "Isolated JVM coroutine test exercises the production scheduler, retry scope and circuit. Background dispatch occurs after two foreground bypasses while a separate interactive request stays active. Android persistence and HTTP are outside the fixture.",
       "sha256": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "b564f81353a84105cb631ba39b88f46343933ef3a5295c07b34720c78c5a6f30",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "924f222f59cd3efae56184505d8da3659fb641feef4a735f44e1d3b0ab2775ba",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "3866d0734b97c62945718f845a857bbb033c2bcd3b602af5702dbd1709ad7fce",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "b581863c1e4f4fb6603a8e0f6ecca45fdda25e49b59cb8fcc3168871f71d1171",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt": "d836f7b2e3c861cd9c6141cc4c96745837d3138335a61f0fad853c6cdd5bda55"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "b8d69b5948fad18066aa35cc62d40f4b8781df53733557156b6ed2692fedb43a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt": "59a57a0fbcc6f1c28a95fdbda828390478b1c9951b6293ff0717feebc158d42b"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/scheduler-refresh.json",
+        "sha256": "9b870a3bf40e973077fc67c118a7900add325e2d9a325fde89b5df9b7173fb57"
       }
     },
     "recovery-control-reservation": {
@@ -10354,7 +10445,12 @@
         "gateway/tests/test_gateway_scalability_admission.py": "21d9c870e6250832d08abef2abf027f4f95a9ac4ee089c12c8151a4199ef53e1",
         "gateway/v14/execution_lanes.py": "27906647b9003ccf38a2d463a5c8ff38e8e7b8b66597e589999d35b2289ba83e",
         "gateway/v14/service.py": "1553f338e52e000c45f30771dba4acfd8d7053c10e9de56166443f69c8ac9537",
-        "gateway/v14/state_lock.py": "f73cc04b169f5867d293473c3fc4d22e50e4ab104d93c3eb44bd004e8f569840"
+        "gateway/v14/state_lock.py": "f73cc04b169f5867d293473c3fc4d22e50e4ab104d93c3eb44bd004e8f569840",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "catalog-compilation-and-local-invalidation": {
@@ -10441,7 +10537,12 @@
         "scripts/generate_gateway_progress_contract.py": "07c359b14c8157bae60515aad7319d7a92ad65acdab4ca0f0915e7907edacdea",
         "gateway/v14/events.py": "8f8ba31eafd52b4164c669e0cfa50197445f0d2ba32120091d64f1be840876c9",
         "gateway/v14/progress_wire.py": "d26be7c823151f398d89b20169710d4078d1b41d614a40e7185e0727fa3572d5",
-        "gateway/tests/fixtures/gateway-progress-v2.json": "58aa14f3ba8ed10184592ca5d61ff93a95580cbba9ca9d7bfc12d8d52281ab10"
+        "gateway/tests/fixtures/gateway-progress-v2.json": "58aa14f3ba8ed10184592ca5d61ff93a95580cbba9ca9d7bfc12d8d52281ab10",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "gateway-wire-client-parity": {
@@ -12723,7 +12824,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "ed17b3c88923ff74a8016d8eb4e09822f415c9ede0fa26f02937ab96b22bd475",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "db8504e58987efee155f53060cef45ffe059df157751c33b3f88ebf5edd810a7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt": "3daa8fe10b47fece333160d5ea8aef3d636e19d7cbd7876f7587e0f07fbc962a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt": "1406be6c703562c1ac045f71d803883f0f511d047002c97a742c3b1695803f46",
@@ -12739,8 +12840,8 @@
         "scripts/validation/fixtures/task_recovery_controls/UiBoundary.kt": "1abe7e58a009bde7c3bd331f3c84db9eace24a5d68c4a33014f031a1adfd46b6"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-issue-policy-2026-12-12/task.json",
-        "sha256": "b7e626d5599da67af4dade0a76875b8c5608bdc8b771196982303ad5402d863b"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/recovery-refresh.json",
+        "sha256": "ded4670b172e2dfa49dac379f7e98a42ef3aeef3d1f7cbdfa52c29f628a04779"
       }
     },
     "account-secondary-cooldown": {
@@ -12805,7 +12906,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "ed17b3c88923ff74a8016d8eb4e09822f415c9ede0fa26f02937ab96b22bd475",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "db8504e58987efee155f53060cef45ffe059df157751c33b3f88ebf5edd810a7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt": "3daa8fe10b47fece333160d5ea8aef3d636e19d7cbd7876f7587e0f07fbc962a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt": "1406be6c703562c1ac045f71d803883f0f511d047002c97a742c3b1695803f46",
@@ -12821,8 +12922,8 @@
         "scripts/validation/fixtures/task_recovery_controls/UiBoundary.kt": "1abe7e58a009bde7c3bd331f3c84db9eace24a5d68c4a33014f031a1adfd46b6"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-issue-policy-2026-12-12/task.json",
-        "sha256": "b7e626d5599da67af4dade0a76875b8c5608bdc8b771196982303ad5402d863b"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/recovery-refresh.json",
+        "sha256": "ded4670b172e2dfa49dac379f7e98a42ef3aeef3d1f7cbdfa52c29f628a04779"
       }
     },
     "summary-hierarchy": {
@@ -21111,7 +21212,12 @@
       "scope": "The normal plan selector produces a stable bounded structural complexity estimate before dispatch and emits NONE when exact retained evidence removes the dispatch.",
       "sha256": {
         "gateway/tests/test_gateway_workspace_intelligence.py": "cd5fe8c312f92d4a17ebc729751b58cc42d898417a64c91611815df8f4bdc17e",
-        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
+        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "task-plan-capability-forecast": {
@@ -21121,7 +21227,12 @@
       "scope": "The selected package forecasts role-specific tool categories and authorization gates without observing or granting authority, and the source-bound coordination receipt retains the same forecast.",
       "sha256": {
         "gateway/tests/test_gateway_workspace_intelligence.py": "cd5fe8c312f92d4a17ebc729751b58cc42d898417a64c91611815df8f4bdc17e",
-        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8"
+        "gateway/v14/workspace_task_plan.py": "15a1b79942c8fceedb27bf639251855c822121be6ae534faa0989e27306b78a8",
+        "scripts/validation/qualify_gateway_host_evidence.py": "eb846b3784f0355abb55d08430e1eb4945455fc20331a6dd760847364ed02bc4"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/legacy-gateway.json",
+        "sha256": "cbf64f7bc6969ddd2f910f952b989e32e8efe09a5bd2f702ea5b64f926cb8e3a"
       }
     },
     "task-state-reconstruct-checkpoints": {
@@ -21273,7 +21384,7 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
@@ -21284,8 +21395,8 @@
         "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
-        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/rerun-refresh.json",
+        "sha256": "84f4fa8a760c87fdeb3fb5f5b483274f0202a3f56d168ba967f02b5d62871419"
       }
     },
     "engineering-context-immediate-predecessor": {
@@ -36787,7 +36898,7 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
@@ -36798,8 +36909,8 @@
         "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
-        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/rerun-refresh.json",
+        "sha256": "84f4fa8a760c87fdeb3fb5f5b483274f0202a3f56d168ba967f02b5d62871419"
       }
     },
     "ci-selected-job-rejection": {
@@ -36810,7 +36921,7 @@
       "sha256": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
@@ -36821,8 +36932,8 @@
         "scripts/validation/ci_rerun_host.py": "8329c6036f65057fd98c5a855e7d0c2e1a49e062ef7a5443970420794c035e2c"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
-        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/rerun-refresh.json",
+        "sha256": "84f4fa8a760c87fdeb3fb5f5b483274f0202a3f56d168ba967f02b5d62871419"
       }
     },
     "android-release-readback-4f57c0624fb1": {
@@ -38168,13 +38279,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-unrelated": {
@@ -38189,13 +38300,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-inventory": {
@@ -38210,13 +38321,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-binding": {
@@ -38231,13 +38342,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-reopen": {
@@ -38252,13 +38363,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-replay": {
@@ -38273,13 +38384,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-dispatch": {
@@ -38294,13 +38405,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-selector": {
@@ -38315,13 +38426,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "ci-execution-successor": {
@@ -38336,13 +38447,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicy.kt": "27c7e58ef934e6ad1a1be3f88349f2edd32e61204523ec538c01d7105a8d9f20",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidenceTest.kt": "7ad54fedfb36ffc1f7073f3eaff26821868f5d50433b8cfc9ad0631881efaf5e",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiRerunPolicyTest.kt": "734f73928826f046ac7f7e3f0f6d2926250a8a2baf483350d34c1f9606e97605",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
         "scripts/validation/ci_execution_evidence_host.py": "8f71b5d274ff8d9c76ac174fdbd274a98870df9898363cb821483b916ddc2ada"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-ci-execution-2026-12-12/receipt.json",
-        "sha256": "dbd80ce319fa3f01d67a3295bce726d440d45bdbf4fbecc049ebfda15a514611"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/checklist-refresh.json",
+        "sha256": "180f99702d2221195878d20c67f9c5e1964c290ce632ca9b179270a6cecdec82"
       }
     },
     "device-memory-10ff96268b01ab87": {
@@ -41036,7 +41147,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "ed17b3c88923ff74a8016d8eb4e09822f415c9ede0fa26f02937ab96b22bd475",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "db8504e58987efee155f53060cef45ffe059df157751c33b3f88ebf5edd810a7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt": "3daa8fe10b47fece333160d5ea8aef3d636e19d7cbd7876f7587e0f07fbc962a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt": "1406be6c703562c1ac045f71d803883f0f511d047002c97a742c3b1695803f46",
@@ -41052,8 +41163,8 @@
         "scripts/validation/fixtures/task_recovery_controls/UiBoundary.kt": "1abe7e58a009bde7c3bd331f3c84db9eace24a5d68c4a33014f031a1adfd46b6"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-issue-policy-2026-12-12/task.json",
-        "sha256": "b7e626d5599da67af4dade0a76875b8c5608bdc8b771196982303ad5402d863b"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/recovery-refresh.json",
+        "sha256": "ded4670b172e2dfa49dac379f7e98a42ef3aeef3d1f7cbdfa52c29f628a04779"
       }
     },
     "remaining-control-823169069c61ff98": {
@@ -41088,7 +41199,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt": "ed17b3c88923ff74a8016d8eb4e09822f415c9ede0fa26f02937ab96b22bd475",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "f0e0bec206ffd46c34840664e5dedef96981909bfa6dbdbbfe16485b621fd146",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "52983be3f28eb2a09d1b70e16ddcd4eef97b7ea868a7a8b65352e687dcd256bc",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "db8504e58987efee155f53060cef45ffe059df157751c33b3f88ebf5edd810a7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt": "3daa8fe10b47fece333160d5ea8aef3d636e19d7cbd7876f7587e0f07fbc962a",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt": "1406be6c703562c1ac045f71d803883f0f511d047002c97a742c3b1695803f46",
@@ -41104,8 +41215,8 @@
         "scripts/validation/fixtures/task_recovery_controls/UiBoundary.kt": "1abe7e58a009bde7c3bd331f3c84db9eace24a5d68c4a33014f031a1adfd46b6"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-issue-policy-2026-12-12/task.json",
-        "sha256": "b7e626d5599da67af4dade0a76875b8c5608bdc8b771196982303ad5402d863b"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/recovery-refresh.json",
+        "sha256": "ded4670b172e2dfa49dac379f7e98a42ef3aeef3d1f7cbdfa52c29f628a04779"
       }
     },
     "artifact-authority-621e9cbc59afe511": {
@@ -42934,7 +43045,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowEvidence.kt": "1e87a6b370604cfa17e74d8bc5307589a311c6d02a297f1ec2d8b17808e4973b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowSelector.kt": "190252d476ef49bb3da6c3cc1c8910540c6a232f4810fe5033adb6adf375e9e4",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "82ecbe799f333a17ebc2f6a867ecdebd6bcc8a6da5ce08fc68b4a1c27d172218",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
@@ -42945,8 +43056,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554"
       },
       "execution_receipt": {
-        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/affected.json",
-        "sha256": "43a6c2464d1962c4a49b1d0cc1956fc6e579f933ebc84acf14d5c181cb98964e"
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/rerun-refresh.json",
+        "sha256": "84f4fa8a760c87fdeb3fb5f5b483274f0202a3f56d168ba967f02b5d62871419"
       }
     },
     "intent-nested-negation": {
@@ -43043,6 +43154,126 @@
       "execution_receipt": {
         "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/protected-records.json",
         "sha256": "ad73c7e400f7736e5a6d33d5a7d8c5029473aa8f373f25bcf4804430d91bf913"
+      }
+    },
+    "github-inference-cloud": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "onlyExplicitCloudPermissionAdmitsAnExternalHelper",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
+      }
+    },
+    "github-inference-local-memory": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "localMemoryAddedAfterSelectionStopsEveryOffDeviceDestination",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
+      }
+    },
+    "github-inference-profile": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "changedProfileDisabledDelegationOrMissingRoleStopsEveryRoute",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
+      }
+    },
+    "github-inference-advice": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "adviceRequiresLiveOnDeviceConsentAndNoReadSelection",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
+      }
+    },
+    "github-inference-read": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "readSelectionCannotBorrowAdviceConsentOrFallBackToIt",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
+      }
+    },
+    "github-inference-revocation": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt",
+      "case": "revokedAndEmptyGrantsStopBeforeResolvingCandidates",
+      "scope": "JVM GitHub inference permission checks for a named helper. The Android repository dispatch boundary is source-bound only. No model or live network request.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmission.kt": "4641f8c54ec75c92ba08e4d6bb621aa6f00c54c0933a225e7757d5793c7d9f97",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInferenceAdmissionTest.kt": "d0a9cb500d22bef1722b8b55159340a97ab8ce460a5afb49dde50d37450d0159",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt": "8bf44d009219b524a7f9ff0a1b665b5b4ebe63c5dd68375e6adb94365b2912ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt": "9d2909dc6b37f4333b286e131593930066a70925a0ab6625e9dc8820c795f42d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "350780dbe362c5c11930e701b635ccf691a1d7e257e00cea1cd1ab5bcce684cb",
+        "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+        "scripts/validation/github_inference_admission_host.py": "2352af06ad323ba19281cef435d50a3092ddb615bf76b0613b0b22744aaca3b9"
+      },
+      "execution_receipt": {
+        "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/inference.json",
+        "sha256": "c820e61c73f3019a4923640accaffbd8a7fb0fd2c92f902588d6d08e9bc9d19d"
       }
     }
   },

@@ -47,7 +47,8 @@ internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>): 
         val cutoff = benchmarkAcceptanceOutputCutoff(sample)
         if (cutoff == true) {
             observed++
-        } else if (cutoff == null || !benchmarkAcceptanceTerminalDispatch(sample) ||
+        } else if (cutoff == null ||
+            !benchmarkAcceptanceTerminalDispatch(sample) ||
             sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR)
         ) {
             uncertain = true

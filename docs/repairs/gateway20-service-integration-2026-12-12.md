@@ -38,3 +38,11 @@ For B04, “implement but do not merge or publish” previously treated the last
 Managed Windows installations protect the engineering database key with the account's DPAPI identity. Existing raw keys upgrade on write. The new representation must round-trip before atomic replacement. Portable password-encrypted archives keep their format, and Windows restore protects the key under the destination account before publishing the restored directory.
 
 A host run passed 135 tests covering encryption, backup and associated owners. The nine conditional artifact tests also passed after recompilation. Substituted account protection covered re-opening, changed accounts, failed replacement, truncated data and recovery from an encrypted archive. The desktop suite includes a Windows-only test invoking DPAPI directly. It did not run on Linux. Standalone operating-system key storage outside managed Windows remains separate.
+
+## Local and cloud helpers
+
+For Q08, Android owns the choice of named GitHub helper and reviewer. The Gateway continues to enforce its selected route. The app now retains the GitHub settings during advice-only recovery. It checks role-specific consent, the current profile, the workspace, delegation permissions and local-only memory again at request time. Advice runs once on the phone without tools. Authorizing a read and authorizing advice are separate decisions. A private server is off-device for local-only memory.
+
+Six JVM cases exercised the admission policy. They covered changed profiles, cloud access, late local-only memory, revoked grants and separation of advice from read selection. The repository integration is bound by source hashes. No live provider or Android device participated. The policy relies on the configured destination and cannot attest to an operator-controlled private server's upstream route.
+
+After concurrent changes to GitHub retries and the checklist, host runs covered 31 scheduler and transport tests, 19 job retry and pagination tests, the workflow execution policy and four restored task controls. The refreshed receipts include 18 previously current records affected by those changes. Nineteen older Python entries now have individual execution receipts. Some entries use the same test method.

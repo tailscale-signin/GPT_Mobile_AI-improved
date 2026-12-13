@@ -11,7 +11,7 @@ from v14.batch import is_rate_limit_response
 HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String) {
  repository(owner:$owner,name:$repo) { viewerPermission pullRequest(number:$number) {
  id state isDraft headRefOid baseRefOid headRefName baseRefName headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
- isInMergeQueue mergeQueue { id }
+ isInMergeQueue mergeQueue { id configuration { mergeMethod } }
  mergeQueueEntry { id state mergeQueue { id } pullRequest { id headRefOid } }
  baseRef { name target { oid } branchProtectionRule { id requiresStatusChecks requiredStatusChecks { context app { databaseId } } } }
  commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:100,after:$after) {
@@ -176,6 +176,9 @@ def queue_receipt(pr, required):
     if not isinstance(queue, dict) or not isinstance(queue.get('id'), str) or not queue['id']:
         return result
     result['queue_id'] = queue['id']
+    configuration = queue.get('configuration')
+    if isinstance(configuration, dict) and configuration.get('mergeMethod') in ('MERGE', 'SQUASH'):
+        result['method'] = configuration['mergeMethod'].lower()
     if entry is None and not joined:
         return dict(result, status='REQUIRED')
     if not joined or not isinstance(entry, dict):

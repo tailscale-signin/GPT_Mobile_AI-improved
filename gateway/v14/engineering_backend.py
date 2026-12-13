@@ -1764,7 +1764,10 @@ class GitHubEngineeringBackend:
                   'message': 'Checks passed; waiting for required reviews or merge policy' if passed else 'CI validation is in progress'}
         queue = inventory['merge_queue']
         if not queue['direct_merge_permitted']:
-            result.update(github_permits_merging=False, policy_verified=False)
+            from v14.engineering_merge_queue import route
+            can_queue = (route(result) and result['policy_verified'] and result['mergeable']
+                         and job['data'].get('merge_method', queue.get('method')) == queue.get('method'))
+            result.update(github_permits_merging=False, policy_verified=can_queue)
             if queue['status'] == 'ENQUEUED':
                 result.update(recovery_action='OBSERVE_MERGE_QUEUE', message='GitHub is processing this exact PR head in its merge queue.')
             elif queue['status'] == 'REQUIRED':

@@ -565,4 +565,6 @@ jobs:
       - name: Retrieve the installed and tested package from the verified main run
         run: gh run download "$WINDOWS_RUN" --repo "$GITHUB_REPOSITORY" --name Gateway-Windows-x64 --dir dist/windows
       - name: Verify package identity and publish the Windows assets
+        env:
+          GATEWAY_WINDOWS_SIGNER_SHA256: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
         run: bash scripts/publish_gateway_windows.sh

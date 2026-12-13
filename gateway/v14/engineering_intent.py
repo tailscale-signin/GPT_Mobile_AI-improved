@@ -17,7 +17,7 @@ LINEAGE_SCHEMA = 'engineering.intent-lineage.v1'
 MAX_LINEAGE_DEPTH = 64
 MAX_LINEAGE_SOURCES = 16
 MAX_LINEAGE_CHARACTERS = 65536
-VERBS = r'(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)'
+VERBS = r'(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|enqueue|queue|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)'
 PREFIX = r'(?:(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i\s+(?:want|need|would like)\s+you\s+to\s+)?)'
 NEGATIVE = r'(?:do\s+not|don[\'’]t|never|without|no)'
 # A whitespace run belongs to one optional prefix only. Adjacent unbounded
@@ -195,7 +195,7 @@ def operation(verb, tail):
         return 'COMMIT'
     if verb.startswith('push'):
         return 'PUSH'
-    if verb == 'merge':
+    if verb in {'merge', 'enqueue', 'queue'}:
         return 'MERGE'
     if verb in {'release', 'deploy'}:
         return verb.upper()

@@ -89,11 +89,22 @@ internal object GitHubIssueIntelligence {
 
     private fun signatures(issue: JsonObject): List<String> = failure.findAll(body(issue)).map { it.groupValues[1] }.distinct().take(MAX_SIGNALS + 1).toList()
 
+    // Only an explicit repository label can assign an issue to a cause group.
+    // Titles, prose and crash signatures remain separate investigation candidates.
+    private val causeLabel = Regex("root[-_ ]cause[:/] *([a-z0-9][a-z0-9._-]{0,63})")
+
+    private fun assignedCause(issue: JsonObject): String? {
+        val values = issue["labels"] as? JsonArray ?: return null
+        if (values.size > 100 || issue["labels_truncated"] == JsonPrimitive(true)) return null
+        return labels(issue).mapNotNull { causeLabel.matchEntire(it.lowercase(Locale.ROOT))?.groupValues?.get(1) }.distinct().singleOrNull()
+    }
+
     fun detail(issue: JsonObject, repository: String): JsonObject = buildJsonObject {
         val observedDependencies = dependencies(issue, repository)
         val observedSignatures = signatures(issue)
         put("basis", "REPORTED_ISSUE_CONTENT")
         put("verified_root_cause", false)
+        assignedCause(issue)?.let { put("assigned_root_cause", it) }
         put("execution_authority", false)
         put("body_observed", issue.text("body") != null)
         put("body_truncated", issue.text("body")?.length?.let { it > MAX_BODY } == true)
@@ -194,6 +205,11 @@ internal object GitHubIssueIntelligence {
             (signal["reported_failure_signatures"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(MAX_SIGNALS)
                 .forEach { grouped.getOrPut(it) { mutableListOf() } += id }
         }
+        val assigned = details.entries.mapNotNull { (id, signal) ->
+            val cause = signal.text("assigned_root_cause") ?: return@mapNotNull null
+            if (!causeLabel.matches("root-cause:$cause") || signal["labels_truncated"] != JsonPrimitive(false)) return@mapNotNull null
+            cause to id
+        }.groupBy({ it.first }, { it.second }).filterValues { it.size > 1 }.toSortedMap()
         val candidates = grouped.filterValues { it.size > 1 }
         return buildJsonObject {
             put("scope", if (retained) "COMPLETE_RETAINED_SCAN" else "OBSERVED_PAGE_ONLY")
@@ -244,6 +260,22 @@ internal object GitHubIssueIntelligence {
                     }
                 )
             )
+            put(
+                "assigned_root_cause_groups",
+                JsonArray(
+                    assigned.entries.take(MAX_SIGNALS).map { (cause, ids) ->
+                        buildJsonObject {
+                            put("cause", cause)
+                            put("basis", "EXPLICIT_REPOSITORY_LABEL")
+                            put("issue_numbers", JsonArray(ids.sorted().map(::JsonPrimitive)))
+                            put("execution_authority", false)
+                            put("independently_verified", false)
+                        }
+                    }
+                )
+            )
+            put("assigned_root_cause_group_count", assigned.size)
+            put("assigned_root_cause_groups_truncated", assigned.size > MAX_SIGNALS)
             put("shared_failure_group_count", candidates.size)
             put("shared_failure_groups_truncated", candidates.size > MAX_SIGNALS)
         }

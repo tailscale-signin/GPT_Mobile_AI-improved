@@ -8,7 +8,7 @@ from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 from v14.debug import diagnostic_execution_event
 
 
-def publication_targets(request, method, path):
+def publication_targets(request, method, path, *, queued=False):
     """The admitted request owns the host and branches, including before ref creation."""
     from v14.github_origins import GitHubOrigins
     repository = request['repository'].casefold()
@@ -20,7 +20,7 @@ def publication_targets(request, method, path):
         return set()
     host = GitHubOrigins.from_endpoint(request.get('github_host')).host
     branches = {request['branch']}
-    if merge:
+    if merge or queued and route == '/graphql':
         branches.add(request['base'])
     return {(host, repository, branch) for branch in branches}
 
@@ -32,7 +32,7 @@ def require_publication_slot(db, job, record):
     older installations. A changed lease is not a reconciliation. Blob, tree
     and commit creation cannot move a branch and need no publication slot.
     """
-    targets = publication_targets(job['request'], record['method'], record['path'])
+    targets = publication_targets(job['request'], record['method'], record['path'], queued=record.get('queue_submission') is True)
     if not targets:
         return
     from v14.engineering_pause import _reconciled
@@ -45,7 +45,7 @@ def require_publication_slot(db, job, record):
         try:
             other = json.loads(payload)
             previous = json.loads(request)
-            if targets.isdisjoint(publication_targets(previous, other['method'], other['path'])):
+            if targets.isdisjoint(publication_targets(previous, other['method'], other['path'], queued=other.get('queue_submission') is True)):
                 continue
             if (other['job_id'] == owner and proofs and _reconciled(
                     {'id': owner, 'data': {'mutation_reconciliations': json.loads(proofs)}}, other)):
@@ -114,6 +114,8 @@ class EngineeringOperations:
                   'owner_epoch': job['_owner_epoch'], 'method': method, 'path': path,
                   'request_ref': request_ref, 'state': 'PREPARED', 'dispatched': False,
                   'created_at_ms': int(self.store.now() * 1000), 'reconciliation': 'Inspect the exact branch, commit, pull request or merge resource recorded by this operation; do not infer failure from lease turnover.'}
+        if method == 'POST' and path == '/graphql' and job.get('state') == 'MERGE':
+            record['queue_submission'] = True
         self.save(job, record)
         return record
 
@@ -136,7 +138,7 @@ class EngineeringOperations:
                     or record.get('dispatched') is not (state in {'DISPATCHED', 'COMPLETED', 'FAILED', 'UNKNOWN_OUTCOME'})):
                 raise self.transition_error(previous)
             if previous:
-                identity_fields = ('job_id', 'revision', 'binding_id', 'method', 'path', 'request_ref')
+                identity_fields = ('job_id', 'revision', 'binding_id', 'method', 'path', 'request_ref', 'queue_submission')
                 if any(previous.get(key) != record.get(key) for key in identity_fields):
                     raise self.transition_error(previous)
                 if state != 'PREPARED' and any(previous.get(key) != record.get(key) for key in ('lease_id', 'owner_epoch')):
@@ -150,6 +152,15 @@ class EngineeringOperations:
                 if not row or tuple(row) != (job['state'], job['revision'], job['_execution_lease']) or not epoch or epoch[0] != job['_owner_epoch']:
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The operation owner changed before mutation dispatch.')
             if state == 'DISPATCHED':
+                if job['state'] == 'MERGE':
+                    approval = job.get('approval') or {}
+                    durable = json.loads(db.execute('SELECT data FROM engineering_jobs WHERE id=?', (job['id'],)).fetchone()[0])
+                    if (approval != durable.get('approval') or approval.get('principal') != job['principal']
+                            or approval.get('repository') != job['request']['repository']
+                            or approval.get('pr') != job['data'].get('pr')
+                            or approval.get('head_sha') != job['data'].get('head_sha')
+                            or self.store.now() >= approval.get('expires_at', 0)):
+                        raise ExecutionBindingError('MERGE_APPROVAL_CHANGED', 'Refresh the exact approval before dispatch.')
                 require_publication_slot(db, job, record)
             db.execute('INSERT INTO engineering_operations VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,payload=excluded.payload',
                        (record['operation_id'], job['id'], job['revision'], record['state'], canonical(record)))

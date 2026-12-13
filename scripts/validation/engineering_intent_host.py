@@ -15,6 +15,7 @@ import sys
 
 
 CASES = [
+    'Do not enqueue PR #7.', 'Never queue the pull request.', 'Do not merge or enqueue PR #7.',
     '', 'Inspect 🦊 source. Implement src/app.py and test the regression; explain the latency tradeoff.',
     'Do not commit and push.', 'Do not edit a.py and delete b.py.',
     'Do not modify code or push.',

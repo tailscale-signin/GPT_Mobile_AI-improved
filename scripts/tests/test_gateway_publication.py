@@ -121,6 +121,17 @@ class WindowsPublicationTest(unittest.TestCase):
             def publish():
                 return subprocess.run(["bash", str(ROOT / "scripts/publish_gateway_windows.sh")],
                                       cwd=root, env=env, text=True, capture_output=True)
+            env["GATEWAY_WINDOWS_SIGNER_SHA256"] = "a" * 64
+            auth = root / "dist/windows/authenticode.json"
+            self.assertNotEqual(0, publish().returncode)
+            receipt = dict(version="18.0.0", sha256=hashlib.sha256(b"fixture installer").hexdigest(),
+                           timestamped=True, revision=sha, signer="A" * 64)
+            for field, value in (("revision", "0" * 40), ("signer", "b" * 64), ("timestamped", False),
+                                 ("version", "18.0.1"), ("sha256", "e" * 64)):
+                auth.write_text(json.dumps({**receipt, field: value}))
+                self.assertNotEqual(0, publish().returncode, field)
+                self.assertFalse((root / "remote-18.0.0.json").exists())
+            auth.write_text(json.dumps(receipt))
             env["FIXTURE_UNSIGNED_INSTALLER"] = "1"
             self.assertNotEqual(0, publish().returncode)
             self.assertFalse((root / "remote-18.0.0.json").exists())
@@ -139,6 +150,7 @@ class WindowsPublicationTest(unittest.TestCase):
                 self.assertEqual(0, result.returncode, (attempt, result.stderr))
             for version in ("18.0.0", "17.0.2"):
                 self.assertFalse(json.loads((root / f"remote-{version}.json").read_text())["draft"])
+            self.assertIn("verified timestamped Authenticode", (root / "dist/windows/release-notes.md").read_text())
             env["FIXTURE_REJECT_PUBLIC_PROVENANCE"] = "1"
             self.assertNotEqual(0, publish().returncode)
             del env["FIXTURE_REJECT_PUBLIC_PROVENANCE"]

@@ -100,7 +100,8 @@ def require_safe_publication(changes, summary=None):
 # of which carry short-lived credentials unlike the static publication scan.
 _MASK = '[REDACTED_CREDENTIAL]'
 _FIELD_NAME = (
-    r'(?:proxy[-_]?authorization|authorization|(?:x[-_]?)?api[-_]?key|password|passwd|'
+    r'(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|'
+    r'(?:proxy[-_]?)?authorization|(?:x[-_]?)?api[-_]?key|password|passwd|'
     r'client[-_]?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|'
     r'(?:github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|'
     r'x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)')
@@ -110,6 +111,7 @@ _ASSIGNMENT = re.compile(r"(?<![\w-])" + _FIELD_NAME + r"""["']?\s*[:=]\s*(?=\S)
 _TOKEN = re.compile(
     r'(?i)gh[pousr]_[a-z0-9._-]+|github_pat_[a-z0-9_]+|'
     r'\bbearer[ \t]+[a-z0-9._~+/=-]+|https?://[^\s/@]+@|'
+    r'\bbasic[ \t]+[a-z0-9+/]{12,}={0,2}|'
     r'\bsk-[a-z0-9_-]{32,}')
 _PROVIDER = re.compile(b'|'.join(pattern.pattern for pattern in PATTERNS))
 

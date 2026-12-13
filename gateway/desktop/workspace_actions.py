@@ -212,6 +212,20 @@ def dispatch(root, name, args):
                                    request_id=args.get('request_id'))
             save_token(root, token)
             return {'message': note}
+        if action == 'github-revoke':
+            # Local owner only. An unsuccessful removal must never re-enable fallback credentials.
+            from desktop.control_store import ControlStore
+            store = ControlStore(root)
+            if store.snapshot(local=True)['revision'] != args.get('expected_revision'):
+                raise ValueError('Refresh the host policy before revoking GitHub access')
+            receipt = store.patch('local:single-user', {
+                'installation_id': args.get('installation_id'), 'command_id': args.get('command_id'),
+                'expected_revision': args.get('expected_revision'),
+                'changes': {'github_credentials_suspended': True}}, local=True)
+            if receipt.get('status') != 'applied' or not github_credentials_suspended(root):
+                raise ValueError('Refresh the host policy before revoking GitHub access')
+            remove_token(root)
+            record_check(root, 'repository', None)
         if action == 'github-remove':
             remove_token(root)
             record_check(root, 'repository', None)

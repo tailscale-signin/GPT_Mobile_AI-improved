@@ -17,7 +17,7 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class GatewayEngineeringAccessCoordinatorTest {
     @Test fun controlCancelsOnlyThePassiveReadAndRetainsItsCommittedCursor() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         var cursor = 0
         val events = mutableListOf<String>()
         val observation = async {
@@ -47,7 +47,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun stalledUnrelatedTaskCannotBlockAControlOrRead() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val stalled = launch { coordinator.observe("offline") { awaitCancellation() } }
         runCurrent()
         assertEquals("cancelled", coordinator.control("selected") { "cancelled" })
@@ -57,7 +57,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun acceptedWritesRemainSerializedAndObserversDoNotCancelThem() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val release = CompletableDeferred<Unit>()
         val mutations = mutableListOf<String>()
         val first = async {
@@ -81,7 +81,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun controlRetiresQueuedAndInflightObservationsBeforeEntering() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val entered = mutableListOf<Int>()
         val reads = (1..8).map { index ->
             async {
@@ -99,7 +99,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun normalObservationsSerializePagesWithoutCancellingEachOther() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val release = CompletableDeferred<Unit>()
         val pages = mutableListOf<Int>()
         val first = async {
@@ -125,7 +125,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun lifecycleCancellationStillPropagatesAndReleasesTheTask() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         var cancelled = false
         val owner = launch {
             try {
@@ -143,7 +143,7 @@ class GatewayEngineeringAccessCoordinatorTest {
     }
 
     @Test fun cancelledQueuedControlCannotKeepReadOnlyRecoverySuppressed() = runTest {
-        val coordinator = GatewayEngineeringAccessCoordinator()
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val release = CompletableDeferred<Unit>()
         val accepted = async {
             coordinator.control("saved") {
@@ -158,5 +158,24 @@ class GatewayEngineeringAccessCoordinatorTest {
         release.complete(Unit)
         assertEquals("receipt", accepted.await())
         assertEquals("retained", coordinator.observe("saved") { "retained" })
+    }
+
+    @Test fun productionDispatchMovesControlAndReadOffTheCallerThread() = kotlinx.coroutines.runBlocking {
+        val caller = Thread.currentThread()
+        val coordinator = GatewayEngineeringAccessCoordinator()
+        assertFalse(caller === coordinator.control("saved") { Thread.currentThread() })
+        assertFalse(caller === coordinator.observe("saved") { Thread.currentThread() })
+    }
+
+    @Test fun repeatedReadsCannotAccumulateAnUnboundedControlBacklog() = runTest {
+        val coordinator = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        val first = async { coordinator.observe("saved") { release.await() } }
+        val next = async { coordinator.observe("saved") { 2 } }
+        runCurrent()
+        repeat(1000) { assertNull(coordinator.observe("saved") { error("read queue exceeded") }) }
+        assertEquals("cancelled", coordinator.control("saved") { "cancelled" })
+        assertNull(first.await())
+        assertNull(next.await())
     }
 }

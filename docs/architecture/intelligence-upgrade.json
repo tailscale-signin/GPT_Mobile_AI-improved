@@ -6,7 +6,7 @@
     "criterion-incremental": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/remaining-work/receipt.json",
+      "receipt": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/criterion_incremental.json",
       "scope": "Reproduce the 13 retained GitHubCriterionIncrementalTest cases on real Kotlin owners.\n\nNative source-window and issue-write/readback acceptance, continuity, receipt fingerprints,\nimmutable-read classification and receipt-state logic are executed from production sources.\nWhole acceptance/request/intent owners compile unchanged. Exact source slices isolate these\npaths from full EvidenceBook, Android and GitHub transport. No device/process-death, remote\ntransport, comparison traversal, semantic implementation proof, repository lifecycle,\nnative alias translation, approval UI/agent envelopes or reconciliation recovery is qualified.\nUnused ports fail on unexpected calls; the two invoked absence ports are domain-guarded.\n",
       "limitations": "Scoped portable host execution of the existing 13 criterion cases and 11 remaining-work owner cases. Five full EvidenceBook persistence regressions and Android ChatRepository/lifecycle/transport integration are not executed by this lane. Existing source-slice and unused-boundary-port limitations remain in the immutable receipt.",
       "source_binding": {
@@ -41,7 +41,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "93aa7c30ef4765b5e15e798dc6395d72af4ecb937acb9627a3db3ffd430233b2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "4555ed51ff4609d4ea8bd9973a1e58ae42f519309e414bb9d45eb94ca6b5258a",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f",
         "scripts/validation/criterion_incremental_host.py": "8ac0e583a0fe0f15cf74aaef7d3a00cbee6ae4c69ba1fa185f6bc74c19127efa",

@@ -273,3 +273,13 @@ keys and paired devices.
 
 See [Owner controls](../OWNER_CONTROLS.md)
 for authority, pairing and recovery details.
+
+### Optional Windows service
+
+Use a dedicated standard user with the Log on as a service right. Keep the installation and data writable only by that user and trusted administrators. Configure credentials as that user, disable login startup and stop the desktop supervisor first. In an elevated PowerShell session, run `./Register-GatewayService.ps1 -Credential (Get-Credential)` from the reviewed installation, then `Start-Service GPTMobileGateway`. Registration does not copy credentials from another profile.
+
+The SCM reports the supervisor state. Check `status.json` for runtime health. The first healthy startup establishes a baseline in `service-startup.json`. A later OS boot and a different healthy engine must both be observed for `rebootVerified`. A normal service restart does not qualify. Stop with `Stop-Service GPTMobileGateway` after active work drains. The service executable is versioned. Before removing its version or uninstalling, stop the service and remove its registration with `sc.exe delete GPTMobileGateway`. Register the reviewed replacement after upgrading.
+
+When Gateway opens its managed Windows MCP configuration, it migrates the file to encrypted storage bound to the current account and file location. Keep an operator-controlled copy of the original configuration for account or installation changes. External MCP configurations are managed by their owners. Use **Suspend and remove token** to stop local GitHub credential use before clearing the saved token. Revoke the token at the provider separately if needed.
+
+For Gateway 20 releases, configure the SHA-256 certificate fingerprint in the repository variable `GATEWAY_WINDOWS_SIGNER_SHA256` and the approved Windows signing inputs in `GATEWAY_WINDOWS_SIGNING_PFX_BASE64` and `GATEWAY_WINDOWS_SIGNING_PASSWORD`. Pull requests build unsigned candidates. Only the main signing job receives signing inputs, after the installer smoke tests. Both publishers check the resulting signature receipt against the final file, revision and configured identity.

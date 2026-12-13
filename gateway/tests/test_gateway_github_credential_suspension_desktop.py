@@ -230,6 +230,22 @@ class DesktopCredentialSuspensionTests(unittest.TestCase):
         get.assert_not_called()
         save.assert_not_called()
 
+    def test_revocation_suspends_before_deletion_and_stays_suspended_on_failure(self):
+        command = self.command({'github_credentials_suspended': True})
+        command.pop('changes')
+        def remove(root):
+            self.assertTrue(github_credentials_suspended(root))
+            raise ValueError('controlled removal failure')
+        with patch('desktop.github_credentials.remove_token', side_effect=remove) as removal:
+            with self.assertRaisesRegex(ValueError, 'controlled removal'):
+                workspace_actions.dispatch(self.root, 'workspace-github-revoke', command)
+            self.assertTrue(github_credentials_suspended(self.root))
+            self.suspend(False)
+            with self.assertRaisesRegex(ValueError, 'Refresh'):
+                workspace_actions.dispatch(self.root, 'workspace-github-revoke', command)
+            removal.assert_called_once_with(self.root)
+            self.assertFalse(github_credentials_suspended(self.root))
+
     def test_active_token_removal_preserves_explicit_environment_and_mcp_fallback(self):
         addon = self.addon()
         original = addon.read_bytes()

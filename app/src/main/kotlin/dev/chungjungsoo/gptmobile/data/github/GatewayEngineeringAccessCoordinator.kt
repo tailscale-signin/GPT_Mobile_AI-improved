@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -9,9 +11,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Serializes one saved task without letting a background read delay its controls. */
-internal class GatewayEngineeringAccessCoordinator {
+internal class GatewayEngineeringAccessCoordinator(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
     private class Observation {
         lateinit var job: Job
         var yielded = false
@@ -36,7 +39,7 @@ internal class GatewayEngineeringAccessCoordinator {
         }
         reads.forEach { it.job.cancel() }
         try {
-            return entry.mutex.withLock { action() }
+            return entry.mutex.withLock { withContext(dispatcher) { action() } }
         } finally {
             synchronized(entries) {
                 entry.controls--
@@ -45,16 +48,18 @@ internal class GatewayEngineeringAccessCoordinator {
         }
     }
 
-    /** Null means a control owns this task. The caller may return its retained local snapshot. */
+    /** Null means a control owns this task or its read queue is full. The caller may return its retained local snapshot. */
     suspend fun <T> observe(requestId: String, action: suspend () -> T): T? = coroutineScope {
         val observation = Observation()
         val entry = synchronized(entries) {
             val current = entries.getOrPut(requestId) { Entry() }
-            if (current.controls > 0) return@coroutineScope null
+            // Keep at most one running read and one queued page per task.
+            // Reserve the slot before allocating a child, including callers racing creation.
+            if (current.controls > 0 || current.users >= 2) return@coroutineScope null
             current.users++
             current
         }
-        val read = async(start = CoroutineStart.LAZY) {
+        val read = async(dispatcher, start = CoroutineStart.LAZY) {
             entry.mutex.withLock { action() }
         }
         observation.job = read

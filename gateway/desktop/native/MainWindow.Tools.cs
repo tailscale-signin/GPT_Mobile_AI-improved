@@ -84,6 +84,16 @@ public partial class MainWindow
             status.Text="GitHub connection policy · "+receipt.Text("status").Replace('_',' ')+" · revision "+receipt.Text("revision");
             await Load();
         }));
+        panel.Children.Add(Ui.Actions(Ui.Button("Suspend and remove token",()=>Run(async()=>{
+            var current=observedControl??throw new InvalidOperationException("Reload connection policy first.");
+            if(current.Object("native_pending").Count!=0)throw new InvalidOperationException("Resolve the existing settings request first.");
+            if(!Confirm("Suspend GitHub access on this Gateway and remove the saved Windows token? This leaves the token at GitHub unchanged."))return;
+            token.Clear();
+            await Call("workspace-github-revoke",new JsonObject{
+                ["installation_id"]=current.Text("installation_id"),["expected_revision"]=current["revision"]?.DeepClone(),
+                ["command_id"]="desktop-"+Guid.NewGuid().ToString("N")});
+            await Load();
+        }))));
         credentialUse.IsEnabled=false;
         panel.Children.Add(Ui.Actions(credentialUse,Ui.Button("Reload connection policy",()=>Run(Load)),Ui.Button("Settings receipts",()=>Navigate("Settings/Advanced"))));
         panel.Children.Add(Ui.Actions(Ui.Button("Save Copilot setting",()=>Run(async()=>{

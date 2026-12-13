@@ -108,4 +108,14 @@ class GatewayObservationPolicyTest {
         assertTrue(GatewayObservationPolicy.isActiveState("NEEDS_INPUT", true, unconfirmed.status))
         assertFalse(GatewayObservationPolicy.isActiveState("COMPLETED", true, requested.status))
     }
+
+    @Test fun lowHeapDefersBackgroundTransfersAndResumesAfterRecovery() {
+        val mib = 1024L * 1024
+        assertTrue(GatewayObservationPolicy.lowHeap(256 * mib, 256 * mib, 8 * mib))
+        assertFalse(GatewayObservationPolicy.lowHeap(256 * mib, 128 * mib, 8 * mib))
+        val decision = GatewayObservationPolicy.evaluate(true, false, healthy, lowMemory = true)
+        assertEquals(GatewayObservationPolicy.Reason.DEVICE_PRESSURE, decision.reason)
+        assertEquals(0, decision.maxPages)
+        assertTrue(GatewayObservationPolicy.evaluate(true, false, healthy, lowMemory = false).allowed)
+    }
 }

@@ -95,7 +95,7 @@ class GatewayVisibleObservationCadenceTest {
 
     @Test fun manualControlDoesNotJoinOrWaitForTheAutomaticCadence() = runTest {
         decision = GatewayObservationPolicy.evaluate(true, true, healthy)
-        val access = GatewayEngineeringAccessCoordinator()
+        val access = GatewayEngineeringAccessCoordinator(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val entered = CompletableDeferred<Unit>()
         val automatic = async {
             cadence.observe(1, true) {

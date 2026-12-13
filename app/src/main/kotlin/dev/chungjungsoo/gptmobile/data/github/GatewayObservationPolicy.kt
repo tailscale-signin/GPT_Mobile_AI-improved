@@ -26,7 +26,13 @@ internal object GatewayObservationPolicy {
     }
 
     /** Accepted work still gets small status reads on metered networks or Battery Saver. */
-    fun evaluate(routeAvailable: Boolean?, metered: Boolean?, hardware: DeviceHardwareState): Decision {
+    fun lowHeap(maximum: Long, allocated: Long, free: Long): Boolean {
+        if (maximum <= 0 || allocated !in 0..maximum || free !in 0..allocated) return true
+        return maximum - (allocated - free) < minOf(32L * 1024 * 1024, maximum / 8)
+    }
+
+    fun evaluate(routeAvailable: Boolean?, metered: Boolean?, hardware: DeviceHardwareState, lowMemory: Boolean = false): Decision {
+        if (routeAvailable == true && lowMemory) return Decision(Reason.DEVICE_PRESSURE, CONSERVING_INTERVAL_MILLIS, 0, 0, 15_000L)
         val reason = when {
             routeAvailable == null -> Reason.NETWORK_UNKNOWN
             !routeAvailable -> Reason.NETWORK_UNAVAILABLE

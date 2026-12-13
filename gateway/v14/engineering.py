@@ -2094,9 +2094,25 @@ class EngineeringService:
                     job['message'] = 'Merge approval expired or repository state changed. Checking readiness again.'
                     phase = 'CI'
                 else:
-                    output = self.backend.merge(job, evidence)
+                    from v14 import engineering_merge_queue
+                    if engineering_merge_queue.route(evidence):
+                        output = engineering_merge_queue.submit(self.backend, job, evidence)
+                        phase, delay = 'CI', 30
+                        job['message'] = 'GitHub accepted the queue entry. Waiting for the exact PR merge.'
+                    else:
+                        output = self.backend.merge(job, evidence)
+                        phase = 'VERIFY'
                     job['data'].update(output)
+            elif phase == 'CI' and job['data'].get('queue_submission'):
+                from v14 import engineering_merge_queue
+                output = engineering_merge_queue.observe(self.backend, job)
+                job['data'].update(output)
+                if output.get('merge_sha'):
                     phase = 'VERIFY'
+                else:
+                    job['external_observations'] = job.get('external_observations', 0) + 1
+                    delay = 30
+                    job['message'] = 'GitHub merge queue status ' + output['queue_state']
             elif phase == 'CI':
                 output = self.backend.inspect(job)
                 data = job['data']
@@ -2182,6 +2198,8 @@ class EngineeringService:
                         job['message'] = ('Pre-merge criteria and CI passed. Review the exact commit; device, remote or release criteria remain pending after merge.'
                                           if gate.get('deferred_requirements') else
                                           'CI and configured acceptance evidence passed. Review the feature requirements before exact-commit merge approval.')
+                        if (output.get('check_inventory') or {}).get('merge_queue', {}).get('status') == 'REQUIRED':
+                            job['message'] = 'Review the exact commit. Approval submits this PR to the configured GitHub merge queue.'
                         phase = 'MERGE_READY'
                     else:
                         job['message'] = 'Completion evidence missing: ' + '; '.join(gate['failures'])

@@ -118,6 +118,21 @@ class PublicationOwnershipTests(unittest.TestCase):
         merge = selected(request, 'PUT', '/pulls/7/merge')
         self.assertEqual(refs | selected(dict(request, branch='main'), 'POST', '/git/refs'), merge)
 
+    def test_merge_approval_expiring_after_preparation_cannot_dispatch(self):
+        job = fixture.DurableEngineeringTests.ready(self)
+        self.service.approve(job['id'], 'owner', job['revision'], 7, 'a' * 40)
+        job, _, _ = self.store.claim(job['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        intent = self.service.operations.prepare(job, 'POST', '/graphql', {'query': 'mutation { fixture }'})
+        self.assertTrue(intent['queue_submission'])
+        self.assertIn(('github.com', 'owner/repo', 'main'),
+                      publication_targets(self.request, 'POST', '/graphql', queued=True))
+        self.time = job['approval']['expires_at']
+        with self.assertRaises(ExecutionBindingError) as error:
+            self.service.operations.dispatch(job, intent)
+        self.assertEqual('MERGE_APPROVAL_CHANGED', error.exception.code)
+        self.assertFalse(intent['dispatched'])
+
     def test_process_recovery_cannot_free_a_branch_until_exact_observation_is_checkpointed(self):
         from v14.engineering import EngineeringService
 

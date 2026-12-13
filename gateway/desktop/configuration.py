@@ -265,8 +265,9 @@ def environment(root, cfg, management_token=''):
     data = root / 'data'
     data.mkdir(parents=True, exist_ok=True)
     mcp = data / 'mcp.json'
-    if not mcp.exists():
-        atomic_json(mcp, {'mcpServers': {}})
+    if not cfg['mcp_config'] or Path(cfg['mcp_config']).resolve() == mcp.resolve():
+        from desktop.addons import managed_config
+        managed_config(mcp)
     names = ['127.0.0.1', 'localhost', '::1', control_host(cfg)]
     names += [socket.gethostname().lower(), socket.getfqdn().lower()]
     names += [name.strip() for name in cfg['network_hostnames'].split(',') if name.strip()]

@@ -137,4 +137,25 @@ class GitHubIssueIntelligenceTest {
         val risk = GitHubIssueIntelligence.detail(rows[2], "owner/repo").getValue("reported_risk").jsonObject
         assertEquals(JsonPrimitive(false), risk["impact_or_exploit_verified"])
     }
+
+    @Test
+    fun assignedRootCausesRequireAnUnambiguousRepositoryLabelAndSurviveRetention() {
+        val rows = listOf(
+            issue(5, "", "Root Cause: Retry-Budget"),
+            issue(2, "", "root-cause/retry-budget"),
+            issue(9, "root-cause: retry-budget"),
+            issue(7, "", "root-cause: retry-budget", "root-cause: network"),
+            issue(8, "", "root-cause: other")
+        )
+        val saved = rows.map { JsonObject(it + ("issue_intelligence" to GitHubIssueIntelligence.detail(it, "owner/repo"))) }
+        val live = GitHubIssueIntelligence.inventory(rows, "owner/repo")
+        val retained = GitHubIssueIntelligence.retainedInventory(saved, "owner/repo")
+        val groups = live.getValue("assigned_root_cause_groups").jsonArray
+        assertEquals(groups, retained["assigned_root_cause_groups"])
+        val group = groups.single().jsonObject
+        assertEquals(JsonPrimitive("retry-budget"), group["cause"])
+        assertEquals(JsonArray(listOf(JsonPrimitive(2), JsonPrimitive(5))), group["issue_numbers"])
+        assertEquals(JsonPrimitive(false), group["execution_authority"])
+        assertEquals(JsonPrimitive(false), group["independently_verified"])
+    }
 }

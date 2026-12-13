@@ -156,12 +156,76 @@ def patch_identity(head, changes):
     return hashlib.sha256(json.dumps([head, changes], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+class CheckoutBudget:
+    """Observe the entire disposable bind mount, including files not retained as outputs.
+
+    Sampling stops oversized commands through normal container cleanup. This
+    is a watchdog, not a filesystem quota against instantaneous writes.
+    """
+    def __init__(self, path, limit):
+        self.path = path
+        self.limit = limit
+        self.next_sample = 0
+        self.peak = 0
+        self.samples = 0
+
+    def check(self, *, force=False):
+        if not force and time.monotonic() < self.next_sample:
+            return
+        pending, total, entries = [self.path], 0, 0
+        try:
+            if shutil.disk_usage(self.path).free < 256 * 1024 * 1024:
+                raise WorkspaceCapacityError('VALIDATION_VOLUME_LOW')
+            while pending:
+                directory = pending.pop()
+                if directory.is_symlink() or getattr(directory, 'is_junction', lambda: False)():
+                    continue
+                try:
+                    with os.scandir(directory) as children:
+                        for item in children:
+                            entries += 1
+                            if entries > 500000:
+                                raise WorkspaceCapacityError('VALIDATION_CHECKOUT_ENTRIES', retryable=False)
+                            try:
+                                info = item.stat(follow_symlinks=False)
+                            except FileNotFoundError:
+                                continue
+                            total += max(info.st_size, getattr(info, 'st_blocks', 0) * 512)
+                            if total > self.limit:
+                                raise WorkspaceCapacityError('VALIDATION_CHECKOUT_BYTES', retryable=False)
+                            if item.is_dir(follow_symlinks=False):
+                                pending.append(Path(item.path))
+                except FileNotFoundError:
+                    if directory == self.path:
+                        raise
+            self.peak = max(total, self.peak)
+            self.samples += 1
+            self.next_sample = time.monotonic() + 2
+        except OSError:
+            raise WorkspaceCapacityError('VALIDATION_VOLUME_UNOBSERVED') from None
+
+    @contextmanager
+    def monitor(self):
+        self.check(force=True)
+        token = _checkout_budget.set(self)
+        try:
+            yield
+            self.check(force=True)
+        finally:
+            _checkout_budget.reset(token)
+
+
+_checkout_budget = ContextVar('validation_checkout_budget', default=None)
+
+
 def check_cancellation():
     cancel, deadline = _validation_cancel.get(), _validation_deadline.get()
     if cancel is not None and cancel.is_set():
         raise InterruptedError('Approved validation command cancelled')
     if deadline is not None and time.time() >= deadline:
         raise TimeoutError('Engineering job deadline exhausted before validation launch')
+    if budget := _checkout_budget.get():
+        budget.check()
 
 
 def run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL,
@@ -585,6 +649,7 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
         from v14.workspace_environment import read as read_environment
         _, public_env, limits = read_environment(policy)
         def run_command(index, command, command_checkout):
+            budget = CheckoutBudget(command_checkout, limits['checkout_gib'] * GIB)
             command_coverage = [item for item in coverage if item['command_index'] == index]
             from v14 import workspace_outputs
             output_patterns = workspace_outputs.patterns(policy) if retain_build_output else ()
@@ -614,7 +679,7 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                     # Docker may see it; schedules and leased jobs use one hook.
                     resource_owner.container_started(reservation.id, container_name)
                     registered = True
-                with cancellation_scope(cancel, job.get('deadline')):
+                with cancellation_scope(cancel, job.get('deadline')), budget.monitor():
                     check_cancellation()
                     seconds = min(timeout, max(1, job.get('deadline', time.time() + timeout) - time.time()))
                     dispatched = True
@@ -635,7 +700,8 @@ def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, 
                     resource_owner.container_finished(reservation.id, container_name, retired=retired, dispatched=dispatched)
             if not retired:
                 raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
-            result['resource_admission'] = reservation.receipt()
+            result['resource_admission'] = dict(reservation.receipt(), checkout_limit_bytes=budget.limit,
+                checkout_peak_observed_bytes=budget.peak, checkout_samples=budget.samples)
             with cancellation_scope(cancel, job.get('deadline')):
                 check_cancellation()
                 if output_patterns:

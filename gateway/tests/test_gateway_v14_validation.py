@@ -21,6 +21,34 @@ from v14.workspace_resources import GIB, ResourcePool
 class IsolatedValidationTests(unittest.TestCase):
     REPORT = '<testsuite><testcase classname="Fixture" name="behavior"/></testsuite>'
 
+    def test_checkout_budget_counts_nested_outputs_and_restores_the_next_command(self):
+        from v14.engineering_validation import CheckoutBudget, check_cancellation, WorkspaceCapacityError
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            nested = path / 'build'
+            nested.mkdir()
+            guard = CheckoutBudget(path, 65536)
+            with self.assertRaises(WorkspaceCapacityError) as exceeded:
+                with guard.monitor():
+                    (nested / 'large').write_bytes(b'x' * 65537)
+                    guard.next_sample = 0
+                    check_cancellation()
+            self.assertEqual('VALIDATION_CHECKOUT_BYTES', exceeded.exception.reason)
+            check_cancellation()
+            (nested / 'large').unlink()
+            with guard.monitor():
+                check_cancellation()
+            self.assertGreaterEqual(guard.samples, 3)
+
+    def test_checkout_budget_rejects_unavailable_and_low_capacity_before_launch(self):
+        from v14.engineering_validation import CheckoutBudget, WorkspaceCapacityError
+        from types import SimpleNamespace
+        for value in (OSError(), SimpleNamespace(free=1024)):
+            with patch('v14.engineering_validation.shutil.disk_usage', side_effect=[value]):
+                with self.assertRaises(WorkspaceCapacityError):
+                    with CheckoutBudget(Path.cwd(), 1 << 30).monitor():
+                        self.fail('must not dispatch')
+
     def test_unprepared_desktop_image_never_weakens_saved_runtime_policy(self):
         with tempfile.TemporaryDirectory() as directory:
             entry = {'mirror': directory, 'image': '', 'commands': [['python3', '-m', 'unittest']]}

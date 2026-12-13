@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 internal object GitHubTaskIntent {
     const val SCHEMA = "engineering.intent.v1"
     private const val MAX_CONTRADICTIONS = 256
-    private const val VERBS = "(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)"
+    private const val VERBS = "(?:investigate|inspect|review|read|plan|implement|repair|fix|modify|edit|change|changing|update|verify|validate|test|run|commit(?:s|ting)?|push(?:es|ing)?|merge|enqueue|queue|publish|release|deploy|delete|deleting|remove|close|create|keep|leave)"
     private const val PREFIX = "(?:(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|i\\s+(?:want|need|would like)\\s+you\\s+to\\s+)?)"
     private const val NEGATIVE = "(?:do\\s+not|don['’]t|never|without|no)"
 
@@ -76,7 +76,7 @@ internal object GitHubTaskIntent {
         verb in setOf("verify", "validate", "test") || verb == "run" && Regex("(?i)\\b(?:tests?|checks?|validation)\\b").containsMatchIn(tail) -> "VERIFY"
         verb.startsWith("commit") -> "COMMIT"
         verb.startsWith("push") -> "PUSH"
-        verb == "merge" -> "MERGE"
+        verb in setOf("merge", "enqueue", "queue") -> "MERGE"
         verb in setOf("release", "deploy") -> verb.uppercase(Locale.ROOT)
         verb == "publish" -> if (Regex("(?i)\\brelease\\b").containsMatchIn(tail)) "RELEASE" else "PUBLISH"
         verb in setOf("delete", "deleting", "remove") -> "DELETE"

@@ -1078,6 +1078,76 @@ class EngineeringBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.backend.inspect(self.job)
 
+    def queue_fixture(self):
+        self.backend.api = self.api
+        from v14.engineering import approval_evidence
+        self.rules = [{'type': 'merge_queue'}]
+        self.pr.update(mergeQueue={'id': 'q', 'configuration': {'mergeMethod': 'SQUASH'}})
+        evidence = self.backend.inspect(self.job)
+        self.assertTrue(EngineeringSupervisor.readiness(evidence))
+        self.assertFalse(evidence['github_permits_merging'])
+        self.job.update(state='MERGE', approval={'principal': 'owner', 'repository': 'owner/repo', 'pr': 7,
+            'head_sha': 'a' * 40, 'base_sha': 'b' * 40, 'evidence_digest': approval_evidence(evidence)})
+        self.rest = {'number': 7, 'node_id': 'PR_7', 'draft': False, 'state': 'open', 'merged': False,
+                     'head': {'sha': 'a' * 40, 'ref': 'feature/job', 'repo': {'full_name': 'owner/repo'}},
+                     'base': {'sha': 'b' * 40, 'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
+        self.entry = {'id': 'entry', 'state': 'QUEUED', 'mergeQueue': {'id': 'q'},
+                      'pullRequest': {'id': 'PR_7', 'headRefOid': 'a' * 40}}
+        self.backend.api = Mock(side_effect=[self.rest, {'data': {'enqueuePullRequest': {'mergeQueueEntry': self.entry}}}])
+        return evidence
+
+    def test_queue_submission_observes_exact_entry_then_confirms_destination(self):
+        from v14.engineering_merge_queue import submit, observe
+        receipt = submit(self.backend, self.job, self.queue_fixture())
+        self.assertNotIn('merge_sha', receipt)
+        self.assertEqual(2, self.backend.api.call_count)
+        path, method, body, _ = self.backend.api.call_args.args
+        self.assertEqual(('/graphql', 'POST', {'id': 'PR_7', 'head': 'a' * 40}), (path, method, body['variables']))
+        self.assertIn('expectedHeadOid:$head', body['query'])
+        self.job['data'].update(receipt)
+        self.pr.update(isInMergeQueue=True, mergeQueueEntry=self.entry)
+        self.backend.api = self.api
+        current = self.backend.inspect(self.job)
+        self.backend.inspect = Mock(return_value=current)
+        self.backend.api = Mock(return_value=self.rest)
+        self.assertEqual({'queue_state': 'QUEUED'}, observe(self.backend, self.job))
+        self.rest.update(state='closed', merged=True, merge_commit_sha='c' * 40)
+        self.backend.ref = Mock(return_value='c' * 40)
+        self.assertEqual('c' * 40, observe(self.backend, self.job)['merge_sha'])
+        self.assertTrue(all(len(call.args) == 1 for call in self.backend.api.call_args_list))
+
+    def test_queue_refuses_retargeting_changed_approval_and_foreign_entry(self):
+        from v14.engineering_merge_queue import submit
+        evidence = self.queue_fixture()
+        self.job['approval']['head_sha'] = 'f' * 40
+        with self.assertRaises(ValueError):
+            submit(self.backend, self.job, evidence)
+        self.backend.api.assert_not_called()
+        evidence = self.queue_fixture()
+        self.rest['base']['sha'] = 'f' * 40
+        with self.assertRaises(ValueError):
+            submit(self.backend, self.job, evidence)
+        self.assertEqual(1, self.backend.api.call_count)
+        evidence = self.queue_fixture()
+        self.entry['mergeQueue']['id'] = 'other'
+        with self.assertRaises(ValueError):
+            submit(self.backend, self.job, evidence)
+        self.assertEqual(2, self.backend.api.call_count)
+
+    def test_queue_never_replays_a_disappeared_entry_or_accepts_unreachable_merge(self):
+        from v14.engineering_merge_queue import submit, observe
+        receipt = submit(self.backend, self.job, self.queue_fixture())
+        self.job['data'].update(receipt)
+        self.backend.api = Mock(return_value=self.rest)
+        self.backend.inspect = Mock(return_value={'check_inventory': {'merge_queue': {'status': 'REQUIRED'}}})
+        with self.assertRaisesRegex(ValueError, 'resubmission'):
+            observe(self.backend, self.job)
+        self.rest.update(state='closed', merged=True, merge_commit_sha='c' * 40)
+        self.backend.ref = Mock(return_value='e' * 40)
+        with self.assertRaisesRegex(ValueError, 'destination'):
+            observe(self.backend, self.job)
+        self.assertTrue(all(len(call.args) == 1 for call in self.backend.api.call_args_list))
+
     def test_queue_required_by_ruleset_blocks_direct_merge_after_successful_checks(self):
         self.pages = [[self.check]]
         self.rules = [{'type': 'merge_queue'}]

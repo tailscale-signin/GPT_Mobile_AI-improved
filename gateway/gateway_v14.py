@@ -89,7 +89,18 @@ _old_config = runtime.load_mcp_config
 def approved_mcp_config():
     # Preserve the config file and Angruvadal data for rollback. PC memory has
     # no authority handshake yet, so exclude known memory servers in v14.
-    return {name: value for name, value in _old_config().items() if not runtime.is_memory_tool_name(name) and "memory" not in name.lower()}
+    root = os.getenv('GATEWAY_DESKTOP_ROOT')
+    if (root and os.getenv('GATEWAY_DESKTOP_MANAGED') == '1' and sys.platform == 'win32'
+            and runtime.MCP_CONFIG_PATH.resolve() == (Path(root) / 'data' / 'mcp.json').resolve()):
+        from desktop.addons import _open
+        document, _, protected = _open(runtime.MCP_CONFIG_PATH)
+        if not protected:
+            raise ValueError('Restart Gateway to protect the changed managed add-on file')
+        configured = {name: item for name, item in document['mcpServers'].items()
+                      if name in runtime.ALLOWED_MCP_SERVERS and not item.get('disabled')}
+    else:
+        configured = _old_config()
+    return {name: value for name, value in configured.items() if not runtime.is_memory_tool_name(name) and "memory" not in name.lower()}
 
 
 

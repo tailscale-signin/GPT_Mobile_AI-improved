@@ -36,6 +36,8 @@ class GatewayEngineeringObservationConditions @Inject constructor(@param:Applica
         } catch (_: Exception) {
             DeviceHardwareState()
         }
-        return GatewayObservationPolicy.evaluate(route, metered, hardware)
+        val runtime = Runtime.getRuntime()
+        val constrained = GatewayObservationPolicy.lowHeap(runtime.maxMemory(), runtime.totalMemory(), runtime.freeMemory())
+        return GatewayObservationPolicy.evaluate(route, metered, hardware, lowMemory = constrained)
     }
 }

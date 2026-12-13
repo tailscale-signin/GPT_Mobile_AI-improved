@@ -189,4 +189,26 @@ class GatewayEngineeringRecoveryObserverTest {
         runCurrent()
         assertEquals(1, reads)
     }
+
+    @Test fun freshProcessRestoresAcceptedWorkEvenWhenPeriodicRegistrationStalls() = runTest {
+        val saved = "gateway-a/original-task" to 17
+        val reads = mutableListOf<Pair<String, Int>>()
+        var restored = false
+        val observer = GatewayEngineeringRecoveryObserver(backgroundScope, {}, {
+            if (!restored) awaitCancellation()
+        }, {
+            reads += saved
+            result(GatewayObservationPolicy.Status.IDLE)
+        })
+        observer.routeChanged(true)
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals(listOf(saved), reads)
+        restored = true
+        advanceTimeBy(60_001)
+        runCurrent()
+        assertEquals(listOf(saved, saved), reads)
+        advanceTimeBy(300_000)
+        assertEquals(2, reads.size)
+    }
 }

@@ -32,9 +32,23 @@ internal class GatewayEngineeringRecoveryObserver(
                 while (true) {
                     val result = try {
                         // Restore a missing/cancelled periodic registration even while offline.
-                        restorePeriodic()
-                        if (!routeAvailable.value) break
-                        whileRouteAvailable() ?: break
+                        val registrationFailed = try {
+                            withTimeoutOrNull(10_000L) { restorePeriodic() }
+                                ?: error("Timed out restoring periodic Gateway observation")
+                            false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            // A WorkManager outage must not prevent a read of an already accepted job.
+                            onFailure(failure)
+                            true
+                        }
+                        val observed = if (routeAvailable.value) whileRouteAvailable() else null
+                        if (registrationFailed && (observed == null || !observed.pending)) {
+                            GatewayObservationPolicy.Observation(GatewayObservationPolicy.Status.FAILED, GatewayObservationPolicy.NORMAL_INTERVAL_MILLIS)
+                        } else {
+                            observed ?: break
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {

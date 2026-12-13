@@ -889,6 +889,16 @@ class Supervisor:
                     self.startup_reason = 'crash_recovery'
             elif getattr(self, '_pending_resume', None):
                 self.resume_verified_runtime()
+            service = getattr(self, 'service', None)
+            if service:
+                try:
+                    if service.poll(self):
+                        return 0
+                except (OSError, ValueError, requests.RequestException, subprocess.TimeoutExpired):
+                    self.log.warning('Service control is awaiting runtime confirmation')
+                if service.stop.is_set():
+                    time.sleep(2)
+                    continue
             action, ident = self.take_control_request()
             try:
                 if action and action.startswith('control-'):
@@ -985,15 +995,18 @@ class Supervisor:
             time.sleep(.5)
 
 
-def supervise(root, *, headless=False):
+def supervise(root, *, headless=False, service=None):
     lock = StateDirectoryLock(Path(root) / 'manager.sqlite3')
     try:
         lock.acquire()
     except StateDirectoryAlreadyOwned:
-        return 0  # Idempotent launch; existing process continues.
+        return 1 if service else 0  # A service must own the supervisor it reports.
     manager = None
     try:
         manager = Supervisor(root, headless=headless)
+        manager.service = service
+        if service:
+            manager.startup_reason = 'windows_service'
         return manager.run()
     except Exception as exc:
         if manager:

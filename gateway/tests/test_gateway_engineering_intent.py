@@ -13,6 +13,12 @@ from v14.execution_binding import ExecutionBindingError
 
 
 class IntentCompilerTests(unittest.TestCase):
+    def test_queue_submission_cannot_escape_retained_merge_restrictions(self):
+        for request in ['Do not enqueue PR #7.', 'Never queue the pull request.', 'Do not merge or enqueue PR #7.']:
+            contract = compile_intent(request)
+            self.assertEqual('TASK_INTENT_PROHIBITED', rejection(contract, 'MERGE', {'kind': 'PR', 'values': ['7']}))
+            self.assertFalse(contract['authorization_granted'])
+
     def test_long_shared_condition_is_referenced_once_and_repeated_operations_are_compact(self):
         text = 'If ' + 'x' * 11000 + ', ' + ' and '.join('merge PR #' + str(i) for i in range(1, 257))
         self.assertLess(len(text), 16000)

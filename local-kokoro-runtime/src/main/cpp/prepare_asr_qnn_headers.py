@@ -7,9 +7,12 @@ not to untrusted ZIP CRCs or a locally regenerated checksum.
 """
 
 import argparse
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import io
 import json
+import math
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -20,6 +23,31 @@ import urllib.error
 import urllib.request
 import urllib.parse
 import zipfile
+
+
+MAX_RETRY_DELAY_SECONDS = 60
+
+
+def retry_delay(error, attempt):
+    """Honor the server minimum or defer when it exceeds the bounded wait."""
+    retry_after = error.headers.get("Retry-After") if error.headers else None
+    if retry_after:
+        try:
+            header = retry_after.strip()
+            if header.isascii() and header.isdecimal():
+                digits = header.lstrip("0") or "0"
+                if len(digits) > len(str(MAX_RETRY_DELAY_SECONDS)):
+                    return None
+                delay = int(digits)
+            else:
+                retry_at = parsedate_to_datetime(header)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                delay = max(0, math.ceil(retry_at.timestamp() - time.time()))
+            return delay if delay <= MAX_RETRY_DELAY_SECONDS else None
+        except (OverflowError, TypeError, ValueError):
+            pass
+    return 2 ** attempt
 
 
 def headers_digest(root):
@@ -112,7 +140,12 @@ class RemoteZip(io.RawIOBase):
                     except urllib.error.HTTPError as error:
                         if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 3:
                             raise
+                        delay = retry_delay(error, attempt)
+                        if delay is None:
+                            raise
                         error.close()
+                        time.sleep(delay)
+                        continue
                     except (TimeoutError, urllib.error.URLError) as error:
                         if isinstance(error, urllib.error.URLError) and not isinstance(error.reason, TimeoutError):
                             raise

@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "e02747c6befc2b38d876d71517564c93a1612498470e0aaa9cb996acd67ef675"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "185bc40bd85dc3c35f634bad5161638684e5ad6a23b7504aa557ad9c64a10892"
+    val sourceDigest: String = "cad7ceb977822f4121bfe332db004449ffb00979c958f3b761ed88e557eef95b"
     val fileCount: Int = 3892
-    val lineCount: Int = 691237
+    val lineCount: Int = 691270
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 130, 20314),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 193, 34502),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 58, 8520),
-        AppAuditSourceArea("voice_and_media", "Voice and media", 291, 50768),
+        AppAuditSourceArea("voice_and_media", "Voice and media", 291, 50801),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 379, 136527),

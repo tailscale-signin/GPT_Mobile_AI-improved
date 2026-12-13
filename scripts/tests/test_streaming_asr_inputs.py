@@ -1,6 +1,8 @@
 """Native recognition preparation must remain pinned, bounded and required by CI."""
 
 import copy
+from datetime import datetime, timezone
+from email.utils import format_datetime
 import hashlib
 import importlib.util
 import io
@@ -84,6 +86,50 @@ class StreamingAsrInputsTest(unittest.TestCase):
         self.assertEqual(["bytes=0-7", "bytes=8-15", "bytes=8-15"],
                          [call.args[0].get_header("Range") for call in request.call_args_list])
         sleep.assert_called_once_with(1)
+
+    def test_sdk_retry_after_honors_server_minimum_on_exact_failed_range(self):
+        date = format_datetime(datetime.fromtimestamp(1_800_000_020, timezone.utc), usegmt=True)
+        for code in (429, 503):
+            for value, delay in (("0", 0), ("00030", 30), ("60", 60), (date, 20)):
+                with self.subTest(code=code, value=value):
+                    stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+                    stream.block_size = 8
+                    failure = headers.urllib.error.HTTPError(
+                        stream.url, code, "retry", {"Retry-After": value}, io.BytesIO()
+                    )
+                    responses = [Response(b"abcdefgh"), failure,
+                                 Response(b"ijklmnop", content_range="bytes 8-15/16")]
+                    with patch.object(headers.urllib.request, "urlopen", side_effect=responses) as request, \
+                            patch.object(headers.time, "sleep") as sleep, \
+                            patch.object(headers.time, "time", return_value=1_800_000_000.25):
+                        self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+                        stream.seek(0)
+                        self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+                    self.assertEqual(["bytes=0-7", "bytes=8-15", "bytes=8-15"],
+                                     [call.args[0].get_header("Range") for call in request.call_args_list])
+                    sleep.assert_called_once_with(delay)
+
+    def test_sdk_retry_after_beyond_wait_cap_defers_without_followup(self):
+        date = format_datetime(datetime.fromtimestamp(1_800_000_061, timezone.utc), usegmt=True)
+        for code in (429, 503):
+            for value in ("61", "9" * 5000, date):
+                with self.subTest(code=code, value=value[:100]):
+                    stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+                    stream.block_size = 8
+                    failure = headers.urllib.error.HTTPError(
+                        stream.url, code, "retry", {"Retry-After": value}, io.BytesIO()
+                    )
+                    with patch.object(headers.urllib.request, "urlopen",
+                                      side_effect=[failure, Response(b"abcdefgh")]) as request, \
+                            patch.object(headers.time, "sleep") as sleep, \
+                            patch.object(headers.time, "time", return_value=1_800_000_000.25):
+                        with self.assertRaises(headers.urllib.error.HTTPError) as observed:
+                            stream.read(8)
+                    self.assertIs(failure, observed.exception)
+                    request.assert_called_once()
+                    sleep.assert_not_called()
+                    self.assertEqual({}, stream.cache)
+                    self.assertEqual(0, stream.tell())
 
     def test_transient_sdk_response_exhaustion_is_bounded(self):
         stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)

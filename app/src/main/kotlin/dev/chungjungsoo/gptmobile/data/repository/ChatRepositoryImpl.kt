@@ -6159,15 +6159,15 @@ class ChatRepositoryImpl(
             }
             if (githubContext != null && !diagnosticFollowUp && !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(githubEffectiveTask).conversational) expectGitHubRunAcceptance(runId)
             if (!dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.diagnostic(originalUserRequest)) {
-                val pointer = buildJsonObject {
-                    put("task", githubEffectiveTask)
-                    put("accepted_task", if (reuse) previousTask else githubEffectiveTask)
-                    put("latest_instruction", originalUserRequest)
-                    put("binding", binding)
-                    put("authorization_revision", dispatchAuthority.revision)
-                    put("source_message_id", originalSource)
-                    put("root_work_id", turnKey)
-                }
+                val pointer = prepareGitHubTaskEvidencePointer(
+                    githubEffectiveTask,
+                    if (reuse) previousTask else githubEffectiveTask,
+                    originalUserRequest,
+                    binding,
+                    dispatchAuthority.revision,
+                    originalSource,
+                    turnKey
+                )
                 workspace?.saveProtectedSynthesisCheckpoint(pointerKey, user.chatId, runId, pointer, expectedRunFence = evidenceFence)
                 workspace?.saveProtectedSynthesisCheckpoint(sourcePointerKey, user.chatId, runId, pointer, expectedRunFence = evidenceFence)
             }
@@ -6175,9 +6175,9 @@ class ChatRepositoryImpl(
                 binding = binding,
                 repository = "${repository.owner}/${repository.repo}",
                 branch = repository.ref,
-                trustedTools = evidenceTools.filter { it.nativeGitHub }.mapTo(hashSetOf()) { it.modelToolName } + listOfNotNull(catalog?.definition?.name),
-                currentToolContracts = evidenceTools.filter { it.nativeGitHub }.associate { it.modelToolName to it.tool.definition.inputSchema },
-                toolWebOrigins = evidenceTools.filter { it.nativeGitHub }.mapNotNull { tool -> tool.gitHubPlanningContext?.webOrigin?.let { tool.modelToolName to it } }.toMap(),
+                trustedTools = prepareGitHubTaskEvidenceTrustedTools(evidenceTools, catalog?.definition?.name),
+                currentToolContracts = prepareGitHubTaskEvidenceToolContracts(evidenceTools),
+                toolWebOrigins = prepareGitHubTaskEvidenceToolOrigins(evidenceTools),
                 authorizationRevision = dispatchAuthority.revision,
                 gitHubAuthorizationIdentity = identity.takeIf { identityTools.all { it.nativeGitHubAuthenticated } }.orEmpty(),
                 sourceRunId = runId,
@@ -6270,16 +6270,16 @@ class ChatRepositoryImpl(
                         check(validateSavedEvidence()) { "Saved GitHub task access changed" }
                         val destinationScope = "${user.chatId}:${platform.uid}:$connectionUid:$identity:${repository.owner}/${repository.repo}:${destination.branch}"
                         val destinationKey = "github-active-task:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(destinationScope)
-                        val pointer = buildJsonObject {
-                            put("task", githubEffectiveTask)
-                            put("accepted_task", if (reuse) previousTask else githubEffectiveTask)
-                            put("latest_instruction", originalUserRequest)
-                            put("binding", binding)
-                            put("authorization_revision", dispatchAuthority.revision)
-                            put("transition_receipt", id)
-                            put("source_message_id", originalSource)
-                            put("root_work_id", turnKey)
-                        }
+                        val pointer = prepareGitHubTaskEvidencePointer(
+                            githubEffectiveTask,
+                            if (reuse) previousTask else githubEffectiveTask,
+                            originalUserRequest,
+                            binding,
+                            dispatchAuthority.revision,
+                            originalSource,
+                            turnKey,
+                            transitionReceipt = id
+                        )
                         workspace?.saveProtectedSynthesisCheckpoint(destinationKey, user.chatId, runId, pointer, expectedRunFence = evidenceFence)
                         workspace?.saveProtectedSynthesisCheckpoint(dev.chungjungsoo.gptmobile.data.github.GitHubTaskEvidenceIdentity.sourceKey(destinationKey, originalSource), user.chatId, runId, pointer, expectedRunFence = evidenceFence)
                     }
@@ -6300,6 +6300,36 @@ class ChatRepositoryImpl(
             }
         }
         return githubEffectiveTask to verifiedEvidence
+    }
+
+    // Keep these non-inline stages under the existing prepareGitHubTaskEvidence DEX guard.
+    private fun prepareGitHubTaskEvidenceTrustedTools(evidenceTools: List<ResolvedAgentTool>, catalogName: String?): Set<String> =
+        evidenceTools.filter { it.nativeGitHub }.mapTo(hashSetOf()) { it.modelToolName } + listOfNotNull(catalogName)
+
+    private fun prepareGitHubTaskEvidenceToolContracts(evidenceTools: List<ResolvedAgentTool>): Map<String, JsonObject> =
+        evidenceTools.filter { it.nativeGitHub }.associate { it.modelToolName to it.tool.definition.inputSchema }
+
+    private fun prepareGitHubTaskEvidenceToolOrigins(evidenceTools: List<ResolvedAgentTool>): Map<String, String> =
+        evidenceTools.filter { it.nativeGitHub }.mapNotNull { tool -> tool.gitHubPlanningContext?.webOrigin?.let { tool.modelToolName to it } }.toMap()
+
+    private fun prepareGitHubTaskEvidencePointer(
+        task: String,
+        acceptedTask: String,
+        originalUserRequest: String,
+        binding: String,
+        authorizationRevision: String,
+        originalSource: Int,
+        turnKey: String,
+        transitionReceipt: String? = null
+    ): JsonObject = buildJsonObject {
+        put("task", task)
+        put("accepted_task", acceptedTask)
+        put("latest_instruction", originalUserRequest)
+        put("binding", binding)
+        put("authorization_revision", authorizationRevision)
+        transitionReceipt?.let { put("transition_receipt", it) }
+        put("source_message_id", originalSource)
+        put("root_work_id", turnKey)
     }
 
     private fun gitHubRoundLimit(task: String, configured: Int): Int =

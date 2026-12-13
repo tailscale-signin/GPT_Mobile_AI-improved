@@ -522,4 +522,82 @@ class ResearchRunLedgerTest {
             assertTrue(fresh.chargeAcquisition(ResearchRunLedger.AcquisitionLane.READ, 1))
         }
     }
+
+    @Test
+    fun repeatedRestoreCannotRefundOrReclassifyPhysicalWorkAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxRequests = 10)
+            val writes = mutableListOf<ResearchRunLedger.State>()
+            val ledger = ResearchRunLedger("physical-$effort", limits, writes::add)
+            ledger.bindIntelligenceEffort(effort)
+            val stale = ledger.snapshot()
+            assertTrue(ledger.charge(physical = 2))
+            val direct = ledger.snapshot()
+            for (invalid in listOf(stale, direct.copy(acquisitionUsed = mapOf("READ" to 2L)))) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(direct, ledger.snapshot())
+                assertEquals(direct, writes.last())
+            }
+            assertTrue(ledger.reserveAcquisition("a", ResearchRunLedger.AcquisitionLane.READ, 2))
+            assertTrue(ledger.reserveAcquisition("b", ResearchRunLedger.AcquisitionLane.SEARCH, 1))
+            val retained = ledger.snapshot()
+            for (invalid in listOf(
+                direct,
+                retained.copy(physical = 4),
+                retained.copy(acquisitionReservations = mapOf("b" to ("SEARCH" to 1L))),
+                retained.copy(acquisitionReservations = mapOf("other" to ("READ" to 2L), "b" to ("SEARCH" to 1L))),
+                retained.copy(acquisitionUsed = mapOf("READ" to 2L, "SEARCH" to 2L))
+            )) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(retained, ledger.snapshot())
+                assertEquals(retained, writes.last())
+            }
+            ledger.restore(retained)
+            assertEquals(retained, ledger.snapshot())
+            val fresh = ResearchRunLedger("physical-$effort", limits)
+            fresh.restore(retained)
+            assertEquals(retained, fresh.snapshot())
+            ledger.settleAcquisition("a", 0)
+            val settled = ledger.snapshot()
+            assertEquals(3L, settled.physical)
+            assertTrue(runCatching { ledger.restore(retained) }.isFailure)
+            assertEquals(settled, ledger.snapshot())
+            assertEquals(settled, writes.last())
+            ledger.settleAcquisition("b", null)
+            assertEquals(settled, ledger.snapshot())
+            val restarted = ResearchRunLedger("physical-$effort", limits)
+            restarted.restore(settled)
+            restarted.settleAcquisition("b", 1)
+            assertEquals(3L, restarted.snapshot().physical)
+            assertTrue(restarted.snapshot().acquisitionReservations.isEmpty())
+        }
+    }
+
+    @Test
+    fun repeatedRestoreCannotResurrectZeroCostSettlementAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxRequests = 10)
+            val writes = mutableListOf<ResearchRunLedger.State>()
+            val ledger = ResearchRunLedger("zero-$effort", limits, writes::add)
+            ledger.bindIntelligenceEffort(effort)
+            val pristine = ledger.snapshot()
+            assertTrue(ledger.reserveAcquisition("zero", ResearchRunLedger.AcquisitionLane.READ, 1))
+            val outstanding = ledger.snapshot()
+            ledger.settleAcquisition("zero", 0)
+            val settled = ledger.snapshot()
+            assertEquals(0L, settled.physical)
+            assertEquals(mapOf("READ" to 0L), settled.acquisitionUsed)
+            for (invalid in listOf(pristine, outstanding)) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(settled, ledger.snapshot())
+                assertEquals(settled, writes.last())
+            }
+            ledger.restore(settled)
+            val fresh = ResearchRunLedger("zero-$effort", limits)
+            fresh.restore(settled)
+            assertTrue(runCatching { fresh.restore(outstanding) }.isFailure)
+            assertEquals(settled, fresh.snapshot())
+            assertTrue(fresh.reserveAcquisition("new", ResearchRunLedger.AcquisitionLane.READ, 1))
+        }
+    }
 }

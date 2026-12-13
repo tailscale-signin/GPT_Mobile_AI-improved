@@ -185,6 +185,23 @@ class ResearchRunLedger(
         require(durable.limitReason == null || saved.limitReason == durable.limitReason) {
             "Research restore cannot reopen a stopped execution"
         }
+        // Physical charges are refundable only through the owned settlement path, not a restore.
+        require(saved.physical >= durable.physical) { "Research restore cannot refund physical work" }
+        require(durable.acquisitionUsed.all { (lane, used) -> saved.acquisitionUsed[lane]?.let { it >= used } == true }) {
+            "Research restore cannot refund or reclassify acquisition work"
+        }
+        val durableUnallocatedPhysical = durable.acquisitionUsed.values.fold(durable.physical) { remaining, used ->
+            remaining - used
+        }
+        require(unallocatedPhysical >= durableUnallocatedPhysical) { "Research restore cannot reclassify non-acquisition work" }
+        // Once acquisition has been tracked, an unversioned checkpoint cannot prove that a changed
+        // reservation set represents a newer settlement rather than resurrected or unknown work.
+        // Retain zero-valued lane entries as evidence of prior settlements.
+        if (durable.acquisitionUsed.isNotEmpty() || durable.acquisitionReservations.isNotEmpty()) {
+            require(saved.acquisitionReservations == durable.acquisitionReservations) {
+                "Research restore cannot replace acquisition reservations without settlement evidence"
+            }
+        }
         // Delegated operations and logical charges are not refundable on restore.
         require(saved.logical >= durable.logical) { "Research restore cannot refund logical work" }
         // Byte and active-time chunks are durably reserved before work; a live snapshot can lag them.

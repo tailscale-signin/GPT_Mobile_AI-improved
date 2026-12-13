@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertArrayEquals
@@ -46,53 +47,225 @@ class PocketCaptionPrefixTest {
         capture.accept(VoicePcmChunk(pcm.copyOfRange(15_780, 18_780)))
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        capture.accept(VoicePcmChunk(pcm.copyOfRange(18_780, 21_779)))
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(18_780, 19_259)))
         assertEquals(2, windows.size)
-        capture.accept(VoicePcmChunk(pcm.copyOfRange(21_779, 22_000)))
-        assertArrayEquals(pcm.copyOf(21_780), windows.last().samples, 0f)
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(19_259, 19_480)))
+        assertArrayEquals(pcm.copyOf(19_260), windows.last().samples, 0f)
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        capture.accept(VoicePcmChunk(pcm.copyOfRange(22_000, 24_780)))
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(19_480, 24_780)))
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        capture.accept(VoicePcmChunk(pcm.copyOfRange(24_780, 27_780)))
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(24_780, 25_260)))
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        capture.accept(VoicePcmChunk(pcm.copyOfRange(27_780, 30_780)))
-        assertEquals(listOf(12_780L, 18_780L, 21_780L, 24_780L, 27_780L, 30_780L), windows.map { it.endFrame })
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(25_260, 30_780)))
+        assertEquals(listOf(12_780L, 18_780L, 19_260L, 24_780L, 25_260L, 30_780L), windows.map { it.endFrame })
         assertTrue(windows.all { it.openPrefix && !it.finalSource && it.startFrame == 0L && it.startByte == 0 })
         capture.releasedPrefix()
         capture.close()
     }
 
-    @Test fun retrySkipsBusyStaleAndLateWindowsAndNeverReplaysAnIntermediateCrop() {
+    @Test fun retryWaitsForBusyRetirementSkipsStaleAndLateWindowsAndNeverReplaysAnIntermediateCrop() {
         val windows = mutableListOf<PocketCaptionWindow>()
         val capture = capture(windows, sealed = true)
         capture.appendText("one two three four")
         fun emit(count: Int) = capture.accept(VoicePcmChunk(FloatArray(count)))
         emit(6_000)
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.single())
-        emit(3_000)
+        emit(480)
         assertEquals(1, windows.size)
         capture.releasedPrefix()
-        emit(3_000)
+        assertEquals(6_480L, windows.last().endFrame)
+        emit(1)
+        capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
+        capture.releasedPrefix()
+        assertEquals(2, windows.size)
+        emit(5_519)
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.first())
         capture.releasedPrefix()
-        emit(3_000)
-        assertEquals(2, windows.size)
-        emit(3_000)
+        emit(480)
+        assertEquals(3, windows.size)
+        emit(5_520)
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        emit(3_000)
+        emit(480)
         capture.releasedPrefix()
         emit(1)
-        assertEquals(4, windows.size)
-        emit(26_999)
+        assertEquals(5, windows.size)
+        emit(29_519)
         capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.last())
         capture.releasedPrefix()
-        emit(3_000)
+        emit(480)
         assertEquals(48_000L, windows.last().endFrame)
+        assertEquals(listOf(6_000L, 6_480L, 12_000L, 18_000L, 18_480L, 48_000L), windows.map { it.endFrame })
         capture.close()
+    }
+
+    @Test fun busyWorkerRetirementRetriesOneEncoderFrameWithoutAnotherPcmCallback() {
+        val entered = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val observed = LinkedBlockingQueue<FloatArray>()
+        val submitted = LinkedBlockingQueue<PocketCaptionWindow>()
+        val retired = LinkedBlockingQueue<Long>()
+        val failures = LinkedBlockingQueue<Throwable>()
+        val calls = AtomicInteger()
+        val pcm = FloatArray(12_000) { (it + 1) / 12_001f }
+        val aligner = prefixEngine { _, samples, checkActive ->
+            observed.add(samples.copyOf())
+            if (calls.incrementAndGet() == 1) {
+                entered.countDown()
+                check(finish.await(3, TimeUnit.SECONDS))
+            }
+            checkActive()
+            PocketCaptionAlignment(PocketCaptionStatus.ACOUSTIC_REJECTION)
+        }
+        PocketCaptionWorker({ aligner }, failures::add).use { worker ->
+            lateinit var capture: PocketCaptionCapture
+            capture = PocketCaptionCapture(
+                false,
+                { _, _, _, _, _, _ -> error("Prefix capture must own the request") },
+                { failures.add(IllegalStateException(it.name)) },
+                submitPrefix = { window ->
+                    submitted.add(window)
+                    worker.submit(
+                        PocketCaptionWorker.Request(
+                            window.text, "en-US", window.samples, {},
+                            { result, _ -> capture.rejected(result.status, window) },
+                            { failures.add(IllegalStateException("Unexpected discard")) },
+                            sourceOwner = capture,
+                            openPrefix = true,
+                            released = {
+                                runCatching { capture.releasedPrefix() }.onFailure(failures::add)
+                                retired.add(window.endFrame)
+                            }
+                        )
+                    )
+                },
+                sourceSealed = true
+            )
+            try {
+                capture.appendText("one two three four")
+                capture.accept(VoicePcmChunk(pcm.copyOfRange(0, 6_000)))
+                assertTrue(entered.await(3, TimeUnit.SECONDS))
+                // More than one frame arrives while native work is busy. Only the
+                // first 20 ms may enter the retry, without another producer callback.
+                capture.accept(VoicePcmChunk(pcm.copyOfRange(6_000, 7_000)))
+                assertEquals(1, submitted.size)
+                finish.countDown()
+                assertEquals(6_000L, retired.poll(3, TimeUnit.SECONDS))
+                assertEquals(6_480L, retired.poll(3, TimeUnit.SECONDS))
+                assertEquals(2, submitted.size)
+                assertEquals(2, calls.get())
+                assertArrayEquals(pcm.copyOf(6_000), observed.poll(3, TimeUnit.SECONDS), 0f)
+                assertArrayEquals(pcm.copyOf(6_480), observed.poll(3, TimeUnit.SECONDS), 0f)
+                assertEquals(0, worker.snapshot().pendingWindows)
+                capture.accept(VoicePcmChunk(pcm.copyOfRange(7_000, 12_000)))
+                assertEquals(12_000L, retired.poll(3, TimeUnit.SECONDS))
+                assertArrayEquals(pcm, observed.poll(3, TimeUnit.SECONDS), 0f)
+                assertEquals(listOf(6_000L, 6_480L, 12_000L), submitted.map { it.endFrame })
+                assertTrue(submitted.all { it.startByte == 0 && it.startFrame == 0L && it.samples.all { sample -> sample == 0f } })
+                assertTrue(failures.isEmpty())
+            } finally {
+                capture.close()
+                finish.countDown()
+            }
+        }
+    }
+
+    @Test fun closedOrCancelledWorkerRetiresTheDelayedRetryWithoutNativeReplay() {
+        for (closeWorker in listOf(true, false)) {
+            val entered = CountDownLatch(1)
+            val finish = CountDownLatch(1)
+            val firstRetired = CountDownLatch(1)
+            val retryRetired = CountDownLatch(1)
+            val live = AtomicBoolean(true)
+            val calls = AtomicInteger()
+            val discarded = AtomicInteger()
+            val failures = LinkedBlockingQueue<Throwable>()
+            val submitted = LinkedBlockingQueue<PocketCaptionWindow>()
+            val aligner = prefixEngine { _, _, checkActive ->
+                calls.incrementAndGet()
+                entered.countDown()
+                check(finish.await(3, TimeUnit.SECONDS))
+                checkActive()
+                PocketCaptionAlignment(PocketCaptionStatus.ACOUSTIC_REJECTION)
+            }
+            PocketCaptionWorker({ aligner }, failures::add).use { worker ->
+                lateinit var capture: PocketCaptionCapture
+                capture = PocketCaptionCapture(
+                    false,
+                    { _, _, _, _, _, _ -> error("Prefix capture must own the request") },
+                    { failures.add(IllegalStateException(it.name)) },
+                    submitPrefix = { window ->
+                        submitted.add(window)
+                        worker.submit(
+                            PocketCaptionWorker.Request(
+                                window.text, "en-US", window.samples,
+                                { if (!live.get()) throw java.util.concurrent.CancellationException("Reply retired") },
+                                { result, _ -> capture.rejected(result.status, window) },
+                                { discarded.incrementAndGet() },
+                                sourceOwner = capture,
+                                openPrefix = true,
+                                released = {
+                                    if (window.endFrame == 6_000L) {
+                                        // Delay the capture notification until teardown has
+                                        // won the race, without retaining worker-owned PCM.
+                                        firstRetired.countDown()
+                                    } else {
+                                        runCatching { capture.releasedPrefix() }.onFailure(failures::add)
+                                        retryRetired.countDown()
+                                    }
+                                }
+                            )
+                        )
+                    },
+                    sourceSealed = true
+                )
+                try {
+                    capture.appendText("one two three four")
+                    capture.accept(VoicePcmChunk(FloatArray(6_000) { .25f }))
+                    assertTrue(entered.await(3, TimeUnit.SECONDS))
+                    capture.accept(VoicePcmChunk(FloatArray(480) { .5f }))
+                    finish.countDown()
+                    assertTrue(firstRetired.await(3, TimeUnit.SECONDS))
+                    if (closeWorker) {
+                        worker.close()
+                    } else {
+                        live.set(false)
+                        worker.cancel()
+                    }
+                    capture.releasedPrefix()
+                    assertTrue(retryRetired.await(3, TimeUnit.SECONDS))
+                    assertEquals(listOf(6_000L, 6_480L), submitted.map { it.endFrame })
+                    assertEquals(1, calls.get())
+                    assertEquals(if (closeWorker) 1 else 0, discarded.get())
+                    assertTrue(submitted.all { it.samples.all { sample -> sample == 0f } })
+                    assertTrue(failures.isEmpty())
+                } finally {
+                    capture.close()
+                    finish.countDown()
+                }
+            }
+        }
+    }
+
+    @Test fun retiredCaptureNeverSchedulesAnotherIntermediateRetry() {
+        for (finishSource in listOf(false, true)) {
+            val windows = mutableListOf<PocketCaptionWindow>()
+            val capture = capture(windows, sealed = true)
+            capture.appendText("one two three four")
+            capture.accept(VoicePcmChunk(FloatArray(6_000)))
+            capture.accept(VoicePcmChunk(FloatArray(480)))
+            capture.rejected(PocketCaptionStatus.ACOUSTIC_REJECTION, windows.first())
+            if (finishSource) capture.finish(sourceComplete = true) else capture.close()
+            val scheduled = windows.size
+            repeat(scheduled) { capture.releasedPrefix() }
+            assertEquals(scheduled, windows.size)
+            capture.close()
+            capture.accept(VoicePcmChunk(FloatArray(6_000)))
+            assertEquals(scheduled, windows.size)
+        }
     }
 
     @Test fun sourceDeltasCannotPublishHalfAUnicodeWordOrPretendTheSourceEnded() {

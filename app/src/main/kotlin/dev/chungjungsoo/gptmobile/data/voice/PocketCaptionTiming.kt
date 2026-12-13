@@ -17,14 +17,16 @@ internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
 /** Acoustic analysis windows are bounded independently of the uninterrupted synthesis stream. */
 internal object PocketCaptionPolicy {
-    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v15-prefix-retry"
+    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v16-prefix-retirement-retry"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8
     const val MAX_PHRASE_FRAMES = 8 * VOICE_PCM_SAMPLE_RATE
     const val MAX_PREFIX_FRAMES = 6 * VOICE_PCM_SAMPLE_RATE
     const val PREFIX_STEP_FRAMES = VOICE_PCM_SAMPLE_RATE / 4
-    const val PREFIX_RETRY_FRAMES = PREFIX_STEP_FRAMES / 2
+
+    // One encoder frame of newly accepted PCM may resolve a rejected open endpoint.
+    const val PREFIX_RETRY_FRAMES = VOICE_PCM_SAMPLE_RATE / 50
     const val PREFIX_RETRY_LIMIT = VOICE_PCM_SAMPLE_RATE * 2
     const val OUTPUT_PACKET_FRAMES = VOICE_PCM_SAMPLE_RATE / 4
     const val MAX_RECOGNIZED_WORDS = 128

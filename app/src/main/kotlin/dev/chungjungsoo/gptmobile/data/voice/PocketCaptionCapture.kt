@@ -261,7 +261,20 @@ internal class PocketCaptionCapture(
     @Synchronized fun releasedPrefix() {
         check(prefixRequests > 0)
         prefixRequests--
-        if (producerClosed && prefixRequests == 0) clear()
+        if (producerClosed && prefixRequests == 0) {
+            clear()
+        } else if (!closed && !finished && prefixRequests == 0 && frames - lastPrefixFrame < PocketCaptionPolicy.PREFIX_STEP_FRAMES) {
+            // Real PCM may arrive while the rejected request still owns the worker.
+            // Retiring that request must release its one intermediate retry without
+            // waiting for another playback callback or consuming the regular poll.
+            try {
+                drainPrefix()
+            } catch (_: OutOfMemoryError) {
+                unavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
+            } catch (_: RuntimeException) {
+                unavailable(PocketCaptionStatus.INVALID_TIMING)
+            }
+        }
     }
 
     private fun drainReady(final: Boolean) {

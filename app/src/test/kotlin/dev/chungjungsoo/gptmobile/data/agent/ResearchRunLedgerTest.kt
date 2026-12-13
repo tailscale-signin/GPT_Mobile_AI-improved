@@ -144,9 +144,12 @@ class ResearchRunLedgerTest {
         assertTrue(runCatching { ledger.restore(ledger.snapshot().copy(physical = -1)) }.isFailure)
         assertTrue(runCatching { ledger.restore(ledger.snapshot().copy(version = 99)) }.isFailure)
         assertTrue(runCatching { ledger.restore(ledger.snapshot().copy(fingerprint = "other")) }.isFailure)
-        ledger.restore(ledger.snapshot().copy(downloaded = Long.MAX_VALUE))
-        assertTrue(runCatching { ledger.charge(downloaded = 1) }.isFailure)
-        assertEquals(Long.MAX_VALUE, ledger.snapshot().downloaded)
+        val original = ledger.snapshot()
+        assertTrue(runCatching { ledger.restore(original.copy(downloaded = Long.MAX_VALUE)) }.isFailure)
+        assertEquals(original, ledger.snapshot())
+        ledger.restore(original.copy(logical = Long.MAX_VALUE))
+        assertTrue(runCatching { ledger.charge(logical = 1) }.isFailure)
+        assertEquals(Long.MAX_VALUE, ledger.snapshot().logical)
     }
 
     @Test fun failedReservationWritePreventsDispatch() {
@@ -444,6 +447,79 @@ class ResearchRunLedgerTest {
             assertEquals(capped, fresh.snapshot())
             assertFalse(fresh.charge(activeMillis = 1))
             assertEquals("user_time_limit", fresh.snapshot().limitReason)
+        }
+    }
+
+    @Test
+    fun restoredAccountingCannotExceedBuiltInCapsAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            for (limits in listOf(ResearchUserLimits(), ResearchUserLimits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE))) {
+                val ledger = ResearchRunLedger("caps-$effort", limits)
+                ledger.bindIntelligenceEffort(effort)
+                val original = ledger.snapshot()
+                val valid = original.copy(
+                    physical = ResearchRunLedger.SAFETY_REQUESTS,
+                    downloaded = ResearchRunLedger.SAFETY_BYTES,
+                    activeMillis = ResearchRunLedger.SAFETY_MILLIS
+                )
+                for (invalid in listOf(
+                    valid.copy(physical = valid.physical + 1),
+                    valid.copy(downloaded = valid.downloaded + 1),
+                    valid.copy(activeMillis = valid.activeMillis + 1)
+                )) {
+                    assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                    assertEquals(original, ledger.snapshot())
+                    val fresh = ResearchRunLedger("caps-$effort", limits)
+                    assertTrue(runCatching { fresh.restore(invalid) }.isFailure)
+                    assertEquals(0L, fresh.snapshot().physical)
+                }
+                ledger.restore(valid)
+                assertEquals(valid, ledger.snapshot())
+                assertFalse(ledger.charge(physical = 1))
+                assertEquals("safety_request_limit", ledger.snapshot().limitReason)
+            }
+        }
+    }
+
+    @Test
+    fun restoredAcquisitionProtectionCannotBeClearedOrReallocatedAtAnyEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val limits = ResearchUserLimits(maxRequests = 10)
+            val ledger = ResearchRunLedger("protected-$effort", limits)
+            ledger.bindIntelligenceEffort(effort)
+            assertTrue(ledger.charge(physical = 2))
+            val stale = ledger.snapshot()
+            ledger.configureAcquisition(5)
+            val configured = ledger.snapshot()
+            val lane = ResearchRunLedger.AcquisitionLane.SEARCH
+            val before = ledger.acquisitionAvailable(lane)
+            assertTrue(before < 8)
+            for (invalid in listOf(
+                stale,
+                configured.copy(readingReservation = 0),
+                configured.copy(metadataReservation = 0),
+                configured.copy(readingReservation = Long.MAX_VALUE, metadataReservation = Long.MAX_VALUE),
+                configured.copy(readingReservation = 7, metadataReservation = 4),
+                configured.copy(acquisitionConfigured = false)
+            )) {
+                assertTrue(runCatching { ledger.restore(invalid) }.isFailure)
+                assertEquals(configured, ledger.snapshot())
+                assertEquals(before, ledger.acquisitionAvailable(lane))
+            }
+            val fresh = ResearchRunLedger("protected-$effort", limits)
+            for (invalid in listOf(
+                configured.copy(readingReservation = Long.MAX_VALUE, metadataReservation = Long.MAX_VALUE),
+                configured.copy(readingReservation = 7, metadataReservation = 4),
+                configured.copy(acquisitionConfigured = false)
+            )) {
+                assertTrue(runCatching { fresh.restore(invalid) }.isFailure)
+                assertEquals(0L, fresh.snapshot().physical)
+            }
+            ledger.restore(configured)
+            fresh.restore(configured)
+            assertEquals(before, fresh.acquisitionAvailable(lane))
+            assertEquals(configured, ledger.snapshot())
+            assertTrue(fresh.chargeAcquisition(ResearchRunLedger.AcquisitionLane.READ, 1))
         }
     }
 }

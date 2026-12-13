@@ -142,14 +142,27 @@ class ResearchRunLedger(
         require(saved.limitReason == null || saved.limitReason in setOf("user_request_limit", "user_download_limit", "user_time_limit", "safety_request_limit", "safety_download_limit", "safety_time_limit"))
         require(saved.version in 3..6 && saved.fingerprint == fingerprint && saved.limits == limits)
         require(listOf(saved.logical, saved.physical, saved.downloaded, saved.activeMillis).all { it >= 0 })
-        require(limits.maxRequests?.let { saved.physical <= it } != false)
-        require(limits.maxDownloadedBytes?.let { saved.downloaded <= it } != false)
-        require(limits.maxActiveMillis?.let { saved.activeMillis <= it } != false)
+        val physicalCap = minOf(limits.maxRequests ?: SAFETY_REQUESTS, SAFETY_REQUESTS)
+        require(saved.physical <= physicalCap)
+        require(saved.downloaded <= minOf(limits.maxDownloadedBytes ?: SAFETY_BYTES, SAFETY_BYTES))
+        require(saved.activeMillis <= minOf(limits.maxActiveMillis ?: SAFETY_MILLIS, SAFETY_MILLIS))
         require(saved.delegationLimits.keys.all { it in DELEGATION_DIMENSIONS })
         require(saved.delegationLimits.values.all { it in 1..48 })
         require(saved.delegationReservations.all { (key, ids) -> key in DELEGATION_DIMENSIONS && ids.size <= (saved.delegationLimits[key] ?: 0) && ids.all { it.length in 1..128 } })
         require(saved.acquisitionReservations.all { (id, reservation) -> id.length in 1..256 && reservation.first in AcquisitionLane.entries.map { it.name } && reservation.second > 0 })
         require(saved.readingReservation >= 0 && saved.metadataReservation >= 0 && saved.acquisitionUsed.all { (lane, used) -> lane in AcquisitionLane.entries.map { it.name } && used >= 0 })
+        require(saved.readingReservation <= physicalCap && saved.metadataReservation <= physicalCap - saved.readingReservation) {
+            "Research protected acquisition exceeds the hard request cap"
+        }
+        require(saved.acquisitionConfigured || saved.readingReservation == 0L && saved.metadataReservation == 0L) {
+            "Research protected acquisition requires configuration"
+        }
+        if (durable.acquisitionConfigured) {
+            require(
+                saved.acquisitionConfigured && saved.readingReservation == durable.readingReservation &&
+                    saved.metadataReservation == durable.metadataReservation
+            ) { "Research restore cannot replace configured acquisition protection" }
+        }
         // Subtract only from validated nonnegative balances; summing untrusted counters can overflow.
         var unallocatedPhysical = saved.physical
         for (used in saved.acquisitionUsed.values) {

@@ -1357,6 +1357,9 @@ def observed_qualification_digest(run):
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
 
+REPEAT_TIMING_FIELDS = ("endToEndDurationMs", "admissionWaitMs", "firstTextMs", "streamDecodeDurationMs")
+
+
 def retained_duration_ms(value):
     """A serialized Android Long duration must be nonnegative and representable."""
     return type(value) is int and 0 <= value <= 2**63 - 1
@@ -1387,6 +1390,13 @@ def repeat_observation(run):
                 or sample.get("category") == "speed" and (
                     not qualified_speed_evidence(sample) or not scored_visible_envelope_evidence(run, [sample]))):
             return None
+        # These are retained stream phase observations, not provider-only or
+        # tool-dispatch latency. Require the same qualified speed envelope.
+        if field in ("firstTextMs", "streamDecodeDurationMs"):
+            if sample.get("category") != "speed":
+                return None
+            return (sample["firstTextMs"] if field == "firstTextMs"
+                    else sample["lastTextMs"] - sample["firstTextMs"])
         value = sample.get(field)
         return value if retained_duration_ms(value) else None
 
@@ -1396,7 +1406,7 @@ def repeat_observation(run):
             "caseProviderCache": {sample["testId"]: cache_observation(sample) for sample in samples},
             "caseTimings": {sample["testId"]: {
                 field: qualified_timing(sample, field)
-                for field in ("endToEndDurationMs", "admissionWaitMs")} for sample in samples}}
+                for field in REPEAT_TIMING_FIELDS} for sample in samples}}
 
 
 def repeated_case_timing(members, case, field):
@@ -1459,7 +1469,7 @@ def matched_reliability(rows, exclusions=None):
                        "caseProviderCache": {case: repeated_provider_cache(members, case) for case in sorted(first)},
                        "caseRepeatTimings": {case: {
                            field: repeated_case_timing(members, case, field)
-                           for field in ("endToEndDurationMs", "admissionWaitMs")} for case in sorted(first)}})
+                           for field in REPEAT_TIMING_FIELDS} for case in sorted(first)}})
     if exclusions is not None:
         bound_bases = {(key, policy) for key, policy, _ in cohorts}
         for (key, policy), unknown in sorted(unbound.items()):
@@ -1625,6 +1635,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
             "repeatTimingEvidencePolicy": "retained-long-duration-v1",
+            "repeatStreamPhaseEvidencePolicy": "qualified-stream-phases-v1",
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",

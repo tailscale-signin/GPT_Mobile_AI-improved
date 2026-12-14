@@ -569,6 +569,39 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertTrue(qualification.retained_duration_ms(0))
         self.assertTrue(qualification.retained_duration_ms(2**63 - 1))
 
+    def test_repeated_stream_phases_require_complete_qualified_speed_evidence(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.NATIVE, "r3"),
+        ]
+        for index, first, last in ((1, 10, 100), (3, 30, 150), (4, 20, 130)):
+            reports[index]["runs"][0]["samples"][-1].update(firstTextMs=first, lastTextMs=last)
+        reports[2]["runs"][0]["samples"][-1].update(firstTextMs=1000, lastTextMs=4000)
+        cohort, = self.qualify(reports + reports)["matchedRepeatReliability"]
+        self.assertEqual(["n", "r2", "r3"], cohort["runIds"])
+        phases = cohort["caseRepeatTimings"]["speed"]
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=20, p95Ms=30),
+                         phases["firstTextMs"])
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=110, p95Ms=120),
+                         phases["streamDecodeDurationMs"])
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=0, medianMs=None, p95Ms=None),
+                         cohort["caseRepeatTimings"]["q0"]["firstTextMs"])
+        for updates in (dict(lastTextMs=None), dict(firstTextMs=True),
+                        dict(lastTextMs=2**63), dict(firstTextMs=130),
+                        dict(outcome="FAILED"), dict(timingEligible=False),
+                        dict(finishReason="length"), dict(reportedCachedPromptTokens=-1)):
+            with self.subTest(updates=updates):
+                candidate = copy.deepcopy(reports)
+                candidate[4]["runs"][0]["samples"][-1].update(updates)
+                original = copy.deepcopy(candidate)
+                result = self.qualify(candidate)
+                cohort, = result["matchedRepeatReliability"]
+                for field in ("firstTextMs", "streamDecodeDurationMs"):
+                    self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                                     cohort["caseRepeatTimings"]["speed"][field])
+                self.assertEqual(original, candidate)
+                self.assertEqual("qualified-stream-phases-v1", result["repeatStreamPhaseEvidencePolicy"])
+
     def test_invalid_repeat_cannot_disappear_from_its_cohort(self):
         for defect in ("summary", "terminal", "replayed", "missing-subject"):
             with self.subTest(defect=defect):
